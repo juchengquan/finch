@@ -316,3 +316,21 @@ test('a .finch whose manifest byte_size alone is wrong is stale', async () => {
   expect(stale.map((s) => s.path)).toEqual([`${APP}/dirty.finch`]);
   expect(stale[0].why).toContain('db.byte_size matches its DB: false');
 });
+
+// The window has an upper bound too: a deliberate future value in
+// datetime('now')'s shape would otherwise be overwritten until its date came.
+test('restampSqlNow keeps a deliberate future timestamp', async () => {
+  const kept = await deterministic(async () => {
+    const driver = await openDb(':memory:');
+    const x = execFor(driver);
+    await applySchema(x);
+    await x("INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES ('l1','l1','SGD',0,datetime('now'),datetime('now'))");
+    await x(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,archived_at,created_at,updated_at)
+             VALUES ('a1','l1','a1','savings','SGD',0,0,0,1,'2099-01-01 00:00:00',datetime('now'),datetime('now'))`);
+    await restampSqlNow(x);
+    const rows = await x('SELECT archived_at, updated_at FROM accounts');
+    driver.close();
+    return rows[0];
+  });
+  expect(kept).toEqual({ archived_at: '2099-01-01 00:00:00', updated_at: '2026-06-14 00:00:00' });
+});

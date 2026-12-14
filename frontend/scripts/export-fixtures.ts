@@ -95,9 +95,10 @@ let builderStartedAt: string | null = null;
  *  here: ensureSystemCategories' INSERT, and tr_post_balance (plus the
  *  balance refresh) setting `accounts.updated_at`. So before a fixture DB is
  *  written, every `*_at` value in SQLite's `datetime('now')` shape written
- *  since the builder started (at or after `builderStartedAt`) becomes the
- *  fixed time. A timestamp a fixture sets on purpose (a past
- *  `last_reconciled_at`, `cleared_at`, …) predates the run and is kept.
+ *  since the builder started (at or after `builderStartedAt`, and no later
+ *  than `datetime('now')` as the restamp runs) becomes the fixed time. A
+ *  timestamp a fixture sets on purpose (a past `last_reconciled_at`, a future
+ *  `archived_at`, …) falls outside that window and is kept.
  *  TS-clock stamps (ISO, with a `T`) are already fixed, and the export's own
  *  seed SQL stamps the fixed time directly, so neither matches. */
 export async function restampSqlNow(x: Exec): Promise<void> {
@@ -114,7 +115,7 @@ export async function restampSqlNow(x: Exec): Promise<void> {
     for (const c of await x(`PRAGMA table_info("${table}")`)) {
       const col = String(c.name);
       if (!col.endsWith('_at')) continue;
-      await x(`UPDATE "${table}" SET "${col}" = ? WHERE "${col}" GLOB ? AND "${col}" >= ? AND "${col}" <> ?`,
+      await x(`UPDATE "${table}" SET "${col}" = ? WHERE "${col}" GLOB ? AND "${col}" >= ? AND "${col}" <= datetime('now') AND "${col}" <> ?`,
         [FIXTURE_SQL_TIME, shape, since, FIXTURE_SQL_TIME]);
     }
   }
