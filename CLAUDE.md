@@ -12,18 +12,24 @@ Domain model: `plans/database_design_en.md`.
 Two **independent front-ends** implement that model:
 
 - **Native — `ios/`** — SwiftUI app (iOS · macOS · watchOS · Widget · Share) over the
-  `FinchCore` Swift engine, kept at behavioral parity with the web DB. **The current
-  focus of active work.** Full guide: **`ios/CLAUDE.md`**.
+  `FinchCore` Swift engine, kept at behavioral parity with the web DB. Full guide:
+  **`ios/CLAUDE.md`**.
 - **Web — `frontend/`** — Next.js 16 / React 19 / TypeScript (App Router), file-backed
-  SQLite as source of truth. **The web UI is FROZEN (2026-08-08): `frontend/` is
-  maintained as the domain ORACLE and reference implementation, not a living
-  front-end.** Native features are NOT ported back. What stays maintained — because
-  the native side depends on it at every commit — is `lib/db/` (the schema + engine
-  the parity gates mirror), `scripts/export-fixtures.ts` (writes the iOS test
-  fixtures in-tree), `messages/` (the zh-Hans translation source for the iOS
-  catalog), and the unit tests over them. The UI (`app/`, `components/`) changes
-  only when an engine change requires it. Documented below (+ `frontend/AGENTS.md`,
+  SQLite as source of truth. **Active again since 2026-12-14, as a desk companion**
+  to the native app: big-screen strengths (bulk editing, imports, reports, admin),
+  native features ported only when needed. Documented below (+ `frontend/AGENTS.md`,
   `frontend/README.md`).
+
+Both apps work on **one ledger**: a `.finch` backup from either must open in the
+other. So the web's `lib/db/` (schema + engine), `scripts/export-fixtures.ts` (writes
+the iOS parity fixtures in-tree), `messages/` (34 iOS zh-Hans strings still come from
+it, until the one-time translation copy in #861) and their tests stay **shared with
+iOS**: a change
+there that iOS must follow lands on both engines in the same commit, and nothing
+changes the database shape outside the contract process in
+`plans/2026-12-14-web-resumes-contract-first.md` (tracked in #861). Until the web
+supports them, rows only iOS creates (interledger transfers, grouped split
+purchases) are read-only on the web.
 
 `plans/` holds design docs, not code: `MASTER_PLAN.md` (design-vs-implementation roadmap),
 `plans/ios-macos/` (native specs; entry `IOS_MACOS_INDEX.md`), `frontend_design/` (web
@@ -121,9 +127,10 @@ not a provider — `useCurrency()` derives it from `useLedger()` + the store.)
 
 The two front-ends are parity-coupled at the COMMIT level (fixtures, schema pin,
 translation source), so they live in one tree on one branch — components are
-namespaced by DIRECTORY, deliberately not by branch or repo
-(`plans/2026-08-08-repo-structure-decision.md` records the analysis and the
-trigger that would reopen it). To keep the other half out of view:
+namespaced by DIRECTORY, deliberately not by branch or repo. Whether to move `ios/`
+into its own repo is decided about a month after the web resumes, from measured
+numbers (`plans/2026-12-14-web-resumes-contract-first.md`, which supersedes the
+2026-08-08 analysis). To keep the other half out of view:
 
 ```bash
 git sparse-checkout set ios plans          # native-only working tree
@@ -140,3 +147,50 @@ fixture export and the i18n pipeline need both halves present.
 - Import alias `@/*` → `frontend/` root; TypeScript `strict` on.
 - Customizing a shadcn component in `components/ui/*` is fine when it's the only
   consumer (e.g. `AccordionTrigger`'s `chevronSide` prop for the Accounts page).
+
+## Building issues
+
+Issues are filed, built, merged and deployed through the `relay` skills (`file-issue`,
+`build-issue`; from juchengquan/claude-osprey).
+
+- **Base branch:** `feat/frontend`. GitHub's default `main` is a one-commit stub; never branch from it or target it.
+- **Check:** `ios/scripts/ci-local.sh --all` for any change under `ios/`; for web-only or docs-only
+  changes, `cd frontend && bun run typecheck && bun run lint && bun test lib`
+- **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`;
+  FinchCore: `cd ios && swift test`
+- **Worktree setup:** `cd frontend && PATH=/opt/homebrew/bin:$PATH bun install --frozen-lockfile`
+  (better-sqlite3 needs node on PATH)
+- **Protected paths:** `~/_repository/finch`: the owner's own working tree, edited concurrently;
+  never pull, check out, stash or reset there
+- **Generated files:**
+  - `ios/FinchApp/Sources/FinchShared/Resources/Localizable.xcstrings` via
+    `bun run ios/scripts/build-xcstrings.ts`. Translations go in `ios/scripts/zh-manual.json`, and
+    a removed translated key must be purged by hand from every catalog file.
+  - `ios/FinchCore/Tests/ParityTests/Fixtures` and `ios/FinchApp/Tests/FinchAppTests/Fixtures`
+    via `cd frontend && bun scripts/export-fixtures.ts`
+  - the Xcode projects via `xcodegen generate --spec project.yml,project-mac.yml` (git-ignored)
+- **Must change together:**
+  - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures
+  - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
+    `ios/FinchCore/Sources/FinchCore/Storage/Schema.swift`
+  - `frontend/messages/{en,zh-CN}.json` and the iOS catalog (`Localizable.xcstrings`, rebuilt
+    by `build-xcstrings.ts`), until the one-time translation copy
+- **Heavy areas:** `ios/FinchCore/Sources/FinchCore/Storage/`, `frontend/lib/db/core/schema.ts`,
+  `frontend/lib/db/core/entries-schema.ts`,
+  backup import/export (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`, `Pack.swift`,
+  `FinchStore+ImportExport.swift`)
+- **Hard rules:**
+  > Never boot, shut down, erase or drive a simulator you did not create for this build. Name
+  > yours `ios-finch-<issue number>` and shut it down when the build ends. Keep at most 6–8
+  > simulators booted machine-wide.
+  > Work only in your own worktree. Never pull, check out, stash or reset in
+  > `~/_repository/finch`.
+  > Never wait on or kill processes by script name (`pgrep`/`pkill ci-local`); other sessions
+  > run the same scripts. Wait on your own PID.
+  > Never touch a physical device or the owner's real ledger.
+  > No `Co-Authored-By` trailer in commit messages.
+- **Branch prefixes:** `feat`, `fix`, `refactor`, `docs`, `chore`, `test`, `i18n`, `ci`, `perf`
+- **Review extras:**
+  - when the PR adds or changes a migration, run it on copies of real backups and compare row counts before and after
+  - when it changes user-visible iOS text, grep that the old key is gone from every catalog file
+- **Max parallel builds:** 1; the owner raises it for a session when they want more
