@@ -45,10 +45,13 @@ Renames that landed in the 4-PR refactor:
 
 See `frontend/ui-architecture.md` for the full layout, the per-file convention, the layer rules table, the icon pattern, and a worked example (adding a new `components/ui/` primitive).
 
-# The web UI is frozen (2026-08-08)
+# The web is active again (2026-12-14)
 
-`frontend/` is maintained as the domain ORACLE and reference implementation —
-`lib/db/`, `scripts/export-fixtures.ts`, `messages/`, and their tests are live
-(the iOS parity gates and the zh-Hans catalog depend on them at every commit);
-the UI (`app/`, `components/`) changes only when an engine change requires it.
-Do not port native features back. See root `CLAUDE.md`.
+The web app is a desk companion to the native app: build what a big screen does
+well (bulk editing, imports, reports, admin), and port native features only when
+needed. Both apps work on one ledger, so `lib/db/`, `scripts/export-fixtures.ts`
+and their tests stay shared with iOS: a change iOS must follow lands on both
+engines in the same commit, and the database shape changes only through the
+contract process. Rows only iOS creates (interledger transfers, grouped split
+purchases) are read-only on the web until it supports them. See root `CLAUDE.md`
+and `plans/2026-12-14-web-resumes-contract-first.md`.

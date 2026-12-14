@@ -1,5 +1,9 @@
 # Repo structure: one tree, one branch, components by directory (2026-08-08)
 
+> **Superseded (2026-12-14)** by `2026-12-14-web-resumes-contract-first.md`: the web
+> is active again, and a split is decided after the contract work. The analysis
+> below is kept for its measurements.
+
 **Decision:** finch stays a single-branch monorepo. A proposal to split web,
 iOS/macOS, and docs onto separate branches (or repos) was examined and declined.
 The four pains behind it were addressed in-tree instead. This note records the
