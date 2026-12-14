@@ -646,7 +646,8 @@ The pack is a ZIP file with these entries, in this order:
   writes them, and only when exporting a **kept copy** of a database
   the app couldn't open (#875): when SQLite can open that copy, its
   `-wal` is folded into the database first and the pack has no
-  sidecars. They appear only when SQLite can't open the copy at all.
+  sidecars. They appear only when SQLite can't open the copy, or the
+  fold can't finish (the checkpoint fails or reports busy).
   They are the copy's own SQLite files, stored under the database's
   name so an unzipped pack is a folder SQLite reads as one database.
   They are **not listed in the manifest** and have no hash there. A

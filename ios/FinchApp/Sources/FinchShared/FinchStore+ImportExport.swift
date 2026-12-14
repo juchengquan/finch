@@ -317,7 +317,7 @@ enum UnopenedCopies {
     /// caller then doesn't replace the file.
     ///
     /// `sparing` is the copy being restored, if any: it is kept whatever its age, in
-    /// place of the newest of the others, so a failed swap can still be retried from it.
+    /// place of the oldest of the others, so a failed swap can still be retried from it.
     @discardableResult
     static func keep(_ live: URL, now: Date = Date(), sparing: String? = nil) throws -> URL {
         let fm = FileManager.default
