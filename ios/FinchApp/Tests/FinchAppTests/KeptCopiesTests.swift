@@ -606,12 +606,14 @@ final class KeptCopiesTests: XCTestCase {
                        Set(kept.keys.map { "attachments/" + $0 }))
     }
 
-    /// Only the receipts: no hidden file the system dropped there, and nothing a link
-    /// points at outside the folder.
+    /// Only the receipts: no hidden file the system dropped there, nothing a link
+    /// points at outside the folder, and no name a reader refuses (`..`), which would
+    /// make the whole pack unreadable.
     func test_theExportPacksOnlyTheReceiptsFiles() async throws {
         let (name, _) = try plantCopyWithReceipts(try openableBytes())
         let folder = receipts(of: name)
         try Data("finder".utf8).write(to: folder.appendingPathComponent(".DS_Store"))
+        try Data("odd".utf8).write(to: folder.appendingPathComponent("e-1/odd..jpg"))
         let outside = FileManager.default.temporaryDirectory.appendingPathComponent("outside-\(UUID().uuidString)")
         try Data("not a receipt".utf8).write(to: outside)
         defer { try? FileManager.default.removeItem(at: outside) }
