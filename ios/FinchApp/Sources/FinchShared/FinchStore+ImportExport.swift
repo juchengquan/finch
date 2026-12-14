@@ -343,4 +343,91 @@ enum UnopenedCopies {
             try? FileManager.default.removeItem(at: dir.appendingPathComponent(name + sfx))
         }
     }
+
+    // MARK: The Backups screens' list (#875)
+
+    /// One kept copy, as the Backups screens list it.
+    struct Copy: Identifiable, Equatable, Sendable {
+        let name: String
+        let keptAt: Date
+        /// The file and its sidecars.
+        let size: Int64
+        var id: String { name }
+    }
+
+    /// The kept copies in `dir`, newest first. A name whose stamp isn't a date isn't
+    /// one finch made, and isn't listed.
+    static func copies(in dir: URL) -> [Copy] {
+        let fm = FileManager.default
+        return names(in: dir).sorted(by: >).compactMap { name in
+            guard let date = stampFormatter.date(from: String(name.dropFirst(prefix.count))) else { return nil }
+            let size = ([""] + sidecars).reduce(Int64(0)) { total, sfx in
+                let attrs = try? fm.attributesOfItem(atPath: dir.appendingPathComponent(name + sfx).path)
+                return total + ((attrs?[.size] as? NSNumber)?.int64Value ?? 0)
+            }
+            return Copy(name: name, keptAt: date, size: size)
+        }
+    }
+
+    /// Not a kept copy in `dir`: never packed or deleted, so no name can reach the
+    /// live file or anything else beside it.
+    struct NotAKeptCopy: Error {}
+
+    /// A kept copy as `.finch` bytes, so it opens as a normal import in a newer finch.
+    /// This version couldn't open the file, so nothing is read from inside it: the
+    /// file is the pack's database byte for byte, its sidecars go beside it
+    /// (`Pack.BuildInput.dbSidecars`), and the manifest claims no schema version or
+    /// row counts. Importers read both from the database itself. Its receipts aren't
+    /// kept with it, so the pack has none.
+    nonisolated static func pack(_ copy: Copy, in dir: URL, now: Date = Date()) throws -> Data {
+        guard names(in: dir).contains(copy.name) else { throw NotAKeptCopy() }
+        let file = dir.appendingPathComponent(copy.name)
+        var sidecarBytes: [String: Data] = [:]
+        for sfx in sidecars where FileManager.default.fileExists(atPath: file.path + sfx) {
+            sidecarBytes[sfx] = try Data(contentsOf: URL(fileURLWithPath: file.path + sfx))
+        }
+        return try Pack.build(Pack.BuildInput(
+            dbBytes: try Data(contentsOf: file),
+            dbSidecars: sidecarBytes,
+            meta: Pack.BuildInput.Meta(
+                appVersion: FinchCore.version, schemaVersion: "unknown",
+                exportedAt: ISO8601DateFormatter().string(from: now),
+                exportedFrom: PackManifest.ExportedFrom(device: "ios", deviceId: nil, deviceName: nil),
+                rowCounts: [:]))).bytes
+    }
+
+    /// Remove a kept copy and its sidecars.
+    static func delete(_ copy: Copy, in dir: URL) {
+        guard names(in: dir).contains(copy.name) else { return }
+        remove(copy.name, in: dir)
+    }
+}
+
+/// The kept copies beside the live database, for the Backups screens.
+extension FinchStore {
+    private var keptCopiesDirectory: URL { liveDBURL.deletingLastPathComponent() }
+
+    /// Newest first; empty unless a restore replaced a file that couldn't be opened.
+    func keptCopies() -> [UnopenedCopies.Copy] { UnopenedCopies.copies(in: keptCopiesDirectory) }
+
+    /// A kept copy as `.finch` bytes, built off the main actor. What a restore loads.
+    func keptCopyPack(_ copy: UnopenedCopies.Copy) async throws -> Data {
+        let dir = keptCopiesDirectory
+        return try await Task.detached(priority: .userInitiated) {
+            try UnopenedCopies.pack(copy, in: dir)
+        }.value
+    }
+
+    /// A kept copy packed into a temporary `.finch` file, to hand to the share sheet.
+    func exportKeptCopy(_ copy: UnopenedCopies.Copy) async throws -> URL {
+        let data = try await keptCopyPack(copy)
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(
+            "finch-\(copy.name.dropFirst("finch.sqlite3.".count)).finch")
+        try data.write(to: url, options: .atomic)
+        return url
+    }
+
+    func deleteKeptCopy(_ copy: UnopenedCopies.Copy) {
+        UnopenedCopies.delete(copy, in: keptCopiesDirectory)
+    }
 }

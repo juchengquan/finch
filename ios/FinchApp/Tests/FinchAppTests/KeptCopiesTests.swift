@@ -1,0 +1,237 @@
+import XCTest
+import GRDB
+import ZIPFoundation
+import FinchCore
+@testable import FinchApp
+
+/// The copies a restore keeps of a file finch couldn't open (`UnopenedCopies`, #870)
+/// are listed on the Backups screen, where each can be exported, restored or
+/// deleted (#875).
+@MainActor
+final class KeptCopiesTests: XCTestCase {
+
+    private var dir: URL { FinchStore.dataDirectory }
+    private var live: URL { dir.appendingPathComponent("finch.sqlite3") }
+
+    override func setUp() async throws {
+        try FileManager.default.createDirectory(at: FinchStore.dataDirectory, withIntermediateDirectories: true)
+        Self.removeEverything()
+        addTeardownBlock { Self.removeEverything() }
+    }
+
+    /// The live file, its sidecars and `.bak`, and every kept copy.
+    nonisolated private static func removeEverything() {
+        let dir = FinchStore.dataDirectory
+        let fm = FileManager.default
+        for suffix in ["", "-wal", "-shm", ".bak"] {
+            try? fm.removeItem(atPath: dir.appendingPathComponent("finch.sqlite3").path + suffix)
+        }
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        where name.hasPrefix(UnopenedCopies.prefix) {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
+    // MARK: - Files
+
+    /// A real SQLite file the upgrade can't finish: `accounts` is a VIEW.
+    private func unupgradableBytes() throws -> Data {
+        let url = FileManager.default.temporaryDirectory
+            .appendingPathComponent("unupgradable-\(UUID().uuidString).sqlite3")
+        defer { for s in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + s) } }
+        let q = try DatabaseQueue(path: url.path)
+        try q.write { try $0.execute(sql: "CREATE VIEW accounts AS SELECT 1 AS id") }
+        try q.close()
+        return try Data(contentsOf: url)
+    }
+
+    /// The sample backup's database: a file this version opens.
+    private func openableBytes() throws -> Data {
+        let pack = try Data(contentsOf: try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "sample", withExtension: "finch", subdirectory: "Fixtures/roundtrip")))
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dest) }
+        return try Data(contentsOf: try Pack.extract(try Pack.parse(pack), to: dest).dbPath)
+    }
+
+    @discardableResult
+    private func plantCopy(_ stamp: String, _ bytes: Data = Data("copy".utf8),
+                           sidecars: [String: Data] = [:]) throws -> String {
+        let name = UnopenedCopies.prefix + stamp
+        try bytes.write(to: dir.appendingPathComponent(name))
+        for (suffix, data) in sidecars { try data.write(to: dir.appendingPathComponent(name + suffix)) }
+        return name
+    }
+
+    private func exists(_ name: String) -> Bool {
+        FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path)
+    }
+
+    /// Every `FinchStore` reads the same data directory.
+    private func store() -> FinchStore { FinchStore() }
+
+    /// A store whose launch couldn't upgrade the live file.
+    private func storeAfterAFailedUpgrade() throws -> FinchStore {
+        try unupgradableBytes().write(to: live)
+        let store = FinchStore()
+        store.bootstrap()
+        XCTAssertTrue(store.liveFileUnopened)
+        return store
+    }
+
+    // MARK: - The list
+
+    private func backupsScreen() -> BackupsVC {
+        let vc = BackupsVC()
+        vc.loadViewIfNeeded()
+        return vc
+    }
+
+    func test_withNoKeptCopies_theBackupsScreenIsUnchanged() {
+        let vc = backupsScreen()
+        XCTAssertEqual(vc.dataSource.snapshot().sectionIdentifiers, [.device, .folder, .history])
+    }
+
+    func test_withKeptCopies_theScreenListsEachNewestFirst() throws {
+        let middle = try plantCopy("20261101T080000000Z", sidecars: ["-wal": Data("w".utf8)])
+        let newest = try plantCopy("20261214T101500123Z")
+        let oldest = try plantCopy("20250101T000000000Z")
+        try plantCopy("not-a-stamp")   // not one finch made
+
+        let copies = store().keptCopies()
+        XCTAssertEqual(copies.map(\.name), [newest, middle, oldest],
+                       "newest first; sidecars and names without a stamp aren't listed")
+        var utc = Calendar(identifier: .gregorian); utc.timeZone = TimeZone(identifier: "UTC")!
+        let stamped = try XCTUnwrap(utc.date(from: DateComponents(
+            year: 2026, month: 12, day: 14, hour: 10, minute: 15, second: 0, nanosecond: 123_000_000)))
+        XCTAssertEqual(copies[0].keptAt.timeIntervalSince1970, stamped.timeIntervalSince1970, accuracy: 0.0005,
+                       "the date in the name, in UTC")
+        XCTAssertEqual(copies[1].size, 5, "the file and its sidecars")
+
+        let snapshot = backupsScreen().dataSource.snapshot()
+        XCTAssertEqual(snapshot.sectionIdentifiers, [.device, .folder, .history, .keptCopies],
+                       "the other sections are as they were")
+        XCTAssertEqual(snapshot.itemIdentifiers(inSection: .keptCopies),
+                       [newest, middle, oldest].map { BackupsVC.keptCopyPrefix + $0 })
+    }
+
+    // MARK: - Export
+
+    /// This version couldn't open the file, so the pack carries it untouched: a newer
+    /// finch imports it as it would any backup.
+    func test_exportPacksTheKeptFileByteForByte_withItsSidecars() async throws {
+        let db = try unupgradableBytes()
+        let wal = Data("wal bytes".utf8), shm = Data("shm bytes".utf8)
+        let name = try plantCopy("20261214T000000000Z", db, sidecars: ["-wal": wal, "-shm": shm])
+        let copy = try XCTUnwrap(store().keptCopies().first)
+
+        let bytes = try await store().keptCopyPack(copy)
+
+        let parsed = try Pack.parse(bytes)
+        XCTAssertEqual(parsed.manifest.db.sha256, Pack.sha256Hex(db))
+        XCTAssertEqual(parsed.manifest.db.byteSize, db.count)
+        XCTAssertEqual(parsed.manifest.schemaVersion, "unknown", "nothing is read from inside the file")
+        XCTAssertEqual(parsed.manifest.attachments.count, 0)
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dest) }
+        XCTAssertEqual(try Data(contentsOf: try Pack.extract(parsed, to: dest).dbPath), db)
+
+        let archive = try Archive(data: bytes, accessMode: .read)
+        XCTAssertEqual(try Self.entry(archive, "finch.sqlite3-wal"), wal)
+        XCTAssertEqual(try Self.entry(archive, "finch.sqlite3-shm"), shm)
+
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(name)), db, "the copy is untouched")
+    }
+
+    func test_exportWritesAFinchFileToShare() async throws {
+        let db = try unupgradableBytes()
+        try plantCopy("20261214T000000000Z", db)
+        let copy = try XCTUnwrap(store().keptCopies().first)
+
+        let url = try await store().exportKeptCopy(copy)
+        defer { try? FileManager.default.removeItem(at: url) }
+
+        XCTAssertEqual(url.pathExtension, "finch")
+        XCTAssertEqual(try Pack.parse(try Data(contentsOf: url)).manifest.db.sha256, Pack.sha256Hex(db))
+    }
+
+    private static func entry(_ archive: Archive, _ name: String) throws -> Data {
+        let entry = try XCTUnwrap(archive[name], name)
+        var out = Data()
+        _ = try archive.extract(entry) { out.append($0) }
+        return out
+    }
+
+    // MARK: - Restore
+
+    /// The normal restore path: the copy's upgrade fails as it did at launch, and says
+    /// to update finch. Nothing was swapped, so no further copy is kept.
+    func test_restoringACopyThisVersionCannotOpen_saysToUpdateFinch() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let name = try plantCopy("20261214T000000000Z", try unupgradableBytes())
+        let copy = try XCTUnwrap(store.keptCopies().first)
+
+        do {
+            try await store.loadPack(from: try await store.keptCopyPack(copy))
+            XCTFail("expected the staged upgrade to fail")
+        } catch {
+            guard case PackError.migrationFailed = error else { return XCTFail("\(error)") }
+            XCTAssertTrue(RestoreWording.failure(error).contains("Update finch"))
+        }
+        XCTAssertEqual(store.keptCopies().map(\.name), [name])
+        XCTAssertNil(store.dbQueue)
+    }
+
+    /// A copy this version can open restores like any backup. Replacing the unopened
+    /// live file keeps one copy of it; after that the live file is open, so restoring
+    /// the same copy again keeps none: the cap doesn't cycle.
+    func test_restoringACopyThisVersionCanOpen_restoresIt_andTheCopiesDontCycle() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let name = try plantCopy("20200101T000000000Z", try openableBytes())
+        let copy = try XCTUnwrap(store.keptCopies().first)
+
+        try await store.loadPack(from: try await store.keptCopyPack(copy))
+
+        XCTAssertNotNil(store.dbQueue)
+        XCTAssertFalse(store.ledgers.isEmpty)
+        let kept = store.keptCopies().map(\.name)
+        XCTAssertEqual(kept.count, 2, "the restored copy, and one of the file it replaced: \(kept)")
+        XCTAssertTrue(kept.contains(name))
+
+        try await store.loadPack(from: try await store.keptCopyPack(copy))
+        XCTAssertEqual(store.keptCopies().map(\.name), kept)
+    }
+
+    // MARK: - Delete
+
+    func test_deleteRemovesTheCopyAndItsSidecars_andNothingElse() throws {
+        try Data("live".utf8).write(to: live)
+        let side = ["-wal": Data("w".utf8), "-shm": Data("s".utf8)]
+        let gone = try plantCopy("20261214T000000000Z", sidecars: side)
+        let stays = try plantCopy("20261101T000000000Z", sidecars: side)
+        let copy = try XCTUnwrap(store().keptCopies().first { $0.name == gone })
+
+        store().deleteKeptCopy(copy)
+
+        for suffix in ["", "-wal", "-shm"] {
+            XCTAssertFalse(exists(gone + suffix), gone + suffix)
+            XCTAssertTrue(exists(stays + suffix), stays + suffix)
+        }
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
+        XCTAssertEqual(store().keptCopies().map(\.name), [stays])
+    }
+
+    /// Only a kept copy: a name from anywhere else never reaches the live file.
+    func test_aNameThatIsNotAKeptCopyIsNeitherDeletedNorPacked() async throws {
+        try Data("live".utf8).write(to: live)
+        let notACopy = UnopenedCopies.Copy(name: "finch.sqlite3", keptAt: Date(), size: 4)
+
+        store().deleteKeptCopy(notACopy)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
+
+        do {
+            _ = try await store().keptCopyPack(notACopy)
+            XCTFail("expected a refusal")
+        } catch {}
+    }
+}
