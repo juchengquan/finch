@@ -220,6 +220,28 @@ final class MigrationFailedTests: XCTestCase {
         XCTAssertEqual(keptCopies(beside: store).count, 1)
     }
 
+    /// If the copy can't be made, the file isn't replaced: losing it is what the copy
+    /// is for. An unreadable file can't be copied, though it could still be moved.
+    func test_whenTheCopyCannotBeMadeTheFileIsNotReplaced() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let live = store.liveDBURL
+        try FileManager.default.setAttributes([.posixPermissions: 0o000], ofItemAtPath: live.path)
+        defer { try? FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: live.path) }
+
+        do {
+            try await store.loadPack(from: try sampleBackup())
+            XCTFail("expected the swap to stop")
+        } catch {
+            guard case PackError.swapFailed = error else { return XCTFail("\(error)") }
+        }
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path + ".bak"), "the file was never moved")
+        try FileManager.default.setAttributes([.posixPermissions: 0o644], ofItemAtPath: live.path)
+        XCTAssertTrue(try isTheFileThatFailed(live))
+        XCTAssertTrue(keptCopies(beside: store).isEmpty, "no half-made copy is left")
+        XCTAssertNil(store.dbQueue)
+    }
+
     /// The usual restore is untouched: the safety backup is written, the replaced
     /// file goes to the one `.bak`, and no copy is kept.
     func test_aRestoreOverAnOpenDatabaseBehavesAsBefore() async throws {
