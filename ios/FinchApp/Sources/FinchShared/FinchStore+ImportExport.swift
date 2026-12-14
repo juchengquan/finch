@@ -386,15 +386,21 @@ enum UnopenedCopies {
         var description: String { "UnopenedCopies.CopyFailed(\(underlying))" }
     }
 
-    /// Remove a copy, its sidecars and its receipts: the companions first and the copy
-    /// last, and the copy only once they are gone. A copy is what's listed, so one
-    /// whose receipts couldn't be removed, or whose removal was cut short, stays listed
-    /// and can be deleted again, instead of leaving a receipts folder nothing lists.
+    /// Remove a copy, its receipts and its sidecars, in that order, each step only once
+    /// the one before is gone. A copy is what's listed, so one whose receipts couldn't
+    /// be removed, or whose removal was cut short, stays listed and can be deleted
+    /// again, instead of leaving a receipts folder nothing lists. Its sidecars go only
+    /// after the receipts, so a copy left listed still has its `-wal`: the database it
+    /// shows is complete.
     private static func remove(_ name: String, in dir: URL) {
         let fm = FileManager.default
-        let companionURLs = companions.map { dir.appendingPathComponent(name + $0) }
-        for url in companionURLs { try? fm.removeItem(at: url) }
-        guard !companionURLs.contains(where: { fm.fileExists(atPath: $0.path) }) else { return }
+        let gone = { (url: URL) in !fm.fileExists(atPath: url.path) }
+        let receiptsURL = dir.appendingPathComponent(name + receiptsSuffix)
+        try? fm.removeItem(at: receiptsURL)
+        guard gone(receiptsURL) else { return }
+        let sidecarURLs = sidecars.map { dir.appendingPathComponent(name + $0) }
+        for url in sidecarURLs { try? fm.removeItem(at: url) }
+        guard sidecarURLs.allSatisfy(gone) else { return }
         try? fm.removeItem(at: dir.appendingPathComponent(name))
     }
 

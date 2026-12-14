@@ -600,6 +600,7 @@ final class KeptCopiesTests: XCTestCase {
         try? store().deleteKeptCopy(copy)
 
         XCTAssertEqual(store().keptCopies().map(\.name), [name], "still listed, so Delete can be retried")
+        XCTAssertTrue(exists(name + "-wal"), "the listed copy keeps its -wal, so its database is complete")
         try fm.setAttributes([.immutable: false], ofItemAtPath: receipt)
         XCTAssertEqual(try files(under: receipts(of: name)), ["e/r.jpg": Data("receipt".utf8)])
 
@@ -607,6 +608,7 @@ final class KeptCopiesTests: XCTestCase {
 
         XCTAssertEqual(store().keptCopies(), [])
         XCTAssertFalse(exists(name + ".attachments"))
+        XCTAssertFalse(exists(name + "-wal"))
     }
 
     /// A stray receipts folder (its copy gone) takes the name: a new copy never
