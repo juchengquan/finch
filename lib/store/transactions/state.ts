@@ -34,8 +34,8 @@ export interface Tx {
   note?: string;
   pending?: boolean;
   /** Which kind of pending: 'upcoming' (dated after today) or 'due'; null when
-   *  confirmed. A cache of a date rule (see entries.pending_kind) — the web UI is
-   *  frozen and does not group by it, but it travels in packs so the projection
+   *  confirmed. A cache of a date rule (see entries.pending_kind) — the web UI does
+   *  not group by it yet, but it travels in packs so the projection
    *  carries it rather than dropping a value iOS wrote. */
   pendingKind?: string | null;
   /** Classification. Optional only for the pre-hydration seed; the DB always sets
