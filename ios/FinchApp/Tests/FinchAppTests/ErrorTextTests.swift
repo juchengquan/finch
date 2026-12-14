@@ -29,6 +29,17 @@ final class ErrorTextTests: XCTestCase {
         XCTAssertFalse(s.contains("发布"), s)
     }
 
+    /// The ledger-delete refusal (#874) names the ledger and the transfer count in zh,
+    /// as the English does.
+    func test_zh_ledgerDeleteRefusal_namesTheLedgerAndCount() {
+        let e = I18nError("error.ledger.hasInterledgerTransfers", ["name": "Travel", "count": "2"],
+                          "Travel can't be deleted: 2 transfers link it to other ledgers.")
+        let s = i18nMessage(e, zh: true)
+        XCTAssertTrue(s.contains("Travel") && s.contains("2"), s)
+        XCTAssertTrue(s.contains("转账"), "translated, not the English fallback: \(s)")
+        XCTAssertFalse(s.contains("{"), s)
+    }
+
     func test_zh_withoutAnEntry_fallsBackToEnglish() {
         let e = I18nError("error.not.a.code", [:], "Fallback")
         XCTAssertEqual(i18nMessage(e, zh: true), "Fallback")
