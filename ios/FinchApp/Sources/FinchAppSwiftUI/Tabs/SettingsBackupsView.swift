@@ -187,7 +187,8 @@ struct SettingsBackupsView: View {
             get: { pendingCopyDelete != nil }, set: { if !$0 { pendingCopyDelete = nil } }),
             presenting: pendingCopyDelete) { c in
             Button("Delete", role: .destructive) {
-                store.deleteKeptCopy(c)
+                // Already gone (it isn't a kept copy any more) is what Delete wanted.
+                try? store.deleteKeptCopy(c)
                 keptCopies = store.keptCopies()
             }
             Button("Cancel", role: .cancel) {}
@@ -243,7 +244,7 @@ struct SettingsBackupsView: View {
         let data: Data
         do { data = try await store.keptCopyPack(c) }
         catch { errorMessage = RestoreWording.failure(error); return }
-        await load(data)
+        await load(data, sparingKeptCopy: c.name)
     }
 
     /// Gated like the Export button: the pack holds the whole ledger.
@@ -336,10 +337,10 @@ struct SettingsBackupsView: View {
     }
 
     /// The tail every restore shares, once the target's bytes are in hand.
-    private func load(_ data: Data) async {
+    private func load(_ data: Data, sparingKeptCopy: String? = nil) async {
         await backups.flush()   // reversible: snapshot the current state (now safe — bytes are in hand)
         do {
-            try await store.loadPack(from: data)
+            try await store.loadPack(from: data, sparingKeptCopy: sparingKeptCopy)
             Haptics.success()
         } catch PackError.auditFailed(let problems) {
             auditMessage = String(localized: "\(problems.count) integrity problem(s). Use Settings › About › Force import to override (iOS only).")

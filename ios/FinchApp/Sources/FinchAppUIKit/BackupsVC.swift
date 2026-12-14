@@ -467,10 +467,10 @@ final class BackupsVC: UIViewController {
     }
 
     /// The tail every restore shares, once the target's bytes are in hand.
-    @MainActor private func load(_ data: Data) async {
+    @MainActor private func load(_ data: Data, sparingKeptCopy: String? = nil) async {
         await backups.flush()   // reversible: the current state becomes the new Latest
         do {
-            try await store.loadPack(from: data)
+            try await store.loadPack(from: data, sparingKeptCopy: sparingKeptCopy)
             Haptics.success()
         } catch PackError.auditFailed(let problems) {
             presentError(String(localized: "\(problems.count) integrity problem(s). Use Settings › About › Force import to override (iOS only)."),
@@ -510,7 +510,7 @@ final class BackupsVC: UIViewController {
             presentError(RestoreWording.failure(error), title: String(localized: "Restore failed"))
             return
         }
-        await load(data)
+        await load(data, sparingKeptCopy: copy.name)
     }
 
     /// Gated like the Export button: the pack holds the whole ledger.
@@ -535,7 +535,8 @@ final class BackupsVC: UIViewController {
             message: RestoreWording.keptCopyDeleteMessage(keptOn: Self.full(copy.keptAt)),
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Delete"), style: .destructive) { [weak self] _ in
-            self?.store.deleteKeptCopy(copy)
+            // Already gone (it isn't a kept copy any more) is what Delete wanted.
+            try? self?.store.deleteKeptCopy(copy)
             self?.applySnapshot()
         })
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))

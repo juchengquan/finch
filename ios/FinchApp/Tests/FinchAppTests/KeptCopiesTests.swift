@@ -46,9 +46,12 @@ final class KeptCopiesTests: XCTestCase {
     }
 
     /// The sample backup's database: a file this version opens.
-    private func openableBytes() throws -> Data {
+    private func openableBytes() throws -> Data { try fixtureBytes("sample") }
+
+    /// The database of a pack in `Fixtures/roundtrip`.
+    private func fixtureBytes(_ fixture: String) throws -> Data {
         let pack = try Data(contentsOf: try XCTUnwrap(Bundle(for: Self.self).url(
-            forResource: "sample", withExtension: "finch", subdirectory: "Fixtures/roundtrip")))
+            forResource: fixture, withExtension: "finch", subdirectory: "Fixtures/roundtrip")))
         let dest = FileManager.default.temporaryDirectory.appendingPathComponent("sample-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dest) }
         return try Data(contentsOf: try Pack.extract(try Pack.parse(pack), to: dest).dbPath)
@@ -211,7 +214,7 @@ final class KeptCopiesTests: XCTestCase {
         let stays = try plantCopy("20261101T000000000Z", sidecars: side)
         let copy = try XCTUnwrap(store().keptCopies().first { $0.name == gone })
 
-        store().deleteKeptCopy(copy)
+        try store().deleteKeptCopy(copy)
 
         for suffix in ["", "-wal", "-shm"] {
             XCTAssertFalse(exists(gone + suffix), gone + suffix)
@@ -226,12 +229,73 @@ final class KeptCopiesTests: XCTestCase {
         try Data("live".utf8).write(to: live)
         let notACopy = UnopenedCopies.Copy(name: "finch.sqlite3", keptAt: Date(), size: 4)
 
-        store().deleteKeptCopy(notACopy)
+        XCTAssertThrowsError(try store().deleteKeptCopy(notACopy)) { error in
+            XCTAssertTrue(error is UnopenedCopies.NotAKeptCopy, "\(error)")
+        }
         XCTAssertTrue(FileManager.default.fileExists(atPath: live.path))
 
         do {
             _ = try await store().keptCopyPack(notACopy)
             XCTFail("expected a refusal")
-        } catch {}
+        } catch is UnopenedCopies.NotAKeptCopy {
+        } catch {
+            XCTFail("expected NotAKeptCopy, got \(error)")
+        }
+    }
+
+    // MARK: - The cap spares the copy being restored (#877 review)
+
+    /// Three copies kept, the oldest the one this version can open.
+    private func threeCopies(oldest: Data) throws -> (oldest: String, middle: String, newest: String) {
+        (try plantCopy("20240101T000000000Z", oldest),
+         try plantCopy("20250101T000000000Z"),
+         try plantCopy("20260101T000000000Z"))
+    }
+
+    /// Replacing the unopened live file keeps a copy of it, and the cap then removes
+    /// the oldest other copy, which was the one being restored. The cap removes
+    /// another instead.
+    func test_restoringTheOldestOfThreeCopiesKeepsIt() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let copies = try threeCopies(oldest: try openableBytes())
+        let copy = try XCTUnwrap(store.keptCopies().first { $0.name == copies.oldest })
+
+        try await store.loadPack(from: try await store.keptCopyPack(copy), sparingKeptCopy: copy.name)
+
+        XCTAssertNotNil(store.dbQueue, "restored")
+        let kept = store.keptCopies().map(\.name)
+        XCTAssertEqual(kept.count, 3, "\(kept)")
+        XCTAssertTrue(kept.contains(copies.oldest), "the restored copy stays: \(kept)")
+        XCTAssertFalse(kept.contains(copies.middle), "the cap removes the next oldest: \(kept)")
+    }
+
+    /// The copy of the live file is made before the staged file moves in. When that
+    /// move fails, the restored copy must still be there to try again.
+    func test_aRestoreWhoseSwapFailsStillLeavesTheRestoredCopy() throws {
+        let store = try storeAfterAFailedUpgrade()
+        let copies = try threeCopies(oldest: try openableBytes())
+        let missing = FileManager.default.temporaryDirectory.appendingPathComponent("no-such-\(UUID()).sqlite3")
+
+        XCTAssertThrowsError(try store.swapInAndProject(stagedDB: missing, stagedAttachments: nil, problems: [],
+                                                        sparingKeptCopy: copies.oldest))
+
+        XCTAssertTrue(exists(copies.oldest), "the restored copy survives the failed swap")
+        XCTAssertEqual(store.keptCopies().count, 3, "the copy of the live file was made")
+    }
+
+    /// A copy that fails the audit can still be forced in (Settings › About ›
+    /// Force import), which swaps the same way: it spares the copy too.
+    func test_forceImportingARejectedCopyKeepsIt() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let copies = try threeCopies(oldest: try fixtureBytes("dirty"))
+        let copy = try XCTUnwrap(store.keptCopies().first { $0.name == copies.oldest })
+        do {
+            try await store.loadPack(from: try await store.keptCopyPack(copy), sparingKeptCopy: copy.name)
+            XCTFail("expected the audit gate to stop the import")
+        } catch PackError.auditFailed {}
+
+        try store.forceImportCurrentPack()
+
+        XCTAssertTrue(exists(copies.oldest), "\(store.keptCopies().map(\.name))")
     }
 }
