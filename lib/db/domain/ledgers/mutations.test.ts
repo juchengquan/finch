@@ -78,7 +78,7 @@ test('changeLedgerBase: same-base call is a no-op', async () => {
 test('changeLedgerBase: rejects malformed currency codes', async () => {
   const exec = await seededAndAudited();
   await expect(applyMutation(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'usd' }))
-    .resolves.toBeUndefined(); // case-insensitive: lowercased input is accepted (validator uppercases)
+    .resolves.toEqual({ skippedLocked: 0 }); // case-insensitive: lowercased input is accepted (validator uppercases)
   await expect(applyMutation(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'US' }))
     .rejects.toThrow(/3-letter/);
   await expect(applyMutation(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'usd1' }))
