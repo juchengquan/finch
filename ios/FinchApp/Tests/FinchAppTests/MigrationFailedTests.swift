@@ -266,7 +266,14 @@ final class MigrationFailedTests: XCTestCase {
             try await store.loadPack(from: try sampleBackup())
             XCTFail("expected the swap to stop")
         } catch {
-            guard case PackError.swapFailed = error else { return XCTFail("\(error)") }
+            // Owner's decision (2026-12-14): still refused, said in plain words. The
+            // restore and Force import screens show `failure`; the import button shows
+            // `localizedDescription`.
+            for message in [RestoreWording.failure(error), error.localizedDescription] {
+                XCTAssertEqual(message, "finch couldn't keep a copy of your current data, so nothing was replaced. Free up some space and try again.")
+                XCTAssertFalse(message.contains("swapFailed"), message)
+                XCTAssertFalse(message.contains("Error Domain"), message)
+            }
         }
 
         XCTAssertFalse(FileManager.default.fileExists(atPath: live.path + ".bak"), "the file was never moved")

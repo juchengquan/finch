@@ -10535,6 +10535,16 @@
         }
       }
     },
+    "finch couldn't keep a copy of your current data, so nothing was replaced. Free up some space and try again.": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "finch 无法保留你当前数据的副本，因此没有替换任何内容。请释放一些空间后重试。"
+          }
+        }
+      }
+    },
     "finch couldn't upgrade your data (%@). Don't delete the app, because that erases your data. Restore a backup in Settings › Backup & Sync › Backups, or update finch.": {
       "localizations": {
         "zh-Hans": {

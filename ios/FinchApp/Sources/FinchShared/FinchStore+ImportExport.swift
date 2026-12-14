@@ -125,7 +125,8 @@ extension FinchStore {
     /// keep a copy of a live file that couldn't be opened (`UnopenedCopies`); close
     /// live; rename live → finch.sqlite3.bak; move stagedDB → live; move staged
     /// attachments → Application Support/attachments/; on failure roll back from
-    /// .bak and throw `PackError.swapFailed`.
+    /// .bak and throw `PackError.swapFailed` (`UnopenedCopies.CopyFailed` when the
+    /// copy can't be made, before anything moved).
     private func atomicSwap(stagedDB: URL, stagedAttachments: URL?) throws {
         let fm = FileManager.default
         let live = liveDBURL
@@ -135,7 +136,7 @@ extension FinchStore {
         // A copy that can't be made stops the swap, with nothing touched yet.
         if liveFileUnopened, fm.fileExists(atPath: live.path) {
             do { try UnopenedCopies.keep(live) }
-            catch { throw PackError.swapFailed("keep the file that couldn't be opened: \(error)") }
+            catch { throw UnopenedCopies.CopyFailed(underlying: "\(error)") }
         }
         self.dbQueue = nil   // close the live connection before swapping the file
         // Drop stale WAL/SHM sidecars so the swapped-in DB isn't shadowed.
@@ -325,6 +326,16 @@ enum UnopenedCopies {
         // can carry later stamps and would otherwise outrank it.
         for old in toPrune(names(in: dir).filter { $0 != name }, keep: keepCount - 1) { remove(old, in: dir) }
         return copy
+    }
+
+    /// The copy couldn't be made, so the swap was refused and nothing was replaced.
+    /// Its own type rather than `PackError.swapFailed`, so every screen can say that
+    /// in plain words (`RestoreWording.failure`); `LocalizedError` covers the import
+    /// button, which shows `localizedDescription` for errors that aren't `PackError`.
+    struct CopyFailed: LocalizedError, CustomStringConvertible {
+        let underlying: String
+        var errorDescription: String? { RestoreWording.failure(self) }
+        var description: String { "UnopenedCopies.CopyFailed(\(underlying))" }
     }
 
     private static func remove(_ name: String, in dir: URL) {
