@@ -390,26 +390,62 @@ enum UnopenedCopies {
     struct NotAKeptCopy: Error {}
 
     /// A kept copy as `.finch` bytes, so it opens as a normal import in a newer finch.
-    /// This version couldn't open the file, so nothing is read from inside it: the
-    /// file is the pack's database byte for byte, its sidecars go beside it
-    /// (`Pack.BuildInput.dbSidecars`), and the manifest claims no schema version or
-    /// row counts. Importers read both from the database itself. Its receipts aren't
-    /// kept with it, so the pack has none.
+    /// Importers read only the pack's database, so the copy's `-wal` is folded into
+    /// it first (`folded`). When SQLite can't open the copy even for that, the raw
+    /// file goes in with its sidecars beside it (`Pack.BuildInput.dbSidecars`).
+    /// Nothing is upgraded either way, so the manifest claims no schema version or
+    /// row counts: importers read both from the database itself. Its receipts
+    /// aren't kept with it, so the pack has none. The kept files are only read.
     nonisolated static func pack(_ copy: Copy, in dir: URL, now: Date = Date()) throws -> Data {
         guard names(in: dir).contains(copy.name) else { throw NotAKeptCopy() }
         let file = dir.appendingPathComponent(copy.name)
+        let dbBytes: Data
         var sidecarBytes: [String: Data] = [:]
-        for sfx in sidecars where FileManager.default.fileExists(atPath: file.path + sfx) {
-            sidecarBytes[sfx] = try Data(contentsOf: URL(fileURLWithPath: file.path + sfx))
+        if let folded = folded(file) {
+            dbBytes = folded
+        } else {
+            dbBytes = try Data(contentsOf: file)
+            for sfx in sidecars where FileManager.default.fileExists(atPath: file.path + sfx) {
+                sidecarBytes[sfx] = try Data(contentsOf: URL(fileURLWithPath: file.path + sfx))
+            }
         }
         return try Pack.build(Pack.BuildInput(
-            dbBytes: try Data(contentsOf: file),
+            dbBytes: dbBytes,
             dbSidecars: sidecarBytes,
             meta: Pack.BuildInput.Meta(
                 appVersion: FinchCore.version, schemaVersion: "unknown",
                 exportedAt: ISO8601DateFormatter().string(from: now),
                 exportedFrom: PackManifest.ExportedFrom(device: "ios", deviceId: nil, deviceName: nil),
                 rowCounts: [:]))).bytes
+    }
+
+    /// `file` with its `-wal` folded in (owner's decision on #875), or nil when SQLite
+    /// can't open or checkpoint it. Works on a copy in a temporary folder of its own,
+    /// removed afterwards, opened with SQLite alone: no migration runs, so the
+    /// database is as the copy left it, only self-contained. A copy not in WAL mode
+    /// comes back unchanged.
+    nonisolated static func folded(_ file: URL) -> Data? {
+        let fm = FileManager.default
+        let work = fm.temporaryDirectory.appendingPathComponent("kept-fold-\(UUID().uuidString)", isDirectory: true)
+        defer { try? fm.removeItem(at: work) }
+        do {
+            try fm.createDirectory(at: work, withIntermediateDirectories: true)
+            let db = work.appendingPathComponent(Pack.dbFilename)
+            try fm.copyItem(at: file, to: db)
+            for sfx in sidecars where fm.fileExists(atPath: file.path + sfx) {
+                try fm.copyItem(atPath: file.path + sfx, toPath: db.path + sfx)
+            }
+            let queue = try DatabaseQueue(path: db.path)
+            // (busy, log frames, checkpointed frames): busy means not every frame went in.
+            let busy = try queue.writeWithoutTransaction { conn in
+                try Int.fetchOne(conn, sql: "PRAGMA wal_checkpoint(TRUNCATE)")
+            }
+            try queue.close()
+            guard busy == 0 else { return nil }
+            return try Data(contentsOf: db)
+        } catch {
+            return nil
+        }
     }
 
     /// Remove a kept copy and its sidecars.

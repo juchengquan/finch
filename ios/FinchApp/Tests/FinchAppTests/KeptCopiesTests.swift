@@ -120,10 +120,87 @@ final class KeptCopiesTests: XCTestCase {
 
     // MARK: - Export
 
-    /// This version couldn't open the file, so the pack carries it untouched: a newer
-    /// finch imports it as it would any backup.
-    func test_exportPacksTheKeptFileByteForByte_withItsSidecars() async throws {
+    /// A copy with nothing to fold (not in WAL mode) is packed byte for byte: a newer
+    /// finch imports it as it would any backup. Nothing is upgraded, so the manifest
+    /// claims no schema version.
+    func test_exportPacksACopyWithNothingToFoldByteForByte() async throws {
         let db = try unupgradableBytes()
+        try plantCopy("20261214T000000000Z", db)
+        let copy = try XCTUnwrap(store().keptCopies().first)
+
+        let parsed = try Pack.parse(try await store().keptCopyPack(copy))
+
+        XCTAssertEqual(parsed.manifest.db.sha256, Pack.sha256Hex(db))
+        XCTAssertEqual(parsed.manifest.db.byteSize, db.count)
+        XCTAssertEqual(parsed.manifest.schemaVersion, "unknown")
+        XCTAssertEqual(parsed.manifest.db.rowCounts, [:])
+        XCTAssertEqual(parsed.manifest.attachments.count, 0)
+        let dest = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: dest) }
+        XCTAssertEqual(try Data(contentsOf: try Pack.extract(parsed, to: dest).dbPath), db)
+    }
+
+    /// A copy whose last writes are still in its `-wal` (owner's decision on #875):
+    /// export folds them into a temporary copy, opened with SQLite alone, so the
+    /// write survives an import, which reads only the database. The kept files
+    /// aren't touched.
+    func test_exportFoldsTheCopysWal_soAnImportHasItsLastWrite() async throws {
+        let src = FileManager.default.temporaryDirectory.appendingPathComponent("wal-src-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: src, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: src) }
+        let srcDB = src.appendingPathComponent("finch.sqlite3")
+        try openableBytes().write(to: srcDB)
+        // A connection left open, its last write only in the -wal: what a crash leaves.
+        let writer = try DatabaseQueue(path: srcDB.path)
+        try await writer.writeWithoutTransaction { db in
+            _ = try String.fetchOne(db, sql: "PRAGMA journal_mode = WAL")
+            try db.execute(sql: "PRAGMA wal_autocheckpoint = 0")
+            try db.execute(sql: "UPDATE ledgers SET name = 'Written after the last checkpoint'")
+        }
+        let name = UnopenedCopies.prefix + "20261214T000000000Z"
+        var kept: [String: Data] = [:]
+        for sfx in ["", "-wal", "-shm"] {
+            let bytes = try Data(contentsOf: URL(fileURLWithPath: srcDB.path + sfx))
+            try bytes.write(to: dir.appendingPathComponent(name + sfx))
+            kept[sfx] = bytes
+        }
+        try writer.close()
+        XCTAssertFalse(try Self.ledgerNames(inMainFileOnly: kept[""]!).contains("Written after the last checkpoint"),
+                       "the write is only in the -wal")
+        let copy = try XCTUnwrap(store().keptCopies().first)
+
+        let bytes = try await store().keptCopyPack(copy)
+
+        let staged = try FinchStore.stage(bytes)   // the iOS import steps
+        defer { try? FileManager.default.removeItem(at: staged.dbPath.deletingLastPathComponent()) }
+        let stagedQueue = try DatabaseQueue(path: staged.dbPath.path)
+        let names = try await stagedQueue.read { try String.fetchAll($0, sql: "SELECT name FROM ledgers") }
+        try stagedQueue.close()
+        XCTAssertTrue(names.contains("Written after the last checkpoint"), "\(names)")
+        let archive = try Archive(data: bytes, accessMode: .read)
+        XCTAssertNil(archive["finch.sqlite3-wal"], "folded, so no sidecars")
+        XCTAssertNil(archive["finch.sqlite3-shm"])
+        XCTAssertEqual(try Pack.parse(bytes).manifest.schemaVersion, "unknown", "folded, not upgraded")
+        for (sfx, before) in kept {
+            XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(name + sfx)), before,
+                           "the kept \(sfx.isEmpty ? "file" : sfx) is untouched")
+        }
+    }
+
+    /// The ledger names SQLite sees in `bytes` with no `-wal` beside them.
+    private static func ledgerNames(inMainFileOnly bytes: Data) throws -> [String] {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("main-only-\(UUID().uuidString).sqlite3")
+        defer { for s in ["", "-wal", "-shm"] { try? FileManager.default.removeItem(atPath: url.path + s) } }
+        try bytes.write(to: url)
+        let q = try DatabaseQueue(path: url.path)
+        defer { try? q.close() }
+        return try q.read { try String.fetchAll($0, sql: "SELECT name FROM ledgers") }
+    }
+
+    /// When SQLite can't open the copy even to fold it, the pack carries the raw
+    /// file with its sidecars beside it, for whatever can read them.
+    func test_exportOfACopySQLiteCannotOpen_packsTheRawFileAndItsSidecars() async throws {
+        let db = Data("not a database at all".utf8)
         let wal = Data("wal bytes".utf8), shm = Data("shm bytes".utf8)
         let name = try plantCopy("20261214T000000000Z", db, sidecars: ["-wal": wal, "-shm": shm])
         let copy = try XCTUnwrap(store().keptCopies().first)
@@ -132,18 +209,28 @@ final class KeptCopiesTests: XCTestCase {
 
         let parsed = try Pack.parse(bytes)
         XCTAssertEqual(parsed.manifest.db.sha256, Pack.sha256Hex(db))
-        XCTAssertEqual(parsed.manifest.db.byteSize, db.count)
-        XCTAssertEqual(parsed.manifest.schemaVersion, "unknown", "nothing is read from inside the file")
-        XCTAssertEqual(parsed.manifest.attachments.count, 0)
         let dest = FileManager.default.temporaryDirectory.appendingPathComponent("kept-\(UUID().uuidString)")
         defer { try? FileManager.default.removeItem(at: dest) }
         XCTAssertEqual(try Data(contentsOf: try Pack.extract(parsed, to: dest).dbPath), db)
-
         let archive = try Archive(data: bytes, accessMode: .read)
         XCTAssertEqual(try Self.entry(archive, "finch.sqlite3-wal"), wal)
         XCTAssertEqual(try Self.entry(archive, "finch.sqlite3-shm"), shm)
-
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(name)), db, "the copy is untouched")
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(name + "-wal")), wal)
+    }
+
+    /// The fold works in a temporary folder of its own, removed afterwards whether
+    /// or not the fold worked.
+    func test_exportLeavesNoFoldingFolderBehind() async throws {
+        try plantCopy("20261214T000000000Z", try unupgradableBytes())
+        try plantCopy("20261213T000000000Z", Data("not a database".utf8))
+        let tmp = FileManager.default.temporaryDirectory
+        let before = Set(try FileManager.default.contentsOfDirectory(atPath: tmp.path))
+
+        for copy in store().keptCopies() { _ = try await store().keptCopyPack(copy) }
+
+        let added = Set(try FileManager.default.contentsOfDirectory(atPath: tmp.path)).subtracting(before)
+        XCTAssertEqual(added, [], "\(added)")
     }
 
     func test_exportWritesAFinchFileToShare() async throws {

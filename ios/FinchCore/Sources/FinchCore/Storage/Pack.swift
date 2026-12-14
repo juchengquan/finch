@@ -29,9 +29,11 @@ public enum Pack {
         public var attachmentFiles: [AttachmentFile]
         /// The database's `-wal`/`-shm` files, by suffix, stored as `finch.sqlite3-wal`
         /// and `finch.sqlite3-shm` so an unzipped pack is a folder SQLite opens as one
-        /// database. Only an export of a file finch couldn't open has them (a normal
+        /// database. Only an export of a kept copy of a file finch couldn't open has
+        /// them, and only when SQLite couldn't open it to fold its `-wal` in (a normal
         /// export checkpoints into a single file). No importer reads them, the
         /// manifest doesn't list them, and the web's `buildPack` has no equivalent.
+        /// The shape is documented in `IOS_MACOS_WIRE_FORMAT.md` §4.1.
         public var dbSidecars: [String: Data]
         public var meta: Meta
         public init(dbBytes: Data, attachmentFiles: [AttachmentFile] = [],
