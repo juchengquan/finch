@@ -19,9 +19,11 @@ import {
 // The pack iOS exports of a copy it kept of a database it couldn't open (#875,
 // IOS_MACOS_WIRE_FORMAT.md §4.1/§4.2): the database's `-wal`/`-shm` stored beside
 // it as `finch.sqlite3-wal`/`-shm`, outside the manifest, and a manifest that
-// claims `schema_version: "unknown"` and `row_counts: {}`. The web never writes
-// such a pack; it must still read and import one, taking the version from the
-// database itself.
+// claims `schema_version: "unknown"` and `row_counts: {}`. The receipts kept with
+// the copy (#878) are normal attachment entries, listed from the copy's receipts
+// folder rather than its database, so each item's `id` is the file name without
+// its extension. The web never writes such a pack; it must still read and import
+// one, taking the version from the database itself.
 
 let tmpDir: string;
 let originalDir: string | undefined;
@@ -65,8 +67,22 @@ async function seededDbBytes(): Promise<Uint8Array> {
 const WAL = new Uint8Array(Buffer.from('not a real wal, and no reader applies it'));
 const SHM = new Uint8Array(Buffer.from('shm bytes'));
 
+/** A receipt kept with the copy: its path under `attachments/`, and its bytes. */
+type Receipt = { relPath: string; bytes: Uint8Array };
+
+const RECEIPTS: Receipt[] = [
+  { relPath: 'attachments/e-1/att-1.jpg', bytes: new Uint8Array(Buffer.from('jpeg bytes \u0001\u0002')) },
+  { relPath: 'attachments/e-2/att-2.pdf', bytes: new Uint8Array(Buffer.from('%PDF bytes')) },
+];
+
 /** The kept-copy pack, laid out as iOS's `Pack.build` writes it. */
-async function keptCopyPack(db: Uint8Array): Promise<Uint8Array> {
+async function keptCopyPack(db: Uint8Array, receipts: Receipt[] = []): Promise<Uint8Array> {
+  const items = receipts.map((r) => ({
+    id: path.posix.basename(r.relPath).replace(/\.[^.]*$/, ''),
+    rel_path: r.relPath,
+    byte_size: r.bytes.length,
+    sha256: sha256Hex(r.bytes),
+  }));
   const manifest: PackManifest = {
     pack_format_version: PACK_FORMAT_VERSION,
     app_name: 'finch',
@@ -75,12 +91,17 @@ async function keptCopyPack(db: Uint8Array): Promise<Uint8Array> {
     exported_at: '2026-12-14T00:00:00Z',
     exported_from: { device: 'ios' },
     db: { filename: PACK_DB_FILENAME, byte_size: db.length, sha256: sha256Hex(db), row_counts: {} },
-    attachments: { count: 0, total_bytes: 0, items: [] },
+    attachments: {
+      count: items.length,
+      total_bytes: receipts.reduce((n, r) => n + r.bytes.length, 0),
+      items,
+    },
   };
   const zip = new JSZip();
   zip.file(PACK_DB_FILENAME, db, { compression: 'DEFLATE' });
   zip.file(`${PACK_DB_FILENAME}-shm`, SHM, { compression: 'DEFLATE' });
   zip.file(`${PACK_DB_FILENAME}-wal`, WAL, { compression: 'DEFLATE' });
+  for (const r of receipts) zip.file(r.relPath, r.bytes, { compression: 'STORE' });
   zip.file(PACK_MANIFEST_FILENAME, JSON.stringify(manifest, null, 2), { compression: 'DEFLATE' });
   return zip.generateAsync({ type: 'uint8array', compression: 'DEFLATE' });
 }
@@ -108,4 +129,16 @@ test('a kept-copy pack imports, taking its version from the database itself', as
   const state = await readState();
   expect(state.ledgers.length).toBeGreaterThan(0);
   expect(state.ledgers.every((l) => l.name === MARKER)).toBe(true);
+});
+
+test('a kept-copy pack with its receipts imports them, each where its path says', async () => {
+  const db = await seededDbBytes();
+
+  const result = await importPackBytes(await keptCopyPack(db, RECEIPTS));
+
+  expect(result.ok).toBe(true);
+  for (const r of RECEIPTS) {
+    const onDisk = await fs.readFile(path.join(tmpDir, ...r.relPath.split('/')));
+    expect(Buffer.compare(onDisk, Buffer.from(r.bytes))).toBe(0);
+  }
 });
