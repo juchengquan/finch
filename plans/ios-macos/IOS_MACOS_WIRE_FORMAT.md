@@ -662,7 +662,11 @@ The pack is a ZIP file with these entries, in this order:
   which may not open: each `rel_path` is `attachments/` plus the
   file's path in the folder (the path it had live), and each `id` is
   the file name without its extension (the attachment id in
-  `<att_id>.<ext>`). Hidden files and links aren't packed. Readers
+  `<att_id>.<ext>`). Only regular files are packed: hidden files
+  and folders, symbolic links, and anything else that isn't a plain
+  file are skipped, and so is any name containing `..`, which every
+  reader refuses as a `rel_path` (§4.4) and which would make the whole
+  pack unreadable. Readers
   never match an item's `id` to an `entry_attachments` row (both use
   it only to name an attachment in an error), so a pack whose ids
   come from file names reads and imports like any other

@@ -386,11 +386,16 @@ enum UnopenedCopies {
         var description: String { "UnopenedCopies.CopyFailed(\(underlying))" }
     }
 
-    /// Remove a copy, its sidecars and its receipts.
+    /// Remove a copy, its sidecars and its receipts: the companions first and the copy
+    /// last, and the copy only once they are gone. A copy is what's listed, so one
+    /// whose receipts couldn't be removed, or whose removal was cut short, stays listed
+    /// and can be deleted again, instead of leaving a receipts folder nothing lists.
     private static func remove(_ name: String, in dir: URL) {
-        for sfx in suffixes {
-            try? FileManager.default.removeItem(at: dir.appendingPathComponent(name + sfx))
-        }
+        let fm = FileManager.default
+        let companionURLs = companions.map { dir.appendingPathComponent(name + $0) }
+        for url in companionURLs { try? fm.removeItem(at: url) }
+        guard !companionURLs.contains(where: { fm.fileExists(atPath: $0.path) }) else { return }
+        try? fm.removeItem(at: dir.appendingPathComponent(name))
     }
 
     // MARK: The Backups screens' list (#875)

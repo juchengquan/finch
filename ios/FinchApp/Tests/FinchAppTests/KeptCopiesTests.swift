@@ -476,6 +476,33 @@ final class KeptCopiesTests: XCTestCase {
         XCTAssertFalse(exists(copy + ".attachments"), "and has nothing the live file still needs")
     }
 
+    /// The other failure point: the live file can't be moved to `.bak` (here an
+    /// immutable folder sits at that name). The receipts go back there too.
+    func test_aSwapWhoseBackupOfTheLiveFileFailsPutsTheReceiptsBack() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        try plantReceipt("e-live/att-live.jpg", liveReceipt, under: liveReceipts)
+        let bak = dir.appendingPathComponent("finch.sqlite3.bak")
+        try plantReceipt("in-the-way", Data("x".utf8), under: bak)
+        try FileManager.default.setAttributes([.immutable: true], ofItemAtPath: bak.path)
+        addTeardownBlock { [path = bak.path] in
+            try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: path)
+        }
+
+        do {
+            try await store.loadPack(from: try backupWithAReceipt())
+            XCTFail("expected the swap to fail")
+        } catch {
+            guard case PackError.swapFailed(let why) = error, why.hasPrefix("backup live DB") else {
+                return XCTFail("expected the backup of the live file to fail, got \(error)")
+            }
+        }
+
+        XCTAssertEqual(try files(under: liveReceipts), ["e-live/att-live.jpg": liveReceipt])
+        let copy = try XCTUnwrap(store.keptCopies().first, "the copy already made stays").name
+        XCTAssertFalse(exists(copy + ".attachments"))
+        XCTAssertNil(store.dbQueue, "the file that couldn't be upgraded stays closed")
+    }
+
     /// The move is refused like the copy: when the receipts can't be moved aside, the
     /// restore stops before anything is replaced, and says so in the same words.
     func test_whenTheReceiptsCannotBeMovedNothingIsReplaced() async throws {
@@ -556,6 +583,30 @@ final class KeptCopiesTests: XCTestCase {
         XCTAssertFalse(exists(gone + ".attachments"))
         XCTAssertEqual(try files(under: receipts(of: stays)), ["e/r.jpg": Data(stays.utf8)])
         XCTAssertEqual(try files(under: liveReceipts), ["e/live.jpg": liveReceipt])
+    }
+
+    /// A copy whose receipts can't be removed stays listed, with them, so Delete can be
+    /// tried again: removing the copy first left a receipts folder nothing lists or
+    /// removes.
+    func test_whenACopysReceiptsCannotBeRemoved_theCopyStaysListed() throws {
+        let name = try plantCopy("20261214T000000000Z", sidecars: ["-wal": Data("w".utf8)])
+        try plantReceipt("e/r.jpg", Data("receipt".utf8), under: receipts(of: name))
+        let fm = FileManager.default
+        let receipt = receipts(of: name).appendingPathComponent("e/r.jpg").path
+        try fm.setAttributes([.immutable: true], ofItemAtPath: receipt)   // can't be removed
+        addTeardownBlock { try? FileManager.default.setAttributes([.immutable: false], ofItemAtPath: receipt) }
+        let copy = try XCTUnwrap(store().keptCopies().first)
+
+        try? store().deleteKeptCopy(copy)
+
+        XCTAssertEqual(store().keptCopies().map(\.name), [name], "still listed, so Delete can be retried")
+        try fm.setAttributes([.immutable: false], ofItemAtPath: receipt)
+        XCTAssertEqual(try files(under: receipts(of: name)), ["e/r.jpg": Data("receipt".utf8)])
+
+        try store().deleteKeptCopy(copy)   // the retry, now it can
+
+        XCTAssertEqual(store().keptCopies(), [])
+        XCTAssertFalse(exists(name + ".attachments"))
     }
 
     /// A stray receipts folder (its copy gone) takes the name: a new copy never
