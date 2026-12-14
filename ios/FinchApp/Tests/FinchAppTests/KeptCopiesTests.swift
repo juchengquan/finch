@@ -619,6 +619,17 @@ final class KeptCopiesTests: XCTestCase {
         XCTAssertNotEqual(UnopenedCopies.name(at: date, taken: [first + ".attachments"]), first)
     }
 
+    /// A copy's size on its row counts its receipts too, every file Delete would
+    /// remove, so the number matches the space Delete frees (owner's decision, #878).
+    func test_aCopysSizeCountsItsReceipts() throws {
+        let name = try plantCopy("20261214T000000000Z", Data("copy".utf8), sidecars: ["-wal": Data("w".utf8)])
+        try plantReceipt("e-1/att-1.jpg", Data("jpeg!".utf8), under: receipts(of: name))     // 5
+        try plantReceipt("e-2/deep/att-2.pdf", Data("pdf".utf8), under: receipts(of: name))  // 3
+        try plantReceipt(".hidden", Data("hh".utf8), under: receipts(of: name))              // 2: Delete removes it too
+
+        XCTAssertEqual(store().keptCopies().first?.size, 4 + 1 + 5 + 3 + 2)
+    }
+
     /// Two receipts on two transactions, kept with a copy.
     private func plantCopyWithReceipts(_ bytes: Data) throws -> (name: String, receipts: [String: Data]) {
         let name = try plantCopy("20261214T000000000Z", bytes)

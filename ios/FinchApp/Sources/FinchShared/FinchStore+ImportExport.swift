@@ -410,7 +410,7 @@ enum UnopenedCopies {
     struct Copy: Identifiable, Equatable, Sendable {
         let name: String
         let keptAt: Date
-        /// The file and its sidecars.
+        /// The file, its sidecars and its receipts: everything Delete frees.
         let size: Int64
         var id: String { name }
     }
@@ -421,12 +421,27 @@ enum UnopenedCopies {
         let fm = FileManager.default
         return names(in: dir).sorted(by: >).compactMap { name in
             guard let date = stampFormatter.date(from: String(name.dropFirst(prefix.count))) else { return nil }
-            let size = ([""] + sidecars).reduce(Int64(0)) { total, sfx in
+            let files = ([""] + sidecars).reduce(Int64(0)) { total, sfx in
                 let attrs = try? fm.attributesOfItem(atPath: dir.appendingPathComponent(name + sfx).path)
                 return total + ((attrs?[.size] as? NSNumber)?.int64Value ?? 0)
             }
-            return Copy(name: name, keptAt: date, size: size)
+            return Copy(name: name, keptAt: date, size: files + receiptsSize(of: name, in: dir))
         }
+    }
+
+    /// Every regular file under a copy's receipts folder, hidden ones included, since
+    /// Delete removes them all. A symlink's target isn't counted: Delete removes the
+    /// link, not what it points at.
+    private static func receiptsSize(of name: String, in dir: URL) -> Int64 {
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
+        guard let walk = FileManager.default.enumerator(
+            at: receiptsFolder(of: name, in: dir), includingPropertiesForKeys: keys) else { return 0 }
+        var total: Int64 = 0
+        for case let url as URL in walk {
+            guard let values = try? url.resourceValues(forKeys: Set(keys)), values.isRegularFile == true else { continue }
+            total += Int64(values.fileSize ?? 0)
+        }
+        return total
     }
 
     /// Not a kept copy in `dir`: never packed or deleted, so no name can reach the
