@@ -45,6 +45,11 @@ final class MigrationFailedTests: XCTestCase {
         let message = try XCTUnwrap(store.dataError)
 
         XCTAssertFalse(message.localizedCaseInsensitiveContains("reinstall"), message)
+        // GRDB commits each migration on its own, so a failed upgrade can leave
+        // earlier steps applied: the message must not promise the data is untouched.
+        for promise in ["unchanged", "untouched", "not been changed", "hasn't changed"] {
+            XCTAssertFalse(message.localizedCaseInsensitiveContains(promise), message)
+        }
         XCTAssertTrue(message.contains("Don't delete the app"), message)
         XCTAssertTrue(message.contains("Settings › Backup & Sync › Backups"), message)
         XCTAssertTrue(message.contains("update finch"), message)
