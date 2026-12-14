@@ -83,6 +83,12 @@ export interface BuildPackInput {
     exportedFrom?: PackManifest['exported_from'];
     rowCounts: Record<string, number>;
   };
+  /** The modified date each file entry carries. Left out, JSZip stamps the
+   *  build time, so two packs of the same content differ in bytes. The
+   *  parity-fixture export pins it; the app and server leave it out. (The
+   *  `attachments/` folder entry JSZip adds for a pack with attachments still
+   *  gets the build time; the fixture packs have none.) */
+  entryDate?: Date;
 }
 
 export interface BuiltPack {
@@ -99,9 +105,10 @@ export function sha256Hex(bytes: Uint8Array): string {
 export async function buildPack(input: BuildPackInput): Promise<BuiltPack> {
   const zip = new JSZip();
   const dbSha = sha256Hex(input.dbBytes);
+  const date = input.entryDate ? { date: input.entryDate } : {};
 
   // DB compresses well (lots of repeated structure); use DEFLATE.
-  zip.file(PACK_DB_FILENAME, input.dbBytes, { compression: 'DEFLATE' });
+  zip.file(PACK_DB_FILENAME, input.dbBytes, { compression: 'DEFLATE', ...date });
 
   // Attachments: read each, compute sha256, STORE (no compression — receipts
   // are already JPEG / PDF). Sort by rel_path so the pack is deterministic.
@@ -116,7 +123,7 @@ export async function buildPack(input: BuildPackInput): Promise<BuiltPack> {
     }
     const bytes = new Uint8Array(await readFile(att.absPath));
     const sha = sha256Hex(bytes);
-    zip.file(att.relPath, bytes, { compression: 'STORE' });
+    zip.file(att.relPath, bytes, { compression: 'STORE', ...date });
     items.push({ id: att.id, rel_path: att.relPath, byte_size: bytes.length, sha256: sha });
     totalBytes += bytes.length;
   }
@@ -145,6 +152,7 @@ export async function buildPack(input: BuildPackInput): Promise<BuiltPack> {
   // (JSZip writes entries in insertion order.)
   zip.file(PACK_MANIFEST_FILENAME, JSON.stringify(manifest, null, 2), {
     compression: 'DEFLATE',
+    ...date,
   });
 
   const bytes = await zip.generateAsync({

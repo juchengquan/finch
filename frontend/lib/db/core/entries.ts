@@ -13,6 +13,7 @@ import { listActiveRules } from '../queries/rules';
 import { applyRules } from '@/lib/rules/engine';
 import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
+import { nowIso } from '../domain/_shared/clock';
 import { r2 } from '@/lib/round';
 
 
@@ -346,7 +347,7 @@ async function insertPostings(exec: Exec, entryId: string, legs: ResolvedLeg[]):
  *  two-phase insert+seal inside a SAVEPOINT. */
 export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: string }> {
   const entryId = e.id ?? newId('e');
-  const ts = e.timestamp ?? new Date().toISOString();
+  const ts = e.timestamp ?? nowIso();
   const status: EntryStatus = e.status ?? 'confirmed';
   const base = await ledgerBase(exec, e.ledgerId);
 
@@ -602,7 +603,7 @@ export async function postOpening(exec: Exec, o: {
   const existing = await exec('SELECT id FROM entries WHERE id = ?', [id]);
   if (existing.length) return { entryId: id };
   const sys = await ensureSystemCategories(exec, o.ledgerId);
-  const ts = o.timestamp ?? new Date().toISOString();
+  const ts = o.timestamp ?? nowIso();
   return postEntry(exec, {
     id, ledgerId: o.ledgerId, date: o.date,
     description: 'Opening balance', kind: 'opening', counterpartyId: null, skipRules: true, timestamp: ts,
@@ -686,7 +687,7 @@ export async function rebuildEntry(
   const base = await ledgerBase(exec, ledgerId);
   const date = patch.date ?? String(cur.date);
   const kind = (patch.kind ?? String(cur.kind)) as EntryKind;
-  const ts = new Date().toISOString();
+  const ts = nowIso();
   const mustRebuildLegs = patch.legs !== undefined || (patch.date !== undefined && patch.date !== String(cur.date));
 
   const sp = `re_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;

@@ -7,7 +7,16 @@
 //     runs the REAL `auditLedger` to capture the expected problem set, and
 //     `VACUUM INTO`s a `<code>.sqlite3` the Swift audit-parity test opens.
 //
-// Run from frontend/:  bun scripts/export-fixtures.ts
+// Run from frontend/:  bun scripts/export-fixtures.ts [output-root]
+//
+// `output-root` defaults to the repo root, so the files land where the iOS
+// tests read them. Another root gets the same layout under it
+// (`<root>/ios/FinchCore/...`); `check-fixtures.ts` exports into a temp root
+// and compares it with the committed copies.
+//
+// Two runs give byte-identical files: the export runs on a fixed clock and a
+// counter id source (`withFixtureDeterminism` below), and the zip entries of
+// the `.finch` packs carry a fixed date.
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
@@ -33,17 +42,63 @@ import { applySchema, SCHEMA_VERSION } from '@/lib/db/core/schema';
 import { buildPack } from '@/lib/db/core/pack';
 import { auditLedger, postSimple, ensureSystemCategories } from '@/lib/db/core/entries';
 import { projectState } from '@/lib/db/state';
+import { withFixedClock } from '@/lib/db/domain/_shared/clock';
+import { withIdSource, countingIds } from '@/lib/db/domain/_shared/ids';
 import type { Exec } from '@/lib/db/core/repo';
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { ListOptions } from '@/lib/db/domain/transactions/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 
-// Canonical fixture root (single spelling, repo-root `ios/`). scripts/ lives at
-// frontend/scripts, so the repo root is two levels up.
-const OUT = path.join(
-  import.meta.dir, '..', '..', 'ios', 'FinchCore', 'Tests', 'ParityTests', 'Fixtures',
-);
+// The repo root: scripts/ lives at frontend/scripts, two levels down.
+const REPO_ROOT = path.join(import.meta.dir, '..', '..');
+
+// The two fixture dirs under an output root (single spelling, repo-root `ios/`):
+// `parity` is what the FinchCore ParityTests target reads, `app` the FinchApp
+// test target's round-trip packs.
+interface OutDirs { parity: string; app: string }
+const outDirs = (root: string): OutDirs => ({
+  parity: path.join(root, 'ios', 'FinchCore', 'Tests', 'ParityTests', 'Fixtures'),
+  app: path.join(root, 'ios', 'FinchApp', 'Tests', 'FinchAppTests', 'Fixtures', 'roundtrip'),
+});
+
+// ───────────────────────── determinism ─────────────────────────
+
+// The time every fixture is stamped with (the packs' `exportedAt` too), as the
+// TS clock writes it and as SQLite's `datetime('now')` does.
+const FIXTURE_TIME = '2026-06-14T00:00:00.000Z';
+const FIXTURE_SQL_TIME = '2026-06-14 00:00:00';
+const SQL_STAMP = `'${FIXTURE_SQL_TIME}'`;
+
+/** Run one fixture builder on the fixed clock and a counting id source (the
+ *  seams in lib/db/domain/_shared/{clock,ids}.ts), so two exports mint the
+ *  same ids and stamps. Each builder counts from 1, so adding a fixture leaves
+ *  the others' ids alone. */
+function deterministic<T>(fn: () => Promise<T>): Promise<T> {
+  return withFixedClock(FIXTURE_TIME, () => withIdSource(countingIds(Date.parse(FIXTURE_TIME)), fn));
+}
+
+/** `datetime('now')` inside the engine's own SQL can't be handed a clock from
+ *  here: ensureSystemCategories' INSERT, and tr_post_balance (plus the
+ *  balance refresh) setting `accounts.updated_at`. So before a fixture DB is
+ *  written, every `*_at` value in SQLite's `datetime('now')` shape becomes the
+ *  fixed time. TS-clock stamps (ISO, with a `T`) are already fixed, and the
+ *  export's own seed SQL stamps the fixed time directly, so neither matches. */
+async function restampSqlNow(x: Exec): Promise<void> {
+  const shape = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]';
+  const tables = await x(
+    "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'",
+  );
+  for (const t of tables) {
+    const table = String(t.name);
+    for (const c of await x(`PRAGMA table_info("${table}")`)) {
+      const col = String(c.name);
+      if (!col.endsWith('_at')) continue;
+      await x(`UPDATE "${table}" SET "${col}" = ? WHERE "${col}" GLOB ? AND "${col}" <> ?`,
+        [FIXTURE_SQL_TIME, shape, FIXTURE_SQL_TIME]);
+    }
+  }
+}
 
 // ───────────────────────── selector fixtures ─────────────────────────
 
@@ -103,11 +158,11 @@ function runSelector(c: SelectorCase): unknown {
   }
 }
 
-async function writeSelectorFixtures(): Promise<number> {
+async function writeSelectorFixtures(out: string): Promise<number> {
   for (const c of CASES) {
     const expected = runSelector(c);
     const fixture = { name: c.name, selector: c.selector, input: c.input, expected };
-    const dir = path.join(OUT, 'selectors', c.selector);
+    const dir = path.join(out, 'selectors', c.selector);
     await fs.mkdir(dir, { recursive: true });
     await fs.writeFile(
       path.join(dir, `${c.selector}__${c.name}.json`),
@@ -123,15 +178,15 @@ async function writeSelectorFixtures(): Promise<number> {
 // Corruption entries are status='pending' so the confirmed-only balance-drift
 // check doesn't fire on every fixture.
 const addLedger = (x: Exec, id: string, base: string) =>
-  x("INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES (?,?,?,0,datetime('now'),datetime('now'))", [id, id, base]);
+  x(`INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES (?,?,?,0,${SQL_STAMP},${SQL_STAMP})`, [id, id, base]);
 const addAccount = (x: Exec, id: string, ledgerId: string, currency = 'SGD', balance = 0) =>
   x(`INSERT INTO accounts (id,ledger_id,group_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
-     VALUES (?,?,NULL,?,'savings',?,?,0,1,1,datetime('now'),datetime('now'))`, [id, ledgerId, id, currency, balance]);
+     VALUES (?,?,NULL,?,'savings',?,?,0,1,1,${SQL_STAMP},${SQL_STAMP})`, [id, ledgerId, id, currency, balance]);
 const addCategory = (x: Exec, id: string, ledgerId: string, kind = 'expense') =>
-  x("INSERT INTO categories (id,ledger_id,parent_id,name,kind,icon,color,sort_order,system,created_at,updated_at) VALUES (?,?,NULL,?,?,NULL,NULL,0,NULL,datetime('now'),datetime('now'))", [id, ledgerId, id, kind]);
+  x(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,icon,color,sort_order,system,created_at,updated_at) VALUES (?,?,NULL,?,?,NULL,NULL,0,NULL,${SQL_STAMP},${SQL_STAMP})`, [id, ledgerId, id, kind]);
 const rawEntry = (x: Exec, id: string, ledgerId: string, kind = 'expense') =>
   x(`INSERT INTO entries (id,ledger_id,date,description,kind,status,sealed,created_at,updated_at)
-     VALUES (?,?,'2026-06-01','raw',?,'pending',0,datetime('now'),datetime('now'))`, [id, ledgerId, kind]);
+     VALUES (?,?,'2026-06-01','raw',?,'pending',0,${SQL_STAMP},${SQL_STAMP})`, [id, ledgerId, kind]);
 const rawLeg = (x: Exec, id: string, entryId: string, accountId: string | null, categoryId: string | null, amount: number, base: number, sort: number, currency = 'SGD') =>
   x(`INSERT INTO postings (id,entry_id,account_id,category_id,amount,currency,amount_base,exchange_rate,sort_order)
      VALUES (?,?,?,?,?,?,?,1,?)`, [id, entryId, accountId, categoryId, amount, currency, base, sort]);
@@ -219,13 +274,14 @@ const RECIPES: { code: string; corrupt: (x: Exec) => Promise<void> }[] = [
   } },
 ];
 
-async function writeAuditFixtures(): Promise<{ count: number; covered: Set<string> }> {
-  const dir = path.join(OUT, 'audit');
+async function writeAuditFixtures(out: string): Promise<{ count: number; covered: Set<string> }> {
+  const dir = path.join(out, 'audit');
   await fs.mkdir(dir, { recursive: true });
   const covered = new Set<string>();
   for (const r of RECIPES) {
     const { x, close } = await freshAuditDb();
     await r.corrupt(x);
+    await restampSqlNow(x);
     const problems = await auditLedger(x, 'l1', { checkBalances: true });
     problems.forEach((p) => covered.add(p.code));
     // VACUUM INTO requires the target not to exist.
@@ -244,7 +300,7 @@ async function writeAuditFixtures(): Promise<{ count: number; covered: Set<strin
 /** Projection golden fixture (DESIGN §8.1): a real DB seeded via the chokepoint,
  *  plus the web `projectState`'s `transactions` output, for the Swift Projection
  *  parity test. */
-async function writeProjectionFixture(): Promise<number> {
+async function writeProjectionFixture(out: string): Promise<number> {
   const driver = await openDb(':memory:');
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
@@ -259,8 +315,9 @@ async function writeProjectionFixture(): Promise<number> {
   await postSimple(x, { ledgerId: 'l1', accountId: 'a1', amount: -10, date: '2026-05-02', description: 'Lunch', categoryId: 'c1', skipRules: true });
   await postSimple(x, { ledgerId: 'l1', accountId: 'a1', amount: 100, date: '2026-05-03', description: 'Pay', categoryId: 'c1', skipRules: true });
 
+  await restampSqlNow(x);
   const state = await projectState(x);
-  const dir = path.join(OUT, 'projection');
+  const dir = path.join(out, 'projection');
   await fs.mkdir(dir, { recursive: true });
   const dbPath = path.join(dir, 'projection.sqlite3');
   await fs.rm(dbPath, { force: true });
@@ -274,11 +331,8 @@ async function writeProjectionFixture(): Promise<number> {
 // ───────────────────────── round-trip .finch fixtures ─────────────────────────
 
 // The FinchApp test target reads these (a DIFFERENT dir from the ParityTests
-// OUT): a CLEAN pack `loadPack` accepts, and a DIRTY pack (one unbalanced entry)
+// one): a CLEAN pack `loadPack` accepts, and a DIRTY pack (one unbalanced entry)
 // the audit gate must REFUSE with PackError.auditFailed.
-const APP_FIX = path.join(
-  import.meta.dir, '..', '..', 'ios', 'FinchApp', 'Tests', 'FinchAppTests', 'Fixtures', 'roundtrip',
-);
 
 /** VACUUM a live exec into a temp file and read its bytes (a self-contained DB). */
 async function dbBytesViaVacuum(x: Exec): Promise<Uint8Array> {
@@ -291,18 +345,19 @@ async function dbBytesViaVacuum(x: Exec): Promise<Uint8Array> {
 }
 
 /** Wrap DB bytes into a `.finch` via the REAL web `buildPack`. A FIXED
- *  `exportedAt` keeps the committed pack bytes deterministic across runs. */
+ *  `exportedAt` and zip entry date keep the pack bytes the same across runs. */
 async function buildFinch(dbBytes: Uint8Array): Promise<Uint8Array> {
   const { bytes } = await buildPack({
     dbBytes,
     attachmentFiles: [],
     meta: { appVersion: '1.0.0', schemaVersion: SCHEMA_VERSION, exportedAt: '2026-06-14T00:00:00Z', rowCounts: {} },
+    entryDate: new Date(FIXTURE_TIME),
   });
   return bytes;
 }
 
-async function writeRoundtripFixtures(): Promise<void> {
-  await fs.mkdir(APP_FIX, { recursive: true });
+async function writeRoundtripFixtures(appFix: string): Promise<void> {
+  await fs.mkdir(appFix, { recursive: true });
 
   // sample.finch — a CLEAN pack (audit passes; loadPack projects + persists).
   {
@@ -318,9 +373,10 @@ async function writeRoundtripFixtures(): Promise<void> {
     await postSimple(x, { ledgerId: 'l1', accountId: 'a1', amount: -25, date: '2026-05-01', description: 'Coffee', categoryId: 'c1', skipRules: true });
     await postSimple(x, { ledgerId: 'l1', accountId: 'a1', amount: -10, date: '2026-05-02', description: 'Lunch', categoryId: 'c1', skipRules: true });
     await postSimple(x, { ledgerId: 'l1', accountId: 'a1', amount: 100, date: '2026-05-03', description: 'Pay', categoryId: 'c1', skipRules: true });
+    await restampSqlNow(x);
     const problems = await auditLedger(x, 'l1', { checkBalances: true });
     if (problems.length) throw new Error(`sample.finch DB is not clean: ${JSON.stringify(problems)}`);
-    await fs.writeFile(path.join(APP_FIX, 'sample.finch'), await buildFinch(await dbBytesViaVacuum(x)));
+    await fs.writeFile(path.join(appFix, 'sample.finch'), await buildFinch(await dbBytesViaVacuum(x)));
     driver.close();
   }
 
@@ -338,9 +394,10 @@ async function writeRoundtripFixtures(): Promise<void> {
     await rawLeg(x, 'p1', 'e1', 'a1', null, -10, -10, 0);
     await rawLeg(x, 'p2', 'e1', null, 'c1', 5, 5, 1);  // sum = -5 → unbalanced
     await seal(x, 'e1');
+    await restampSqlNow(x);
     const problems = await auditLedger(x, 'l1', { checkBalances: true });
     if (!problems.length) throw new Error('dirty.finch DB unexpectedly passed the audit');
-    await fs.writeFile(path.join(APP_FIX, 'dirty.finch'), await buildFinch(await dbBytesViaVacuum(x)));
+    await fs.writeFile(path.join(appFix, 'dirty.finch'), await buildFinch(await dbBytesViaVacuum(x)));
     driver.close();
   }
 }
@@ -662,7 +719,7 @@ async function resolveArgs(x: Exec, args: Record<string, unknown>): Promise<Reco
   return out;
 }
 
-async function writeWriteParityFixture(): Promise<void> {
+async function writeWriteParityFixture(out: string): Promise<void> {
   const driver = await openDb(':memory:');
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
@@ -680,7 +737,7 @@ async function writeWriteParityFixture(): Promise<void> {
     if (code !== step.expectError) throw new Error(`${step.action}: expected ${step.expectError}, got ${code ?? 'success'}`);
   }
   const expected = await canonicalState(x);
-  const dir = path.join(OUT, 'writeparity');
+  const dir = path.join(out, 'writeparity');
   await fs.mkdir(dir, { recursive: true });
   await fs.writeFile(path.join(dir, 'sequence.json'),
     JSON.stringify({ seedSql: SEED_SQL, sequence: WRITE_SEQUENCE, expected }, null, 2) + '\n');
@@ -689,32 +746,46 @@ async function writeWriteParityFixture(): Promise<void> {
 
 /** The ISO 4217 minor-units exceptions table, sorted for byte-stable output.
  *  CurrencyParityTests compares FinchCore's Swift copy against this file. */
-async function writeCurrencyFixture(): Promise<void> {
+async function writeCurrencyFixture(out: string): Promise<void> {
   const { MINOR_UNIT_EXCEPTIONS } = await import('../lib/currency');
   const sorted = Object.fromEntries(
     Object.entries(MINOR_UNIT_EXCEPTIONS).sort(([a], [b]) => a.localeCompare(b)),
   );
-  await fs.writeFile(path.join(OUT, 'currency-minor-units.json'), JSON.stringify(sorted, null, 2) + '\n');
+  await fs.writeFile(path.join(out, 'currency-minor-units.json'), JSON.stringify(sorted, null, 2) + '\n');
 }
 
-async function main(): Promise<void> {
-  await fs.mkdir(OUT, { recursive: true });
-  await writeWriteParityFixture();
-  console.log('  write-parity fixture: sequence.json');
-  await writeCurrencyFixture();
-  console.log('  currency fixture: currency-minor-units.json');
-  const sel = await writeSelectorFixtures();
-  const aud = await writeAuditFixtures();
-  const proj = await writeProjectionFixture();
-  await writeRoundtripFixtures();
-  console.log('  round-trip fixtures: sample.finch + dirty.finch');
-  console.log(`  projection fixture: ${proj} txns`);
+/** Write every fixture under `root` (laid out like the repo). Returns the
+ *  audit codes no recipe tripped; the CLI exits 2 when there are any. */
+export async function exportFixtures(
+  root: string = REPO_ROOT,
+  log: (line: string) => void = console.log,
+): Promise<{ uncoveredAuditCodes: string[] }> {
+  const out = outDirs(root);
+  await fs.mkdir(out.parity, { recursive: true });
+  await deterministic(() => writeWriteParityFixture(out.parity));
+  log('  write-parity fixture: sequence.json');
+  await writeCurrencyFixture(out.parity);
+  log('  currency fixture: currency-minor-units.json');
+  const sel = await writeSelectorFixtures(out.parity);
+  const aud = await deterministic(() => writeAuditFixtures(out.parity));
+  const proj = await deterministic(() => writeProjectionFixture(out.parity));
+  await deterministic(() => writeRoundtripFixtures(out.app));
+  log('  round-trip fixtures: sample.finch + dirty.finch');
+  log(`  projection fixture: ${proj} txns`);
   const allCodes = ['unsealed', 'unbalanced', 'too-few-legs', 'no-account-leg', 'currency-mismatch',
     'cross-ledger', 'base-identity', 'kind-shape', 'trial-balance', 'balance-drift'];
   const missing = allCodes.filter((c) => !aud.covered.has(c));
-  console.log(`export-fixtures: wrote ${sel} selector fixtures + ${aud.count} audit fixtures → ${path.relative(process.cwd(), OUT)}`);
-  console.log(`  audit codes covered: ${[...aud.covered].sort().join(', ')}`);
-  if (missing.length) { console.error(`  !! UNCOVERED audit codes: ${missing.join(', ')}`); process.exit(2); }
+  log(`export-fixtures: wrote ${sel} selector fixtures + ${aud.count} audit fixtures → ${path.relative(process.cwd(), out.parity)}`);
+  log(`  audit codes covered: ${[...aud.covered].sort().join(', ')}`);
+  return { uncoveredAuditCodes: missing };
 }
 
-main().catch((e) => { console.error(e); process.exit(1); });
+if (import.meta.main) {
+  const root = process.argv[2] ? path.resolve(process.argv[2]) : REPO_ROOT;
+  exportFixtures(root).then(({ uncoveredAuditCodes }) => {
+    if (uncoveredAuditCodes.length) {
+      console.error(`  !! UNCOVERED audit codes: ${uncoveredAuditCodes.join(', ')}`);
+      process.exit(2);
+    }
+  }, (e) => { console.error(e); process.exit(1); });
+}
