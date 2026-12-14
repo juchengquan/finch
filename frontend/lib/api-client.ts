@@ -26,14 +26,30 @@ export async function fetchState(): Promise<ProjectedState> {
   return (await res.json()) as ProjectedState;
 }
 
+/** Response header on /api/mutate: how many rows created on iOS a bulk action
+ *  skipped because the web can't change them yet. Absent when none were. */
+export const SKIPPED_LOCKED_HEADER = 'x-finch-skipped-locked';
+
 export async function mutate(action: string, args?: Record<string, unknown>): Promise<ProjectedState> {
+  return (await mutateWithOutcome(action, args)).state;
+}
+
+/** `mutate`, plus how many locked rows the server skipped. */
+export async function mutateWithOutcome(
+  action: string,
+  args?: Record<string, unknown>,
+): Promise<{ state: ProjectedState; skippedLocked: number }> {
   const res = await apiFetch('mutate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action, args }),
   });
   if (!res.ok) throw await responseError(res, `${res.status}`);
-  return (await res.json()) as ProjectedState;
+  const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
+  return {
+    state: (await res.json()) as ProjectedState,
+    skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
+  };
 }
 
 /** The Error a failed API response carries: `{ error: { message, code?, params? } }`

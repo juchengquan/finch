@@ -1,7 +1,8 @@
 import { NextResponse } from 'next/server';
 import { withWrite } from '@/lib/db/core/server';
-import { applyMutation } from '@/lib/db/mutate';
+import { applyMutation, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { SKIPPED_LOCKED_HEADER } from '@/lib/api-client';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -15,6 +16,10 @@ type Body = { action: string; args?: Record<string, unknown> };
 // Errors are `{ error: { message, code?, params? } }` (lib/api-error.ts). A
 // refusal from the engine (an I18nError: unknown action, duplicate, a missing
 // field) is a 400; anything else is a 500.
+//
+// A bulk action that skipped rows created on iOS (lib/db/core/locked-entries.ts)
+// says how many in the SKIPPED_LOCKED_HEADER response header; the body stays the
+// state, the same shape as every other write.
 export async function POST(req: Request) {
   let body: Body;
   try {
@@ -24,8 +29,13 @@ export async function POST(req: Request) {
   }
   if (typeof body?.action !== 'string' || !body.action) return errorMessage('Missing action', 400);
   try {
-    const state = await withWrite((exec) => applyMutation(exec, body.action, body.args ?? {}));
-    return NextResponse.json(state);
+    let outcome: MutationOutcome = { skippedLocked: 0 };
+    const state = await withWrite(async (exec) => {
+      outcome = await applyMutation(exec, body.action, body.args ?? {});
+    });
+    const res = NextResponse.json(state);
+    if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));
+    return res;
   } catch (err) {
     console.error(`POST /api/mutate (${body.action}) failed`, err);
     return errorResponse(err);

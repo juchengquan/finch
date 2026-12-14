@@ -3,7 +3,13 @@
 import { useEffect, useRef } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { SYNC_FAILED_EVENT, applyServerState, type SyncFailedDetail } from '@/lib/store/hydrate';
+import {
+  LOCKED_SKIPPED_EVENT,
+  SYNC_FAILED_EVENT,
+  applyServerState,
+  type LockedSkippedDetail,
+  type SyncFailedDetail,
+} from '@/lib/store/hydrate';
 import { fetchState, mutate } from '@/lib/api-client';
 import { localToday } from '@/lib/local-today';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
@@ -80,15 +86,24 @@ export function StoreHydration() {
       if (!cancelled) sync(true);
     };
 
+    // A bulk change saved, but left alone the rows created on iOS that the web
+    // can't change yet. The server's state already shows them as they were.
+    const onLockedSkipped = (e: Event) => {
+      const { count } = (e as CustomEvent<LockedSkippedDetail>).detail;
+      toast.info(tRef.current('error.locked.skipped', { count }));
+    };
+
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     window.addEventListener(SYNC_FAILED_EVENT, onSyncFailed);
+    window.addEventListener(LOCKED_SKIPPED_EVENT, onLockedSkipped);
 
     return () => {
       cancelled = true;
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);
+      window.removeEventListener(LOCKED_SKIPPED_EVENT, onLockedSkipped);
     };
   }, []);
   return null;

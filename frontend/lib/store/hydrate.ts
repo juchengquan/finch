@@ -29,11 +29,28 @@ export interface SyncFailedDetail {
   error: unknown;
 }
 
+/** Fired on `window` when a bulk mutation saved but left some rows alone
+ *  because they were created on iOS and the web can't change them yet
+ *  (lib/db/core/locked-entries.ts). StoreHydration tells the user how many. */
+export const LOCKED_SKIPPED_EVENT = 'finch:locked-skipped';
+
+export interface LockedSkippedDetail {
+  action: string;
+  count: number;
+}
+
 export function syncMutation(action: string, args?: Record<string, unknown>): void {
   if (typeof window === 'undefined') return;
   void import('@/lib/api-client')
-    .then(({ mutate }) => mutate(action, args))
-    .then((state) => applyServerState(state))
+    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args))
+    .then(({ state, skippedLocked }) => {
+      applyServerState(state);
+      if (skippedLocked > 0) {
+        window.dispatchEvent(
+          new CustomEvent<LockedSkippedDetail>(LOCKED_SKIPPED_EVENT, { detail: { action, count: skippedLocked } }),
+        );
+      }
+    })
     .catch((err) => {
       console.error(`Sync failed (${action})`, err);
       window.dispatchEvent(
