@@ -107,13 +107,23 @@ export async function dumpPack(bytes: Uint8Array): Promise<string> {
   const zip = await JSZip.loadAsync(bytes);
   const names = Object.keys(zip.files).filter((n) => !zip.files[n].dir);
   const lines = [`entries: ${names.join(', ')}`];
+  const dbBytes = await zip.file(PACK_DB_FILENAME)?.async('uint8array');
   for (const name of names) {
     const content = await zip.files[name].async('uint8array');
     if (name === PACK_MANIFEST_FILENAME) {
+      // The DB's sha256 and byte_size change with its bytes, so they aren't
+      // compared as values. Whether they still describe the pack's own DB is:
+      // a pack whose manifest doesn't is one iOS refuses (Pack.swift's
+      // shaMismatch).
       const manifest = JSON.parse(new TextDecoder().decode(content)) as { db?: Record<string, unknown> };
       if (manifest.db) {
+        const { sha256: sha, byte_size: size } = manifest.db;
         delete manifest.db.sha256;
         delete manifest.db.byte_size;
+        lines.push(
+          `db.sha256 matches its DB: ${dbBytes !== undefined && sha === sha256(dbBytes)}`,
+          `db.byte_size matches its DB: ${dbBytes !== undefined && size === dbBytes.length}`,
+        );
       }
       lines.push(`${name}:`, JSON.stringify(manifest, null, 2));
     } else if (name === PACK_DB_FILENAME) {
@@ -134,14 +144,27 @@ export async function comparableContent(file: string): Promise<string> {
   return `sha256 ${sha256(bytes)}\n`;
 }
 
-function firstDifference(a: string, b: string): string {
+/** Where two dumps first differ: the line number, and both versions of that
+ *  line. A long line is cut to a window around its first differing character
+ *  (`…` marks a cut), so a late difference in a long row stays visible. */
+export function firstDifference(a: string, b: string): string {
+  const BEFORE = 60;
+  const AFTER = 100;
   const al = a.split('\n');
   const bl = b.split('\n');
   for (let i = 0; i < Math.max(al.length, bl.length); i++) {
-    if (al[i] !== bl[i]) {
-      const clip = (s: string | undefined) => (s === undefined ? '(nothing)' : s.length > 160 ? s.slice(0, 157) + '...' : s);
-      return `line ${i + 1}: committed ${JSON.stringify(clip(al[i]))}, fresh export ${JSON.stringify(clip(bl[i]))}`;
-    }
+    if (al[i] === bl[i]) continue;
+    const x = al[i] ?? '';
+    const y = bl[i] ?? '';
+    let at = 0;
+    while (at < x.length && at < y.length && x[at] === y[at]) at++;
+    const start = Math.max(0, at - BEFORE);
+    const clip = (s: string | undefined) => {
+      if (s === undefined) return '(nothing)';
+      const end = Math.min(s.length, at + AFTER);
+      return (start > 0 ? '…' : '') + s.slice(start, end) + (end < s.length ? '…' : '');
+    };
+    return `line ${i + 1}: committed ${JSON.stringify(clip(al[i]))}, fresh export ${JSON.stringify(clip(bl[i]))}`;
   }
   return 'differs';
 }

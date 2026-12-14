@@ -34,3 +34,10 @@ test('withIdSource: counting ids keep the shape, then random ids come back, even
   expect(a).not.toMatch(/-0{11}1$/);
   expect(a).not.toBe(newId('p'));
 });
+
+test('withIdSource: nesting throws, and leaves the outer source in place', async () => {
+  await withIdSource(countingIds(0), async () => {
+    await expect(withIdSource(countingIds(0), async () => newId('p'))).rejects.toThrow(/already/);
+    expect(newId('p')).toBe('p-0-000000000001');
+  });
+});

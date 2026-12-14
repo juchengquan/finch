@@ -14,8 +14,10 @@ export function nowIso(): string {
 
 /** Stamp `iso` instead of the wall clock while `fn` runs, then go back to the
  *  wall clock — even when `fn` throws. For the parity-fixture export only; the
- *  app and server never call it. */
+ *  app and server never call it. Nesting throws: an inner call would restore
+ *  the outer time out of order. */
 export async function withFixedClock<T>(iso: string, fn: () => Promise<T>): Promise<T> {
+  if (fixed !== null) throw new Error('withFixedClock: a fixed clock is already active; nesting would leave one set');
   const prev = fixed;
   fixed = new Date(iso).toISOString();
   try {

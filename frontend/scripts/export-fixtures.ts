@@ -73,18 +73,38 @@ const SQL_STAMP = `'${FIXTURE_SQL_TIME}'`;
 /** Run one fixture builder on the fixed clock and a counting id source (the
  *  seams in lib/db/domain/_shared/{clock,ids}.ts), so two exports mint the
  *  same ids and stamps. Each builder counts from 1, so adding a fixture leaves
- *  the others' ids alone. */
-function deterministic<T>(fn: () => Promise<T>): Promise<T> {
-  return withFixedClock(FIXTURE_TIME, () => withIdSource(countingIds(Date.parse(FIXTURE_TIME)), fn));
+ *  the others' ids alone. It also records SQLite's `datetime('now')` as the
+ *  builder starts, which bounds what `restampSqlNow` may rewrite. */
+export async function deterministic<T>(fn: () => Promise<T>): Promise<T> {
+  const probe = await openDb(':memory:');
+  const started = String((probe.prepare("SELECT datetime('now') AS t").all()[0] as { t: string }).t);
+  probe.close();
+  const prev = builderStartedAt;
+  builderStartedAt = started;
+  try {
+    return await withFixedClock(FIXTURE_TIME, () => withIdSource(countingIds(Date.parse(FIXTURE_TIME)), fn));
+  } finally {
+    builderStartedAt = prev;
+  }
 }
+
+/** SQLite's `datetime('now')` when the running builder started; null outside one. */
+let builderStartedAt: string | null = null;
 
 /** `datetime('now')` inside the engine's own SQL can't be handed a clock from
  *  here: ensureSystemCategories' INSERT, and tr_post_balance (plus the
  *  balance refresh) setting `accounts.updated_at`. So before a fixture DB is
- *  written, every `*_at` value in SQLite's `datetime('now')` shape becomes the
- *  fixed time. TS-clock stamps (ISO, with a `T`) are already fixed, and the
- *  export's own seed SQL stamps the fixed time directly, so neither matches. */
-async function restampSqlNow(x: Exec): Promise<void> {
+ *  written, every `*_at` value in SQLite's `datetime('now')` shape written
+ *  since the builder started (at or after `builderStartedAt`) becomes the
+ *  fixed time. A timestamp a fixture sets on purpose (a past
+ *  `last_reconciled_at`, `cleared_at`, …) predates the run and is kept.
+ *  TS-clock stamps (ISO, with a `T`) are already fixed, and the export's own
+ *  seed SQL stamps the fixed time directly, so neither matches. */
+export async function restampSqlNow(x: Exec): Promise<void> {
+  const since = builderStartedAt;
+  if (since === null) {
+    throw new Error('restampSqlNow runs only inside deterministic(), which records when the builder started');
+  }
   const shape = '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9] [0-9][0-9]:[0-9][0-9]:[0-9][0-9]';
   const tables = await x(
     "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%' AND sql NOT LIKE 'CREATE VIRTUAL TABLE%'",
@@ -94,8 +114,8 @@ async function restampSqlNow(x: Exec): Promise<void> {
     for (const c of await x(`PRAGMA table_info("${table}")`)) {
       const col = String(c.name);
       if (!col.endsWith('_at')) continue;
-      await x(`UPDATE "${table}" SET "${col}" = ? WHERE "${col}" GLOB ? AND "${col}" <> ?`,
-        [FIXTURE_SQL_TIME, shape, FIXTURE_SQL_TIME]);
+      await x(`UPDATE "${table}" SET "${col}" = ? WHERE "${col}" GLOB ? AND "${col}" >= ? AND "${col}" <> ?`,
+        [FIXTURE_SQL_TIME, shape, since, FIXTURE_SQL_TIME]);
     }
   }
 }

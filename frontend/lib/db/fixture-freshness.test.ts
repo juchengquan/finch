@@ -6,11 +6,12 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
 import JSZip from 'jszip';
-import { exportFixtures } from '@/scripts/export-fixtures';
+import { exportFixtures, deterministic, restampSqlNow } from '@/scripts/export-fixtures';
 import {
-  FIXTURE_DIRS, REGENERATE_COMMAND, staleFixtures, staleReport,
+  FIXTURE_DIRS, REGENERATE_COMMAND, staleFixtures, staleReport, firstDifference,
 } from '@/scripts/fixture-freshness';
-import { openDb } from '@/lib/db/core/driver';
+import { openDb, execFor } from '@/lib/db/core/driver';
+import { applySchema } from '@/lib/db/core/schema';
 import { buildPack } from '@/lib/db/core/pack';
 
 const quiet = () => {};
@@ -228,4 +229,61 @@ test('the report lists each stale file and the command that regenerates them', (
   expect(report).toContain(`${PARITY}/a.json`);
   expect(report).toContain(`${APP}/sample.finch`);
   expect(report).toContain(REGENERATE_COMMAND);
+});
+
+// A pack whose manifest no longer describes its DB is one iOS refuses
+// (Pack.swift's shaMismatch), so it must not pass as fresh.
+test('a .finch whose inner DB was rewritten under the old manifest is stale', async () => {
+  const root = await copyOfExport('stale-manifest');
+  const f = path.join(root, APP, 'sample.finch');
+  const zip = await JSZip.loadAsync(await fs.readFile(f));
+  const dbFile = `${f}.db.sqlite3`;
+  await fs.writeFile(dbFile, await zip.file('finch.sqlite3')!.async('uint8array'));
+  await editDb(dbFile, [], 1024); // same rows, different bytes
+  const repacked = new JSZip();
+  for (const name of Object.keys(zip.files)) {
+    const bytes = name === 'finch.sqlite3' ? await fs.readFile(dbFile) : await zip.files[name].async('uint8array');
+    repacked.file(name, bytes, { compression: 'DEFLATE', date: new Date('2026-06-14T00:00:00Z') });
+  }
+  await fs.writeFile(f, await repacked.generateAsync({ type: 'uint8array' }));
+  await fs.rm(dbFile, { force: true });
+  const stale = await staleFixtures(root, exported);
+  expect(stale.map((s) => s.path)).toEqual([`${APP}/sample.finch`]);
+  expect(stale[0].why).toContain('matches its DB: false');
+});
+
+test('the failure message shows where a long line differs, not just its start', () => {
+  const head = 'x'.repeat(400);
+  const why = firstDifference(`a\n${head}|committed-end\n`, `a\n${head}|exported-end\n`);
+  expect(why).toContain('line 2');
+  expect(why).toContain('committed-end');
+  expect(why).toContain('exported-end');
+  expect(why).toContain('…');
+  expect(why.length).toBeLessThan(400);
+  // A short line is shown whole, with no ellipsis.
+  expect(firstDifference('one\ntwo\n', 'one\nTWO\n')).toBe('line 2: committed "two", fresh export "TWO"');
+});
+
+// Only stamps written by "now" are restamped; a data timestamp the fixture
+// sets on purpose, even one in datetime('now')'s shape, is kept.
+test('restampSqlNow keeps a deliberate past timestamp and fixes the ones from now', async () => {
+  const kept = await deterministic(async () => {
+    const driver = await openDb(':memory:');
+    const x = execFor(driver);
+    await applySchema(x);
+    await x("INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES ('l1','l1','SGD',0,datetime('now'),datetime('now'))");
+    await x(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,last_reconciled_at,created_at,updated_at)
+             VALUES ('a1','l1','a1','savings','SGD',0,0,1,1,'2026-05-31 09:15:00',datetime('now'),datetime('now'))`);
+    await restampSqlNow(x);
+    const rows = await x('SELECT last_reconciled_at, created_at, updated_at FROM accounts');
+    driver.close();
+    return rows[0];
+  });
+  expect(kept).toEqual({ last_reconciled_at: '2026-05-31 09:15:00', created_at: '2026-06-14 00:00:00', updated_at: '2026-06-14 00:00:00' });
+});
+
+test('restampSqlNow refuses to run outside a deterministic builder', async () => {
+  const driver = await openDb(':memory:');
+  await expect(restampSqlNow(execFor(driver))).rejects.toThrow(/deterministic/);
+  driver.close();
 });

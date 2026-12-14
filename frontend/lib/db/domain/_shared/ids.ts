@@ -30,8 +30,10 @@ export function countingIds(epochMs: number): IdSource {
 
 /** Mint ids from `ids` while `fn` runs, then go back to random ids — even when
  *  `fn` throws. For the parity-fixture export only (scripts/export-fixtures.ts),
- *  which must write the same ids on every run; the app and server never call it. */
+ *  which must write the same ids on every run; the app and server never call it. Nesting
+ *  throws: an inner call would restore the outer source out of order. */
 export async function withIdSource<T>(ids: IdSource, fn: () => Promise<T>): Promise<T> {
+  if (source !== randomIds) throw new Error('withIdSource: an id source is already active; nesting would leave one set');
   const prev = source;
   source = ids;
   try {

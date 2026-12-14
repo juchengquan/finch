@@ -17,3 +17,10 @@ test('withFixedClock: stamps the fixed time, then the wall clock comes back, eve
   expect(nowIso()).not.toBe('2026-06-14T00:00:00.000Z');
   expect(Math.abs(Date.parse(nowIso()) - Date.now())).toBeLessThan(1000);
 });
+
+test('withFixedClock: nesting throws, and leaves the outer time in place', async () => {
+  await withFixedClock('2026-06-14T00:00:00Z', async () => {
+    await expect(withFixedClock('2030-01-01T00:00:00Z', async () => nowIso())).rejects.toThrow(/already/);
+    expect(nowIso()).toBe('2026-06-14T00:00:00.000Z');
+  });
+});
