@@ -165,6 +165,25 @@ test('a fixture DB with the same rows in different bytes is NOT stale', async ()
   expect(await staleFixtures(root, exported)).toEqual([]);
 });
 
+// FTS5's index tables encode the index the way the SQLite build does; merging
+// its segments stands in for another build's encoding of the same rows.
+test('a fixture DB whose full-text index is laid out differently is NOT stale', async () => {
+  const root = await copyOfExport('reindexed-db');
+  const f = path.join(root, PARITY, 'projection', 'projection.sqlite3');
+  const before = await (async () => {
+    const db = await openDb(f);
+    const rows = db.prepare('SELECT id, hex(block) AS b FROM entries_fts_data ORDER BY id').all();
+    db.close();
+    return JSON.stringify(rows);
+  })();
+  await editDb(f, ["INSERT INTO entries_fts(entries_fts) VALUES('optimize')"]);
+  const db = await openDb(f);
+  const after = JSON.stringify(db.prepare('SELECT id, hex(block) AS b FROM entries_fts_data ORDER BY id').all());
+  db.close();
+  expect(after).not.toBe(before);
+  expect(await staleFixtures(root, exported)).toEqual([]);
+});
+
 test('a .finch whose inner DB changed is stale', async () => {
   const root = await copyOfExport('edited-pack');
   await editPack(path.join(root, APP, 'sample.finch'), (db) => editDb(db, ["UPDATE ledgers SET name = 'Household' WHERE id = 'l1'"]));
