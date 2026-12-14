@@ -287,3 +287,32 @@ test('restampSqlNow refuses to run outside a deterministic builder', async () =>
   await expect(restampSqlNow(execFor(driver))).rejects.toThrow(/deterministic/);
   driver.close();
 });
+
+/** Rewrite one field of a pack's manifest `db` block, leaving the DB alone. */
+async function tamperManifest(file: string, field: 'sha256' | 'byte_size', value: unknown): Promise<void> {
+  const zip = await JSZip.loadAsync(await fs.readFile(file));
+  const manifest = JSON.parse(await zip.file('manifest.json')!.async('string'));
+  manifest.db[field] = value;
+  const repacked = new JSZip();
+  for (const name of Object.keys(zip.files)) {
+    const bytes = name === 'manifest.json' ? JSON.stringify(manifest, null, 2) : await zip.files[name].async('uint8array');
+    repacked.file(name, bytes, { compression: 'DEFLATE', date: new Date('2026-06-14T00:00:00Z') });
+  }
+  await fs.writeFile(file, await repacked.generateAsync({ type: 'uint8array' }));
+}
+
+test('a .finch whose manifest sha256 alone is wrong is stale', async () => {
+  const root = await copyOfExport('wrong-sha');
+  await tamperManifest(path.join(root, APP, 'sample.finch'), 'sha256', '0'.repeat(64));
+  const stale = await staleFixtures(root, exported);
+  expect(stale.map((s) => s.path)).toEqual([`${APP}/sample.finch`]);
+  expect(stale[0].why).toContain('db.sha256 matches its DB: false');
+});
+
+test('a .finch whose manifest byte_size alone is wrong is stale', async () => {
+  const root = await copyOfExport('wrong-size');
+  await tamperManifest(path.join(root, APP, 'dirty.finch'), 'byte_size', 1);
+  const stale = await staleFixtures(root, exported);
+  expect(stale.map((s) => s.path)).toEqual([`${APP}/dirty.finch`]);
+  expect(stale[0].why).toContain('db.byte_size matches its DB: false');
+});
