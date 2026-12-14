@@ -43,12 +43,12 @@ Line references are to `origin/feat/frontend` at `2b52347c`.
 | 1 | Files without the fields | No `contract_version`, so the frozen lists may run. The floor is the file's own `schema_version`. Files from before double-entry are recognised by shape, not by version. |
 | 2 | The check | `probe` (read-only, with one recovery open on 776/264/14) then `admit`. It runs before any pragma write, checksum, migration or seed, on open and on every import path, in both engines. |
 | 2 | Refused live file | Protected: never written or migrated, not shown, exportable as-is, replaceable after a copy is kept. Copies of a "needs a newer finch" file don't count toward the cap of 3. |
-| 2 | Old builds | §2.6 states plainly what can't be prevented: an old install opening its own ledger. The new build detects that afterwards (`schema_version < contract_version`), re-runs nothing, re-checks the ledger, and treats its change history as unknown. |
+| 2 | Old builds | §2.6 states plainly what can't be prevented: an old install opening its own ledger, and `"1"` packs that old builds make. Web visits are always detected (`schema_version < contract_version`). iOS visits are detected only under Option A of open question 13. On return, finch re-converges to the current schema, recomputes balances and audits, and runs pending steps only when the audit is clean. |
 | 3 | Stamping | `MAX(current, new)` on all three fields, written only by a completed step or a fresh file. The frozen iOS list stamps `FROZEN_VERSION` once, from step 3. |
 | 4 | Schema text | `contract/schema.sql` builds fresh files only. `contract/baseline.sql` is frozen and hash-pinned. The Swift and TypeScript copies are generated, with a hash check. |
-| 5 | Migration format | SQL by default. Paired Swift + TS steps must produce **byte-equal** dumps on every era fixture, with REALs dumped as host-side IEEE-754 bits. The runner swallows no errors and restores pragmas to their prior values. |
+| 5 | Migration format | SQL by default. Paired Swift + TS steps must produce **byte-equal** dumps on every era fixture: REALs as IEEE-754 bits, text as UTF-8 hex, integers read losslessly. The runner swallows no errors and restores pragmas to their prior values. |
 | 6 | Baseline upgrade | One paired step `B`: add columns → rebuild `entries` → rebuild `categories` → create what's missing → FTS → `pending_kind` repair → shape check → count check → stamp. `foreign_keys` OFF before BEGIN, `legacy_alter_table` ON. It refuses unknown columns in the two rebuilt tables. |
-| 7 | Overwrite warning | `lineage` + `change_count` + `instance_id` (renewed on every import or restore). Ambient writes are marked where they are called, not by action name. |
+| 7 | Overwrite warning | A never-reset count per timeline (`instance_id`, renewed on every import or restore), plus `lineage`: how much of every other timeline the file contains. The verdict is OK when the pack contains at least as much of every timeline as the live file. Ambient writes are marked at the call site; only actions that changed rows count. |
 | 8 | Read support | Projection, `purchaseKey`, every kind-switching reader (listed by grep, each with a fixture), and the interledger audit rule, all before `B` merges. The #872 locks stay. |
 
 ---
@@ -161,11 +161,27 @@ That refusal is in `Pack.swift:115-117` and `pack.ts:201-206`, with the message
 *"Unsupported pack format version 2 (this app understands 1)"*.
 
 New builds read `"1"` and `"2"` (`PACK_FORMAT_VERSIONS = ["1","2"]`). They
-write `"2"` exactly when the database's floor is above `FROZEN_VERSION`, so:
-- Before step 5, every pack stays `"1"`, and builds from before step 3 can
-  still restore them.
-- From step 5, every pack carries a floor of at least `B` and is `"2"`. **No
-  build from before step 3 can import or restore a new backup, on any path.**
+write `"2"` when the database's floor is above `FROZEN_VERSION`, **and for every
+database `probe` doesn't admit**: `needsNewerApp`, `PreDoubleEntry`,
+`Malformed`, or unreadable after the recovery open. So:
+- Before step 5, every pack of an admitted file stays `"1"`, and builds from
+  before step 3 can still restore them.
+- From step 5, every pack **written by a new build** carries a floor of at
+  least `B` and is `"2"`. An old build refuses all of them: new exports,
+  automatic backups, the iCloud folder copy, the web's backup folder, and new
+  builds' kept-copy exports.
+
+**Packs that still reach old builds as `"1"`**, which §2.6 counts among what
+can't be prevented:
+- **A kept copy packed by an old build:** `UnopenedCopies.pack` in a build
+  from before step 3 always writes `"1"`.
+- **An old build's own export of a file it has lowered** (§2.6): a `"1"` pack
+  with the old `schema_version`. Another old build imports it without
+  complaint. This is how a file a new build upgraded can spread between old
+  builds.
+
+A new build importing either kind reads the database's own columns, so the
+floor still holds.
 
 Two cases need no format bump:
 - iOS imports only packs; `Pack.parse` requires a ZIP.
@@ -233,9 +249,29 @@ opening.
 - runs `SELECT count(*) FROM sqlite_master`;
 - closes.
 
-It runs no migration and no finch SQL. The only change it can make to the file
-is the rollback, or WAL recovery, that SQLite would make on any open. It runs at
-most once per probe.
+It runs no migration and no finch SQL. It runs at most once per probe.
+
+**It does change the file**, in the ways SQLite changes a file on any open and
+close, and nothing else:
+- it rolls back a hot journal;
+- it recovers a WAL;
+- **when it is the last connection to close, it checkpoints the `-wal` into
+  the main file.** better-sqlite3 then deletes the `-wal` and `-shm`; bun
+  truncates the `-wal` to 0 bytes (§12.9).
+
+Each of these leaves only committed content. The step-3 tests assert that the
+committed row set is the same before and after a recovery open.
+
+**Busy.** Every probe, recovery and staging connection sets
+`PRAGMA busy_timeout = 5000`, or GRDB's `Configuration.busyMode = .timeout(5)`.
+The connection that holds the lock may be the iOS widget, share extension or
+App Intents process, or another web request.
+- `SQLITE_BUSY` after the timeout is **not** `Malformed`. The probe reports
+  `Busy`.
+- On launch, iOS shows its existing "Couldn't open the finch database" state and
+  retries on the next foreground.
+- An import is refused with *"finch is busy with this ledger. Try again in a
+  moment."*, and nothing changes.
 
 ### 2.2 Where it runs: before anything else, everywhere
 
@@ -244,8 +280,53 @@ most once per probe.
 | iOS launch, `FinchStore.bootstrap` (`FinchStore.swift:163-187`) | opens, runs `Migrations.runAll` | first. `.live` |
 | iOS import, `FinchStore.stage` (`FinchStore+ImportExport.swift:59-79`), which serves file import, Backups restore, kept-copy restore and Force import | parse → extract → open+migrate | manifest pre-check after `Pack.parse`; `probe(.import)` after `Pack.extract`, before `runAll` |
 | web open, `open()` (`server.ts:68-100`) | `applyPragmaBootstrap` → … → `migrate` | first, before `applyPragmaBootstrap` (whose `journal_mode = WAL` writes the header). `.live` |
-| web import, bare `.sqlite3` and `.finch`, and `/api/restore-backup` (all via `validateImportBytes`, `server.ts:323-376`) | `applySchema` → maybe `migrate` → version compare (:353) → checksum (:366-371) | **`probe(.import)` → admit → checksum → staged migration → audit → verdict → snapshot → swap**. The checksum is verified on the file as exported, before any migration. Step `B`'s new columns change `SELECT *`, so a checksum taken after migration rejects every healthy file from before `B` (**measured by the review**, §12.5). The live file is then swapped to the **staged, already migrated** copy, as iOS does, so a failed migration never reaches the live file. |
+| web import, bare `.sqlite3` and `.finch`, and `/api/restore-backup` (all via `validateImportBytes`, `server.ts:323-376`) | `applySchema` → maybe `migrate` → version compare (:353) → checksum (:366-371) | **`probe(.import)` → admit → checksum → staged migration → audit → verdict → snapshot → swap**. The checksum is verified on the file as exported, before any migration. Step `B`'s new columns change `SELECT *`, so a checksum taken after migration rejects every healthy file from before `B` (**measured by the review**, §12.5). The live file is then swapped to the **staged, already migrated** copy, following §2.2.1. |
 | web `importPackBytesLocked` (`server.ts:440`) | `parsePack` | manifest pre-check right after `parsePack` |
+
+#### 2.2.1 The web's staged swap
+
+Today the web validates a throwaway copy, deletes it (`server.ts:376`),
+audits *another* copy written from the original bytes
+(`assertImportAuditClean`, `server.ts:282-310`, with its own connection), and
+then swaps in the **original bytes** (`:414`, `:501`). Under this design
+the file swapped in must be the one that was migrated, audited and judged. So:
+
+1. **One staged file.** The uploaded bytes are written to
+   `<staging>/finch.sqlite3` and kept until the swap, or until a refusal
+   deletes the staging folder. `validateImportBytes` and
+   `assertImportAuditClean` take the staged path, not bytes, and open
+   connections on it. Neither deletes it.
+2. Probe, admit and checksum, then the contract runner, the audit and the
+   verdict (§7.4), **all on that file**.
+3. **Before the swap**:
+   - run `PRAGMA wal_checkpoint(TRUNCATE)` on the last open connection;
+   - **close every connection to the staged file**, including the probe, the
+     audit and the runner;
+   - assert that `<staged>-wal` is absent or 0 bytes, and that there is no
+     `-journal`.
+
+   **Measured** (§12.9): with a second connection still open, the rows live
+   only in the `-wal`, and a copy of the main file alone has `no such table`.
+4. **Copy, then rename on the live volume.** `os.tmpdir()` and `FINCH_DB_DIR`
+   may be on different volumes, where `rename` fails (`EXDEV`). The staged file
+   is **copied** to `${full}.incoming` in the live directory and fsynced. Then
+   the live sidecars (`-wal`, `-shm` **and `-journal`**) are removed, and
+   `rename(${full}.incoming, ${full})` runs. That rename is atomic because both
+   names are on one volume. The attachments folder already uses rename
+   (`server.ts:510`); it gets the same copy fallback on `EXDEV`.
+
+#### 2.2.2 Sidecars include `-journal`
+
+Every list of SQLite sidecars gains `-journal` beside `-wal` and `-shm`:
+- iOS: `atomicSwap` (`FinchStore+ImportExport.swift:158`),
+  `UnopenedCopies.sidecars` (`:293`) and `Pack.dbSidecarSuffixes`
+  (`Pack.swift:25`);
+- web: `removeSidecars` (`server.ts:34-37`).
+
+A stale `-journal` left beside a swapped-in file is a hot journal for a
+**different** database. The next open would roll its pages into the new file,
+which is corruption. Kept copies copy a `-journal` like the other sidecars, so
+the copy can still be recovered. Wire format §4.1's sidecar list gains it too.
 
 ### 2.3 A refused live file: protected and exportable, not displayed
 
@@ -323,10 +404,12 @@ can't see TEMP objects (§12.6). So this design states plainly what it can and
 can't do.
 
 **What it prevents:**
-- **Every import and restore of a new backup into an old build.** Packs are
-  `"2"` (§1.6), and a newer bare `.sqlite3` is refused by old web's own check.
-  This covers the iCloud folder, Backups lists, the web's backup folder, and
-  files sent between devices.
+- **Every import and restore, into an old build, of a backup a new build
+  wrote.** Those packs are `"2"` (§1.6), and a newer bare `.sqlite3` is refused
+  by old web's own check. This covers new exports, the iCloud folder, Backups
+  lists, the web's backup folder, and new builds' kept-copy exports. **It does
+  not cover** a kept copy packed by an old build, or an old build's export of a
+  file it lowered. Both are `"1"` (§1.6).
 - **Re-running a step on a lowered file.** Nothing new reads `schema_version`
   to decide what to run (§3.2, §5.4).
 - **New-but-older builds, step 3 onwards, writing a file they're too old for.**
@@ -340,55 +423,143 @@ a newer build upgraded it. That happens when:
   or Mac.
 
 That old build then opens the ledger normally:
-- **Old web:** `applySchema` (IF NOT EXISTS, so no-op on objects that exist),
-  then `migrate()`, which re-stamps `schema_version` to `2026-10-19`, then
-  normal use.
-- **Old iOS:** GRDB runs any frozen identifier missing from `grdb_migrations`.
-  See the tripwire below.
+- **Old web:** `applySchema` (its old DDL `IF NOT EXISTS`), then `migrate()`,
+  which re-stamps `schema_version` to `2026-10-19`, then normal use. **Every
+  visit by an old web build is detectable.**
+- **Old iOS:** GRDB runs every frozen identifier missing from
+  `grdb_migrations`, and creates that table if it is absent (§12.8). What that
+  means depends on the bookkeeping new iOS leaves behind, which is the owner's
+  choice in §2.6.1.
 
 It shows the ledger with old code and lets you edit it. Its edits are not
 counted (§7), and they follow old rules. Shape-only changes like `B` stay
 compatible with old writers. A later step that adds a rule old writers can break
 must also add an audit check for it (§5.3).
 
+An old build's own DDL (`applySchema` on the web; a re-run
+`baseline-2026-06-14` on iOS) can **bring back** objects a later step renamed or
+dropped. **Measured** (§12.10): with `tr_post_balance` renamed to
+`tr_post_balance_v2` by a later step, an old build's DDL recreates
+`tr_post_balance` beside it, and a −10 posting moves the balance by −20. While
+the old build runs, it shows such balances wrong. When the ledger comes back,
+the lowered recovery below (steps 1–3) removes the resurrected objects and
+recomputes the balances.
+
 If, inside that old build, you restore an old backup, it replaces the ledger.
 Builds from before #870 keep no copy. **Data entered after that backup is then
 gone, and nothing in the file can prevent it.** The protection is procedural:
 don't install a build older than the newest one that has opened the ledger. The
 step-3 issue adds a line saying this to `ios/CLAUDE.md`'s TestFlight notes and
-to `frontend/README.md`.
+to `frontend/README.md` (open question 15).
 
-**The iOS tripwire, which makes an old iOS build's visit detectable:** whenever
-new iOS opens a file with `contract_version` set, it runs
-`DELETE FROM grdb_migrations WHERE identifier = 'baseline-2026-06-14'` (if the
-table exists).
-- Every iOS build ever shipped registers that identifier first, so an old iOS
-  build re-runs it. It applies its old DDL `IF NOT EXISTS`, a no-op on objects
-  that exist, then `ensureMetadataRow`, which lowers `schema_version`. The visit
-  is then visible to `probe`.
-- New iOS never runs the frozen list on such a file (§3.2.3), so the missing
-  identifier is harmless to it.
-- If a later step has dropped an index or column the old DDL names, the re-run
-  fails and old iOS shows its "couldn't upgrade … update finch" message
-  (#862's text, step 0). That is fail-closed.
+#### 2.6.1 iOS bookkeeping for old builds: two options (owner decision, open question 13)
 
-Without the tripwire, an old iOS build on an iOS-made file runs nothing and
-changes no stamp, so its edits would be invisible. The tripwire is engine-local
-bookkeeping, not a change to shared data.
+**Shared by both options:**
+- Whenever new iOS opens a file with `contract_version` set, it makes sure
+  `grdb_migrations` exists (`CREATE TABLE IF NOT EXISTS grdb_migrations
+  (identifier TEXT NOT NULL PRIMARY KEY)`, GRDB's own DDL,
+  `DatabaseMigrator.swift:615`).
+- It fills that table with the frozen identifiers (`INSERT OR IGNORE`).
+- Without this, an old iOS build on a **web-made or freshly created** file
+  would run **all 17** frozen steps: old DDL, data repairs and re-stamps. That
+  is the case round 1's Example 5 missed.
+- GRDB tolerates identifiers it doesn't know (it reads "all ids, even unknown
+  ones", `DatabaseMigrator.swift:627`). So a table filled by a newer build
+  doesn't trouble an older one, as long as the older build doesn't set
+  `eraseDatabaseOnSchemaChange`. FinchStore never sets it.
+- New iOS never runs the frozen list on such a file (§3.2.3), so what the table
+  holds doesn't matter to new iOS.
 
-**What the new build does when the ledger comes back** (`probe` reports
-`lowered`):
-1. It admits on the floor as usual and runs **no** steps again, because
-   `contract_version` is unchanged.
-2. It restores the mirror: `schema_version = contract_version`.
-3. It sets `change_count = NULL` (§7). Old edits weren't counted, so the next
-   import warns.
-4. It runs the full audit before first paint rather than in the background, and
-   publishes the problems.
-5. It tells the user. **What it says is a product decision**; see open
-   question 12. The recommendation is a one-time notice: *"An older version of
-   finch opened this ledger. finch has checked it: no problems found"*, or
-   *"…: N problems — see Settings › Database"*.
+**Option A: a tripwire, so that visits can be seen.**
+- New iOS fills **every frozen id except `baseline-2026-06-14`**. Every iOS
+  build ever shipped registers that id first.
+- An old iOS build therefore re-runs exactly one step. Its old DDL runs
+  `IF NOT EXISTS` (resurrection, handled on return), then `ensureMetadataRow`
+  lowers `schema_version`, and `probe` sees the visit.
+- **Safeguard 1:** new iOS **skips the tripwire, filling the baseline id too,
+  when `PRAGMA foreign_key_check` isn't empty.** GRDB's deferred check counts
+  every violation (`Migration.swift:98`), so on such a file the old build's
+  re-run would always fail.
+- **Safeguard 2:** each contract step declares `old_ddl_safe: true|false`. A
+  test applies every iOS `Schema.ddl` ever shipped (taken from git history),
+  inside a rolled-back transaction, to a file at that step's shape, and must
+  pass for `true`. From the first step that is `false`, new iOS **disarms the
+  tripwire for good**, filling the baseline id, because from then on the old
+  re-run would fail.
+- **The cost.** If the re-run fails anyway, the old build shows its failed-
+  upgrade message:
+  - Builds with #869 (merged 2026-12-14) say *"finch couldn't upgrade your data
+    (…). Don't delete the app, because that erases your data. Restore a backup
+    … or update finch."*
+  - **Every build before 2026-12-14 says *"Database migration failed: …. Restore
+    a backup or reinstall."*** (the text #869 replaced). **Reinstalling deletes
+    the app's data folder, which is where the ledger is. Following that advice
+    erases the ledger.**
+
+  The safeguards remove the two known ways the re-run fails. An unknown way
+  would still show that text.
+
+**Option B: no tripwire; visits by old iOS builds can't be seen.**
+- New iOS fills **every frozen id**, so an old iOS build runs nothing. No DDL is
+  re-run, so nothing is resurrected, no failure can be forced, and no "reinstall"
+  message appears.
+- **The cost:**
+  - The visit leaves no trace, so `probe` never reports `lowered` for it.
+  - Edits the old iOS build made are not counted, so a later import can say
+    "OK" and overwrite them (§7.4).
+  - The audit is not re-run on return.
+- Old *web* visits stay detectable either way.
+
+**Building either:** the code is the same apart from one line, the set inserted
+(all ids, or all but the baseline id), plus Option A's two safeguards. Both use
+the same lowered recovery below.
+
+#### 2.6.2 What the new build does when the ledger comes back (`lowered`)
+
+`probe` reports `lowered` (`schema_version < contract_version`). The ledger is
+admitted on its floor as usual. Then, in this order:
+
+1. **Re-converge to the current schema**, inside one runner-style transaction
+   (FK off before BEGIN, prior pragmas restored):
+   - compute `shapeCheck` against `fingerprint(contract/schema.sql)` for this
+     build's own `SCHEMA_VERSION`, not the baseline;
+   - **drop every trigger and index that isn't in the current schema.** Never
+     a table: the extras allowed by §6.5 are tables, and dropping one would lose
+     data;
+   - create every current-schema object that is missing;
+   - any remaining difference, such as an unknown column in a rebuilt table,
+     aborts the open, as a failed step does (§5.4).
+2. **Recompute cached balances:**
+
+   ```sql
+   UPDATE accounts SET current_balance = ROUND(COALESCE((
+     SELECT SUM(p.amount) FROM postings p JOIN entries e ON e.id = p.entry_id
+      WHERE p.account_id = accounts.id AND e.status = 'confirmed'), 0), 2);
+   ```
+
+   This is the audit's own derived value (`entries.ts:957-965`). Both engines
+   run the same SQL, and the dump tests (§5.3) prove it, so it is not a
+   one-engine repair.
+3. **Run the full audit**, before first paint.
+4. **Only if the audit is clean, run any pending contract steps**
+   (`step.version > contract_version`), then restore the mirror
+   (`schema_version = contract_version`). **While problems remain, no further
+   step runs.**
+   - With no steps pending (the usual case, such as returning to the same
+     build), the ledger opens normally, problems listed.
+   - With steps pending, the ledger is held as in §2.3 (protected, exportable,
+     replaceable, not shown), with the problem list, because this build's code
+     expects the newer shape. The audit runs again on each open, and the steps
+     run once it is clean.
+
+   Fixing problems while held needs a write path. Open question 12 covers what
+   the user is offered.
+5. **The ledger's own change count becomes unknown** (§7.1, NULL), because the
+   old build's edits weren't counted. The next import warns.
+6. **The user is told.** This is a product decision: open question 12.
+
+Steps 1–3 and the audit are shared code, with a fixture in the era corpus (a
+lowered file carrying a resurrected trigger).
 
 ---
 
@@ -454,8 +625,9 @@ bookkeeping, not a change to shared data.
    `contract_version` is NULL**, so on a file at or past `B` the migrator is
    never even built. GRDB creates `grdb_migrations` even when nothing is due,
    so calling it "just in case" would write to the file. On a file at or past
-   `B`, `runAll` instead does the tripwire delete (§2.6), then the contract
-   runner (§5.4).
+   `B`, `runAll` instead fills `grdb_migrations` per the option the owner
+   chooses (§2.6.1), runs the lowered recovery if `probe` reported it
+   (§2.6.2), then runs the contract runner (§5.4).
 
 **Web:** `migrate()` runs the frozen `MIGRATIONS` only when `contract_version`
 is NULL. It then stamps `MAX(…, FROZEN_VERSION)` once (from step 3), then runs
@@ -488,7 +660,7 @@ it.**
 | the web's file | B+1 / B+1 / B+1 | |
 | `probe` on iOS (`SCHEMA_VERSION` B+2) | | floor B+1 ≤ B+2 → admit. `lowered` = (B+1 < B+1) = false |
 | frozen list | | not built: `contract_version` is set |
-| tripwire | | `grdb_migrations` is absent on a web file; nothing to delete |
+| iOS bookkeeping (§2.6.1) | | `grdb_migrations` is created and filled: every frozen id (Option B), or all but the baseline id (Option A) |
 | contract steps > B+1 | B+2 / B+2 / B+2 | step B+2 runs and stamps (S1) |
 | exported | | manifest `pack_format_version "2"`, `schema_version` B+2, `min_reader_version` B+2 |
 | imported on the web at B+1 | | `"2"` parses, floor B+2 > B+1 → **refused**, nothing changes |
@@ -516,7 +688,7 @@ B+2.**
    checks, and stamps → B / B / B.
 5. Steps B+1 and B+2 → B+2 / B+2 / B+2.
 
-The tripwire runs on the next open.
+On this same open, the bookkeeping of §2.6.1 fills `grdb_migrations` after step 5 (the table exists from step 2), so an old iOS build no longer re-runs all 17 steps on this file.
 
 **Example 4, the blocker: the web is rolled back over its own live file.** The
 live file is at B / B / B, and the owner starts a web build from before step 3
@@ -526,24 +698,50 @@ on the same data folder.
    The owner sees the ledger normally and edits it.
 2. The owner redeploys the new web. `probe`: floor B ≤ B+n → admit;
    `lowered` = (2026-10-19 < B) = **true**.
-3. The runner selects steps above `contract_version` B: only the genuinely new
-   ones. **Step `B` is not re-run.** (Keyed off `schema_version`, as in round 1,
-   it would have been: the blocker.) The mirror is restored to the new
-   `contract_version`, `change_count` becomes NULL, the audit runs, and the
-   notice is shown (§2.6).
+3. The lowered recovery (§2.6.2) runs:
+   - re-convergence drops anything the old web's `applySchema` resurrected;
+   - the balances are recomputed;
+   - the audit runs.
+4. If the audit is clean, the runner runs the steps above `contract_version`
+   B, which are only the genuinely new ones. **Step `B` is not re-run.** Keyed
+   off `schema_version`, as in round 1, it would have been: that was the
+   blocker. The mirror is restored and the ledger's own change count becomes
+   unknown. If the audit isn't clean and steps are pending, the ledger is held
+   (§2.6.2, step 4).
+5. The notice is shown (open question 12).
 
 **Example 5: an older build installed over a newer one on the iPhone.** The
-live iOS file is B / B / B, and the new build's tripwire has deleted
-`baseline-2026-06-14`.
-1. The older (pre-step-3) build launches. GRDB re-runs `baseline-2026-06-14`:
-   its own old DDL `IF NOT EXISTS` is a no-op, then `ensureMetadataRow` writes
-   **`2026-10-19` / B / B**.
+live file is B+1 / B+1 / B+1. It may be an iOS-made file, a web-made file the
+iPhone imported, or a fresh one. In every case new iOS has created and filled
+`grdb_migrations` (§2.6.1); before round 2, a web-made or fresh file had no
+table, and an old build would have re-run all 17 frozen steps.
+
+*Option A (tripwire), foreign_key_check empty, step B+1 `old_ddl_safe`:*
+1. The pre-step-3 build launches. GRDB finds only `baseline-2026-06-14`
+   missing and re-runs it.
+   - Its old DDL `IF NOT EXISTS` brings back anything B+1 renamed (§12.10).
+   - Then `ensureMetadataRow` writes **`2026-10-19` / B+1 / B+1**.
+2. The app works normally. Edits are not counted, and while it runs, a
+   resurrected trigger can show wrong balances.
+3. The user reinstalls the new build. `probe` reports `lowered`, and the
+   lowered recovery runs (§2.6.2): resurrected triggers dropped, balances
+   recomputed, audit, then any pending steps. The change count becomes unknown,
+   and the user gets the notice.
+4. *If the re-run had failed* (a cause the safeguards didn't foresee), a build
+   from before 2026-12-14 would have said **"Restore a backup or reinstall"**,
+   and reinstalling erases the ledger (open question 13).
+
+*Option B (no tripwire):*
+1. The old build finds every id present and runs nothing. The stamps stay
+   B+1 / B+1 / B+1.
 2. The app works normally. Edits are not counted.
-3. The user reinstalls the new build. `lowered` is true, and the rest is the
-   same as Example 4, step 3.
-4. **Not protected:** if, in step 1, the user restored an old backup, that
-   build replaced the file. A pre-#870 build keeps no copy, and the edits since
-   that backup are gone (§2.6).
+3. The user reinstalls the new build. `probe` sees nothing (`lowered` is false),
+   so nothing is re-checked, and a later import's verdict can't see the old
+   build's edits.
+
+*Both options:* if, in step 1, the user restored an old backup, that build
+replaced the file. A pre-#870 build keeps no copy, and the edits since that
+backup are gone (§2.6).
 
 ---
 
@@ -676,14 +874,27 @@ for table in sorted(every table except sqlite_% and entries_fts_% shadows):
   for row in SELECT typeof(c1), c1, typeof(c2), c2, … FROM table ORDER BY <primary key, else every column>:
     "R " + join(" ", cell(type, value) for each column in name order)
 cell: 'null'      -> "N"
-      'integer'   -> "I" + decimal
+      'integer'   -> "I" + decimal of the full 64-bit value, read losslessly:
+                     better-sqlite3 .safeIntegers(true), bun:sqlite { safeIntegers: true } (BigInt), Swift Int64
       'real'      -> "F" + 16 lowercase hex digits of the IEEE-754 bit pattern   // JS: DataView.getBigUint64; Swift: Double.bitPattern
-      'text'      -> "S" + JSON string of the UTF-8 text
+      'text'      -> "S" + lowercase hex of the UTF-8 bytes                       // no JSON, no escaping
       'blob'      -> "B" + lowercase hex
-then "FP " + the shape fingerprint of §6.5, as sorted JSON.
+table and column names are ASCII identifiers and are written as they are.
+then "FP " + the shape fingerprint of §6.5, with every string in it hex-encoded the same way.
 ```
 
-JS and Swift give the same bits: `0.1` is `3fb999999999999a` in both.
+Two round-2 measurements (§12.11) fixed this format:
+- **JSON is out.** Swift's `JSONEncoder` writes `attachments/2026/a.jpg` as
+  `"attachments\/2026\/a.jpg"`; JS's `JSON.stringify` doesn't escape `/`. Hex
+  of the UTF-8 bytes has one spelling.
+- **Plain JS numbers are out.** `Number('9007199254740993')` is
+  `9007199254740992`: JS loses integers above 2^53. With `safeIntegers`, bun
+  returns a `bigint` `9007199254740993`. The values the shared tables hold
+  (`sort_order`, `byte_size`, counters) are small today, but the dump must not
+  depend on that.
+
+JS and Swift give the same REAL bits: `0.1` is `3fb999999999999a` in both, and
+`-0.0` is `8000000000000000`.
 
 Other rules for paired steps:
 - **No `catch`** inside either implementation.
@@ -955,97 +1166,141 @@ The step rolls back and the file stays as it was. The failure surfaces as in
 
 ## 7. The overwrite warning
 
-### 7.1 The fields
+### 7.1 The model: a never-reset count per timeline
+
+Round 1 reset a counter on each manual export and compared counts by export id.
+Round 2 showed that an ordinary round trip then warned every time (case I,
+below). The model now counts **per timeline, without ever resetting**, and each
+file carries **how far into every other timeline it already contains**.
+
+A *timeline* is one live file between two replacements. It is identified by
+`instance_id`, which is new on a fresh file and on **every import or restore**.
+It is set on the staged copy just before the swap, and an export never changes
+it.
 
 The fields are added by a contract step in step 6, which raises
-`min_reader_version` (§7.6). They live in the database, and the manifest copies
+`min_reader_version` (§7.6). They live in `db_metadata`, and the manifest copies
 them for display:
 
-| `db_metadata` column | meaning |
+| column | meaning |
 |---|---|
-| `lineage TEXT` | A JSON array, newest first, capped at 32: `[{"id": uuid, "at": ISO}]`. These are the manual exports this file descends from. |
-| `change_count INTEGER` | User changes since the newest lineage entry. **NULL means unknown**: the file is from before step 6, or an old build has visited it (§2.6). |
-| `instance_id TEXT` | This live file's own timeline. A new uuid on a fresh file and on **every import or restore** (set on the staged copy just before the swap). It is never changed by an export. |
+| `instance_id TEXT` | this file's timeline |
+| `change_count INTEGER` | user changes on **this** timeline, from 0, **never reset**. NULL means unknown: the file is from before step 6, or an old build has visited it (§2.6.2) |
+| `lineage TEXT` | JSON object `{ "<instance_id>": <count>, … }` holding, for **other** timelines, how many of their changes this file contains. Entries with count 0 are omitted. A NULL count means "unknown changes of that timeline". At most 256 entries; when over, the smallest counts go first |
 
-The new manifest fields are `export_id`, `export_kind`
-(`"manual" | "automatic" | "as-is"`), `lineage`, `change_count` and
-`instance_id`. `db_metadata` is outside sync (`DownSync.swift:23`) and outside
-the checksum (`checksum.ts:3`).
+`vec(file)` is `lineage` plus `{ instance_id: change_count }` when that count
+isn't 0. That is what the file contains.
 
-### 7.2 What counts as a user change: marked at the call site
+**Export (any kind):** the pack's database is the live file's clone, so it
+carries `vec`. **The live file is untouched by every export**, so "automatic
+backups stay out of the lineage" holds by construction. Manual and automatic
+differ only in the manifest's `export_kind`, which is for display.
 
-The same action is sometimes the user and sometimes the machine.
-`setExchangeRate` is sent both by the manual rate sheet
-(`ManualRateSheet.swift:261`) and by the rate updater, through `applyBatch`
-(`RateAutoUpdater.swift:100`). So the count can't be decided by action name.
+**Import or restore of pack P:**
+1. the verdict (§7.4) runs;
+2. on confirm, the staged copy gets a new `instance_id`, `change_count = 0`,
+   and `lineage = vec(P)`. That carries forward every timeline P contains,
+   including P's own;
+3. the swap.
 
-- Each engine's dispatcher takes an **origin**:
+The replaced live file's own timeline ends there, and anything of it not in P
+is what the warning was about.
+
+`db_metadata` is outside sync (`DownSync.swift:23`) and outside the checksum
+(`checksum.ts:3`).
+
+### 7.2 What counts as a user change
+
+**Marked at the call site, never by action name.** The same action can be the
+user or the machine. `setExchangeRate` is sent by the manual rate sheet
+(`ManualRateSheet.swift:261`) and by the rate updater through `applyBatch`
+(`RateAutoUpdater.swift:100`). `generateDueScheduled` is sent by the **web
+client on every page load** (`components/store-hydration.tsx:53`).
+
+- **Each engine's dispatcher takes an origin**:
   - iOS: `Apply.applyReturningId/Count(…, origin: .user | .ambient)`, threaded
     through `FinchStore.apply`, `applyReturningId` and `applyBatch`;
   - web: `applyMutation(exec, action, args, { origin })`.
-- In the same transaction as the action, the dispatcher runs
-  `UPDATE db_metadata SET change_count = change_count + 1 WHERE id = 1` when the
-  origin is `.user`. NULL stays NULL.
-- **The default is `.user`.** A forgotten marking produces a needless warning,
-  which is safe. The opposite mistake would hide changes.
-- Call sites that pass `.ambient`:
-  - `RateAutoUpdater` (iOS), and the web's rate auto-update if it gains one;
-  - `FinchStore.autoPostDueScheduled`, which uses `Apply.applyAutoPostDue`
-    (`Apply.swift:101`). Its counting is fixed here: it is always ambient, even
-    when a sheet triggers it (`ScheduledSheet.swift:295`), because any device
-    reproduces it;
+- **How the origin crosses `/api/mutate`:**
+  - The request body gains an optional `origin: 'ambient'`. Absent means user.
+  - The client's `mutate()` takes an optional `{ origin }`.
+  - `store-hydration.tsx:53` passes `{ origin: 'ambient' }`.
+  - The route (`app/api/mutate/route.ts:33`) passes it to `applyMutation`.
+  - The server accepts `'ambient'` only for actions in
+    `AMBIENT_CAPABLE = ['generateDueScheduled', 'setExchangeRate']`; anything
+    else is a `400`. A typo can't silence a real user action.
+- **Only actions that changed rows count.** The dispatcher reads
+  `total_changes()` before and after the action, inside the same transaction
+  (iOS: `db.totalChangesCount`; web: `SELECT total_changes()`). It increments
+  `change_count` only when the origin is user **and** the action changed at
+  least one row. A save with nothing changed, or a confirm of an
+  already-confirmed row, doesn't count.
+- **The default is user.** A forgotten marking gives a needless warning, which
+  is safe.
+- **Ambient call sites:**
+  - `RateAutoUpdater`;
+  - `FinchStore.autoPostDueScheduled`, which uses `Apply.applyAutoPostDue`,
+    always ambient: any device reproduces it, including when a sheet triggers
+    it (`ScheduledSheet.swift:295`);
+  - web `generateDueScheduled` on hydration;
   - `rollBudgetsIfDue` and the `pending_kind` refresh;
-  - seeding (`seedMinimalStarter`, `SimulatorDemoSeed`, web `seedDatabase`),
-    migrations, and export stamping.
-- A test on each engine drives each listed call site and asserts the counter
-  didn't move, and drives one user path per action family and asserts it did.
+  - seeding (`seedMinimalStarter`, `SimulatorDemoSeed`, web `seedDatabase`);
+  - migrations, the lowered recovery, and export stamping.
+- **Not counted, and out of scope:** CloudKit replay (`DownSync.ingest`,
+  `DownSync.swift:60`) writes rows directly and bypasses the dispatcher. Sync is
+  hidden (#863), and #861 records that it must carry a protocol version before
+  it returns; uncounted replay belongs to that work.
+- **Tests:** each engine drives every ambient call site and asserts no change,
+  drives a user no-op and asserts no change, and drives one user write per
+  action family and asserts +1.
 
 ### 7.3 Exports, by kind
 
 | kind | who | live file | the exported copy |
 |---|---|---|---|
-| manual | iOS `ExportButton` (`ExportButton.swift:36, 118`), web `/api/export` | new `id`; `lineage = [{id, at}] + lineage` (capped); `change_count = 0`, in one write that doesn't count | the same values, plus its `instance_id`; manifest `export_id = id` |
-| automatic | iOS `AutoBackupManager` (`:120`: the local latest, the iCloud folder, `flush()`); web `autoBackupLocked`, including the safety snapshot (`server.ts:406, 484`) | **untouched** | the live values as they are, including `instance_id`; `export_id = null` |
-| as-is | kept copies; refused live files | untouched | nothing stamped |
+| manual | iOS `ExportButton` (`ExportButton.swift:36, 118`), web `/api/export` | untouched | `vec`, `instance_id`; manifest `export_id = uuid()`, `export_kind = "manual"` |
+| automatic | iOS `AutoBackupManager` (`:120`: the local latest, the iCloud folder, `flush()`); web `autoBackupLocked`, including the safety snapshot (`server.ts:406, 484`) | untouched | the same; `export_kind = "automatic"` |
+| as-is | kept copies; files that aren't admitted | untouched | nothing stamped; whatever the database holds |
 
 ### 7.4 The verdict
 
 ```
-verdict(live, pack) -> OK | Warn(count?, since?)
-  live: 'unopened' | { lineage, changes, instance }     -- 'unopened' covers a refused live file too
-  pack: { lineage, changes, instance } from the staged database after its staged migration;
-        missing columns there = unknown
+verdict(live, pack) -> OK | Warn(count?)
+  live: 'unopened' | file      -- 'unopened' covers a refused or held live file too
+  pack: the staged database, after its staged migration; missing columns there = unknown
 
-  1. live == 'unopened'                                    -> OK   // a copy is kept on replace (§2.3)
-  2. live.lineage == [] and live.changes == 0              -> OK   // fresh install
-  3. live.changes == NULL or pack.lineage unknown          -> Warn()
-  4. head = live.lineage[0]?.id                            // may be nil
-  5. head != nil and head in pack.lineage and live.changes == 0
-                                                           -> OK   // live IS head's state; the pack descends from it
-  6. pack.instance == live.instance and pack.lineage[0]?.id == head and pack.changes != NULL:
-       d = live.changes - pack.changes
-       d == 0 -> OK;  d > 0 -> Warn(count: d, since: pack.exported_at);  d < 0 -> Warn()
-  7. head != nil and head in pack.lineage                  -> Warn(count: live.changes, since: head.at)
-  8.                                                       -> Warn()
+  1. live == 'unopened'                     -> OK      // a copy is kept on replace (§2.3)
+  2. L = vec(live); P = vec(pack)           // either may be 'unknown' (no columns)
+  3. L == {} and live.change_count == 0     -> OK      // nothing on this file that a pack could lack
+  4. L unknown, or live.change_count NULL   -> Warn()
+  5. P unknown                              -> Warn()
+  6. missing = Σ over (k, n) in L:  n == NULL ? ∞ : max(0, n - (P[k] ?? 0))
+                                            // P[k] NULL counts as 0
+  7. missing == 0                           -> OK
+     missing == ∞                           -> Warn()
+     else                                   -> Warn(count: missing)
 ```
 
-Rule 6 is the only rule that compares counts, and only on **one timeline** (the
-same `instance_id`). Counts from two devices that both started at the same
-export can be equal by chance. Round 1's rule compared them anyway; that was
-finding 4.
+The pack is safe exactly when it contains at least as much of **every**
+timeline as the live file does. The count is the number of changes that would
+be lost.
 
-Worked examples (the phone is iOS, the desk is the web):
+The worked examples were checked by a simulation of this model (§12.12, all
+pass). The phone is iOS, the desk is the web, and `{…}` is `vec`. Instances get
+new ids on every import.
 
-| case | live before | pack | verdict |
-|---|---|---|---|
-| A. The phone exports X; the desk imports X, makes 5 edits and exports Y; the phone imports Y. | phone `[X]`, 0, p1 | manual `[Y,X]`, 0, d1 | rule 5 → **OK** |
-| B. The same, but the phone made 3 edits after X. | `[X]`, 3, p1 | manual `[Y,X]`, 0, d1 | rule 7 → **Warn(3, since X)** |
-| C. The phone restores its own automatic backup, taken at `[X]`, 1. | `[X]`, 4, p1 | automatic `[X]`, 1, p1 | rule 6 → **Warn(3)** |
-| **D. Round-1 review case:** the phone exports X (`[X]`, 0, p1). The desk imports X (`[X]`, 0, **d1**: renewed). Both edit: the phone 3, the desk 3. The phone's automatic copy (`[X]`, 3, p1) reaches the desk, which imports it. | desk `[X]`, 3, d1 | automatic `[X]`, 3, p1 | Rule 5: changes ≠ 0. Rule 6: p1 ≠ d1, not compared. Rule 7: X ∈ lineage → **Warn(3, since X)**. Round 1 returned OK here, and the desk's 3 edits were lost. |
-| E. The phone imports an unrelated old pack W. | `[X]`, 0, p1 | manual `[W,V]` | rule 8 → **Warn** |
-| F. A fresh install imports anything. | `[]`, 0 | any | rule 2 → **OK** |
-| G. The first import after step 6, or after an old build's visit. | `[…]`, NULL | any | rule 3 → **Warn** |
-| H. The desk, unchanged since importing X, imports the phone's automatic copy. | `[X]`, 0, d1 | automatic `[X]`, 3, p1 | rule 5 → **OK** (the desk is exactly X; the copy holds X plus 3 changes) |
+| case | steps | verdict on the last import |
+|---|---|---|
+| A | The phone `{}` exports X. The desk imports X, makes 5 edits `{d2:5}` and exports Y. The phone imports Y. | phone `{}` vs `{d2:5}` → rule 3 → **OK** |
+| B | As A, but the phone made 3 edits after X: `{p1:3}`. | `p1`: 3 − 0 → **Warn(3)** |
+| C | The phone `{p1:1}` takes an automatic backup, makes 3 more edits `{p1:4}`, and restores the backup. | `p1`: 4 − 1 → **Warn(3)** |
+| D (round 1) | The phone `{p1:0}` exports X. The desk imports X. Both make 3 edits: phone `{p1:3}`, desk `{d2:3}`. The desk imports the phone's automatic copy `{p1:3}`. | `d2`: 3 − 0 → **Warn(3)** |
+| E | The phone `{p1:2}` imports an unrelated pack `{o1:9}`. | **Warn(2)** |
+| F | A fresh install `{}` imports anything. | rule 3 → **OK** |
+| G | The first import after step 6, or after an old build's visit. | `change_count` NULL → rule 4 → **Warn** |
+| H | The desk imported X `{p1:7}`; since then, the desk `{p1:7, d2:0}` has made no edits and the phone has made 3 more `{p1:10}`. The desk imports the phone's automatic copy. | `p1`: 7 − 10 < 0 → **OK** |
+| **I (round 2)** | The desk `{d1:6}` exports V. The phone imports V `{d1:6, p2:0}` and makes 4 edits `{d1:6, p2:4}`. The desk `{d1:6}` imports the phone's automatic copy (**OK**, H's rule) and becomes `{d1:6, p2:4, d3:0}`. The desk exports Y. The phone imports Y. | phone `{d1:6, p2:4}` vs Y `{d1:6, p2:4}` → **OK**. Round 1's rules gave **Warn(4)** |
+| I′ | As I, but the phone made 2 more edits `{p2:6}` before importing Y. | `p2`: 6 − 4 → **Warn(2)** |
 
 ### 7.5 Where it runs: before `flush()` or replace, on every path
 
@@ -1058,14 +1313,16 @@ automatic safety backup → **renew `instance_id` on the staged copy** → swap.
 | iOS file import (`ImportButton.swift:44`: `flush()` then `loadPack`) | `stagePack` → verdict → confirm → `flush()` → `commitImport`. `loadPack` (`FinchStore+ImportExport.swift:24-48`) splits into those two phases. |
 | iOS Backups restore (`BackupsVC.swift:471`, `SettingsBackupsView.swift:341`) | the same two phases |
 | iOS Force import (`SettingsTab.swift:437-452`, `AboutSettingsVC.swift:215`) | `PendingRejected` keeps the verdict, and one confirmation covers both warnings |
-| iOS kept-copy restore | usually `unopened` → OK; otherwise the copy's own lineage, and unreadable → Warn |
-| web `/api/import`, `.finch` and bare `.sqlite3` | on Warn without `confirmOverwrite=true`: `409 { code: 'import.overwrite', count, since }`, and the staging folder is removed |
+| iOS kept-copy restore | usually `unopened` → OK; otherwise the copy's own `vec`, and unreadable → Warn |
+| web `/api/import`, `.finch` and bare `.sqlite3` | on Warn without `confirmOverwrite=true`: `409 { code: 'import.overwrite', count }`, and the staging folder is removed |
 | web `/api/restore-backup` (`server.ts:544-557`) | the same, with `{ name, confirmOverwrite }`; a legacy `.sqlite3.bak` has no lineage, so it warns |
 
 ### 7.6 The step-6 version bump
 
-The lineage columns raise `min_reader_version`. An older build would never
-count a change, and the warning would silently stop protecting anything.
+The step that adds `instance_id`, `change_count` and `lineage` raises
+`min_reader_version`. An older build would never count a change, and would
+neither renew `instance_id` nor carry the lineage forward on import, so the
+warning would silently stop protecting anything.
 
 ---
 
@@ -1165,10 +1422,16 @@ can *write* that kind, with parity tests. From `B` on:
 
 ## 10. Open questions, with recommendations
 
-*New or widened since round 1 are marked.*
+*Marked when new or widened in round 1 (R1) or round 2 (R2).* Questions 12 and
+13 go to the owner now.
 
-1. **"Opens read-only" means protected and exportable, not displayed (§2.3).**
-   *Recommend:* confirm. *(Widened)* Two consequences the owner should see:
+1. *(R1, R2)* **"Opens read-only" means protected and exportable, not
+   displayed (§2.3).** *Recommend:* confirm, and **amend D6's wording in the
+   decision doc** (`plans/2026-12-14-web-resumes-contract-first.md`, Versions §6)
+   from "opens it read-only" to "keeps it unchanged, not shown, and exportable".
+   That amendment is not made here: it waits for the owner.
+
+   Two consequences the owner should see:
    - **Old builds do display a too-new file.** A build from before step 3
      can't refuse (§2.6), so "not displayed" holds only for checking builds.
    - **A viewable mode would need a second field,** `min_writer_version`, added
@@ -1178,7 +1441,7 @@ can *write* that kind, with parity tests. From `B` on:
    package root. The format fixtures go in `contract/fixtures/`.
 3. **"Proven safe for older apps by a fixture" (D6).** *Recommend:* every step
    raises the floor for now.
-4. *(Widened)* **How interledger rows count.**
+4. *(R1)* **How interledger rows count.**
    - Both engines count an interledger half as income or expense in
      `monthlyCashflow`.
    - Both count it as spending in `budgetProgress` when the budget matches its
@@ -1191,43 +1454,120 @@ can *write* that kind, with parity tests. From `B` on:
 5. **`BASELINE_VERSION`.** *Recommend:* UTC midnight of the day step 5's PR is
    opened.
 6. **The first import after step 6 always warns.** *Recommend:* accept.
-7. *(Widened)* **GRDB fails a frozen migration on any foreign key violation
+7. *(R1, R2)* **GRDB fails a frozen migration on any foreign key violation
    already in the file** (`Migration.swift:98`), while the web counts only new
-   ones. This now also covers the old-iOS tripwire re-run (§2.6): on such a
-   file, the old build shows its "couldn't upgrade" message instead of opening.
-   That is fail-closed, but the user can't open the ledger in the old build.
-   *Recommend:* leave it. The era corpus shows whether any real backup trips it.
+   ones.
+   - **What it does to a file from before `B`:** iOS can't upgrade it, and
+     shows "couldn't upgrade".
+   - **The workaround for that file: open it on the web first.** Import it on
+     the web, which runs step `B` and counts only new breakage, export it, and
+     import that on iOS. The file then has `contract_version`, so iOS skips the
+     frozen list entirely (§3.2.3). The step-3 issue puts this into the
+     "couldn't upgrade" help text.
+   - **Option A's tripwire skips itself** on such files (§2.6.1, safeguard 1).
+
+   *Recommend:* leave GRDB's behaviour as it is. The era corpus shows whether
+   any real backup trips it.
 8. **D4's "fixed baseline version" is read as `FROZEN_VERSION`** stamped once
    (§3.2). *Recommend:* confirm.
 9. **Step 7 (translation copy) ordering.** *Recommend:* first, or in parallel.
-10. *(Widened)* **How strict the shape check is (§6.5).** *Recommend:* strict on
+10. *(R1)* **How strict the shape check is (§6.5).** *Recommend:* strict on
     baseline objects, strict on unknown columns in `entries` and `categories`
     (the rebuild would drop them), lenient on extras elsewhere. Real-backup
     failures get explicit convergence operations, never a looser check. The
-    history check found only the two CHECK lists differing in those tables, so
-    the strictness is expected to cost nothing on known files.
-11. *(New)* **Kept copies of a "needs a newer finch" file are exempt from the
-    cap of 3 (§2.3).** This changes the owner's 2026-12-14 rule for that one
-    kind of copy, and those copies then pile up until deleted. *Recommend:*
-    exempt them, since each is the user's newest data. The Backups list shows
-    them with a "needs a newer finch" label, and they can still be deleted.
-12. *(New, product)* **What the user sees after an old build visited the
-    ledger (§2.6, step 5).** *Recommend:* a one-time notice after the audit
-    finishes: *"An older version of finch opened this ledger. finch has checked
-    it: no problems found"*, or *"…: N problems — see Settings › Database"*.
-    The next import also warns (rule 3).
+    history check found only the two CHECK lists differing in those tables. The
+    lowered recovery (§2.6.2) drops extra *triggers and indexes*, but never
+    tables.
+11. *(R1)* **Kept copies of a "needs a newer finch" file are exempt from the cap
+    of 3 (§2.3).** This changes the owner's 2026-12-14 rule for that one kind of
+    copy. *Recommend:* exempt them, since each is the user's newest data. They
+    are labelled in the Backups list and can still be deleted.
+12. *(R1, R2, product: for the owner)* **What you see when finch gets back a
+    ledger that an older version of finch opened in the meantime.**
 
-    The alternatives:
-    - say nothing: the audit indicator alone;
-    - refuse the file until the user confirms: safer, but it blocks the ledger
-      over a visit that is usually harmless.
-13. *(New, product)* **The procedural rule in §2.6** ("don't install an older
-    build than the newest that has opened the ledger") is the only protection
-    against an old build restoring over newer data. *Recommend:* accept it as a
-    documented rule. A technical guard isn't possible (§12.6).
-14. *(New)* **Step `B`'s launch time on the iPhone (§6.7, item 3).**
+    This happens when an older finch, from before the version checks, opens a
+    ledger that a newer finch already upgraded. The web case is a server rolled
+    back to old code. The iPhone/Mac case is an older build installed over a
+    newer one, and finch only notices it there under Option A of question 13.
+    On its return, finch first re-checks the ledger: it removes anything the old
+    version brought back, recomputes account balances and runs the full
+    integrity check. Then:
+    - **(a) The check is clean.** The ledger opens. *Recommend:* a one-time
+      notice: *"An older version of finch opened this ledger. finch has checked
+      it and found no problems."*
+    - **(b) The check finds problems, and nothing is waiting to be upgraded.**
+      The ledger opens. *Recommend:* a one-time notice: *"An older version of
+      finch opened this ledger. finch found N problems: see Settings ›
+      Database."*
+    - **(c) The check finds problems, and an upgrade is waiting.** finch won't
+      upgrade a ledger with problems, and its screens expect the upgraded
+      shape. *Recommend:* hold the ledger as for a too-new file: not shown,
+      exportable, replaceable after a copy is kept. The message: *"An older
+      version of finch changed this ledger, and finch found N problems it must
+      not upgrade over. Restore a backup, or export a copy to keep it."*
+
+    In all three cases, the next import asks before overwriting, because
+    changes made in the older version weren't counted.
+
+    Alternatives the owner may prefer:
+    - for (a) and (b), say nothing and leave only the problem count in
+      Settings; or ask for confirmation before the ledger opens;
+    - for (c), open it anyway at the old shape (risky: the screens expect the
+      new shape), or upgrade it anyway (risky: the upgrade's own checks may fail
+      halfway on problem data).
+13. *(R2, product: for the owner)* **Should finch notice when an older iPhone or
+    Mac build has opened the ledger?** (§2.6.1)
+
+    If an older finch, from before the version checks, is installed over a newer
+    one on the iPhone or Mac, it opens the ledger and lets you edit it. An older
+    *web* finch always leaves a trace finch can see. On iOS, finch only sees the
+    visit if it arranges it in advance. Both options are fully specified and
+    differ by one line plus two safeguards, so either can be built.
+    - **Option A: a tripwire; visits are visible.**
+      - *How:* finch leaves one of its first setup steps marked "not done".
+        Every older iOS build re-runs that step, which leaves a trace.
+      - *Gains:* back in the new finch, the ledger is re-checked (question 12):
+        anything the old version brought back is removed and balances are
+        recomputed. A later import asks before overwriting the edits made in
+        the old version.
+      - *Costs:*
+        - While you use the old version, balances can show wrong if a later
+          upgrade renamed something the old version relies on. Measured: one
+          −10 posting moved a balance by −20. finch fixes it on return.
+        - If the re-run step fails for a reason the safeguards don't foresee,
+          the old version shows its upgrade-failed message. **Every finch built
+          before 14 December 2026 says *"Database migration failed: … Restore a
+          backup or reinstall."* Reinstalling deletes the app's data, and with
+          it the ledger.** Builds from 14 December say "Don't delete the app"
+          instead.
+        - Two safeguards remove the two known ways the step fails: the tripwire
+          is skipped when the ledger already has broken links, and it is
+          switched off for good once an upgrade would make the old step fail.
+    - **Option B: no tripwire; iOS visits are invisible.**
+      - *How:* finch marks every setup step done, so an older iOS build runs
+        nothing.
+      - *Gains:* nothing is brought back, no failure can be forced, and no
+        "reinstall" message can appear.
+      - *Costs:* the visit leaves no trace. Back in the new finch, the ledger
+        isn't re-checked, and a later import can overwrite the edits made in the
+        older version **without asking**.
+
+    *Recommend:* **Option B now.** The harm it allows is lost edits after a
+    rare downgrade, and only when an import follows. The harm Option A risks is
+    the whole ledger, if the user follows the old message's advice to reinstall.
+
+    Revisit Option A once no build from before 14 December 2026 can be
+    installed. TestFlight builds expire 90 days after upload, so for TestFlight
+    that is about mid-March 2027. A dev build from an old checkout can still be
+    installed at any time, which is why question 15's rule stays either way.
+14. *(R1)* **Step `B`'s launch time on the iPhone (§6.7, item 3).**
     *Recommend:* measure first. Add a progress view only if the largest real
     backup takes more than about 2 s.
+15. *(R1, renumbered from 13)* **The procedural rule in §2.6** ("don't install
+    or run a build older than the newest one that has opened the ledger") is the
+    only protection against an old build restoring an old backup over newer
+    data. *Recommend:* accept it as a documented rule. A technical guard isn't
+    possible (§12.6).
 
 ---
 
@@ -1247,8 +1587,10 @@ In order. Each merges before the next unless noted.
      `.noLedger` (§2.4).
    - S3 never-lower; **the frozen iOS list's stamp-once (§3.2.1)**; S6; S7.
    - **Readers accept pack format `"2"`**, and the optional manifest fields.
-   - The `lowered` handling of §2.6 (it can't trigger until step 5, but it ships
-     here so that every checking build has it).
+   - **The web's staged swap (§2.2.1)** and `-journal` in every sidecar list
+     (§2.2.2).
+   - The probe's `busy_timeout` and `Busy` state (§2.1.1).
+   - As-is exports of files that aren't admitted write pack format `"2"` (§1.6).
    - The §9 doc lines; new copy with zh.
    - Fixtures:
      - a file at `FROZEN_VERSION`+1;
@@ -1256,7 +1598,8 @@ In order. Each merges before the next unless noted.
      - a malformed file;
      - a hot journal;
      - an empty pack;
-     - a `lowered` file.
+     - a staged file whose rows are only in its `-wal`;
+     - a stale `-journal` beside the live file.
    - **Done = installed on iPhone, Mac and web, confirmed by the owner (§2.5).**
 3. **`contract/` folder and stamping (step 4).**
    - `contract/` (§8.1): `schema.sql` = `baseline.sql` = today's iOS shape, with
@@ -1280,18 +1623,28 @@ In order. Each merges before the next unless noted.
      byte-equal dumps (§5.3, §6.7), plus owner-supplied real backups.
    - The device timing (open question 14).
    - Remove `applySchema` on existing files.
-   - The frozen-list gate keyed on `contract_version`, and the iOS tripwire.
+   - The frozen-list gate keyed on `contract_version`.
+   - The iOS bookkeeping per the owner's answer to open question 13 (§2.6.1):
+     Option A with both safeguards and `old_ddl_safe` per step, or Option B.
+   - **The lowered recovery (§2.6.2)**: re-converge to the current schema
+     (dropping extra triggers and indexes), recompute balances, audit, run
+     pending steps only when clean, the held state, and the notice of open
+     question 12. Fixtures: a lowered file with a resurrected trigger, and one
+     with a pending step plus problems. (Nothing can be lowered before `B`
+     exists, so this ships here.)
    - **Writers emit pack format `"2"`.**
    - The web builds from the contract.
    - The locks simplified.
    - **Gate: issue 2 installed everywhere.** Depends on 3 and 4.
 6. **Overwrite warning (step 6).**
-   - Contract step `B+n` adding `lineage`, `change_count` and `instance_id`, and
-     raising the floor.
-   - Origin threading and call-site marking (§7.2).
-   - Export kinds; the verdict (§7.4) with examples A–H as tests; the two-phase
-     import on every path.
-   - The `change_count = NULL` part of §2.6's `lowered` handling.
+   - Contract step `B+n` adding `instance_id`, the never-reset `change_count`
+     and `lineage` (§7.1), and raising the floor.
+   - Origin threading, including the `/api/mutate` `origin` field with
+     `AMBIENT_CAPABLE`; call-site marking; counting only actions that changed
+     rows (§7.2).
+   - The verdict (§7.4) with examples A–I′ as tests on both engines; the
+     two-phase import on every path; `instance_id` renewed on the staged copy.
+   - The `change_count = NULL` part of the lowered recovery (§2.6.2, step 5).
    - New copy with zh.
    - Depends on 5.
 
@@ -1404,21 +1757,78 @@ Hence the §5.3 format.
 
 ### 12.8 Not run
 
-No iOS or GRDB code was run. GRDB's foreign key handling (7.11.0,
-`Migration.swift:28-110`: `.deferred` turns `foreign_keys` OFF before its
-transaction and checks every violation at the end) and its creation of
-`grdb_migrations` were read from source.
+No iOS or GRDB code was run. The following were read from GRDB 7.11.0's
+source:
+- **Foreign keys** (`Migration.swift:28-110`): `.deferred` turns
+  `foreign_keys` OFF before its transaction and checks every violation at the
+  end.
+- **`grdb_migrations`** (`DatabaseMigrator.swift:615`): it is created on every
+  `migrate` call, even when nothing is due.
+- **Unknown identifiers are tolerated** (`:627`, "All ids, even unknown ones").
+  Only `hasSchemaChanges` treats them as a change, and that matters only with
+  `eraseDatabaseOnSchemaChange`, which FinchStore never sets.
+
+Builds from before step 3 may pin older GRDB versions. The step-5 issue checks
+these two behaviours against every GRDB version in `ios/Package.resolved`'s
+history.
+
+### 12.9 Round 2: what the web's swap copies
+
+From the reviewer's script, rerun in our own temp folder: a WAL file has 500
+rows written, and a second connection is still open when the writer closes.
+- **The rows sit only in the `-wal`** (2,080,632 bytes). A copy of the main
+  file alone fails with `no such table: t`, on both runtimes.
+- **After the last connection closes**, a copy of the main file sees all 500
+  rows.
+- **What is left behind differs:** bun leaves a 0-byte `-wal` and the `-shm`;
+  better-sqlite3 removes both.
+
+So §2.2.1's assertion is "absent or 0 bytes", after `wal_checkpoint(TRUNCATE)`
+and after closing every connection.
+
+### 12.10 Round 2: an old build's DDL brings a renamed trigger back
+
+From the reviewer's script, rerun in our own temp folder: a later step renames
+`tr_post_balance` to `tr_post_balance_v2`, and one −10 posting gives a balance
+of −10. Then the old DDL runs (`CREATE … IF NOT EXISTS`, as an old build's
+`baseline-2026-06-14` or `applySchema` would). Afterwards:
+- both `tr_post_balance_v2` and `tr_post_balance` exist;
+- a second −10 posting gives **−30, where −20 is correct.**
+
+Hence §2.6.2's re-convergence (drop the triggers and indexes that aren't in the
+current schema) and the balance recompute.
+
+### 12.11 Round 2: what breaks a JSON dump
+
+- **Escaping:** Swift's `JSONEncoder` encodes `["attachments/2026/a.jpg"]` as
+  `["attachments\/2026\/a.jpg"]`, and JS's `JSON.stringify` doesn't escape `/`.
+- **Large integers:** JS `Number('9007199254740993')` is `9007199254740992`.
+  bun:sqlite with `{ safeIntegers: true }` returns the `bigint`
+  `9007199254740993`.
+- **Negative zero:** `-0.0` has the bits `8000000000000000`, so the bit dump
+  keeps the sign.
+
+### 12.12 Round 2: the overwrite model, simulated
+
+A script models §7.1 and §7.4: a timeline per instance, never reset; `lineage`
+carried forward on import; a new instance on each import; exports leaving the
+live file untouched. It runs cases A, B, C, D, E, F, H, I (both of its imports)
+and I′. **Every case gives its expected verdict**, including the round-2 round
+trip I, which is OK twice (round 1's rules: Warn(4)), and I′, which is Warn(2).
+G (unknown) is the NULL rule, so it isn't simulated.
 
 ---
 
-## 13. Review round 1 (adversarial): findings and resolutions
+## 13. Adversarial reviews: findings and resolutions
+
+### Round 1
 
 | # | finding | resolution |
 |---|---|---|
 | Blocker | Old builds lower `schema_version`, and the gate and runner keyed off it, so steps re-run | `contract_version`, written only by new builds, decides what runs (§1.1, §3.2, §5.4). `schema_version` becomes a mirror. `lowered` is detected and handled (§2.1, §2.6). Pack format `"2"` (§1.6). What can't be protected is stated plainly (§2.6), with open questions 12 and 13. The worked examples cover it (§3.3, Examples 1, 2, 4 and 5). |
 | 2 | A read-only probe fails on a hot journal; a missing file; `Fresh` on import | One recovery open on 776/264/14 (§2.1.1), reproduced in §12.1. Missing → `Fresh` for the live file, `.noLedger` for an import (§2.1, §2.4). |
 | 3 | The web checksum must be checked before staged migration | The order in §2.2. Web imports swap in the staged, migrated copy. |
-| 4 | The overwrite verdict passes phone → desk → both edit → automatic copy | `instance_id`, renewed on import and restore; counts compared only on one timeline (§7.4 rule 6). Case D is worked, plus H. |
+| 4 | The overwrite verdict passes phone → desk → both edit → automatic copy | `instance_id`, renewed on import and restore. Case D is worked, plus H. *(Round 2 replaced the counting rule; see its finding 5.)* |
 | 5 | Ambient writes can't be told apart by action name; `applyAutoPostDue` miscounted | An origin passed at the call site, defaulting to `.user`. `setExchangeRate` is marked per site. `applyAutoPostDue` is always ambient (§7.2). |
 | 6 | No integer era in `db_metadata` | The class is dropped. Pre-double-entry files are detected by shape in both engines (§1.2, §2.1). |
 | 7 | §8.2 misses `budgetProgress`, `selectTransfers`, `isSpend` | Added, with the full grep list and a fixture per site (§8.2). Open question 4 widened to budgets and transfers. |
@@ -1436,3 +1846,24 @@ transaction and checks every violation at the end) and its creation of
 | note | The era corpus runs the whole new open path | §6.7 item 1. |
 | note | The review-backlog skip | §3.2. |
 | note | Update §11 | §11 reordered: step 3 gains the probe recovery, the checksum order, stamp-once, format-`"2"` reading and `lowered` handling. Step 4 gains the dump harness. Step 5 gains format-`"2"` writing, the tripwire and device timing. |
+
+### Round 2
+
+No blocker. The reviewer confirmed that old builds can't touch
+`contract_version` (every write to `db_metadata` names its columns), and that
+pack format `"2"` is refused at parse on every old pack path.
+
+| # | finding | resolution |
+|---|---|---|
+| 1 | The tripwire. A re-run baseline brings back renamed objects (a duplicate `tr_post_balance` double-counts, §12.10). Builds from before #862/#869 say "reinstall". Existing FK violations force a failure. Example 5 missed web-made and fresh files. | Lowered recovery: `shapeCheck` against the **current** schema, drop extra triggers and indexes (never tables), create missing objects, recompute balances (§2.6.2). iOS always creates and fills `grdb_migrations` (§2.6.1). The keep-vs-drop choice goes to the owner as open question 13, with both options specified: A (all ids but the baseline, skipped when `foreign_key_check` isn't empty, disarmed by the first step that isn't `old_ddl_safe`) and B (all ids). The "reinstall" consequence is spelled out, with the exact text from before 2026-12-14 (`8c0f358b`). §2.6 no longer claims every failure shows #862's text. Example 5 is rewritten for both options. |
+| 2 | The lowered recovery must re-converge and audit before running pending steps | The order in §2.6.2: re-converge → recompute → audit → pending steps only when clean, otherwise held. Examples 4 and 5 follow it. |
+| 3 | The web staged swap: checkpoint, every connection closed, no `-wal`, keep the staged file, audit and decide on it, copy across volumes | §2.2.1, measured in §12.9 (bun leaves a 0-byte `-wal`, so the assertion is "absent or empty"). |
+| 4 | `generateDueScheduled` on every web page load counts as a user change | Marked ambient at `store-hydration.tsx:53`. The origin crosses `/api/mutate` in the body, accepted only for `AMBIENT_CAPABLE` actions. Only actions that changed rows (`total_changes()`) count (§7.2). |
+| 5 | A round trip warns every time | A never-reset count per instance, with `lineage` carrying how much of every other timeline the file contains. The verdict checks that the pack contains at least as much of every timeline (§7.1, §7.4). A–I′ are re-walked and simulated (§12.12). |
+| 6 | The byte-equal dump: Swift escapes `/`, and JS loses integers above 2^53 | Text as UTF-8 hex, integers read losslessly (`safeIntegers` or BigInt; Int64 in Swift), REALs as bits (§5.3, §12.11). |
+| note | "On any path" was overstated | §1.6 and §2.6 list the `"1"` packs that still reach old builds: kept copies packed by an old build, and old builds' exports of a lowered file. |
+| note | The recovery open checkpoints; `SQLITE_BUSY` | Both stated, with `busy_timeout` 5 s and a `Busy` probe state (§2.1.1). |
+| note | `-journal` in the sidecar lists | §2.2.2, every list on both engines. |
+| note | Every class that isn't admitted exports as `"2"` | §1.6. |
+| note | CloudKit replay goes uncounted | Noted in §7.2. The coordinator records it on #861. |
+| note | Restore the round-1 additions to Q1 and Q7 | Q1: amend D6's wording, once the owner confirms. Q7: open the stuck file on the web first. |
