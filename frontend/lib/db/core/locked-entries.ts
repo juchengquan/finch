@@ -69,7 +69,8 @@ export async function assertEntryUnlocked(exec: Exec, id: string): Promise<void>
 
 /** Deleting a ledger deletes its half of every cross-ledger transfer and orphans
  *  the partner in the other ledger. Split purchases live in one ledger, so they
- *  go together and don't block it. */
+ *  go together and don't block it. iOS refuses the same ledgers, for the same
+ *  reason (#874, `Ledgers.deleteRefusal` in ios/FinchCore). */
 export async function assertLedgerDeletable(exec: Exec, ledgerId: string): Promise<void> {
   const rows = await exec(
     "SELECT 1 FROM entries WHERE ledger_id = ? AND kind = 'interledger' LIMIT 1",
