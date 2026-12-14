@@ -101,6 +101,8 @@ my-ledger.finch       (ZIP container; .finch extension)
   streaming reader can validate before pulling files), then the DB, then
   attachments grouped by transaction.
 
+> **Later addition (#875, 2026-12-14):** iOS/macOS kept-copy exports may add `finch.sqlite3-wal`/`-shm` entries outside the manifest and write `schema_version: "unknown"`, `row_counts: {}`. See `plans/ios-macos/IOS_MACOS_WIRE_FORMAT.md` §4.1/§4.2.
+
 ## 3. Manifest schema
 
 ```jsonc
