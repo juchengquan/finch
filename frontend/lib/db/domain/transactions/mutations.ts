@@ -26,9 +26,10 @@ import {
   type LegInput,
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
+import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
 import { r2 } from '@/lib/round';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
 
@@ -210,11 +211,19 @@ export const handlers = {
     const cats = new Set<string>();
     if (categoryId) cats.add(categoryId);
     let earliest = '';
+    // An entry id, not a count: a posting id and its entry id name the same row.
+    const skippedLocked = new Set<string>();
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
       if (!ref) continue;
       const { entryId } = ref;
+      // Created on iOS and not yet changeable here (core/locked-entries.ts):
+      // skip it and count it, so the batch still applies to the rest.
+      if (await isEntryLocked(exec, entryId)) {
+        skippedLocked.add(entryId);
+        continue;
+      }
 
       const [entry] = await exec('SELECT date, kind FROM entries WHERE id = ?', [entryId]);
       if (!entry) continue;
@@ -271,7 +280,7 @@ export const handlers = {
     if (cats.size > 0 && earliest) {
       await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [] }, earliest);
     }
-    return;
+    return { skippedLocked: skippedLocked.size };
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
     const id = str(args.id);

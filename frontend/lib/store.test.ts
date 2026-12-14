@@ -6,6 +6,12 @@ const mutateMock = mock(async () => {
 
 mock.module('@/lib/api-client', () => ({
   mutate: mutateMock,
+  // syncMutation calls this one; it reports through mutateMock so the
+  // assertions below stay about what was sent.
+  mutateWithOutcome: async (action: string, args?: Record<string, unknown>) => ({
+    state: await (mutateMock as (a: string, b?: Record<string, unknown>) => Promise<unknown>)(action, args),
+    skippedLocked: 0,
+  }),
   fetchState: mock(async () => ({})),
   fetchDbInfo: mock(async () => ({})),
   uploadAttachment: mock(async () => ({})),
@@ -14,7 +20,7 @@ mock.module('@/lib/api-client', () => ({
 
 // `syncMutation` short-circuits when `typeof window === 'undefined'`, so
 // install a window-shaped object before exercising the action.
-(globalThis as { window?: unknown }).window = {};
+(globalThis as { window?: unknown }).window = new EventTarget();
 
 const { useFinanceStore } = await import('@/lib/store');
 
