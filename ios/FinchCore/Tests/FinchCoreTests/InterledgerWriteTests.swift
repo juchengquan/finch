@@ -246,6 +246,31 @@ final class InterledgerWriteTests: XCTestCase {
         let problems = try Audit.run(on: q)
         XCTAssertTrue(problems.isEmpty,
                       "an orphaned half is a legitimate state, not corruption: \(problems)")
+        // Still a transfer this ledger holds, so it still blocks deleting Personal;
+        // deleting the row (which takes just itself) clears the way.
+        try q.read { db in
+            let refusal = try Ledgers.deleteRefusal(db, ledgerId: "personal")
+            XCTAssertEqual(refusal?.code, "error.ledger.hasInterledgerTransfers")
+            XCTAssertEqual(refusal?.params["count"], "1")
+        }
+    }
+
+    /// The refusal catches a half however it is marked, as the rule says ("any
+    /// entry with kind 'interledger' or an interledger_link_id"). A damaged or
+    /// hand-edited file can carry either mark without the other; each such row is
+    /// one transfer, counted once.
+    func test_theRefusalCatchesAHalfByEitherMark() throws {
+        let q = try twoLedgers()
+        try q.write { db in
+            for (id, kind, link) in [("kind-only", "interledger", nil), ("link-only", "expense", "link-x")] as [(String, String, String?)] {
+                try db.execute(sql: """
+                    INSERT INTO entries (id,ledger_id,date,description,kind,status,sealed,interledger_link_id,created_at,updated_at)
+                    VALUES (?,'travel','2026-08-12','damaged',?,'confirmed',0,?,datetime('now'),datetime('now'))
+                    """, arguments: [id, kind, link])
+            }
+            XCTAssertEqual(try Ledgers.deleteRefusal(db, ledgerId: "travel")?.params["count"], "2",
+                           "one for the row marked only by kind, one for the row marked only by link")
+        }
     }
 
     func test_updatingAmountsRewritesBothHalves() throws {
