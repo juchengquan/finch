@@ -1,7 +1,8 @@
 # Long-run platform separation — the staged path (2026-08-08)
 
 > **Superseded (2026-12-14)** by `2026-12-14-web-resumes-contract-first.md`: the web
-> is active again, and a split is decided after the contract work. The analysis
+> is active again, and a split is decided about a month after it resumes, from
+> measured numbers. The analysis
 > below is kept for its measurements.
 
 Companion to `2026-08-08-repo-structure-decision.md`. That doc is the **why not

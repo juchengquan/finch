@@ -22,7 +22,9 @@ Two **independent front-ends** implement that model:
 
 Both apps work on **one ledger**: a `.finch` backup from either must open in the
 other. So the web's `lib/db/` (schema + engine), `scripts/export-fixtures.ts` (writes
-the iOS parity fixtures in-tree) and their tests stay **shared with iOS**: a change
+the iOS parity fixtures in-tree), `messages/` (34 iOS zh-Hans strings still come from
+it, until the one-time translation copy in #861) and their tests stay **shared with
+iOS**: a change
 there that iOS must follow lands on both engines in the same commit, and nothing
 changes the database shape outside the contract process in
 `plans/2026-12-14-web-resumes-contract-first.md` (tracked in #861). Until the web
@@ -126,9 +128,9 @@ not a provider — `useCurrency()` derives it from `useLedger()` + the store.)
 The two front-ends are parity-coupled at the COMMIT level (fixtures, schema pin,
 translation source), so they live in one tree on one branch — components are
 namespaced by DIRECTORY, deliberately not by branch or repo. Whether to move `ios/`
-into its own repo is decided after the contract work
-(`plans/2026-12-14-web-resumes-contract-first.md`, which supersedes the 2026-08-08
-analysis). To keep the other half out of view:
+into its own repo is decided about a month after the web resumes, from measured
+numbers (`plans/2026-12-14-web-resumes-contract-first.md`, which supersedes the
+2026-08-08 analysis). To keep the other half out of view:
 
 ```bash
 git sparse-checkout set ios plans          # native-only working tree
@@ -169,9 +171,13 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
   - the Xcode projects via `xcodegen generate --spec project.yml,project-mac.yml` (git-ignored)
 - **Must change together:**
   - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures
-  - `frontend/lib/db/core/schema.ts` and `ios/FinchCore/Sources/FinchCore/Storage/Schema.swift`
+  - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
+    `ios/FinchCore/Sources/FinchCore/Storage/Schema.swift`
+  - `frontend/messages/{en,zh-CN}.json` and the iOS catalog (`Localizable.xcstrings`, rebuilt
+    by `build-xcstrings.ts`), until the one-time translation copy
 - **Heavy areas:** `ios/FinchCore/Sources/FinchCore/Storage/`, `frontend/lib/db/core/schema.ts`,
-  backup import/export (`frontend/lib/db/pack.ts`, `frontend/lib/db/server.ts`, `Pack.swift`,
+  `frontend/lib/db/core/entries-schema.ts`,
+  backup import/export (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`, `Pack.swift`,
   `FinchStore+ImportExport.swift`)
 - **Hard rules:**
   > Never boot, shut down, erase or drive a simulator you did not create for this build. Name
@@ -187,4 +193,4 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 - **Review extras:**
   - when the PR adds or changes a migration, run it on copies of real backups and compare row counts before and after
   - when it changes user-visible iOS text, grep that the old key is gone from every catalog file
-- **Max parallel builds:** 2 until 22:00 SGT on 2026-12-14, then 1
+- **Max parallel builds:** 1; the owner raises it for a session when they want more

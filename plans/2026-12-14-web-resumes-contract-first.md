@@ -7,7 +7,7 @@ this repo first. Moving `ios/` into its own repo (`finch-ios`) is **deferred**
 and will be decided about a month after the web resumes, using measured numbers.
 
 This supersedes `2026-08-08-repo-structure-decision.md` (the web is no longer
-frozen, and its "trigger 3" analysis is replaced by this doc) and
+frozen, and the split question is re-decided on new evidence) and
 `2026-08-08-long-run-platform-separation.md` (its staged plan assumed a frozen
 web oracle). Both are kept for their analysis. Work is tracked in issue #861.
 
@@ -86,19 +86,21 @@ pays off in one repo. Hence: contract first, split decision later.
    the web locks iOS-only rows.
 1. This doc, and the freeze notes lifted. Web feature work can start.
 2. Deterministic fixture export, and a freshness check on every PR.
-3. **Design gate:** one reviewed design for the version fields, stamping,
-   `contract/` layout, the baseline upgrade and the overwrite warning. It files
-   the build issues for 4–8.
-4. Version checks, shipped and installed first.
-5. `contract/` folder, generated Swift schema, stamping rules.
-6. Baseline upgrade (paired, explicit pragmas, row counts checked, tested on
+
+**Design gate:** one reviewed design for the version fields, stamping,
+`contract/` layout, the baseline upgrade and the overwrite warning. It files the
+build issues for steps 3–7.
+
+3. Version checks, shipped and installed first.
+4. `contract/` folder, generated Swift schema, stamping rules.
+5. Baseline upgrade (paired, explicit pragmas, row counts checked, tested on
    every backup era), plus web read support for iOS-only rows.
-7. Overwrite warning on import.
-8. Translation copy.
+6. Overwrite warning on import.
+7. Translation copy.
 
 A scratch-DB review of the `entries` rebuild cascade-deleted postings or left
 dangling references unless `foreign_keys` was OFF and `legacy_alter_table` was
-ON, and the web's SQL-list runner swallows "no such column". Step 6 must
+ON, and the web's SQL-list runner swallows "no such column". Step 5 must
 account for both.
 
 ## The split, if it goes ahead
