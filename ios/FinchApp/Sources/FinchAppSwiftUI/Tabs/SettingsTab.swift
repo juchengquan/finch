@@ -15,7 +15,8 @@ enum SettingsDrill: String, Identifiable {
 /// notifications, security), **Ledger** (categories, tags — per-ledger),
 /// **Shared** (merchants, currencies — global, one set across every ledger),
 /// **Data** (backup & sync), an unlabeled **Experimental Labs** row (formerly
-/// "Power Tools"; holds Rules + the CloudKit sync scaffold), plus an **About**
+/// "Power Tools"; holds Rules, plus the CloudKit sync scaffold while
+/// `CloudKitSyncFeature.isOffered` is on — hidden today), plus an **About**
 /// drill-in (version info + the former Advanced diagnostics).
 /// Ledger switching, Manage ledgers, and display currency live in the Ledger
 /// screen (the top-left corner control) now, so they're not duplicated here.
@@ -167,8 +168,8 @@ struct SettingsRootList: View {
 /// portable: local/iCloud-Drive backups and the `.finch` pack / CSV
 /// import-export buttons (merged from the former Import & Export page).
 /// CloudKit live sync moved to Experimental Labs — it's inert scaffold
-/// (unprovisioned container) and under reconsideration, so it shouldn't sit
-/// beside the always-working backups.
+/// (unprovisioned container), hidden while `CloudKitSyncFeature.isOffered` is
+/// off, so it shouldn't sit beside the always-working backups.
 struct SettingsBackupSyncView: View {
     @EnvironmentObject private var store: FinchStore
     @StateObject private var backups = AutoBackupManager.shared
