@@ -128,6 +128,20 @@ final class MigrationFailedTests: XCTestCase {
         XCTAssertTrue(store.liveFileUnopened)
     }
 
+    /// `bootstrap` runs again while nothing is open (App Intents call it on the shared
+    /// store). When the file opens that time, the record must go with it: otherwise
+    /// the screens keep saying the data couldn't be opened, and a failed swap leaves
+    /// the good file closed.
+    func test_aLaterBootstrapThatOpensTheFileClearsTheRecord() throws {
+        let store = try storeAfterAFailedUpgrade()
+        Self.removeDatabase(at: store.liveDBURL)   // a good file in its place: a fresh one
+
+        store.bootstrap()
+
+        XCTAssertNotNil(store.dbQueue)
+        XCTAssertFalse(store.liveFileUnopened)
+    }
+
     /// The safety backup has nothing to write with no database open, and the `.bak`
     /// is overwritten by the next swap: the uniquely named copy is the only thing that
     /// still holds the ledger the user actually had.
@@ -185,6 +199,26 @@ final class MigrationFailedTests: XCTestCase {
                        "and its sidecar with it")
         let newest = dir.appendingPathComponent(try XCTUnwrap(kept.max()))
         XCTAssertTrue(try isTheFileThatFailed(newest))
+    }
+
+    /// Copies stamped after now (the clock was moved back) still sort as newest; the
+    /// copy just made must not be the one the cap removes.
+    func test_theCapNeverRemovesTheCopyJustMade() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let dir = store.liveDBURL.deletingLastPathComponent()
+        let future = ["20300101T000000000Z", "20300102T000000000Z", "20300103T000000000Z"]
+            .map { UnopenedCopies.prefix + $0 }
+        for name in future {
+            try Data("future".utf8).write(to: dir.appendingPathComponent(name))
+        }
+
+        try await store.loadPack(from: try sampleBackup())
+
+        let kept = keptCopies(beside: store)
+        XCTAssertEqual(kept.count, 3, "\(kept)")
+        let new = try XCTUnwrap(kept.first { !future.contains($0) }, "the new copy is kept: \(kept)")
+        XCTAssertTrue(try isTheFileThatFailed(dir.appendingPathComponent(new)))
+        XCTAssertFalse(kept.contains(future[0]), "the oldest of the others goes")
     }
 
     /// Force import swaps through the same step, so it keeps the copy too.
@@ -261,10 +295,22 @@ final class MigrationFailedTests: XCTestCase {
         addTeardownBlock { [dir = backups.backupsDir] in
             for name in written { try? FileManager.default.removeItem(at: dir.appendingPathComponent(name)) }
         }
+        // Marks the database being replaced, so the `.bak` can be told from the backup.
+        try await XCTUnwrap(store.dbQueue).write { try $0.execute(sql: "CREATE TABLE replaced_marker (x)") }
         try await store.loadPack(from: try sampleBackup())
 
-        XCTAssertTrue(FileManager.default.fileExists(atPath: store.liveDBURL.path + ".bak"))
+        let bak = URL(fileURLWithPath: store.liveDBURL.path + ".bak")
+        XCTAssertTrue(try Self.hasMarker(bak), "the .bak holds the database that was replaced")
+        XCTAssertFalse(try Self.hasMarker(store.liveDBURL), "and the live file is the backup")
         XCTAssertTrue(keptCopies(beside: store).isEmpty)
+    }
+
+    nonisolated private static func hasMarker(_ url: URL) throws -> Bool {
+        let q = try DatabaseQueue(path: url.path)
+        defer { try? q.close() }
+        return try q.read {
+            try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM sqlite_master WHERE name = 'replaced_marker'")
+        } == 1
     }
 
     // MARK: - What the restore says

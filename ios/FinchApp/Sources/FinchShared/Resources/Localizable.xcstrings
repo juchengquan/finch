@@ -9560,7 +9560,7 @@
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "此版本的 finch 无法打开这份备份。请更新 finch 后再试。"
+            "value": "此版本的 finch 无法打开该备份。请更新 finch 后重试。"
           }
         }
       }

@@ -183,6 +183,9 @@ public final class FinchStore: ObservableObject {
             return
         }
         self.dbQueue = live
+        // `bootstrap` runs again while nothing is open (App Intents call it on the
+        // shared store); a file that opens this time is no longer the unopened one.
+        self.liveFileUnopened = false
         sweepUndoLeftovers()
         if (try? Projection.ledgers(dbQueue: live))?.isEmpty ?? true {
             #if targetEnvironment(simulator)

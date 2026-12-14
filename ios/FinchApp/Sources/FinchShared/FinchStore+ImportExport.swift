@@ -266,8 +266,8 @@ extension FinchStore {
 ///
 /// Named `finch.sqlite3.unopened-<UTC stamp to the millisecond>`, beside the live
 /// file, with its `-wal`/`-shm` sidecars under the same name. No swap removes them;
-/// only the newest `keepCount` are kept (owner's decision, 2026-12-14: they are full
-/// ledger copies, and this state is rare).
+/// `keepCount` are kept: the copy just made and the newest others (owner's decision,
+/// 2026-12-14: they are full ledger copies, and this state is rare).
 enum UnopenedCopies {
     static let prefix = "finch.sqlite3.unopened-"
     static let keepCount = 3
@@ -303,8 +303,8 @@ enum UnopenedCopies {
         return name
     }
 
-    /// Copy `live` and its sidecars to a new kept copy, then drop the oldest beyond
-    /// `keepCount`. Throws, leaving no partial copy, when the copy can't be made: the
+    /// Copy `live` and its sidecars to a new kept copy, then keep it and the newest
+    /// `keepCount - 1` others. Throws, leaving no partial copy, when the copy can't be made: the
     /// caller then doesn't replace the file.
     @discardableResult
     static func keep(_ live: URL, now: Date = Date()) throws -> URL {
@@ -321,7 +321,9 @@ enum UnopenedCopies {
             remove(name, in: dir)
             throw error
         }
-        for old in toPrune(names(in: dir), keep: keepCount) { remove(old, in: dir) }
+        // The new copy is never a candidate: with the clock moved back, older copies
+        // can carry later stamps and would otherwise outrank it.
+        for old in toPrune(names(in: dir).filter { $0 != name }, keep: keepCount - 1) { remove(old, in: dir) }
         return copy
     }
 
