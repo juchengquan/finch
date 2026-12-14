@@ -202,6 +202,16 @@ test('bulkRecategorize changes only the unlocked rows and reports how many it sk
   expect(String(cat.c)).toBe('shop');
 });
 
+test('bulkRecategorize counts a locked row once, however many of its ids are sent', async () => {
+  const exec = await iosShapedDb();
+  // The account-leg posting id and the entry id both resolve to grp-a.
+  const outcome = await applyMutation(exec, 'bulkRecategorize', {
+    ids: [await acctPosting(exec, 'grp-a'), 'grp-a'],
+    categoryId: 'shop',
+  });
+  expect(outcome.skippedLocked).toBe(1);
+});
+
 test('backfillRule skips a locked row, applies to the rest, and reports the skip', async () => {
   const exec = await iosShapedDb();
   const condition: Condition = { field: 'merchant', op: 'contains', value: 'Dinner' };
@@ -232,8 +242,9 @@ test("changing a ledger's base currency is refused while it holds locked rows", 
   await expectRefused(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'EUR' }, 'error.locked.ledgerBase');
 });
 
-test('a ledger with only split purchases (no cross-ledger transfer) can still be deleted', async () => {
-  const exec = await iosShapedDb();
+/** A ledger `side` holding one split purchase (two cards, one group_id) and
+ *  no cross-ledger transfer. */
+async function withSplitOnlyLedger(exec: Exec): Promise<void> {
   await applyMutation(exec, 'createLedger', { id: 'side', name: 'Side', base: 'USD' });
   await applyMutation(exec, 'createAccount', {
     id: 'side-chk', ledgerId: 'side', name: 'Side checking', type: 'savings', currency: 'USD',
@@ -246,6 +257,17 @@ test('a ledger with only split purchases (no cross-ledger transfer) can still be
     });
   }
   await exec("UPDATE entries SET group_id = 'grp-side' WHERE id IN ('grp-s1','grp-s2')");
+}
+
+test("changing the base currency of a ledger holding only split purchases is refused", async () => {
+  const exec = await iosShapedDb();
+  await withSplitOnlyLedger(exec);
+  await expectRefused(exec, 'changeLedgerBase', { ledgerId: 'side', newBase: 'EUR' }, 'error.locked.ledgerBase');
+});
+
+test('a ledger with only split purchases (no cross-ledger transfer) can still be deleted', async () => {
+  const exec = await iosShapedDb();
+  await withSplitOnlyLedger(exec);
   await applyMutation(exec, 'deleteLedger', { id: 'side' });
   expect(await exec("SELECT id FROM ledgers WHERE id = 'side'")).toHaveLength(0);
   expect(await exec("SELECT id FROM entries WHERE group_id = 'grp-side'")).toHaveLength(0);

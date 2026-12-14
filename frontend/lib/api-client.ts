@@ -6,6 +6,7 @@ import { fromWireError } from '@/lib/i18n-error';
 import type { DbInfoResponse } from '@/app/api/db-info/route';
 import { BASE_PATH } from '@/lib/base-path';
 import { API_REQUEST_HEADER } from '@/lib/api-guard';
+import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
 
 function api(path: string) {
   return `${BASE_PATH}/api/${path}`;
@@ -25,10 +26,6 @@ export async function fetchState(): Promise<ProjectedState> {
   if (!res.ok) throw new Error(`GET /api/state ${res.status}`);
   return (await res.json()) as ProjectedState;
 }
-
-/** Response header on /api/mutate: how many rows created on iOS a bulk action
- *  skipped because the web can't change them yet. Absent when none were. */
-export const SKIPPED_LOCKED_HEADER = 'x-finch-skipped-locked';
 
 export async function mutate(action: string, args?: Record<string, unknown>): Promise<ProjectedState> {
   return (await mutateWithOutcome(action, args)).state;

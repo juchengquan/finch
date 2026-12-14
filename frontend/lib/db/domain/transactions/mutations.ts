@@ -211,7 +211,8 @@ export const handlers = {
     const cats = new Set<string>();
     if (categoryId) cats.add(categoryId);
     let earliest = '';
-    let skippedLocked = 0;
+    // An entry id, not a count: a posting id and its entry id name the same row.
+    const skippedLocked = new Set<string>();
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
@@ -220,7 +221,7 @@ export const handlers = {
       // Created on iOS and not yet changeable here (core/locked-entries.ts):
       // skip it and count it, so the batch still applies to the rest.
       if (await isEntryLocked(exec, entryId)) {
-        skippedLocked++;
+        skippedLocked.add(entryId);
         continue;
       }
 
@@ -279,7 +280,7 @@ export const handlers = {
     if (cats.size > 0 && earliest) {
       await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [] }, earliest);
     }
-    return { skippedLocked };
+    return { skippedLocked: skippedLocked.size };
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
     const id = str(args.id);

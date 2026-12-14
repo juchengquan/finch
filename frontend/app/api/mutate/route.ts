@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { withWrite } from '@/lib/db/core/server';
 import { applyMutation, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
-import { SKIPPED_LOCKED_HEADER } from '@/lib/api-client';
+import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
