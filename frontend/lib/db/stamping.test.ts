@@ -196,6 +196,20 @@ describe('an export copies the versions from the database (S6, S7)', () => {
     expect(manifest.schema_version).toBe('2026-08-12T01:00:00Z');
   });
 
+  test('a lowered file (an older build put the mirror back) exports its contract version', async () => {
+    await liveLedgerStamped(
+      [
+        'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT',
+        'ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT',
+        'UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1',
+      ],
+      [[], [], [FROZEN_VERSION, NEWER, FROZEN_VERSION]],
+    );
+    const { manifest } = await exported();
+    expect(manifest.schema_version).toBe(NEWER);
+    expect(manifest.min_reader_version).toBe(FROZEN_VERSION);
+  });
+
   test('a file whose floor is above FROZEN_VERSION exports as format "2"', async () => {
     await liveLedgerStamped(
       [

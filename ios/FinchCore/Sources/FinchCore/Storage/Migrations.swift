@@ -397,9 +397,16 @@ END
     /// only when a step did or the stamp would raise the version, so a launch with
     /// nothing to do still writes nothing.
     static func stampFrozenOnce(_ db: Database, stepsRan: Bool) throws {
-        let current = try db.tableExists("db_metadata")
-            ? Row.fetchOne(db, sql: "SELECT schema_version FROM db_metadata WHERE id = 1") : nil
-        let raises = current.map { (($0["schema_version"] as String?) ?? "") < Schema.frozenVersion } ?? true
+        let current: DatabaseValue? = try db.tableExists("db_metadata")
+            ? Row.fetchOne(db, sql: "SELECT schema_version FROM db_metadata WHERE id = 1")?["schema_version"] : nil
+        // Whether the MAX below would change it, decided as SQLite does: no row, NULL
+        // or any non-text value sorts below the version; text compares byte-wise.
+        let raises: Bool
+        if case .string(let s)? = current?.storage {
+            raises = s.utf8.lexicographicallyPrecedes(Schema.frozenVersion.utf8)
+        } else {
+            raises = true
+        }
         guard stepsRan || raises else { return }
         try ensureMetadataRow(db)
         try db.execute(sql: "UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), ?) WHERE id = 1",

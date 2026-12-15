@@ -61,6 +61,29 @@ final class StampingTests: XCTestCase {
         XCTAssertEqual(try metadata(q)?["schema_version"], Schema.frozenVersion)
     }
 
+    /// The column has TEXT affinity, so the only value that stays non-text is a blob.
+    /// Reading one can't trap the launch, and the stamp is SQLite's MAX, which sorts
+    /// a blob above any text: it stays.
+    func test_runAll_aVersionThatIsABlob_isLeftAsSQLiteOrdersIt() throws {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = X'FF00'") }
+        try Migrations.runAll(on: q)
+        let stored = try q.read { try String.fetchOne($0, sql: "SELECT typeof(schema_version) FROM db_metadata") }
+        XCTAssertEqual(stored, "blob")
+    }
+
+    /// A text version that doesn't sort as a date is left as SQLite's MAX leaves it
+    /// (`MAX('7', '2026-…')` is '7', design §12.4); the probe calls it malformed.
+    func test_runAll_aTextVersionThatSortsHigh_isNotLowered() throws {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = '7'") }
+        try webMade(q)
+        try Migrations.runAll(on: q)
+        XCTAssertEqual(try metadata(q)?["schema_version"], "7")
+    }
+
     func test_runAll_insertsAMissingRow_atFrozenVersion() throws {
         let q = try DatabaseQueue()
         try Migrations.runAll(on: q)
@@ -103,6 +126,13 @@ final class StampingTests: XCTestCase {
         do {
             let q = try DatabaseQueue(path: file.path)
             try Migrations.runAll(on: q)
+            try q.close()
+        }
+        // An updated_at a stamp would change: SQLite skips a write whose bytes are
+        // the same, so without this two launches in one second would hide one.
+        do {
+            let q = try DatabaseQueue(path: file.path)
+            try q.write { try $0.execute(sql: "UPDATE db_metadata SET updated_at = 'before'") }
             try q.close()
         }
         let before = try Data(contentsOf: file)
@@ -158,6 +188,22 @@ final class StampingTests: XCTestCase {
         // The file's own version, not the app's.
         try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = '2026-08-12T01:00:00Z'") }
         XCTAssertEqual(try q.read { try Pack.ExportVersions.read($0) }.schemaVersion, "2026-08-12T01:00:00Z")
+    }
+
+    /// A lowered file (an older build put the mirror back): the manifest carries the
+    /// contract version, the step the file has really reached.
+    func test_exportVersions_aLoweredFile_carriesItsContractVersion() throws {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { db in
+            try db.execute(sql: "ALTER TABLE db_metadata ADD COLUMN contract_version TEXT")
+            try db.execute(sql: "ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT")
+            try db.execute(sql: "UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?",
+                           arguments: [Schema.frozenVersion, Self.newer, Schema.frozenVersion])
+        }
+        XCTAssertEqual(try q.read { try Pack.ExportVersions.read($0) },
+                       Pack.ExportVersions(schemaVersion: Self.newer, minReaderVersion: Schema.frozenVersion,
+                                           packFormatVersion: "1"))
     }
 
     func test_exportVersions_aFloorAboveFrozenVersion_isFormat2() throws {
