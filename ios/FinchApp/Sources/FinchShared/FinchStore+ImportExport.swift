@@ -29,7 +29,9 @@ extension FinchStore {
     /// `keptCopyRestoreBytes`, `importFileBytes(at:)`).
     ///
     /// Another import can finish while this one stages, holding its own rejected
-    /// pack; whatever this one comes to replaces it, so its folder goes too.
+    /// pack. If this one is then rejected or swapped in, it replaces that pack and
+    /// its folder goes too; if this one fails while staging, the other stays held,
+    /// as the import that finished last.
     public func loadPack(from data: Data, sparingKeptCopy: String? = nil) async throws {
         dropPendingRejected()
         isImporting = true
