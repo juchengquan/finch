@@ -455,12 +455,15 @@ enum UnopenedCopies {
         var description: String { "UnopenedCopies.CopyFailed(\(underlying))" }
     }
 
-    /// Remove a copy, its receipts and its sidecars, in that order, each step only once
-    /// the one before is gone. A copy is what's listed, so one whose receipts couldn't
-    /// be removed, or whose removal was cut short, stays listed and can be deleted
-    /// again, instead of leaving a receipts folder nothing lists. Its sidecars go only
-    /// after the receipts, so a copy left listed still has its `-wal`: the database it
-    /// shows is complete.
+    /// Remove a copy's receipts, then its sidecars, then its `.reason`, then the copy
+    /// itself, each step only once the one before is gone. A copy is what's listed, so
+    /// one whose removal stops part-way stays listed and can be deleted again, instead
+    /// of leaving a receipts folder nothing lists. Its sidecars go only after the
+    /// receipts, so a copy left listed still has its `-wal`: the database it shows is
+    /// complete. A copy left listed keeps its `.reason`, and with it its place outside
+    /// the cap, when the removal stopped at its receipts or sidecars; when only the
+    /// copy's own file couldn't be removed, the `.reason` is already gone and the copy
+    /// counts against the cap again.
     private static func remove(_ name: String, in dir: URL) {
         let fm = FileManager.default
         let gone = { (url: URL) in !fm.fileExists(atPath: url.path) }
@@ -470,7 +473,7 @@ enum UnopenedCopies {
         let sidecarURLs = sidecars.map { dir.appendingPathComponent(name + $0) }
         for url in sidecarURLs { try? fm.removeItem(at: url) }
         guard sidecarURLs.allSatisfy(gone) else { return }
-        // Its reason last but one: a copy left listed keeps its place outside the cap.
+        // Its reason last but one: a copy left listed by an earlier step keeps it.
         let reasonURL = dir.appendingPathComponent(name + reasonSuffix)
         try? fm.removeItem(at: reasonURL)
         guard gone(reasonURL) else { return }

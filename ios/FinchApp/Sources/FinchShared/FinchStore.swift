@@ -296,6 +296,15 @@ public final class FinchStore: ObservableObject {
         return true
     }
 
+    /// What both shells do about a busy launch on every return to the foreground:
+    /// `reopenAfterBusyLaunch`, then Spotlight once the lock allows, as at launch.
+    /// One copy, so the iPhone's `sceneDidBecomeActive` and the Mac's `.active`
+    /// handler can't drift apart.
+    func retryBusyLaunchOnForeground(isLocked: Bool) {
+        guard reopenAfterBusyLaunch(), !isLocked else { return }
+        Task { await awaitTxnsReady(); await SpotlightIndexer.shared.indexAll(store: self) }
+    }
+
     /// Run the integrity Audit off the main thread and publish `auditProblems`.
     /// The audit sweeps every ledger entry, so it must NOT sit on the launch
     /// critical path — it only feeds the Settings "N problems" indicator. Call

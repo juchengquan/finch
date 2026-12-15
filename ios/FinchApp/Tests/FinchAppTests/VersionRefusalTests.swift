@@ -1,4 +1,5 @@
 import XCTest
+import UIKit
 import GRDB
 import SQLite3
 import ZIPFoundation
@@ -154,34 +155,73 @@ final class VersionRefusalTests: XCTestCase {
 
     /// Design §2.1.1: busy is not a refusal. The existing "couldn't open" state shows,
     /// and the next return to the foreground tries again.
-    func test_aBusyLiveFileShowsCouldNotOpen_andTheNextForegroundOpensIt() throws {
-        let setup = try DatabaseQueue(path: live.path)   // a ledger this build reads
+    /// A store whose launch found a ledger this build reads locked by another
+    /// process, and `release` for that process's lock. The lock is held through
+    /// SQLite itself: GRDB won't leave a transaction open between accesses.
+    private func storeAfterABusyLaunch() throws -> (store: FinchStore, release: () -> Void) {
+        let setup = try DatabaseQueue(path: live.path)
         try Migrations.runAll(on: setup)
         try setup.close()
-        // Another process's lock, held through SQLite itself: GRDB won't leave a
-        // transaction open between accesses.
         var holder: OpaquePointer?
         XCTAssertEqual(sqlite3_open_v2(live.path, &holder, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
-        defer { sqlite3_close_v2(holder) }
         XCTAssertEqual(sqlite3_exec(holder, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
+        var released = false
+        let release = {
+            guard !released else { return }
+            released = true
+            sqlite3_exec(holder, "ROLLBACK", nil, nil, nil)
+            sqlite3_close_v2(holder)
+        }
+        addTeardownBlock { release() }
 
         let store = FinchStore()
         store.liveProbeBusyTimeout = 0.05
         store.bootstrap()
-
         XCTAssertNil(store.dbQueue)
         XCTAssertNil(store.liveFileRefusal, "busy is not a refusal")
         XCTAssertEqual(store.dataError, "Couldn't open the finch database.")
+        return (store, release)
+    }
+
+    func test_aBusyLiveFileShowsCouldNotOpen_andTheNextForegroundOpensIt() throws {
+        let (store, release) = try storeAfterABusyLaunch()
         XCTAssertFalse(store.reopenAfterBusyLaunch(), "still busy")
         XCTAssertNil(store.dbQueue)
+        XCTAssertEqual(store.dataError, "Couldn't open the finch database.", "still the same state")
 
-        XCTAssertEqual(sqlite3_exec(holder, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+        release()
 
         XCTAssertTrue(store.reopenAfterBusyLaunch())
         XCTAssertNotNil(store.dbQueue)
         XCTAssertFalse(store.liveFileUnopened)
         XCTAssertFalse(store.ledgers.isEmpty)
+        XCTAssertNil(store.dataError, "the message goes once the ledger opens")
         XCTAssertFalse(store.reopenAfterBusyLaunch(), "nothing left to retry")
+    }
+
+    /// The iPhone's return to the foreground is what retries: the scene delegate's
+    /// `sceneDidBecomeActive`, as iOS calls it. (The Mac's `.active` handler is in
+    /// `FinchApp.swift`, which only FinchMac compiles and no test target builds; it
+    /// calls the same `FinchStore.retryBusyLaunchOnForeground`, tested here.)
+    func test_theIPhonesReturnToTheForegroundRetriesABusyLaunch() throws {
+        let (store, release) = try storeAfterABusyLaunch()
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first, "the test host has a scene")
+        // The same handler refreshes exchange rates when they are due: keep it off
+        // the network.
+        let defaults = UserDefaults.standard
+        let rates = defaults.object(forKey: RateAutoUpdater.toggleKey)
+        defaults.set(false, forKey: RateAutoUpdater.toggleKey)
+        defer { defaults.set(rates, forKey: RateAutoUpdater.toggleKey) }
+        let shell = MainSceneDelegate(store: store)
+
+        shell.sceneDidBecomeActive(scene)
+        XCTAssertNil(store.dbQueue, "still busy")
+
+        release()
+        shell.sceneDidBecomeActive(scene)
+        XCTAssertNotNil(store.dbQueue, "the return to the foreground opened it")
+        XCTAssertFalse(store.liveFileUnopened)
+        XCTAssertNil(store.dataError)
     }
 
     // MARK: - Import
@@ -461,10 +501,25 @@ final class VersionRefusalTests: XCTestCase {
         XCTAssertEqual(snap.itemIdentifiers(inSection: .refused), [BackupsVC.exportRefusedID])
     }
 
-    func test_databaseInfoSaysWhichVersionThisBuildReadsUpTo() {
+    /// What the row shows, read from the cell on screen: its label and its value.
+    func test_databaseInfoSaysWhichVersionThisBuildReadsUpTo() throws {
         let vc = AboutSettingsVC()
-        vc.loadViewIfNeeded()
-        XCTAssertTrue(vc.dataSource.snapshot().itemIdentifiers.contains(AboutSettingsVC.readsUpToID))
-        XCTAssertEqual(AboutSettingsVC.readsUpToValue, Schema.version)
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
+        window.rootViewController = vc
+        window.makeKeyAndVisible()
+        defer { window.isHidden = true }
+        let cv = try XCTUnwrap(vc.view.subviews.compactMap { $0 as? UICollectionView }.first)
+        let path = try XCTUnwrap(vc.dataSource.indexPath(for: AboutSettingsVC.readsUpToID), "no Reads up to row")
+        cv.scrollToItem(at: path, at: .centeredVertically, animated: false)
+        cv.layoutIfNeeded()
+        let cell = try XCTUnwrap(cv.cellForItem(at: path))
+
+        XCTAssertEqual((cell.contentConfiguration as? UIListContentConfiguration)?.text, "Reads up to")
+        func labels(_ v: UIView) -> [String] {
+            var found = v.subviews.flatMap(labels)
+            if let text = (v as? UILabel)?.text { found.append(text) }
+            return found
+        }
+        XCTAssertTrue(labels(cell).contains(Schema.version), "the value shown: \(labels(cell))")
     }
 }
