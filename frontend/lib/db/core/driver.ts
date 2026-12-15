@@ -130,6 +130,20 @@ export function allOnce(db: SqliteDriver, sql: string, ...binds: unknown[]): Row
   }
 }
 
+/** `allOnce` with every integer read as a `bigint`, never rounded through a
+ *  double (bun:sqlite and better-sqlite3 both offer `safeIntegers`): the
+ *  contract dump writes 64-bit integers exactly (contract design §5.3). */
+export function allOnceLossless(db: SqliteDriver, sql: string, ...binds: unknown[]): Row[] {
+  const stmt = db.prepare(sql) as SqliteStatement & { safeIntegers?: (on: boolean) => unknown };
+  try {
+    if (typeof stmt.safeIntegers !== 'function') throw new Error('this SQLite driver cannot read integers losslessly');
+    stmt.safeIntegers(true);
+    return stmt.all(...binds);
+  } finally {
+    done(db, stmt);
+  }
+}
+
 /** Finalize a statement execFor is done with (bun only; better-sqlite3
  *  statements have no finalize and need none). */
 function done(db: SqliteDriver, stmt: unknown): void {
