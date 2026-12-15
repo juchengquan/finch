@@ -35,7 +35,9 @@ export type SelectorName =
   | 'latestRateMap'
   // #885 — the kind readers that had no fixture: the what-if baseline, the
   // rules engine's conditions, and the insight cards (lib/insights.ts)
-  | 'whatIfBaseline' | 'evaluateCondition' | 'generateInsights';
+  | 'whatIfBaseline' | 'evaluateCondition' | 'generateInsights'
+  // #904 — one row per purchase, the collapse every purchase-level reader uses
+  | 'byPurchase';
 
 /** One parity case. `input` is a NAMED-OBJECT (the selector's named args, per
  *  _CANONICAL_WEB_FACTS.md §E) — NOT a positional array. `expected` is NOT stored
@@ -94,7 +96,7 @@ const gridRow = (id: string, group: string, account: string, category: string, a
  *  purchase of 100 (60 food on a1 + 40 transport on a2), a transfer out to
  *  the Family ledger (−100) and one in from it (+40), plus Family's side of
  *  the first, which every `personal` selector must leave alone. */
-const IOS_ROWS: Tx[] = [
+export const IOS_ROWS: Tx[] = [
   txOf({ id: 'pay-p', entryId: 'pay', kind: 'income', merchant: 'Pay', category: 'salary', amount: 500, date: '2026-05-01' }),
   txOf({ id: 'plain-p', entryId: 'plain', kind: 'expense', merchant: 'Market', category: 'food', amount: -30, date: '2026-05-04' }),
   ilHalf('il-out', 'personal', 'a1', -100, '2026-05-06', 'link1'),
@@ -103,8 +105,8 @@ const IOS_ROWS: Tx[] = [
   gridRow('g1', 'grp1', 'a1', 'food', -60, '2026-05-13'),
   gridRow('g2', 'grp1', 'a2', 'transport', -40, '2026-05-13'),
 ];
-const IOS_ACCOUNTS = [acctOf({ id: 'a1', balance: 1000 }), acctOf({ id: 'a2', name: 'Card', balance: 500 })];
-const IOS_CATEGORIES = [
+export const IOS_ACCOUNTS = [acctOf({ id: 'a1', balance: 1000 }), acctOf({ id: 'a2', name: 'Card', balance: 500 })];
+export const IOS_CATEGORIES = [
   { id: 'food', name: 'Food', color: '#ff0000' }, { id: 'transport', name: 'Transport', color: '#00ff00' },
   { id: 'salary', name: 'Salary', color: '#0000ff' }, { id: 'fun', name: 'Fun', color: '#ffff00' },
 ];
@@ -112,8 +114,9 @@ const IOS_CATEGORIES = [
 /** Insight inputs: a May whose Saturday (2026-05-16) holds a grid purchase
  *  split Food 60 / Transport 50, a Fun 20, and a 500 transfer out to another
  *  ledger; a pending grid purchase on the 20th; Food 15 on each other day.
- *  Collapsed by purchase, Saturday is mostly Food; per row it is not. */
-const INSIGHT_ROWS: Tx[] = [
+ *  Saturday is 46% Food: the grid purchase counts once but keeps both its
+ *  categories (#904). Booked on its first card's category it read 85%. */
+export const INSIGHT_ROWS: Tx[] = [
   ...['2026-05-11', '2026-05-12', '2026-05-13', '2026-05-14', '2026-05-15', '2026-05-17'].map((date, i) =>
     txOf({ id: `d${i}-p`, entryId: `d${i}`, kind: 'expense', merchant: 'Cafe', category: 'food', amount: -15, date })),
   gridRow('s1', 'grp-sat', 'a1', 'food', -60, '2026-05-16'),
@@ -122,6 +125,34 @@ const INSIGHT_ROWS: Tx[] = [
   ilHalf('il-sat', 'personal', 'a1', -500, '2026-05-16', 'link-sat'),
   gridRow('q1', 'grp-pend', 'a1', 'food', -12, '2026-05-20', { pending: true }),
   gridRow('q2', 'grp-pend', 'a2', 'food', -8, '2026-05-20', { pending: true }),
+];
+
+// ── #904: grid purchases whose cards hold several categories ──
+const share = (id: string, categoryId: string, amount: number) =>
+  ({ id, categoryId, amount, amountBase: amount, description: null });
+
+/** Two cards, each food 30 + transport 20: collapsed, food 60 + transport 40,
+ *  one share per category — the same purchase as `SPLIT_PURCHASE`. */
+export const GRID_2X2: Tx[] = [
+  gridRow('k1', 'grp-2x2', 'a1', 'food', -50, '2026-05-13', { splits: [share('k1-f', 'food', -30), share('k1-t', 'transport', -20)] }),
+  gridRow('k2', 'grp-2x2', 'a2', 'food', -50, '2026-05-13', { splits: [share('k2-f', 'food', -30), share('k2-t', 'transport', -20)] }),
+];
+/** One card, one entry, split food 60 / transport 40. */
+export const SPLIT_PURCHASE: Tx[] = [
+  txOf({ id: 'sp-p', entryId: 'sp', kind: 'expense', merchant: 'Market', category: 'food', amount: -100,
+    date: '2026-05-13', accountLegCount: 1, splits: [share('sp-f', 'food', -60), share('sp-t', 'transport', -40)] }),
+];
+/** Card A food 30 + transport 35, card B food 35: food is 65 of 100, though
+ *  the largest single piece (35) is a tie that transport reaches first. */
+export const GRID_SPLIT_AND_SINGLE: Tx[] = [
+  gridRow('r1', 'grp-r', 'a1', 'transport', -65, '2026-05-13', { splits: [share('r1-f', 'food', -30), share('r1-t', 'transport', -35)] }),
+  gridRow('r2', 'grp-r', 'a2', 'food', -35, '2026-05-13'),
+];
+/** The smaller card first: food 40, then transport 60 — the purchase is
+ *  mostly transport, whatever card came first. */
+export const GRID_SMALLER_FIRST: Tx[] = [
+  gridRow('v1', 'grp-v', 'a1', 'food', -40, '2026-05-13'),
+  gridRow('v2', 'grp-v', 'a2', 'transport', -60, '2026-05-13'),
 ];
 
 /** Thirteen grid purchases of two rows each: 26 rows, 13 purchases, none on a
@@ -137,10 +168,10 @@ const THIRTEEN_GRIDS: Tx[] = [1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15].map((d
 
 export const CASES: SelectorCase[] = [
   // ════════════ #885: interledger halves and grid purchases, every kind reader ════════════
-  // Where the two engines' answers look questionable (an interledger half
-  // counted as cashflow, or against a budget on its account), the fixture pins
-  // what both do today: open question 4 of the contract design keeps parity
-  // until the owner decides.
+  // How they count is the owner's decision (#904): an interledger half is not
+  // cashflow, counts against no budget, is listed as a transfer between
+  // ledgers and has its own net-worth bucket; a grid purchase counts once with
+  // its categories split by amount.
   { name: 'ios-rows', selector: 'categorySpend', input: { txns: IOS_ROWS, ledgerId: 'personal' } },
   { name: 'ios-rows', selector: 'monthlySpending', input: { txns: IOS_ROWS, ledgerId: 'personal', endMonth: '2026-05', n: 2 } },
   { name: 'ios-rows', selector: 'dailySpending', input: { txns: IOS_ROWS, ledgerId: 'personal', endDate: '2026-05-13', n: 14 } },
@@ -155,6 +186,7 @@ export const CASES: SelectorCase[] = [
     input: { txns: IOS_ROWS, scheduled: [], ledgerId: 'personal', month: '2026-05', today: '2026-05-15' } },
   { name: 'ios-rows', selector: 'incomeCategoryFlow',
     input: { txns: IOS_ROWS, categories: IOS_CATEGORIES, ledgerId: 'personal', month: '2026-05', topN: 6 } },
+  // The grid purchase offers no chip, as a two-card purchase offers none (#904).
   { name: 'ios-rows', selector: 'recentExpenses', input: { txns: IOS_ROWS, ledgerId: 'personal', limit: 5 } },
   // The grid purchase totals 100 across a1 and a2: re-adding it on either card
   // is a duplicate — only when the rows group by `groupId`.
@@ -169,24 +201,34 @@ export const CASES: SelectorCase[] = [
   { name: 'ios-rows', selector: 'merchantStats', input: { txns: IOS_ROWS, ledgerId: 'personal' } },
   { name: 'ios-rows-interledger', selector: 'anomalyScore',
     input: { tx: IOS_ROWS[2], stats: { 'm:family · joint': { count: 5, mean: 4, std: 0.5 } } } },
-  // The grid purchase votes once, with its first row's category.
+  // The grid purchase is one purchase voting for each of its categories, as a
+  // split purchase does: food 2 (plain + grid), transport 1.
   { name: 'ios-rows', selector: 'suggestCategory', input: { txns: IOS_ROWS, ledgerId: 'personal', description: 'Market' } },
-  // Interledger halves have no transferGroupId: neither engine lists them as transfers.
+  // Each of this ledger's interledger halves is listed, marked betweenLedgers;
+  // Family's half is not.
   { name: 'ios-rows', selector: 'selectTransfers',
     input: { txns: [...IOS_ROWS,
       txOf({ id: 'tout', entryId: 'tg1', kind: 'transfer', account: 'a1', amount: -70, date: '2026-05-20', transferGroupId: 'tg1', accountLegCount: 2 }),
       txOf({ id: 'tin', entryId: 'tg1', kind: 'transfer', account: 'a2', amount: 70, date: '2026-05-20', transferGroupId: 'tg1', accountLegCount: 2 }),
     ], accounts: IOS_ACCOUNTS, ledgerId: 'personal' } },
-  // An expense budget on a1 with no category: the transfer out counts as spending.
+  // An expense budget on a1 with no category: the transfer out is not spending.
   { name: 'ios-rows-account-expense', selector: 'budgetProgress',
     input: { budget: budgetOf({ amount: 500, accountIds: ['a1'], categoryIds: [] }), txns: IOS_ROWS, today: '2026-05-15', categories: [] } },
-  // A one-shot goal on a1: the transfer in counts toward it.
+  // A one-shot goal on a1: the transfer in does not count toward it.
   { name: 'ios-rows-account-goal', selector: 'budgetProgress',
     input: { budget: budgetOf({ type: 'income' as BudgetRow['type'], isRecurring: 0, amount: 2000, saved: 100, accountIds: ['a1'], categoryIds: [] }),
       txns: IOS_ROWS, today: '2026-05-15', categories: [] } },
   { name: 'ios-rows-food', selector: 'budgetProgress',
     input: { budget: budgetOf({ amount: 500, categoryIds: ['food'] }), txns: IOS_ROWS, today: '2026-05-15', categories: [{ id: 'food', parentId: null }] } },
   { name: 'ios-rows-out', selector: 'selectTransactions', input: { txns: IOS_ROWS, opts: { ledgerId: 'personal', direction: 'out' } } },
+
+  // ── byPurchase(txns): a grid purchase's categories, summed by category ──
+  { name: 'grid-2x2', selector: 'byPurchase', input: { txns: GRID_2X2 } },
+  { name: 'grid-split-and-single', selector: 'byPurchase', input: { txns: GRID_SPLIT_AND_SINGLE } },
+  { name: 'grid-smaller-card-first', selector: 'byPurchase', input: { txns: GRID_SMALLER_FIRST } },
+  // A 2×2 grid votes once per category, exactly as the same split purchase does.
+  { name: 'grid-2x2', selector: 'suggestCategory', input: { txns: GRID_2X2, ledgerId: 'personal', description: 'Market' } },
+  { name: 'split-purchase', selector: 'suggestCategory', input: { txns: SPLIT_PURCHASE, ledgerId: 'personal', description: 'Market' } },
 
   // ── whatIfBaseline(txns, ledgerId, anchorMonth, opts?) ──
   { name: 'ios-rows', selector: 'whatIfBaseline', input: { txns: IOS_ROWS, ledgerId: 'personal', anchorMonth: '2026-06' } },

@@ -217,9 +217,17 @@ export default function TransfersPage() {
                   ? ` · → ${native(tg.toAmount, tg.toCurrency)} @ ${(tg.toAmount / tg.amount).toFixed(4)}`
                   : ''}
                 {tg.note ? ` · ${tg.note}` : ''}
+                {tg.betweenLedgers && (
+                  <span className="bg-secondary text-secondary-foreground ml-1.5 rounded-[6px] px-1.5 py-px">
+                    {t('row.betweenLedgers')}
+                  </span>
+                )}
               </div>
             </div>
-            <RowActions
+            {/* One half of a transfer between ledgers, made on iOS: shown, not
+                changed here (#864) — editing or deleting it on the web would
+                touch this ledger's half and leave the other's. */}
+            {!tg.betweenLedgers && <RowActions
               onEdit={() => setEditing({
                 id: tg.id,
                 fromAmount: String(tg.amount),
@@ -233,7 +241,7 @@ export default function TransfersPage() {
               onDelete={() => { deleteTransfer(tg.id); toast.success(t('row.deletedToast')); }}
               confirmTitle={t('row.deleteTitle')}
               confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
-            />
+            />}
           </div>
         ))}
       </div>

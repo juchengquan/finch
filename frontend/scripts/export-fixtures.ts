@@ -30,7 +30,7 @@ import {
   netWorthByMonth, netWorthExplained, balanceSeries, netWorthSeries,
   netWorthByAccountType, selectTransfers, monthForecast, accountForecast,
   holdingsForAccount, holdingValue, holdingGainLoss, holdingsValueForAccount,
-  investmentAccountTotal, unrealizedFx, whatIfBaseline,
+  investmentAccountTotal, unrealizedFx, whatIfBaseline, byPurchase,
 } from '@/lib/select';
 import { latestRateMap } from '@/lib/fx';
 import { evaluateCondition } from '@/lib/rules/engine';
@@ -186,6 +186,7 @@ function runSelector(c: SelectorCase): unknown {
     case 'whatIfBaseline':           return whatIfBaseline(i.txns as Tx[], i.ledgerId as string, i.anchorMonth as string);
     case 'evaluateCondition':        return evaluateCondition(i.tx as Tx, i.condition as Condition);
     case 'generateInsights':         return renderedInsights(i);
+    case 'byPurchase':               return byPurchase(i.txns as Tx[]);
   }
 }
 

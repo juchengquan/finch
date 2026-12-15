@@ -17,6 +17,11 @@ export interface Transfer {
   fromName: string | null;
   toName: string | null;
   note: string | null;
+  /** Set (always true) on one half of a transfer between two ledgers, which
+   *  only iOS writes (#904). The other ledger's side has no account id here;
+   *  its name is the one iOS stamped on the half ("Family · Joint"). The web
+   *  shows the row but can't change it (#864). Absent on every other transfer. */
+  betweenLedgers?: true;
 }
 
 export interface TransferPatch {

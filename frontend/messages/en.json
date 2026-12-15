@@ -286,7 +286,8 @@
     "row": {
       "deletedToast": "Transfer deleted",
       "deleteTitle": "Delete this transfer?",
-      "deleteDescription": "Removes both legs ({from} → {to}) and restores the account balances."
+      "deleteDescription": "Removes both legs ({from} → {to}) and restores the account balances.",
+      "betweenLedgers": "Between ledgers"
     },
     "newDialog": {
       "title": "New transfer",
@@ -526,6 +527,7 @@
       "expense": "Expense",
       "adjustment": "Adjustment",
       "fx": "FX gain/loss",
+      "interledger": "Moved between ledgers",
       "chartAria": "Net-worth movement, six months, stacked by month around the zero axis",
       "netLatest": "Last month net: {value}"
     },
