@@ -2,6 +2,7 @@ import type { Exec, Row } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
+import { nowIso } from '../_shared/clock';
 import { postSingle } from '../_shared/post-helpers';
 import { postTransfer, postSimple, postEntry, type LegInput } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
@@ -273,7 +274,7 @@ export const handlers = {
     const genTime = postingTime(args.time ? str(args.time) : undefined);
     const rows = await exec('SELECT * FROM scheduled_templates WHERE is_active = 1');
     const skips = await loadSkips(exec);
-    const ts = new Date().toISOString();
+    const ts = nowIso();
     for (const r of rows) {
       // Each template in its own SAVEPOINT: one that throws (only imported data can
       // hold one, e.g. a transfer from an account to itself) rolls back its own rows

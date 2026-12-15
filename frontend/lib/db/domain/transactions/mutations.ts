@@ -28,6 +28,7 @@ import {
 } from '../../core/entries';
 import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
 import { r2 } from '@/lib/round';
+import { nowIso } from '../_shared/clock';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -329,7 +330,7 @@ export const handlers = {
     );
     await exec(
       "UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE status = 'pending' AND ledger_id = ?",
-      [new Date().toISOString(), ledgerId],
+      [nowIso(), ledgerId],
     );
     for (const r of pendingAccts) await recomputeAccountFromPostings(exec, String(r.account_id));
     return;

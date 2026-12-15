@@ -119,12 +119,15 @@ jobs:
       - name: Build
         run: bun run build
 
-  # The two i18n checks that need NO Xcode — seconds on a Linux runner. They
-  # lived inside the macOS job until 2026-08-07; moving them here keeps them on
-  # every PULL REQUEST after the Xcode work moved post-merge (see the `ios` job).
+  # The checks that need NO Xcode — seconds on a Linux runner. The two i18n
+  # ones lived inside the macOS job until 2026-08-07; moving them here keeps
+  # them on every PULL REQUEST after the Xcode work moved post-merge (see the
+  # `ios` job), and the parity-fixture check joined them for the same reason.
   # They also run on push, so the post-merge run keeps the same coverage.
+  # (Not a required check by name — only `ios-required` below is — so this
+  # name can change freely.)
   guards:
-    name: Guards (i18n catalog + UIKit strings)
+    name: Guards (i18n catalog + UIKit strings + parity fixtures)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -159,6 +162,20 @@ jobs:
             echo "::error file=ios/FinchApp/Sources/FinchShared/Resources/Localizable.xcstrings::Localizable.xcstrings does not match a fresh build from its inputs. It is GENERATED — put translations in ios/scripts/zh-manual.json, then run: bun run ios/scripts/build-xcstrings.ts"
             exit 1
           fi
+
+      # The iOS parity tests read fixtures the web engine exports. Nothing
+      # used to notice when the committed copies fell behind the engine, so
+      # the iOS tests could pass against old answers. Export into a temp dir
+      # and fail, listing the stale files, unless the committed ones match by
+      # content. This is what lets the post-merge `ios` job test the committed
+      # fixtures instead of regenerating them.
+      - name: Install web deps (for the parity-fixture export)
+        working-directory: frontend
+        run: bun install --frozen-lockfile
+
+      - name: Parity fixtures match a fresh export
+        working-directory: frontend
+        run: bun scripts/check-fixtures.ts
 
   ios:
     # The full Apple-platform suite — POST-MERGE ONLY (plus workflow_dispatch).
@@ -205,11 +222,11 @@ jobs:
         with:
           bun-version: "1.3.11"
 
-      - name: Install web deps + generate fixtures (Task 0 oracle)
-        working-directory: frontend
-        run: |
-          bun install --frozen-lockfile
-          bun scripts/export-fixtures.ts
+      # No fixture export (and so no web deps) here: the tests run against the
+      # COMMITTED parity fixtures, which the `guards` job's freshness check
+      # proves match a fresh export. Regenerating here tested the fresh output,
+      # so a stale committed copy never showed. Bun stays for the i18n
+      # extracted-keys step's `bun run scripts/xliff-keys.ts`.
 
       - name: Install XcodeGen
         run: brew install xcodegen

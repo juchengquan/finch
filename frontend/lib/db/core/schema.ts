@@ -11,6 +11,7 @@
 
 import { ENTRIES_SCHEMA, CATEGORIES_UPGRADE } from './entries-schema';
 import { repairQuarterlyStartDays } from './repair-quarterly-start-day';
+import { nowIso } from '../domain/_shared/clock';
 
 // Receipt attachments for the double-entry entries layer (PR B). Same
 // pointer-only design as transaction_attachments (RECEIPT_PHOTOS_PLAN §2),
@@ -854,7 +855,7 @@ function appVersion(): string {
 
 async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<void> {
   const rows = await exec('SELECT id FROM db_metadata WHERE id = 1');
-  const now = new Date().toISOString();
+  const now = nowIso();
   if (rows.length === 0) {
     await exec(
       `INSERT INTO db_metadata (id, app_name, schema_version, app_version, created_at, updated_at)
