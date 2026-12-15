@@ -130,7 +130,7 @@ final class VersionRefusalTests: XCTestCase {
     func test_everyRefusalAtLaunchSaysNothingInItHasBeenChanged() throws {
         let expected: [RefusedLedgerSeed.Kind: String] = [
             .needsNewerApp: Self.newerAppMessage,
-            .unreadableVersion: "finch can't tell which version of finch this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.",
+            .unreadableVersion: "finch can't tell which version this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.",
             .predatesDoubleEntry: "This ledger is from an early version of finch that this version can't open. Restore a backup to carry on. Nothing in it has been changed.",
         ]
         for (kind, message) in expected {
@@ -143,6 +143,57 @@ final class VersionRefusalTests: XCTestCase {
             XCTAssertEqual(store.dataError, message, "\(kind)")
             XCTAssertEqual(liveFiles(), before, "\(kind)")
         }
+    }
+
+    /// Owner, 2026-12-15: a ledger SQLite opens but whose version can't be read (a
+    /// corrupted `db_metadata`) is refused as an unreadable version, so it gets the
+    /// plain refusal and Export a copy.
+    func test_aLedgerThatOpensButWhoseVersionCantBeRead_isRefusedAsUnreadable() throws {
+        try RefusedLedgerSeed.plant(.corruptMetadata, at: live)
+        var config = Configuration(); config.readonly = true
+        XCTAssertNoThrow(try DatabaseQueue(path: live.path, configuration: config).close(), "GRDB still opens it")
+        XCTAssertThrowsError(try VersionProbe.probe(at: live, purpose: .live), "the version can't be read")
+        let before = liveFiles()
+
+        let store = FinchStore()
+        store.bootstrap()
+
+        XCTAssertNil(store.dbQueue)
+        XCTAssertEqual(store.liveFileRefusal, .unreadableVersion)
+        XCTAssertEqual(store.dataError, RestoreWording.launchRefusal(.unreadableVersion))
+        XCTAssertEqual(liveFiles(), before)
+        let backups = BackupsVC(store: store)
+        backups.loadViewIfNeeded()
+        XCTAssertTrue(backups.dataSource.snapshot().itemIdentifiers.contains(BackupsVC.exportRefusedID))
+    }
+
+    /// A file SQLite can't open at all keeps the existing message, and isn't refused.
+    func test_aFileThatIsntADatabaseStillSaysCouldNotOpen() throws {
+        try Data(repeating: 0x42, count: 8192).write(to: live)
+        let store = FinchStore()
+        store.bootstrap()
+        XCTAssertNil(store.dbQueue)
+        XCTAssertNil(store.liveFileRefusal)
+        XCTAssertEqual(store.dataError, "Couldn't open the finch database.")
+    }
+
+    /// Owner, 2026-12-15: the alert for a ledger a newer finch saved is titled
+    /// "Update finch"; every other data error keeps "Data problem".
+    func test_theAlertForANewerLedgerIsTitledUpdateFinch() throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let newer = FinchStore()
+        newer.bootstrap()
+        XCTAssertEqual(RestoreWording.dataErrorTitle(newer), "Update finch")
+
+        try RefusedLedgerSeed.plant(.unreadableVersion, at: live)
+        let unreadable = FinchStore()
+        unreadable.bootstrap()
+        XCTAssertEqual(RestoreWording.dataErrorTitle(unreadable), "Data problem")
+
+        // Another message while refused (a receipt that couldn't be attached) is a
+        // data problem, not the refusal.
+        newer.dataError = "Something else."
+        XCTAssertEqual(RestoreWording.dataErrorTitle(newer), "Data problem")
     }
 
     func test_aFileThisBuildReadsOpensAsBefore() throws {
@@ -313,6 +364,21 @@ final class VersionRefusalTests: XCTestCase {
         try await assertRefused(store, try refusedPack(.unreadableVersion), as: .unreadableVersion)
         try await assertRefused(store, try refusedPack(.predatesDoubleEntry), as: .predatesDoubleEntry)
         try await assertRefused(store, try emptyPack(), as: .noLedger)
+        try await assertRefused(store, try refusedPack(.corruptMetadata), as: .unreadableVersion)
+    }
+
+    /// A pack whose database SQLite can't open at all fails as before.
+    func test_aPackWhoseDatabaseIsntOneFailsAsBefore() async throws {
+        let store = openStore()
+        let pack = try Pack.build(.init(dbBytes: Data(repeating: 0x42, count: 8192),
+                                        meta: .init(appVersion: "9", schemaVersion: Schema.version,
+                                                    exportedAt: "2099-01-01T00:00:00Z", exportedFrom: nil, rowCounts: [:]))).bytes
+        do {
+            try await store.loadPack(from: pack)
+            XCTFail("expected the import to fail")
+        } catch {
+            guard case PackError.migrationFailed = error else { return XCTFail("\(error)") }
+        }
     }
 
     /// Force import swaps only a pack the audit rejected, and a refused pack never
@@ -357,7 +423,7 @@ final class VersionRefusalTests: XCTestCase {
             (.predatesDoubleEntry,
              "This backup is from an early version of finch that this version can't import. Your ledger wasn't replaced, and nothing in it has been changed."),
             (.unreadableVersion,
-             "finch can't tell which version of finch this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed."),
+             "finch can't tell which version this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed."),
         ]
         for (refusal, message) in expected {
             let e = ImportRefused(refusal: refusal)
@@ -389,7 +455,9 @@ final class VersionRefusalTests: XCTestCase {
                        "needs-newer-app")
         XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(kept)), refusedBytes)
         XCTAssertNil(store.liveFileRefusal, "the restored backup opened")
-        XCTAssertTrue(try XCTUnwrap(store.keptCopies().first).needsNewerApp)
+        let keptCopy = try XCTUnwrap(store.keptCopies().first)
+        XCTAssertTrue(keptCopy.needsNewerApp)
+        XCTAssertEqual(RestoreWording.keptCopyRow(keptCopy, keptOn: "1 Jan"), "Saved by a newer finch, kept on 1 Jan")
 
         // Three copies newer than it, then a restore over a refused file that isn't
         // too new: four ordinary copies against the cap of 3.

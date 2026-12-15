@@ -58,7 +58,7 @@ enum RestoreWording {
         case .unreadableVersion, .noLedger, .busy:
             // A live file is never `noLedger` (no file is a new ledger) and busy is
             // not a refusal (`bootstrap`); worded anyway, as the closest case.
-            return String(localized: "finch can't tell which version of finch this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.")
+            return String(localized: "finch can't tell which version this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.")
         }
     }
 
@@ -75,8 +75,20 @@ enum RestoreWording {
         case .predatesDoubleEntry:
             return String(localized: "This backup is from an early version of finch that this version can't import. Your ledger wasn't replaced, and nothing in it has been changed.")
         case .unreadableVersion:
-            return String(localized: "finch can't tell which version of finch this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed.")
+            return String(localized: "finch can't tell which version this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed.")
         }
+    }
+
+    /// The title of the alert that shows `dataError`: "Update finch" while it is
+    /// the launch refusal of a ledger a newer finch saved (owner, 2026-12-15),
+    /// "Data problem" for everything else.
+    /// `message` is the one being shown, when the caller has it; else `dataError`.
+    @MainActor static func dataErrorTitle(_ store: FinchStore, message: String? = nil) -> String {
+        if let refusal = store.liveFileRefusal, case .needsNewerApp = refusal,
+           (message ?? store.dataError) == launchRefusal(refusal) {
+            return String(localized: "Update finch")
+        }
+        return String(localized: "Data problem")
     }
 
     /// The Backups screens' row for the ledger this version refused, shown only then.
@@ -109,7 +121,7 @@ enum RestoreWording {
     /// (design §2.3), so it says why it is there.
     static func keptCopyRow(_ copy: UnopenedCopies.Copy, keptOn date: String) -> String {
         copy.needsNewerApp
-            ? String(localized: "Needs a newer finch, kept on \(date)")
+            ? String(localized: "Saved by a newer finch, kept on \(date)")
             : keptCopyRow(keptOn: date)
     }
 

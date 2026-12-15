@@ -6055,16 +6055,6 @@
         }
       }
     },
-    "Needs a newer finch, kept on %@": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "需要更新版本的 finch，保留于 %@"
-          }
-        }
-      }
-    },
     "Needs review": {
       "localizations": {
         "zh-Hans": {
@@ -8175,6 +8165,16 @@
         }
       }
     },
+    "Saved by a newer finch, kept on %@": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "由更新版本的 finch 保存，保留于 %@"
+          }
+        }
+      }
+    },
     "Saved searches": {
       "localizations": {
         "zh-Hans": {
@@ -10205,6 +10205,16 @@
         }
       }
     },
+    "Update finch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "更新 finch"
+          }
+        }
+      }
+    },
     "Updated %lld of %lld": {
       "localizations": {
         "zh-Hans": {
@@ -10685,22 +10695,22 @@
         }
       }
     },
-    "finch can't tell which version of finch this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed.": {
+    "finch can't tell which version this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "finch 无法判断此备份需要哪个版本的 finch，因此没有导入。你的账本未被替换，其中的内容也没有任何改动。"
+            "value": "finch 无法判断此备份需要哪个版本，因此没有导入。你的账本未被替换，其中的内容也没有任何改动。"
           }
         }
       }
     },
-    "finch can't tell which version of finch this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.": {
+    "finch can't tell which version this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.": {
       "localizations": {
         "zh-Hans": {
           "stringUnit": {
             "state": "translated",
-            "value": "finch 无法判断此账本需要哪个版本的 finch，因此没有打开。请更新 finch，或恢复一个备份。其中的内容没有任何改动。"
+            "value": "finch 无法判断此账本需要哪个版本，因此没有打开。请更新 finch，或恢复一个备份。其中的内容没有任何改动。"
           }
         }
       }

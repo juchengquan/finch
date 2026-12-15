@@ -100,7 +100,7 @@ struct FinchApp: App {
                 if !locked { Task { await store.autoPostDueScheduled() } }
             }
             // Surface a non-recoverable load/migration/projection failure.
-            .alert("Data problem", isPresented: Binding(
+            .alert(RestoreWording.dataErrorTitle(store), isPresented: Binding(
                 get: { store.dataError != nil },
                 set: { if !$0 { store.dataError = nil } })) {
                 Button("OK", role: .cancel) {}

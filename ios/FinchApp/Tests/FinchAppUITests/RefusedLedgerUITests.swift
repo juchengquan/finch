@@ -47,7 +47,7 @@ final class RefusedLedgerUITests: XCTestCase {
     func testARefusedLedgerSaysSo_andBackupsOffersExportACopy() throws {
         launch(["-plantRefusedLedger", "needsNewerApp"])
 
-        let alert = app.alerts["Data problem"].firstMatch
+        let alert = app.alerts["Update finch"].firstMatch
         XCTAssertTrue(alert.waitForExistence(timeout: 10), "the launch did not say the ledger was refused")
         let message = alert.staticTexts.matching(NSPredicate(
             format: "label == %@",

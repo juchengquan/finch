@@ -74,14 +74,12 @@ extension FinchStore {
 
         // 2b. the version check on the database itself, read-only, with the
         //     manifest's claim: the stricter wins (design §1.1, §2.1).
-        let admission: VersionProbe.Admission
-        do {
-            admission = VersionProbe.admit(try VersionProbe.probe(at: extracted.dbPath, purpose: .import),
-                                           manifest: parsed.manifest)
-        } catch {
-            throw PackError.migrationFailed("probe: \(error)")
+        //     A database SQLite can't open at all fails as it always has.
+        switch versionCheck(at: extracted.dbPath, purpose: .import, manifest: parsed.manifest) {
+        case .failure(let error): throw PackError.migrationFailed("probe: \(error)")
+        case .success(.refuse(let refusal)): throw ImportRefused(refusal: refusal)
+        case .success(.admit): break
         }
-        if case .refuse(let refusal) = admission { throw ImportRefused(refusal: refusal) }
 
         // 3. open staged DB + migrate.
         let stagedQueue: DatabaseQueue

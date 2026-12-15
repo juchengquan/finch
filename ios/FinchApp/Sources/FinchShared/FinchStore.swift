@@ -180,12 +180,12 @@ public final class FinchStore: ObservableObject {
         // a migration or a seed would change a ledger this build can't promise to
         // read correctly (version-checks design §2.2, §2.3). It only reads.
         let admission: VersionProbe.Admission
-        do {
-            admission = VersionProbe.admit(try VersionProbe.probe(
-                at: liveDBURL, purpose: .live, busyTimeout: liveProbeBusyTimeout))
-        } catch {
-            // SQLite couldn't read it at all (not a database, say): nothing to
-            // admit, so the same state as a file that wouldn't open.
+        switch Self.versionCheck(at: liveDBURL, purpose: .live, busyTimeout: liveProbeBusyTimeout) {
+        case .success(let a):
+            admission = a
+        case .failure:
+            // SQLite can't open it at all (not a database, say): nothing to admit,
+            // so the same state as a file that wouldn't open.
             liveFileBusy = false
             liveFileRefusal = nil
             dataError = String(localized: "Couldn't open the finch database.")
@@ -279,6 +279,29 @@ public final class FinchStore: ObservableObject {
         #if DEBUG
         LaunchTiming.mark("bootstrap done (projection ready)")
         #endif
+    }
+
+    /// The version check as the app acts on it (design §2.1). `.failure` when SQLite
+    /// can't open the file at all. A file it opens whose version can't be read (a
+    /// corrupted `categories` or `db_metadata`, so the probe throws) is refused as
+    /// `unreadableVersion` (owner, 2026-12-15), with the plain refusal and, at
+    /// launch, Export a copy. Only reads.
+    nonisolated static func versionCheck(at url: URL, purpose: VersionProbe.Purpose,
+                                         busyTimeout: TimeInterval = VersionProbe.busyTimeout,
+                                         manifest: PackManifest? = nil) -> Result<VersionProbe.Admission, Error> {
+        do {
+            return .success(VersionProbe.admit(try VersionProbe.probe(at: url, purpose: purpose,
+                                                                      busyTimeout: busyTimeout),
+                                               manifest: manifest))
+        } catch {
+            var config = Configuration()
+            config.readonly = true
+            config.foreignKeysEnabled = false
+            config.busyMode = .timeout(busyTimeout)
+            guard let opened = try? DatabaseQueue(path: url.path, configuration: config) else { return .failure(error) }
+            try? opened.close()
+            return .success(.refuse(.unreadableVersion))
+        }
     }
 
     /// After a launch that found the file locked by another process, try again: on

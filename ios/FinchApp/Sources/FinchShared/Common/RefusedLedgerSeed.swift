@@ -20,6 +20,9 @@ enum RefusedLedgerSeed {
         case unreadableVersion
         /// `categories` without its `system` column: `predatesDoubleEntry`.
         case predatesDoubleEntry
+        /// A ledger SQLite opens whose `db_metadata` page is corrupted, so its
+        /// version can't be read: the app treats it as `unreadableVersion`.
+        case corruptMetadata
     }
 
     /// Write a refused ledger of `kind` at `url`, replacing what is there. The newer
@@ -47,6 +50,20 @@ enum RefusedLedgerSeed {
             try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = 'next week' WHERE id = 1") }
         case .predatesDoubleEntry:
             try q.write { try $0.execute(sql: "CREATE TABLE categories (id TEXT PRIMARY KEY, name TEXT)") }
+        case .corruptMetadata:
+            try Migrations.runAll(on: q)
+            let (root, size) = try q.read { db in
+                (try Int.fetchOne(db, sql: "SELECT rootpage FROM sqlite_master WHERE name = 'db_metadata'") ?? 0,
+                 try Int.fetchOne(db, sql: "PRAGMA page_size") ?? 4096)
+            }
+            try q.close()
+            // Garbage over the table's page: the schema (page 1) is intact, so the
+            // file opens, but reading the row fails.
+            let file = try FileHandle(forWritingTo: url)
+            defer { try? file.close() }
+            try file.seek(toOffset: UInt64((root - 1) * size))
+            try file.write(contentsOf: Data(repeating: 0xFF, count: size))
+            return
         }
         try q.close()
     }
