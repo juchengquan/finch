@@ -132,6 +132,12 @@ async function main(): Promise<void> {
     schema: FROZEN_PLUS_ONE,
     contract: { contract: FROZEN_PLUS_ONE, minReader: FROZEN_PLUS_ONE },
   });
+  // Stamped by a newer finch whose step declared a floor this build meets
+  // (design §3.3, Example 1b): above this build, and still admitted.
+  writeLedger(at('newer-admitting-floor.sqlite3'), {
+    schema: FROZEN_PLUS_ONE,
+    contract: { contract: FROZEN_PLUS_ONE, minReader: FROZEN_VERSION },
+  });
   // An older build wrote it after a newer one: the mirror is back at
   // FROZEN_VERSION, but the floor (min_reader_version) still admits it.
   writeLedger(at('lowered.sqlite3'), {

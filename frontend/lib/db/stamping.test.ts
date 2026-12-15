@@ -68,6 +68,16 @@ describe('the frozen list stamps FROZEN_VERSION once', () => {
     expect((await versions(exec)).schema_version).toBe(FROZEN_VERSION);
   });
 
+  test('the stamp is at the end of the list, not only its newest step\'s', async () => {
+    // Today's newest frozen step IS FROZEN_VERSION, so its own stamp hides the
+    // end stamp; a list that stops short of it shows which one ran.
+    const { exec } = await freshDb();
+    await migrate(exec, { fresh: true });
+    await exec("UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z' WHERE id = 1");
+    await migrate(exec, { fresh: false }, { '2000-01-02T00:00:00Z': ['CREATE TABLE step_one (id TEXT)'] });
+    expect((await versions(exec)).schema_version).toBe(FROZEN_VERSION);
+  });
+
   test('a file without a metadata row gets one, at FROZEN_VERSION', async () => {
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });

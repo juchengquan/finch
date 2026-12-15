@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { probe, admit, needsRecoveryOpen, type Probe } from './version-probe';
+import { probe, admit, needsRecoveryOpen, isIsoVersion, type Probe } from './version-probe';
 import { parsePack, extractPack } from './pack';
 import { SCHEMA_VERSION, FROZEN_VERSION } from './schema';
 
@@ -49,6 +49,12 @@ async function copyFixture(name: string): Promise<string> {
   }
   return to;
 }
+
+test('every fixture has an answer in expected.json, and every answer a fixture', async () => {
+  const files = await fs.readdir(FIXTURES);
+  expect(Object.keys(expected.databases).sort()).toEqual(files.filter((f) => f.endsWith('.sqlite3')).sort());
+  expect(Object.keys(expected.packs).sort()).toEqual(files.filter((f) => f.endsWith('.finch')).sort());
+});
 
 test('the fixtures are read by a build at FROZEN_VERSION', () => {
   expect(expected.readerVersion).toBe(SCHEMA_VERSION);
@@ -249,4 +255,12 @@ describe('admit', () => {
       expect(admit({ kind: 'malformed', reason })).toEqual({ refuse: 'unreadableVersion' });
     }
   });
+});
+
+test('a version is exactly the timestamp shape, in ASCII digits', () => {
+  expect(isIsoVersion('2026-10-19T00:00:00Z')).toBe(true);
+  for (const bad of ['', '7', '2026-10-19', '2026-10-19T00:00:00', '2026-10-19T00:00:00.000Z',
+    '2026-10-19 00:00:00Z', '٢٠٢٦-10-19T00:00:00Z', ' 2026-10-19T00:00:00Z', 7, null]) {
+    expect(isIsoVersion(bad)).toBe(false);
+  }
 });
