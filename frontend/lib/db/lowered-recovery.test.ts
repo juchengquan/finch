@@ -29,6 +29,7 @@ import type { ContractStep } from './core/contract-runner';
 import { openDb } from './core/driver';
 import { BASELINE_VERSION, FROZEN_VERSION } from './core/contract.generated';
 import { parsePack, extractPack } from './core/pack';
+import { loweredVisitDump, LOWERED_VISIT_DUMP } from './core/contract-eras';
 
 const B = BASELINE_VERSION!;
 const NEXT = '2027-01-01T00:00:00Z';
@@ -354,6 +355,12 @@ describe('a lowered ledger arriving as an import (§2.6.3)', () => {
     );
     expect(String((err as Error)?.message)).toContain('brought-back-table');
   });
+});
+
+test("the recovery of contract/fixtures/lowered/visit.sql gives visit.after.dump, byte for byte (FinchCore compares the same)", async () => {
+  if ((await loweredVisitDump()) !== (await fs.readFile(LOWERED_VISIT_DUMP, 'utf8'))) {
+    throw new Error('visit.after.dump is stale:  cd frontend && bun scripts/write-contract-fixtures.ts');
+  }
 });
 
 describe('last_audit is recorded by every full audit that does not hold', () => {

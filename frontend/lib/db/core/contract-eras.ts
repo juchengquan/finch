@@ -253,6 +253,35 @@ export async function stepFixtureDump(version: string, src: ShapeSource = CONTRA
   }
 }
 
+/** The cross-engine fixture of the lowered recovery (§2.6.2): B's own fixture, then an
+ *  older build's visit (contract/fixtures/lowered/visit.sql), then the live recovery,
+ *  with the harness's fixed now. */
+export const LOWERED_VISIT_SQL = path.join(CONTRACT_DIR, 'fixtures/lowered/visit.sql');
+export const LOWERED_VISIT_DUMP = path.join(CONTRACT_DIR, 'fixtures/lowered/visit.after.dump');
+
+export async function loweredVisitDump(): Promise<string> {
+  const { recoverLiveLedger } = await import('./lowered-recovery');
+  const db = await openDb(':memory:');
+  try {
+    const B = CONTRACT_SOURCE.steps[0].version;
+    db.exec(await fs.readFile(stepFixtureFile(B, 'before.sql'), 'utf8'));
+    applyContractPragmas(db);
+    const ctx = { now: HARNESS_NOW, instanceId: HARNESS_INSTANCE_ID, appVersion: 'contract-harness' };
+    await runContractSteps(db, CONTRACT_SOURCE.steps, {
+      ...ctx,
+      paired: CONTRACT_SOURCE.paired,
+      contract: { baselineDdl: CONTRACT_SOURCE.baselineDdl, knownExtras: CONTRACT_SOURCE.knownExtras },
+      upTo: B,
+    });
+    db.exec(await fs.readFile(LOWERED_VISIT_SQL, 'utf8'));
+    const outcome = await recoverLiveLedger(db, { ...ctx, source: CONTRACT_SOURCE, schemaVersion: B });
+    if (outcome.kind !== 'recovered') throw new Error(`the visit fixture wasn't recovered: ${outcome.kind}`);
+    return contractDump(db);
+  } finally {
+    db.close();
+  }
+}
+
 /** The dump-vector database (contract/fixtures/dump-vector.sql), dumped. */
 export async function dumpVector(): Promise<string> {
   const db = await openDb(':memory:');
