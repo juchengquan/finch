@@ -36,6 +36,7 @@ import {
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { useTransactionDialog } from '@/components/transaction-dialog';
+import { useRowLinkLabel } from '@/components/use-row-link';
 import { MOCK, convertAmount } from '@/lib/data';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
@@ -72,6 +73,8 @@ export default function AccountDetailPage() {
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
+  // Half of a transfer between ledgers, or part of a split purchase (#905, #908).
+  const rowLinkLabel = useRowLinkLabel();
 
   // The projected DB row is the source of truth; the mock is a pre-hydration
   // fallback for structural fields (color, ledger).
@@ -515,6 +518,7 @@ export default function AccountDetailPage() {
             {toConfirm.map((tx, i) => {
               const cat = catById(tx.category);
               const inc = tx.amount > 0;
+              const linkLabel = rowLinkLabel(tx);
               return (
                 <div
                   key={tx.id}
@@ -527,6 +531,7 @@ export default function AccountDetailPage() {
                       <StatusBadge status="pending" />
                     </div>
                     <div className="text-muted-foreground mt-0.5 text-[11px]">{tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {cat.name || t('pending.incomeFallback')}</div>
+                    {linkLabel && <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>}
                   </div>
                   <Money value={tx.amount} signed={inc} className={cn('font-mono text-[13px] font-semibold', inc ? 'text-success' : 'text-foreground')} />
                   <Button
@@ -551,6 +556,7 @@ export default function AccountDetailPage() {
             {toConfirm.map((tx, i) => {
               const cat = catById(tx.category);
               const inc = tx.amount > 0;
+              const linkLabel = rowLinkLabel(tx);
               return (
                 <div
                   key={tx.id}
@@ -563,6 +569,7 @@ export default function AccountDetailPage() {
                       <StatusBadge status="pending" />
                     </div>
                     <div className="text-muted-foreground mt-0.5 text-[11px]">{tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {cat.name || t('pending.incomeFallback')}</div>
+                    {linkLabel && <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>}
                   </button>
                   <Money value={tx.amount} signed={inc} className={cn('font-mono text-[13px] font-semibold', inc ? 'text-success' : 'text-foreground')} />
                   <div className="flex shrink-0 items-center gap-1">
@@ -606,6 +613,7 @@ export default function AccountDetailPage() {
             {(reconcileMode ? txs : txs.slice(0, 6)).map((tx, i) => {
               const cat = catById(tx.category);
               const inc = tx.amount > 0;
+              const linkLabel = rowLinkLabel(tx);
               const cleared = Boolean(tx.clearedAt);
               const handleClick = reconcileMode
                 ? () => setCleared(tx.id, !cleared)
@@ -635,7 +643,7 @@ export default function AccountDetailPage() {
                   ) : (
                     <CatBar color={cat.color} />
                   )}
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[13px] font-medium">{tx.merchant}</span>
                       {tx.kind === 'refund' && <RefundBadge />}
@@ -645,6 +653,7 @@ export default function AccountDetailPage() {
                       })()}
                     </div>
                     <div className="text-muted-foreground mt-0.5 text-[11px]">{tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {cat.name || t('pending.incomeFallback')}</div>
+                    {linkLabel && <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>}
                   </div>
                   <Money value={tx.amount} signed={inc} className={cn('font-mono text-[13px] font-semibold', inc ? 'text-success' : 'text-foreground')}/>
                 </button>
