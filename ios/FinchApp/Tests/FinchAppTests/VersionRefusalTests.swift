@@ -241,6 +241,33 @@ final class VersionRefusalTests: XCTestCase {
         }
     }
 
+    /// The claim is acted on before unpacking: a pack that says it needs a newer
+    /// finch is refused even when its database couldn't be unpacked (its hash is
+    /// wrong), which only a check ahead of `Pack.extract` can do.
+    func test_aPackClaimingANewerFloorIsRefusedBeforeItIsUnpacked() async throws {
+        let store = openStore()
+        let good = try Pack.build(.init(
+            dbBytes: Data("not unpacked".utf8),
+            meta: .init(appVersion: "9", schemaVersion: "unknown", exportedAt: "2099-01-01T00:00:00Z",
+                        exportedFrom: nil, rowCounts: [:], minReaderVersion: RefusedLedgerSeed.tooNewVersion,
+                        packFormatVersion: "2"))).bytes
+        // Rebuild it with a manifest whose db hash doesn't match the bytes.
+        let archive = try Archive(data: good, accessMode: .read)
+        var manifest = try JSONSerialization.jsonObject(with: try Self.entry(archive, Pack.manifestFilename)) as! [String: Any]
+        var db = manifest["db"] as! [String: Any]
+        db["sha256"] = String(repeating: "0", count: 64)
+        manifest["db"] = db
+        let bad = try Archive(accessMode: .create)
+        let dbBytes = try Self.entry(archive, Pack.dbFilename)
+        try bad.addEntry(with: Pack.dbFilename, type: .file, uncompressedSize: Int64(dbBytes.count),
+                         provider: { pos, size in dbBytes.subdata(in: Int(pos)..<Int(pos) + size) })
+        let mBytes = try JSONSerialization.data(withJSONObject: manifest)
+        try bad.addEntry(with: Pack.manifestFilename, type: .file, uncompressedSize: Int64(mBytes.count),
+                         provider: { pos, size in mBytes.subdata(in: Int(pos)..<Int(pos) + size) })
+        try await assertRefused(store, try XCTUnwrap(bad.data),
+                                as: .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+    }
+
     func test_otherRefusedPacksAreRefusedToo() async throws {
         let store = openStore()
         try await assertRefused(store, try refusedPack(.unreadableVersion), as: .unreadableVersion)
@@ -402,6 +429,18 @@ final class VersionRefusalTests: XCTestCase {
         let copy = try XCTUnwrap(store.keptCopies().first { $0.name == older })
         let olderPack = try await store.keptCopyPack(copy)
         XCTAssertEqual(try Pack.parse(olderPack).manifest.packFormatVersion, "1")
+    }
+
+    /// A file SQLite can't read at all goes in raw, and in format "2": an older
+    /// finch, which can't check it, refuses it (design §1.5, fail-closed).
+    func test_anAsIsPackOfAFileSQLiteCannotReadIsFormat2() throws {
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent("garbage-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: file) }
+        try Data("not a database at all".utf8).write(to: file)
+        let pack = try UnopenedCopies.asIsPack(file, receipts: [])
+        XCTAssertEqual(try Pack.parse(pack).manifest.packFormatVersion, "2")
+        XCTAssertEqual(try Self.entry(try Archive(data: pack, accessMode: .read), Pack.dbFilename),
+                       Data("not a database at all".utf8), "as it is")
     }
 
     // MARK: - The screens
