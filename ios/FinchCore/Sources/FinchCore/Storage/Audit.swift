@@ -19,6 +19,11 @@ public enum Audit {
         case kindShape        = "kind-shape"
         case trialBalance     = "trial-balance"
         case balanceDrift     = "balance-drift"
+        /// Not one of the web's ten, and `run` never reports it: a table an older finch
+        /// brought back with data, which the recovery after its visit finds
+        /// (`LoweredRecovery`, contract design §2.6.2 step 1). It exists so an import
+        /// carrying one is shown, and can be forced, like any other audit failure.
+        case broughtBackTable = "brought-back-table"
     }
 
     /// One audit problem. Mirrors the web `AuditProblem` (`entries.ts:708`):

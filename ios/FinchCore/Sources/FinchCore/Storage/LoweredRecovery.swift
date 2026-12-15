@@ -31,6 +31,10 @@ public enum LoweredRecovery {
             self.code = code; self.entryId = entryId; self.detail = detail
         }
         public init(_ p: Audit.AuditProblem) { self.init(code: p.code.rawValue, entryId: p.entryId, detail: p.detail) }
+        /// As an audit problem, for the screens that list them (an import's gate).
+        public var auditProblem: Audit.AuditProblem {
+            Audit.AuditProblem(code: Audit.Code(rawValue: code) ?? .broughtBackTable, entryId: entryId, detail: detail)
+        }
     }
 
     public enum Live: Equatable, Sendable {

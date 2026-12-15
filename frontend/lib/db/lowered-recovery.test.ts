@@ -177,6 +177,18 @@ describe('a live ledger an older build opened, with nothing waiting', () => {
     expect(JSON.parse(meta().a!).keys).toEqual(['brought-back-table:goals (1 rows)']);
   });
 
+  test('the known extras stay: the legacy transactions table and the index named on the list', async () => {
+    await visited((db) => {
+      db.exec('CREATE TABLE transactions (id TEXT PRIMARY KEY, account_id TEXT, date TEXT)');
+      db.exec('CREATE INDEX idx_txn_account_date ON transactions(account_id, date)');
+      db.exec('CREATE INDEX idx_txn_not_on_the_list ON transactions(date)');
+    });
+    await getServerDb();
+    await closeLive();
+    const left = onFile((db) => db.prepare("SELECT name FROM sqlite_master WHERE name LIKE '%txn%' OR name = 'transactions' ORDER BY name").all());
+    expect(left).toEqual([{ name: 'idx_txn_account_date' }, { name: 'transactions' }]);
+  });
+
   test('a second launch recovers nothing: the visit was acknowledged', async () => {
     await visited(OLD_BUILD_DAMAGE);
     await getServerDb();

@@ -40,6 +40,9 @@ final class LoweredRecoveryTests: XCTestCase {
                     UPDATE entries SET sealed = 1 WHERE id = ?;
                     """, arguments: [id, id, id, -amount, -amount, id, id, amount, amount, id])
             }
+            // The balance trigger stamped the wall clock: pin it, so two ledgers made a
+            // second apart compare equal.
+            try db.execute(sql: "UPDATE accounts SET updated_at = 'x'")
             if let keys = lastAudit {
                 try db.execute(sql: "UPDATE db_metadata SET last_audit = ?",
                                arguments: [try CanonicalJSON.encode(["keys": keys])])
@@ -109,6 +112,19 @@ final class LoweredRecoveryTests: XCTestCase {
         XCTAssertEqual(record["keys"] as? [String], [])
         // A second launch has nothing to recover.
         XCTAssertEqual(try Migrations.runAll(on: q).recovery, LoweredRecovery.Live.none)
+    }
+
+    func test_theKnownExtrasStay_theLegacyTableAndTheIndexNamedOnTheList() throws {
+        let q = try visited { db in
+            try db.execute(sql: """
+                CREATE TABLE transactions (id TEXT PRIMARY KEY, account_id TEXT, date TEXT);
+                CREATE INDEX idx_txn_account_date ON transactions(account_id, date);
+                CREATE INDEX idx_txn_not_on_the_list ON transactions(date);
+                """)
+        }
+        guard case .recovered = try Migrations.runAll(on: q).recovery else { return XCTFail("not recovered") }
+        XCTAssertEqual(try names(q, ["transactions", "idx_txn_account_date", "idx_txn_not_on_the_list"]),
+                       ["transactions", "idx_txn_account_date"])
     }
 
     func test_withProblems_itStillOpens_andTheyAreCounted() throws {
