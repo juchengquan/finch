@@ -24,6 +24,8 @@ import { seededDb } from './core/test-utils';
 import { buildPack, parsePack, extractPack } from './core/pack';
 import { probe, admit, type Probe } from './core/version-probe';
 import { migrate } from './core/schema';
+import { openDb, execFor } from './core/driver';
+import { computeChecksum } from './core/checksum';
 import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/refusal';
 
 // The version checks on the web's own paths
@@ -290,15 +292,28 @@ describe('import: refused files leave the live ledger as it was', () => {
 
 describe('the staged copy', () => {
   test('the checksum is checked on the file as exported, before any upgrade', async () => {
-    // An export of a file whose upgrade will change its rows: the frozen
-    // list's own stamp writes db_metadata, and applySchema adds objects. A
-    // checksum taken after the upgrade would refuse every healthy file.
+    // An export whose upgrade changes what the checksum covers: a canonical
+    // table it lacks is created by the upgrade (as step B's new columns will
+    // change SELECT *, design §2.2). Its stamped checksum is right for the
+    // file as exported; taken after the upgrade it would refuse a healthy file.
     await getServerDb();
     const { bytes } = await exportDbBytes();
-    _resetServerDbForTests();
-    await fs.rm(dir, { recursive: true, force: true });
-    await fs.mkdir(dir, { recursive: true });
-    await expect(importDbBytes(bytes)).resolves.toMatchObject({ ok: true });
+    const file = path.join(dir, 'exported.sqlite3');
+    await fs.writeFile(file, bytes);
+    const db = await openDb(file);
+    try {
+      const exec = execFor(db);
+      expect(await exec('SELECT COUNT(*) AS n FROM entry_attachments')).toEqual([{ n: 0 }]);
+      await exec('DROP TABLE entry_attachments');
+      await exec('UPDATE db_metadata SET checksum = ? WHERE id = 1', [await computeChecksum(exec)]);
+      db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    } finally {
+      db.close();
+    }
+    const result = await importDbBytes(new Uint8Array(await fs.readFile(file)));
+    expect(result.ok).toBe(true);
+    const live = await getServerDb();
+    expect(await live.exec("SELECT name FROM sqlite_master WHERE name = 'entry_attachments'")).toHaveLength(1);
   });
 
   test('an import whose rows are only in the staged -wal goes live with every row', async () => {
@@ -329,13 +344,17 @@ describe('the staged copy', () => {
   test('leftovers of a swap that stopped before touching anything live are cleared by the next one', async () => {
     await getServerDb();
     await fs.writeFile(`${live()}.incoming`, 'half a copy');
-    await fs.mkdir(path.join(dir, 'attachments.incoming'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'attachments.incoming', 'e-old'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'attachments.incoming', 'e-old', 'stale.jpg'), 'from the stopped swap');
     await fs.mkdir(path.join(dir, 'attachments.old'), { recursive: true });
+    await fs.writeFile(path.join(dir, 'attachments.old', 'older.jpg'), 'from the stopped swap');
     const { bytes } = await exportPackBytes();
     await importPackBytes(bytes);
     for (const n of ['finch.sqlite3.incoming', 'attachments.incoming', 'attachments.old']) {
       expect(existsSync(path.join(dir, n))).toBe(false);
     }
+    // The stopped swap's receipts never reach the live folder.
+    expect(existsSync(path.join(dir, 'attachments', 'e-old'))).toBe(false);
   });
 });
 
