@@ -161,6 +161,16 @@ async function main(): Promise<void> {
     schema: FROZEN_PLUS_ONE,
     contract: { contract: FROZEN_PLUS_ONE, minReader: null },
   });
+  // A floor with no contract version beside it.
+  writeLedger(at('floor-without-contract.sqlite3'), {
+    schema: FROZEN_VERSION,
+    contract: { contract: null, minReader: FROZEN_PLUS_ONE },
+  });
+  // A floor above the contract version: no step can need a newer reader than itself.
+  writeLedger(at('floor-above-contract.sqlite3'), {
+    schema: FROZEN_PLUS_ONE,
+    contract: { contract: FROZEN_PLUS_ONE, minReader: '2026-10-19T00:00:02Z' },
+  });
   writeLedger(at('no-metadata.sqlite3'), { noRow: true });
   // A WAL-mode ledger closed cleanly, with no -wal or -shm beside it: every
   // exported pack's database, and a web ledger better-sqlite3 closed. Apple's

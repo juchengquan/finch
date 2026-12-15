@@ -716,8 +716,11 @@ export interface PackManifest {
 
 - `pack_format_version` — string, `'1'` or `'2'`. Both have the same
   layout. A writer uses `'2'` when the exported database's floor is
-  above `FROZEN_VERSION` (`2026-10-19T00:00:00Z`), so that builds
-  that can't check a floor refuse it; otherwise `'1'`
+  above `FROZEN_VERSION` (`2026-10-19T00:00:00Z`), and for every
+  database the probe doesn't admit (one that needs a newer finch,
+  predates double-entry, has a malformed version, or can't be read
+  even after the recovery open), so that builds that can't check a
+  floor refuse it; otherwise `'1'`
   (plans/2026-12-15-contract-and-versions-design.md §1.6). Builds from
   before the version checks read only `'1'`. The receiver refuses any
   version it doesn't understand (`PACK_FORMAT_VERSIONS`,

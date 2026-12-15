@@ -33,6 +33,14 @@
       "probe": { "kind": "malformed", "reason": "inconsistent" },
       "admit": { "refuse": "unreadableVersion" }
     },
+    "floor-without-contract.sqlite3": {
+      "probe": { "kind": "malformed", "reason": "inconsistent" },
+      "admit": { "refuse": "unreadableVersion" }
+    },
+    "floor-above-contract.sqlite3": {
+      "probe": { "kind": "malformed", "reason": "inconsistent" },
+      "admit": { "refuse": "unreadableVersion" }
+    },
     "no-metadata.sqlite3": {
       "probe": { "kind": "file", "schema": "", "contract": null, "floor": "", "freshVisit": false, "lowered": false },
       "admit": { "admit": true }

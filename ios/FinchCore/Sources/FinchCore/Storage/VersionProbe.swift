@@ -1,5 +1,6 @@
 import Foundation
 import GRDB
+import SQLite3
 
 /// The version probe: before a ledger is opened for real or imported, a read-only
 /// look decides whether this build can safely read it
@@ -99,9 +100,16 @@ public enum VersionProbe {
     /// propagate, as any open failure does today.
     public static func probe(at url: URL, purpose: Purpose,
                              busyTimeout: TimeInterval = VersionProbe.busyTimeout) throws -> Probe {
-        guard FileManager.default.fileExists(atPath: url.path) else {
+        var st = stat()
+        guard stat(url.path, &st) == 0 else {
+            guard errno == ENOENT || errno == ENOTDIR else { throw POSIXError(POSIXErrorCode(rawValue: errno) ?? .EIO) }
             return purpose == .live ? .fresh : .noLedger
         }
+        // A folder (or anything else that isn't a file) where the ledger should be:
+        // nothing to open. Opened anyway it fails differently by driver (the web
+        // server's better-sqlite3 throws SQLITE_IOERR_READ), so both engines
+        // classify it before any open.
+        guard (st.st_mode & S_IFMT) == S_IFREG else { return .malformed(.cannotOpen) }
         do {
             return try readOnly(url, purpose: purpose, busyTimeout: busyTimeout)
         } catch {
@@ -117,17 +125,28 @@ public enum VersionProbe {
         }
     }
 
-    /// Design §2.1.1: read-write with no pragmas (foreign keys off, nothing in
-    /// `prepareDatabase`), `SELECT count(*) FROM sqlite_master`, close. SQLite
-    /// itself rolls back a hot journal, recovers a WAL, and (as the last
-    /// connection) checkpoints it; each leaves only committed content. No finch SQL.
-    private static func recoveryOpen(_ url: URL, busyTimeout: TimeInterval) throws {
-        var config = Configuration()
-        config.foreignKeysEnabled = false
-        config.busyMode = .timeout(busyTimeout)
-        let queue = try DatabaseQueue(path: url.path, configuration: config)
-        try queue.inDatabase { db in _ = try Int.fetchOne(db, sql: "SELECT count(*) FROM sqlite_master") }
-        try queue.close()
+    /// Design §2.1.1: read-write with no pragmas, `SELECT count(*) FROM
+    /// sqlite_master`, close. SQLite itself rolls back a hot journal, recovers a
+    /// WAL, and (as the last connection) checkpoints it; each leaves only committed
+    /// content. No finch SQL.
+    ///
+    /// SQLite's own C API rather than GRDB, whose read-write open always passes
+    /// SQLITE_OPEN_CREATE: without it, a ledger removed between the probe's check
+    /// and this open fails here instead of coming back as an empty file. It is the
+    /// same system SQLite GRDB uses.
+    static func recoveryOpen(_ url: URL, busyTimeout: TimeInterval) throws {
+        var handle: OpaquePointer?
+        let rc = sqlite3_open_v2(url.path, &handle, SQLITE_OPEN_READWRITE, nil)
+        defer { sqlite3_close_v2(handle) }
+        func failure(_ code: Int32) -> DatabaseError {
+            DatabaseError(resultCode: ResultCode(rawValue: code),
+                          message: handle.map { String(cString: sqlite3_errmsg($0)) })
+        }
+        guard rc == SQLITE_OK, let db = handle else { throw failure(handle.map { sqlite3_extended_errcode($0) } ?? rc) }
+        sqlite3_extended_result_codes(db, 1)
+        sqlite3_busy_timeout(db, Int32(busyTimeout * 1000))
+        let read = sqlite3_exec(db, "SELECT count(*) FROM sqlite_master", nil, nil, nil)
+        guard read == SQLITE_OK else { throw failure(sqlite3_extended_errcode(db)) }
     }
 
     private static func readOnly(_ url: URL, purpose: Purpose, busyTimeout: TimeInterval) throws -> Probe {

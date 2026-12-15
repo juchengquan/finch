@@ -200,13 +200,32 @@ describe('the recovery open', () => {
   });
 
   test('a second failure is Malformed(cannotOpen)', async () => {
-    // A folder where the file should be: SQLITE_CANTOPEN read-only, and again
-    // after the recovery open.
+    // A hot journal in a folder nothing can write to: read-only it fails with
+    // 776, and the recovery open can't remove the journal (SQLITE_IOERR_DELETE).
+    // The same on bun:sqlite, better-sqlite3 and GRDB.
+    const ro = path.join(dir, 'read-only');
+    await fs.mkdir(ro);
+    for (const sfx of ['', '-journal']) {
+      await fs.copyFile(path.join(FIXTURES, `hot-journal.sqlite3${sfx}`), path.join(ro, `hot.sqlite3${sfx}`));
+    }
+    await fs.chmod(ro, 0o555);
+    try {
+      const got = await probe(path.join(ro, 'hot.sqlite3'), 'live');
+      expect(got).toEqual({ kind: 'malformed', reason: 'cannotOpen' });
+      expect(admit(got)).toEqual({ refuse: 'unreadableVersion' });
+    } finally {
+      await fs.chmod(ro, 0o755);
+    }
+  });
+
+  test('a path that is not a file is Malformed(cannotOpen), before anything opens it', async () => {
+    // Opened anyway, a folder fails differently by driver: better-sqlite3 (the
+    // server's) throws SQLITE_IOERR_READ, bun:sqlite gives SQLITE_CANTOPEN twice.
     const file = path.join(dir, 'a-folder.sqlite3');
     await fs.mkdir(file);
-    const got = await probe(file, 'live');
-    expect(got).toEqual({ kind: 'malformed', reason: 'cannotOpen' });
-    expect(admit(got)).toEqual({ refuse: 'unreadableVersion' });
+    for (const purpose of ['live', 'import'] as const) {
+      expect(await probe(file, purpose)).toEqual({ kind: 'malformed', reason: 'cannotOpen' });
+    }
   });
 
   test('any other failure is not the probe\'s to classify: it propagates', async () => {

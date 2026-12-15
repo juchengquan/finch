@@ -14,7 +14,7 @@
 // Library only: nothing calls it yet. Wiring it into `open()` and the import
 // paths is a later step.
 
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import { openDb, type SqliteDriver } from './driver';
 import { FROZEN_VERSION, SCHEMA_VERSION } from './schema';
 import type { Row } from './repo';
@@ -93,7 +93,13 @@ export async function probe(
   purpose: ProbePurpose,
   opts?: { busyTimeoutMs?: number },
 ): Promise<Probe> {
-  if (!existsSync(file)) return purpose === 'live' ? { kind: 'fresh' } : { kind: 'noLedger' };
+  const st = statSync(file, { throwIfNoEntry: false });
+  if (!st) return purpose === 'live' ? { kind: 'fresh' } : { kind: 'noLedger' };
+  // A folder (or anything else that isn't a file) where the ledger should be:
+  // nothing to open. Opening it anyway fails differently by driver
+  // (better-sqlite3: SQLITE_IOERR_READ, which would propagate; bun and
+  // GRDB: SQLITE_CANTOPEN twice), so it is classified before any open.
+  if (!st.isFile()) return { kind: 'malformed', reason: 'cannotOpen' };
   const busyTimeoutMs = opts?.busyTimeoutMs ?? PROBE_BUSY_TIMEOUT_MS;
 
   let first: unknown;

@@ -230,13 +230,37 @@ final class VersionProbeTests: XCTestCase {
     }
 
     func test_aSecondFailure_isMalformedCannotOpen() throws {
-        // A folder where the file should be: SQLITE_CANTOPEN read-only, and again
-        // after the recovery open.
-        let file = dir.appendingPathComponent("a-folder.sqlite3")
-        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
-        let got = try VersionProbe.probe(at: file, purpose: .live)
+        // A hot journal in a folder nothing can write to: read-only it fails with
+        // 776, and the recovery open can't remove the journal (SQLITE_IOERR_DELETE).
+        // The same on GRDB, bun:sqlite and better-sqlite3.
+        let fm = FileManager.default
+        let ro = dir.appendingPathComponent("read-only")
+        try fm.createDirectory(at: ro, withIntermediateDirectories: true)
+        for sfx in ["", "-journal"] {
+            try fm.copyItem(at: try Self.fixtures.appendingPathComponent("hot-journal.sqlite3" + sfx),
+                            to: ro.appendingPathComponent("hot.sqlite3" + sfx))
+        }
+        try fm.setAttributes([.posixPermissions: 0o555], ofItemAtPath: ro.path)
+        defer { try? fm.setAttributes([.posixPermissions: 0o755], ofItemAtPath: ro.path) }
+        let got = try VersionProbe.probe(at: ro.appendingPathComponent("hot.sqlite3"), purpose: .live)
         XCTAssertEqual(got, .malformed(.cannotOpen))
         XCTAssertEqual(VersionProbe.admit(got), .refuse(.unreadableVersion))
+    }
+
+    func test_aPathThatIsNotAFile_isCannotOpen_beforeAnythingOpensIt() throws {
+        let file = dir.appendingPathComponent("a-folder.sqlite3")
+        try FileManager.default.createDirectory(at: file, withIntermediateDirectories: true)
+        for purpose in [VersionProbe.Purpose.live, .import] {
+            XCTAssertEqual(try VersionProbe.probe(at: file, purpose: purpose), .malformed(.cannotOpen))
+        }
+    }
+
+    /// The recovery open opens an existing file and never makes one: a ledger
+    /// removed between the probe's check and this open must not come back empty.
+    func test_theRecoveryOpen_neverCreatesAMissingFile() {
+        let file = dir.appendingPathComponent("gone.sqlite3")
+        XCTAssertThrowsError(try VersionProbe.recoveryOpen(file, busyTimeout: 1))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: file.path))
     }
 
     func test_anyOtherFailure_propagates() throws {
