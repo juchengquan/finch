@@ -1,0 +1,133 @@
+{
+  "comment": "Written by frontend/scripts/write-contract-fixtures.ts. For each era and post-frozen state, per version (FROZEN_VERSION = before any contract step): the sha256 of the §5.3 dump after the step, and after the re-derive (plans/2026-12-15-contract-and-versions-design.md §5.1.1). Both apps recompute and compare.",
+  "now": "2027-01-01T00:00:00Z",
+  "instance_id": "00000000-0000-4000-8000-000000000001",
+  "eras": {
+    "web-2026-06-14": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "8679b65f1d8d00b3a60d77e163214b2dcba6fd30eb214308131efcbdee8bdb59",
+          "rederive": "8679b65f1d8d00b3a60d77e163214b2dcba6fd30eb214308131efcbdee8bdb59"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "78f030160406666da25b4b3f9e6741f0e252abedf6610b227a9653f9ebacff53",
+          "rederive": "78f030160406666da25b4b3f9e6741f0e252abedf6610b227a9653f9ebacff53"
+        }
+      }
+    },
+    "web-2026-07-17": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "3536b330644c34a8295684bf1254e69f5ddfa942d0e1f6ce9c1b9846de84f6a5",
+          "rederive": "3536b330644c34a8295684bf1254e69f5ddfa942d0e1f6ce9c1b9846de84f6a5"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "f373a0f14252912eb68c114dd73b4965b6aab238b2b19db875dd5f82c4b31d98",
+          "rederive": "f373a0f14252912eb68c114dd73b4965b6aab238b2b19db875dd5f82c4b31d98"
+        }
+      }
+    },
+    "web-2026-07-20": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "c32b5a049be6ef58792dc89e9f1648a3fc294ea6cdba5d239fd7d5ec7a0738e2",
+          "rederive": "c32b5a049be6ef58792dc89e9f1648a3fc294ea6cdba5d239fd7d5ec7a0738e2"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "9ae589e8394a107ca04ecd7d35a5754025ff535808b7607e6d89115f86391d4d",
+          "rederive": "9ae589e8394a107ca04ecd7d35a5754025ff535808b7607e6d89115f86391d4d"
+        }
+      }
+    },
+    "web-2026-07-21": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "42555e93afb36132cd1ea997a11575ec79179ea34c96177614848a2eb39a4d26",
+          "rederive": "42555e93afb36132cd1ea997a11575ec79179ea34c96177614848a2eb39a4d26"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "05f534db7c581e2c4704e491821822cbfef8b6d055de93a23a7f79e16302d88d",
+          "rederive": "05f534db7c581e2c4704e491821822cbfef8b6d055de93a23a7f79e16302d88d"
+        }
+      }
+    },
+    "web-2026-07-22": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "8b0aeb5dec2c5ac3905feefd75eaf1648e47ce6fbb3de42f78b391057d88cb0a",
+          "rederive": "8b0aeb5dec2c5ac3905feefd75eaf1648e47ce6fbb3de42f78b391057d88cb0a"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "216fd0a119a317df108af525e60fbcc7f34204976505e51539a0b3501480824b",
+          "rederive": "216fd0a119a317df108af525e60fbcc7f34204976505e51539a0b3501480824b"
+        }
+      }
+    },
+    "web-2026-07-23": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "45e3acfdba857145a9cca36ec8fa03f36ae662137ab92796123ec99c844ff877",
+          "rederive": "45e3acfdba857145a9cca36ec8fa03f36ae662137ab92796123ec99c844ff877"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "03e9d7c7d258780d521d87f35bdfdc467d91c42401fe33772744d2893d18be36",
+          "rederive": "03e9d7c7d258780d521d87f35bdfdc467d91c42401fe33772744d2893d18be36"
+        }
+      }
+    },
+    "web-2026-08-12T00": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "2f51a0fb50dd3d54a4133e1704cd6d4563500ab7b07a9e3f0b8946f3ae4c67ab",
+          "rederive": "2f51a0fb50dd3d54a4133e1704cd6d4563500ab7b07a9e3f0b8946f3ae4c67ab"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "25365b6da35f0b5fe9c8bf1437458c3e4243a26d6a42607ff264c83b772bbda3",
+          "rederive": "25365b6da35f0b5fe9c8bf1437458c3e4243a26d6a42607ff264c83b772bbda3"
+        }
+      }
+    },
+    "web-2026-08-12T01": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "5760350a36543b91fe74b14795f8c54cff9919739fe7a6136278765cdf54e50e",
+          "rederive": "5760350a36543b91fe74b14795f8c54cff9919739fe7a6136278765cdf54e50e"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "6c3307806b4e38a73338a876c5e7da9051b9df52541ee37cd52f7fda6b3c5028",
+          "rederive": "6c3307806b4e38a73338a876c5e7da9051b9df52541ee37cd52f7fda6b3c5028"
+        }
+      }
+    },
+    "web-2026-10-19": {
+      "web-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "fc4a1e835924ad1d99d8803753dced9f09936939ff73bfe99091bfac8bf6f8ce",
+          "rederive": "fc4a1e835924ad1d99d8803753dced9f09936939ff73bfe99091bfac8bf6f8ce"
+        }
+      },
+      "ios-post-frozen": {
+        "2026-10-19T00:00:00Z": {
+          "dump": "44d79f05a1f5b303f6db35eebfa649113fc35067f37183185f87738c3b099f34",
+          "rederive": "44d79f05a1f5b303f6db35eebfa649113fc35067f37183185f87738c3b099f34"
+        }
+      }
+    }
+  }
+}

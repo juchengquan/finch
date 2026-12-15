@@ -115,6 +115,11 @@ decided:
 - Its copy of `contract/` is refreshed by a hand-run sync script in `finch`
   (which can also sync from a local checkout). Its CI fails on a manifest
   mismatch and warns when the copy is behind `finch`.
+- The generator (`contract/tools/generate.ts`) runs only in `finch`: its shape
+  hashes come from the web's contract runner, which `finch-ios` won't have. The
+  sync script carries the generated `Schema+Generated.swift` along with
+  `contract/`, and `finch-ios` runs only the hash tests, never the generator
+  (plans/2026-12-15-contract-and-versions-design.md §4.2).
 - Branches carried over: `fix/ios-list-card-radius`,
   `feat/ios-type-control-glass`, `feat/ios-fab-settings`,
   `exp/ios26-shadow-lab`. All others stay in `finch`.

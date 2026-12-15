@@ -127,7 +127,7 @@ jobs:
   # (Not a required check by name — only `ios-required` below is — so this
   # name can change freely.)
   guards:
-    name: Guards (i18n catalog + UIKit strings + parity fixtures)
+    name: Guards (i18n catalog + UIKit strings + parity fixtures + contract)
     needs: changes
     if: needs.changes.outputs.code == 'true'
     runs-on: ubuntu-latest
@@ -176,6 +176,14 @@ jobs:
       - name: Parity fixtures match a fresh export
         working-directory: frontend
         run: bun scripts/check-fixtures.ts
+
+      # contract/ is the shared database format; each app builds from a GENERATED
+      # copy of it (Schema+Generated.swift, contract.generated.ts). Editing
+      # contract/schema.sql (or a step) without regenerating fails here. The
+      # generator needs the web deps above: it runs the web's contract runner
+      # to compute the shape hashes (plans/2026-12-15-contract-and-versions-design.md §4.2).
+      - name: Contract — generated copies match contract/
+        run: bun contract/tools/generate.ts --check
 
   ios:
     # The full Apple-platform suite — POST-MERGE ONLY (plus workflow_dispatch).
@@ -250,6 +258,14 @@ jobs:
       - name: FinchCore unit tests + ParityTests (swift test)
         working-directory: ios
         run: swift test
+
+      # The era harness reads COMMITTED iOS post-frozen era databases (only Swift
+      # can make them), so pull requests, which are ubuntu-only, can't check they
+      # are current. This does, post-merge: regenerate each and compare dumps
+      # (plans/2026-12-15-contract-and-versions-design.md §5.3).
+      - name: Contract — iOS post-frozen era databases are current
+        working-directory: ios
+        run: swift run contract-eras --check
 
       # Two specs, two projects: FinchApp.xcodeproj (iOS/watch/extensions) and
       # FinchMac.xcodeproj (macOS). They are deliberately separate — see the
