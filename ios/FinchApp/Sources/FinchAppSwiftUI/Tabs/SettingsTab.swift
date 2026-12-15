@@ -431,13 +431,16 @@ struct SettingsAboutView: View {
                 }
             }
 
-            Section {
-                // "Force import" — a DELIBERATE iOS-ONLY DIVERGENCE (D7). The web
-                // has NO audit-skip path; only the native app offers this override.
-                // It re-projects WITHOUT gating on the audit (the rejected pack's
-                // staged DB is swapped in).
-                Button("Force import (skip audit — iOS only)", role: .destructive) {
-                    showForceImportConfirm = true
+            // "Force import" — a DELIBERATE iOS-ONLY DIVERGENCE (D7). The web
+            // has NO audit-skip path; only the native app offers this override.
+            // It re-projects WITHOUT gating on the audit (the rejected pack's
+            // staged DB is swapped in). Only while the most recent import's
+            // rejected pack is held (#897).
+            if store.pendingRejected != nil {
+                Section {
+                    Button("Force import (skip audit — iOS only)", role: .destructive) {
+                        showForceImportConfirm = true
+                    }
                 }
             }
         }

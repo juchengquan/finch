@@ -21,7 +21,12 @@ extension FinchStore {
     /// time on a large one; they run off the main actor so the app stays
     /// responsive meanwhile. Only the swap, which replaces the live database the
     /// screens read, comes back to it.
+    ///
+    /// Starting it lets go of a pack held for Force import, whatever this one comes
+    /// to (#897): Force import only ever offers the most recent attempt, never an
+    /// older backup behind one that failed before its audit.
     public func loadPack(from data: Data, sparingKeptCopy: String? = nil) async throws {
+        dropPendingRejected()
         isImporting = true
         defer { isImporting = false }
         let staged = try await Task.detached(priority: .userInitiated) {
@@ -135,6 +140,14 @@ extension FinchStore {
         guard let claimed = manifest.minReaderVersion, VersionProbe.isISOVersion(claimed),
               claimed > Schema.version else { return .admit }
         return .refuse(.needsNewerApp(floor: claimed))
+    }
+
+    /// Let go of the pack held for Force import, and remove its staging folder: a full
+    /// copy of a ledger nothing can swap in any more.
+    func dropPendingRejected() {
+        guard let held = pendingRejected else { return }
+        pendingRejected = nil
+        Self.removeStaging(holding: held.stagedDB)
     }
 
     /// D7 — iOS-only override: swap the RETAINED rejected pack's staged DB into

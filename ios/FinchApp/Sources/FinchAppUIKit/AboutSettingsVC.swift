@@ -21,9 +21,12 @@ import FinchCore
 /// alert is dismissed some other way.
 final class AboutSettingsVC: UIViewController {
 
-    private let store = FinchStore.shared
+    private let store: FinchStore
     private let gate = BiometricGate.shared
     private var cancellables = Set<AnyCancellable>()
+
+    init(store: FinchStore = .shared) { self.store = store; super.init(nibName: nil, bundle: nil) }
+    required init?(coder: NSCoder) { fatalError("init(coder:) is not supported") }
 
     enum SectionID: Hashable { case versions, database, audit, forceImport }
 
@@ -38,7 +41,7 @@ final class AboutSettingsVC: UIViewController {
     static let readsUpToID = "__reads_up_to__"
     static var readsUpToValue: String { Schema.version }
     private static let auditID = "__audit__"
-    private static let forceImportID = "__force_import__"
+    static let forceImportID = "__force_import__"
     /// Row counts are data-driven, so their identifiers are too.
     private static let rowCountPrefix = "__rows__"
 
@@ -55,7 +58,8 @@ final class AboutSettingsVC: UIViewController {
         configureDataSource()
         applySnapshot()
 
-        // dbInfo and auditProblems are both rewritten by a reprojection or an import.
+        // dbInfo and auditProblems are both rewritten by a reprojection or an import,
+        // and an import holds or lets go of the pack Force import offers.
         store.objectWillChange
             .coalescedOnMain()   // one rebuild per write, after it lands
             .sink { [weak self] in self?.applySnapshot() }
@@ -191,8 +195,11 @@ final class AboutSettingsVC: UIViewController {
         snap.appendSections([.audit])
         snap.appendItems([Self.auditID], toSection: .audit)
 
-        snap.appendSections([.forceImport])
-        snap.appendItems([Self.forceImportID], toSection: .forceImport)
+        // Only while the most recent import's rejected pack is held (#897).
+        if store.pendingRejected != nil {
+            snap.appendSections([.forceImport])
+            snap.appendItems([Self.forceImportID], toSection: .forceImport)
+        }
 
         // Size, row counts and the audit state all change under fixed identifiers.
         let carried = Set(dataSource.snapshot().itemIdentifiers)
