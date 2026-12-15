@@ -41,6 +41,7 @@ import {
   DialogTrigger,
 } from '@/components/ui/dialog';
 import { useEditTransaction } from '@/components/edit-transaction-dialog';
+import { useRowLinkLabel } from '@/components/use-row-link';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { r2 } from '@/lib/round';
 import { localToday } from '@/lib/local-today';
@@ -493,6 +494,7 @@ export function TransactionDetail({
   const [refundOpen, setRefundOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
   const { openEditTransaction } = useEditTransaction();
+  const rowLinkLabel = useRowLinkLabel();
 
   // Category options come from the projected store, scoped to this tx's ledger.
   // Labels render as `Parent › Child › Leaf` so the 3-level taxonomy
@@ -521,6 +523,7 @@ export function TransactionDetail({
   const when = new Date(`${tx.date}T${tx.time ?? '00:00'}`);
   const whenStr = `${when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const acctLabel = acct.name;
+  const linkLabel = rowLinkLabel(tx);
 
   const remove = () => {
     deleteTransaction(tx.id);
@@ -551,6 +554,7 @@ export function TransactionDetail({
           {isRefund ? t('heroLabels.refundFrom') : tx.amount > 0 ? t('heroLabels.received') : t('heroLabels.spent')}
         </div>
         <div className="mt-1 font-serif text-[34px] leading-none -tracking-[0.8px]">{tx.merchant}</div>
+        {linkLabel && <div className="text-muted-foreground mt-2 text-xs">{linkLabel}</div>}
         <div className="mt-[18px] font-serif text-[56px] font-normal -tracking-[2px]">
           {fmt(Math.abs(tx.amount))}
         </div>

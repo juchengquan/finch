@@ -11,6 +11,7 @@ import { stageIosRowsScenario, stageMalformedInterledgerHalves, IOS_ROWS } from 
 import { projectState } from './state';
 import { listTransactions } from './queries/transactions';
 import { listTransfers } from './queries/transfers';
+import { listLedgers } from './queries/ledgers';
 import { transactionExportRows } from './queries/export';
 import { categorySpend as categorySpendSql, monthlyByCategory } from './queries/categories';
 import { auditLedger, type EntryKind } from './core/entries';
@@ -68,6 +69,24 @@ test('a split purchase counts once in the purchase grouping', async () => {
   const merged = byPurchase(transactions).filter((t) => t.groupId === IOS_ROWS.group);
   expect(merged).toHaveLength(1);
   expect(merged[0].amount).toBe(-50);
+});
+
+describe('the ledger switcher count', () => {
+  test('counts a split purchase once, and each half of a transfer in its own ledger', async () => {
+    const counts = Object.fromEntries((await listLedgers(await iosDb())).map((l) => [l.id, l.txns]));
+    // l1: Coffee, its half of the transfer, and the two-card purchase as one.
+    expect(counts).toEqual({ l1: 3, l2: 1 });
+  });
+
+  test('on a web-made file, without group_id, counts every entry but opening balances', async () => {
+    const { exec } = await seededDb();
+    const raw = await exec(
+      "SELECT ledger_id AS id, COUNT(*) AS n FROM entries WHERE kind != 'opening' GROUP BY ledger_id",
+    );
+    expect(raw.length).toBeGreaterThan(0);
+    const counts = new Map((await listLedgers(exec)).map((l) => [l.id, l.txns]));
+    for (const r of raw) expect(counts.get(String(r.id))).toBe(Number(r.n));
+  });
 });
 
 test('the transfers list leaves interledger halves out, as selectTransfers does', async () => {
