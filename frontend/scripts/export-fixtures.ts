@@ -30,9 +30,15 @@ import {
   netWorthByMonth, netWorthExplained, balanceSeries, netWorthSeries,
   netWorthByAccountType, selectTransfers, monthForecast, accountForecast,
   holdingsForAccount, holdingValue, holdingGainLoss, holdingsValueForAccount,
-  investmentAccountTotal, unrealizedFx,
+  investmentAccountTotal, unrealizedFx, whatIfBaseline,
 } from '@/lib/select';
 import { latestRateMap } from '@/lib/fx';
+import { evaluateCondition } from '@/lib/rules/engine';
+import type { Condition } from '@/lib/rules/types';
+import { generateInsights, type Insight } from '@/lib/insights';
+import en from '@/messages/en.json';
+import { stageIosRowsScenario, stageMalformedInterledgerHalves } from '@/lib/db/core/ios-shaped';
+import { transactionsCsv } from '@/lib/db/queries/export';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import type { ScheduledTemplate } from '@/lib/store';
 import type { Holding } from '@/lib/db/domain/holdings/types';
@@ -176,7 +182,33 @@ function runSelector(c: SelectorCase): unknown {
     case 'investmentAccountTotal':   return investmentAccountTotal(i.account as AccountRow, i.holdings as Holding[]);
     case 'unrealizedFx':             return unrealizedFx(i.account as AccountRow, i.txns as Tx[], (a: number) => a);
     case 'latestRateMap':            return latestRateMap(i.rates as ExchangeRate[]);
+    // #885
+    case 'whatIfBaseline':           return whatIfBaseline(i.txns as Tx[], i.ledgerId as string, i.anchorMonth as string);
+    case 'evaluateCondition':        return evaluateCondition(i.tx as Tx, i.condition as Condition);
+    case 'generateInsights':         return renderedInsights(i);
   }
+}
+
+/** The insight cards as a reader sees them in English: iOS renders its copy
+ *  in Swift, the web through `messages/en.json`, so the two compare as text.
+ *  Money is a fixed 2-dp figure on both sides (`String(format: "%.2f")` in the
+ *  Swift test); there are no budgets or goals, which the two engines take in
+ *  different shapes. */
+function renderedInsights(i: Record<string, unknown>): { tone: string; title: string; body: string }[] {
+  const cards = en.insightCards as unknown as Record<string, string> & { weekdays: Record<string, string> };
+  const render = (m: Insight['title']) =>
+    cards[m.key].replace(/\{(\w+)\}/g, (_, p: string) => String(m.params?.[p] ?? `{${p}}`));
+  const insights = generateInsights({
+    transactions: i.txns as Tx[],
+    categories: (i.categories as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name, budget: 0 })),
+    goals: [],
+    accounts: i.accounts as AccountRow[],
+    ledgerId: i.ledgerId as string,
+    month: i.month as string,
+    fmt: (n) => n.toFixed(2),
+    weekdayName: (dow) => cards.weekdays[String(dow)],
+  });
+  return insights.map((x) => ({ tone: x.tone, title: render(x.title), body: render(x.body) }));
 }
 
 async function writeSelectorFixtures(out: string): Promise<number> {
@@ -227,10 +259,28 @@ async function freshAuditDb(): Promise<{ x: Exec; close: () => void }> {
   return { x, close: () => driver.close() };
 }
 
+/** A DB holding the rows only iOS writes (lib/db/core/ios-shaped.ts): ledgers
+ *  l1/l2, an interledger pair and a grid purchase. */
+async function iosRowsDb(): Promise<{ x: Exec; close: () => void }> {
+  const driver = await openDb(':memory:');
+  applyPragmaBootstrap(driver);
+  const x = execFor(driver);
+  await applySchema(x);
+  await stageIosRowsScenario(x);
+  return { x, close: () => driver.close() };
+}
+
 // One corrupt DB per code. Each trips its target code (+ inherent co-codes,
 // e.g. unbalanced ⇒ trial-balance, single/zero-account-leg ⇒ kind-shape); the
-// captured `expected` is whatever the real auditLedger returns.
-const RECIPES: { code: string; corrupt: (x: Exec) => Promise<void> }[] = [
+// captured `expected` is whatever the real auditLedger returns. `name` (the
+// file stem) defaults to the code; a recipe with its own `db` starts there
+// instead of the clean base ledger.
+const RECIPES: {
+  code: string;
+  name?: string;
+  db?: () => Promise<{ x: Exec; close: () => void }>;
+  corrupt: (x: Exec) => Promise<void>;
+}[] = [
   { code: 'unsealed', corrupt: async (x) => {                 // balanced but never sealed
     await rawEntry(x, 'e1', 'l1');
     await rawLeg(x, 'p1', 'e1', 'a1', null, -10, -10, 0);
@@ -293,6 +343,12 @@ const RECIPES: { code: string; corrupt: (x: Exec) => Promise<void> }[] = [
   { code: 'balance-drift', corrupt: async (x) => {            // cached balance ≠ derived
     await x("UPDATE accounts SET current_balance = 123 WHERE id = 'a1'");
   } },
+  // #885: malformed interledger halves, one per clause of the shape rule
+  // (see stageMalformedInterledgerHalves), beside a well-formed pair and a grid
+  // purchase. Only the malformed ones are flagged.
+  { code: 'kind-shape', name: 'kind-shape-interledger', db: iosRowsDb, corrupt: async (x) => {
+    await stageMalformedInterledgerHalves(x);
+  } },
 ];
 
 async function writeAuditFixtures(out: string): Promise<{ count: number; covered: Set<string> }> {
@@ -300,17 +356,18 @@ async function writeAuditFixtures(out: string): Promise<{ count: number; covered
   await fs.mkdir(dir, { recursive: true });
   const covered = new Set<string>();
   for (const r of RECIPES) {
-    const { x, close } = await freshAuditDb();
+    const name = r.name ?? r.code;
+    const { x, close } = await (r.db ?? freshAuditDb)();
     await r.corrupt(x);
     await restampSqlNow(x);
     const problems = await auditLedger(x, 'l1', { checkBalances: true });
     problems.forEach((p) => covered.add(p.code));
     // VACUUM INTO requires the target not to exist.
-    const dbPath = path.join(dir, `${r.code}.sqlite3`);
+    const dbPath = path.join(dir, `${name}.sqlite3`);
     await fs.rm(dbPath, { force: true });
     await x('VACUUM INTO ?', [dbPath]);
     await fs.writeFile(
-      path.join(dir, `${r.code}__corrupt.json`),
+      path.join(dir, `${name}__corrupt.json`),
       JSON.stringify({ code: r.code, expected: problems }, null, 2) + '\n',
     );
     close();
@@ -346,6 +403,32 @@ async function writeProjectionFixture(out: string): Promise<number> {
   await fs.writeFile(path.join(dir, 'projection.json'),
     JSON.stringify({ expected: state.transactions }, null, 2) + '\n');
   driver.close();
+  return state.transactions.length;
+}
+
+/** #885: the rows only iOS writes, through the readers that work on the DB
+ *  rather than on `Tx[]`: the projection (`projectState`'s transactions) and
+ *  the CSV export, whole and per ledger. The Swift side runs `Projection.run`
+ *  and `TxExport.csv` on the same file. */
+async function writeIosRowsFixture(out: string): Promise<number> {
+  const { x, close } = await iosRowsDb();
+  await restampSqlNow(x);
+  const state = await projectState(x);
+  const dir = path.join(out, 'ios-rows');
+  await fs.mkdir(dir, { recursive: true });
+  const dbPath = path.join(dir, 'ios-rows.sqlite3');
+  await fs.rm(dbPath, { force: true });
+  await x('VACUUM INTO ?', [dbPath]);
+  await fs.writeFile(path.join(dir, 'projection.json'),
+    JSON.stringify({ expected: state.transactions }, null, 2) + '\n');
+  const csv = {
+    all: await transactionsCsv(x),
+    l1: await transactionsCsv(x, { ledgerId: 'l1' }),
+    l2: await transactionsCsv(x, { ledgerId: 'l2' }),
+    'l1-2026-05': await transactionsCsv(x, { ledgerId: 'l1', month: '2026-05' }),
+  };
+  await fs.writeFile(path.join(dir, 'csv.json'), JSON.stringify(csv, null, 2) + '\n');
+  close();
   return state.transactions.length;
 }
 
@@ -790,9 +873,11 @@ export async function exportFixtures(
   const sel = await writeSelectorFixtures(out.parity);
   const aud = await deterministic(() => writeAuditFixtures(out.parity));
   const proj = await deterministic(() => writeProjectionFixture(out.parity));
+  const iosRows = await deterministic(() => writeIosRowsFixture(out.parity));
   await deterministic(() => writeRoundtripFixtures(out.app));
   log('  round-trip fixtures: sample.finch + dirty.finch');
   log(`  projection fixture: ${proj} txns`);
+  log(`  ios-rows fixture: ${iosRows} txns + CSV`);
   const allCodes = ['unsealed', 'unbalanced', 'too-few-legs', 'no-account-leg', 'currency-mismatch',
     'cross-ledger', 'base-identity', 'kind-shape', 'trial-balance', 'balance-drift'];
   const missing = allCodes.filter((c) => !aud.covered.has(c));

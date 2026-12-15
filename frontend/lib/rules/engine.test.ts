@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { applyRules, evaluateCondition } from '@/lib/rules/engine';
-import type { Action, Condition, Leaf, Rule } from '@/lib/rules/types';
+import type { Action, Condition, Leaf, Rule, TxKind } from '@/lib/rules/types';
 import type { Tx } from '@/lib/store';
 
 const tx = (over: Partial<Tx>): Tx => ({
@@ -124,6 +124,19 @@ test('kind: is / in (and inferred kind for legacy rows)', () => {
       { field: 'kind', op: 'is', value: 'transfer' },
     ),
   ).toBe(true);
+});
+
+// A rule can't name 'interledger' (it isn't a TxKind), but a stored condition
+// is JSON and could. `in` then answers as `is` does, as in iOS's RulesEngine,
+// which compares the kind string the same way for both ops (#885).
+test('kind: an interledger half matches `in` exactly as it matches `is`', () => {
+  const half = tx({ kind: 'interledger' });
+  const named = 'interledger' as unknown as TxKind;
+  const is = evaluateCondition(half, { field: 'kind', op: 'is', value: named });
+  const inList = evaluateCondition(half, { field: 'kind', op: 'in', value: [named] });
+  expect(is).toBe(true);
+  expect(inList).toBe(is);
+  expect(evaluateCondition(half, { field: 'kind', op: 'in', value: ['expense', 'transfer'] })).toBe(false);
 });
 
 test('tag_id: has / has_any / has_all', () => {

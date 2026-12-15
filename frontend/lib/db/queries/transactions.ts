@@ -136,6 +136,11 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
     `SELECT et.entry_id, et.tag_id FROM entry_tags et WHERE et.entry_id IN (${ph})`,
   );
 
+  // 4. iOS's links: the grid purchase a row belongs to (`group_id`) and the
+  //    cross-ledger transfer it is half of (`interledger_link_id`). Web-made
+  //    files don't have the columns until the baseline upgrade, so probe.
+  const links = await iosLinksByEntry(exec, uniq);
+
   // Build category map: entryId → plain category legs (sorted by sort_order).
   const catsByEntry = new Map<string, Array<{ id: string; categoryId: string | null; amountBase: number; sortOrder: number }>>();
   for (const cr of catRows) {
@@ -236,9 +241,39 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
     // tags
     const tags = tagsByEntry.get(eid);
     if (tags && tags.length > 0) tx.tags = tags;
+
+    // Set only when present, as iOS's projection decodes them: absent = NULL.
+    const link = links.get(eid);
+    if (link?.groupId != null) tx.groupId = link.groupId;
+    if (link?.interledgerLinkId != null) tx.interledgerLinkId = link.interledgerLinkId;
   }
 
   return rows;
+}
+
+/** `group_id` / `interledger_link_id` per entry, for the entries that have
+ *  either set. Empty on a file without the columns (every web-made file before
+ *  the baseline upgrade). Probed per call: an import swaps the file underneath. */
+async function iosLinksByEntry(
+  exec: Exec,
+  entryIds: string[],
+): Promise<Map<string, { groupId: string | null; interledgerLinkId: string | null }>> {
+  const out = new Map<string, { groupId: string | null; interledgerLinkId: string | null }>();
+  const cols = new Set((await exec('PRAGMA table_info(entries)', [])).map((c) => String(c.name)));
+  const group = cols.has('group_id') ? 'group_id' : 'NULL';
+  const link = cols.has('interledger_link_id') ? 'interledger_link_id' : 'NULL';
+  if (group === 'NULL' && link === 'NULL') return out;
+  const rows = await selectInChunks(exec, entryIds, (ph) =>
+    `SELECT id, ${group} AS group_id, ${link} AS link_id FROM entries
+      WHERE id IN (${ph}) AND (${group} IS NOT NULL OR ${link} IS NOT NULL)`,
+  );
+  for (const r of rows) {
+    out.set(String(r.id), {
+      groupId: r.group_id == null ? null : String(r.group_id),
+      interledgerLinkId: r.link_id == null ? null : String(r.link_id),
+    });
+  }
+  return out;
 }
 
 /** List transactions for a ledger with optional search / filters. */

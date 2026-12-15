@@ -15,11 +15,15 @@ import { r2 } from '@/lib/round';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
 
-/** Groups a row with the other payment legs of the same purchase. Falls back to
- *  the posting id when `entryId` is absent — a fixture written before the field
- *  existed — reproducing the pre-fix behaviour of counting each leg separately
- *  rather than collapsing every such row under one shared undefined key. */
-export const purchaseKey = (t: Tx): string => t.entryId ?? t.id;
+/** Groups a row with every other row of the same purchase. Mirrors iOS
+ *  `Tx.purchaseKey`; three levels, most specific first:
+ *  - `groupId`: a grid purchase (split by card AND by category) is one entry
+ *    per card, so several transactions; without this it counts once per card.
+ *  - `entryId`: a purchase paid from several cards is one entry with several
+ *    payment legs, and `Tx.id` is the posting id.
+ *  - `id`: a fixture written before these fields existed. It counts each row
+ *    separately rather than collapsing every such row under one undefined key. */
+export const purchaseKey = (t: Tx): string => t.groupId ?? t.entryId ?? t.id;
 
 /** One row per purchase: the payment legs of a split-tender purchase summed into
  *  a single row carrying the true total. Mirrors iOS `Selectors.byPurchase`.
@@ -55,8 +59,12 @@ export function byPurchase(txns: Tx[]): Tx[] {
 }
 
 /** A transaction's kind, with a fallback for pre-hydration seed rows that
- *  predate the `kind` column (derived from the transfer link + amount sign). */
-export const kindOf = (t: Tx): 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund' =>
+ *  predate the `kind` column (derived from the transfer link + amount sign).
+ *  'interledger' (half of a transfer between ledgers, iOS-only) is none of the
+ *  others, so every `=== 'expense'`-style test leaves it out, and the few that
+ *  test by exclusion (`monthlyCashflow`, `budgetProgress`) count it — as iOS's
+ *  `Selectors.kindOf` does (open question 4 of the contract design). */
+export const kindOf = (t: Tx): NonNullable<Tx['kind']> =>
   t.kind ?? (t.transferGroupId ? 'transfer' : t.amount > 0 ? 'income' : 'expense');
 
 /** Kinds that count toward category spend: expenses plus refunds. A refund's
