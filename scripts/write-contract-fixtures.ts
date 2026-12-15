@@ -1,0 +1,73 @@
+// frontend/scripts/write-contract-fixtures.ts — write what the web derives from
+// the contract's committed fixtures (plans/2026-12-15-contract-and-versions-design.md
+// §5.1.1, §5.3):
+//   contract/fixtures/dump-vector.dump                the dump of dump-vector.sql;
+//   contract/fixtures/eras/<era>.web-post-frozen.sqlite3
+//                                                     R from the web's frozen list;
+//   contract/fixtures/eras/<era>.<post-frozen>.after.dump
+//   contract/fixtures/eras/manifest.json              the per-step harness hashes.
+// The harness runs on both post-frozen states, so the iOS ones must be current
+// first (cd ios && swift run contract-eras).
+//
+// Run from frontend/:  bun scripts/write-contract-fixtures.ts
+// contract-eras.test.ts fails when any of these is stale.
+import * as fs from 'node:fs/promises';
+import * as path from 'node:path';
+import {
+  afterDumpFile,
+  DUMP_VECTOR_FILE,
+  dumpFile,
+  dumpVector,
+  eraNames,
+  makeWebPostFrozen,
+  MANIFEST_COMMENT,
+  MANIFEST_FILE,
+  POST_FROZEN,
+  postFrozenFile,
+  runEraHarness,
+  withTempDir,
+  type Manifest,
+} from '@/lib/db/core/contract-eras';
+import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/lib/db/core/contract-shape';
+
+const REPO_ROOT = path.join(import.meta.dir, '..', '..');
+const rel = (f: string) => path.relative(REPO_ROOT, f);
+
+async function main(): Promise<void> {
+  await fs.writeFile(DUMP_VECTOR_FILE, await dumpVector());
+  console.log(`write-contract-fixtures: wrote ${rel(DUMP_VECTOR_FILE)}`);
+  const manifest: Manifest = { comment: MANIFEST_COMMENT, now: HARNESS_NOW, instance_id: HARNESS_INSTANCE_ID, eras: {} };
+  for (const era of await eraNames()) {
+    // Rewritten only when its content changed: the same rows give different bytes on
+    // every run, and the file is committed.
+    const committed = postFrozenFile(era, 'web-post-frozen');
+    await withTempDir(async (dir) => {
+      const fresh = path.join(dir, 'R.sqlite3');
+      await makeWebPostFrozen(era, fresh);
+      const same = await fs.access(committed).then(async () => (await dumpFile(committed)) === (await dumpFile(fresh)), () => false);
+      if (!same) await fs.copyFile(fresh, committed);
+    });
+    const entry = {} as Manifest['eras'][string];
+    for (const kind of POST_FROZEN) {
+      const file = postFrozenFile(era, kind);
+      await fs.access(file).catch(() => {
+        throw new Error(`${rel(file)} is missing: run  cd ios && swift run contract-eras  first`);
+      });
+      const result = await runEraHarness(file);
+      if (result.problems.length) throw new Error(`${era} ${kind}:\n  ${result.problems.join('\n  ')}`);
+      entry[kind] = result.versions;
+      await fs.writeFile(afterDumpFile(era, kind), result.finalDump);
+    }
+    manifest.eras[era] = entry;
+    console.log(`write-contract-fixtures: ${era}`);
+  }
+  await fs.writeFile(MANIFEST_FILE, JSON.stringify(manifest, null, 2) + '\n');
+  console.log(`write-contract-fixtures: wrote ${rel(MANIFEST_FILE)}`);
+}
+
+if (import.meta.main) {
+  main().catch((e) => {
+    console.error(e);
+    process.exit(1);
+  });
+}

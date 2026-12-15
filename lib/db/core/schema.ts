@@ -12,6 +12,7 @@
 import { ENTRIES_SCHEMA, CATEGORIES_UPGRADE } from './entries-schema';
 import { repairQuarterlyStartDays } from './repair-quarterly-start-day';
 import { nowIso } from '../domain/_shared/clock';
+import { SCHEMA_VERSION, FROZEN_VERSION } from './contract.generated';
 
 // Receipt attachments for the double-entry entries layer (PR B). Same
 // pointer-only design as transaction_attachments (RECEIPT_PHOTOS_PLAN §2),
@@ -481,13 +482,15 @@ type ExecFn = (sql: string, bind?: (string | number | null)[]) => Promise<Record
 // (server.ts). Fresh databases are created from the canonical SCHEMA above;
 // files from before the contract are carried forward by the frozen
 // MIGRATIONS below, which stamp FROZEN_VERSION once at their end.
-export const SCHEMA_VERSION = '2026-10-19T00:00:00Z';
+//
+// SCHEMA_VERSION and FROZEN_VERSION (§1.3: the last version before the
+// contract; every existing file carries it or less) are generated from
+// contract/versions.json, like FinchCore's `Schema.version` and
+// `Schema.frozenVersion`. The canonical SCHEMA above is still the web's own
+// text until the baseline upgrade; contract-ddl-guard.test.ts holds it to
+// contract/schema.sql.
+export { SCHEMA_VERSION, FROZEN_VERSION };
 export const APP_NAME = 'finch';
-
-/** The last version before the contract (plans/2026-12-15-contract-and-versions-design.md
- *  §1.3): every existing file carries it or less. The frozen MIGRATIONS below
- *  stamp it once, at their end. FinchCore's `Schema.frozenVersion` is the same. */
-export const FROZEN_VERSION = '2026-10-19T00:00:00Z';
 
 // Schema changes made after the baseline, keyed by the version they upgrade TO.
 // Applied in lex (== chronological) order for versions strictly greater than a

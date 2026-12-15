@@ -17,7 +17,7 @@ import {
 } from './core/pack';
 
 // The pack iOS exports of a copy it kept of a database it couldn't open (#875,
-// IOS_MACOS_WIRE_FORMAT.md §4.1/§4.2): the database's `-wal`/`-shm` stored beside
+// contract/pack-format.md §4.1/§4.2): the database's `-wal`/`-shm` stored beside
 // it as `finch.sqlite3-wal`/`-shm`, outside the manifest, and a manifest that
 // claims `schema_version: "unknown"` and `row_counts: {}`. The receipts kept with
 // the copy (#878) are normal attachment entries, listed from the copy's receipts
