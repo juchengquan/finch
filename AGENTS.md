@@ -50,8 +50,7 @@ See `frontend/ui-architecture.md` for the full layout, the per-file convention, 
 The web app is a desk companion to the native app: build what a big screen does
 well (bulk editing, imports, reports, admin), and port native features only when
 needed. Both apps work on one ledger, so `lib/db/`, `scripts/export-fixtures.ts`
-and their tests stay shared with iOS, and so does `messages/` until the one-time
-translation copy (34 iOS zh-Hans strings still come from it): a change iOS must follow lands on both
+and their tests stay shared with iOS: a change iOS must follow lands on both
 engines in the same commit, and the database shape changes only through the
 contract process. Rows only iOS creates (interledger transfers, grouped split
 purchases) are read-only on the web until it supports them. See root `CLAUDE.md`
