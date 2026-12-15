@@ -827,8 +827,9 @@ function isAlreadyAppliedError(err: unknown): boolean {
   // - "already exists" — CREATE TABLE / INDEX / TRIGGER re-run
   // - "no such column" — DROP COLUMN re-run after the column is gone
   // - "no such table/index" — DROP / table-recreation step where the target
-  //   was already cleaned up. Real DBs (produced by applySchema) always have
-  //   every base table, so the only place this fires is migration replays.
+  //   was already cleaned up, or an ADD COLUMN on a table the file doesn't
+  //   have yet: the SCHEMA, applied after the frozen list (migrate()), then
+  //   creates that table whole, column included.
   return /duplicate column name|already exists|no such (column|table|index)/i.test(msg);
 }
 
@@ -873,8 +874,18 @@ async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<v
 /**
  * Stamp/upgrade a database to SCHEMA_VERSION. `fresh` files were just created
  * from the canonical SCHEMA, so this only records the metadata row. Existing
- * files replay any MIGRATIONS newer than their recorded schema_version, then
- * re-stamp. (No legacy/bootstrap handling — see the Versioning note above.)
+ * files replay any MIGRATIONS newer than their recorded schema_version, THEN
+ * apply the canonical SCHEMA, then re-stamp.
+ *
+ * The SCHEMA comes after the frozen list, never before it. Each entry was
+ * written against the file's own shape at its version; today's DDL ahead of
+ * them gives `entries` the two pending_kind triggers before their column
+ * exists, and the 2026-07-23 rebuild's RENAME re-parses every trigger and
+ * fails ("no such column: NEW.pending_kind"), on every open of a ledger made
+ * before 2026-07-20 (plans/2026-12-15-contract-and-versions-design.md §3.2,
+ * the round-9 fix). The SCHEMA still runs: until the contract's baseline step
+ * exists it is the only thing that creates objects the baseline added without
+ * a version bump, and after the frozen list every column they name exists.
  */
 export async function migrate(
   exec: ExecFn,
@@ -885,13 +896,18 @@ export async function migrate(
     await ensureMetadataRow(exec, SCHEMA_VERSION);
     return;
   }
-  const cur = String(
-    (await exec('SELECT schema_version FROM db_metadata WHERE id = 1'))[0]?.schema_version ?? '',
-  );
+  // A file from before db_metadata has none yet: every entry is due, and the
+  // SCHEMA below creates the table before the stamp.
+  const hasMetadata =
+    (await exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'db_metadata'`)).length > 0;
+  const cur = hasMetadata
+    ? String((await exec('SELECT schema_version FROM db_metadata WHERE id = 1'))[0]?.schema_version ?? '')
+    : '';
   for (const version of Object.keys(migrations).sort()) {
     if (version <= cur) continue;
-    await applyMigration(exec, version, migrations[version]);
+    await applyMigration(exec, version, migrations[version], hasMetadata);
   }
+  await applySchema(exec);
   await ensureMetadataRow(exec, SCHEMA_VERSION);
 }
 
@@ -908,7 +924,12 @@ const turnsForeignKeysOff = (entry: (typeof MIGRATIONS)[string]) =>
  *  back that version alone and the file stays at the last complete one.
  *  (SQLite's documented procedure for a schema change that needs foreign keys
  *  off: off, begin, change, foreign_key_check, commit, on.) */
-async function applyMigration(exec: ExecFn, version: string, entry: (typeof MIGRATIONS)[string]): Promise<void> {
+async function applyMigration(
+  exec: ExecFn,
+  version: string,
+  entry: (typeof MIGRATIONS)[string],
+  stamps = true,
+): Promise<void> {
   const fkOff = turnsForeignKeysOff(entry);
   if (fkOff) await exec('PRAGMA foreign_keys = OFF');
   // Breakage already in the file is not this step's doing and must not stop the
@@ -925,7 +946,9 @@ async function applyMigration(exec: ExecFn, version: string, entry: (typeof MIGR
         throw new Error(`Migration ${version} broke ${broken.length - brokenBefore} foreign key reference(s)`);
       }
     }
-    await exec('UPDATE db_metadata SET schema_version = ? WHERE id = 1', [version]);
+    // A file from before db_metadata has nowhere to record it yet; the stamp
+    // after the SCHEMA does.
+    if (stamps) await exec('UPDATE db_metadata SET schema_version = ? WHERE id = 1', [version]);
     await exec(`RELEASE ${sp}`);
   } catch (err) {
     await exec(`ROLLBACK TO ${sp}`);
