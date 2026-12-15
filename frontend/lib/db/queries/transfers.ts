@@ -13,11 +13,13 @@ import { r2 } from '@/lib/round';
 import { selectInChunks } from '../core/in-chunks';
 
 export async function listTransfers(exec: Exec, ledgerId: string): Promise<Transfer[]> {
-  // Transfer entries: kind='transfer' with ≥2 account legs in the ledger.
+  // Transfer entries: kind='transfer' with ≥2 account legs in the ledger, and
+  // this ledger's half of each transfer between ledgers (#904): kind
+  // 'interledger', one account leg. Mirrors selectTransfers in lib/select.ts.
   const entryRows = await exec(
-    `SELECT e.id, e.date, e.time, e.notes
+    `SELECT e.id, e.date, e.time, e.notes, e.kind, e.description
        FROM entries e
-      WHERE e.ledger_id = ? AND e.kind = 'transfer'
+      WHERE e.ledger_id = ? AND e.kind IN ('transfer', 'interledger')
       ORDER BY e.date DESC, e.time DESC`,
     [ledgerId],
   );
@@ -26,7 +28,7 @@ export async function listTransfers(exec: Exec, ledgerId: string): Promise<Trans
   const entryIds = entryRows.map((e) => String(e.id));
   // Load all account legs for these entries (chunked: see in-chunks.ts).
   const legRows = await selectInChunks(exec, entryIds, (ph) =>
-    `SELECT p.entry_id, p.id AS pid, p.account_id, p.amount, p.amount_base, p.currency
+    `SELECT p.entry_id, p.id AS pid, p.account_id, p.amount, p.amount_base, p.currency, p.memo
        FROM postings p
       WHERE p.entry_id IN (${ph}) AND p.account_id IS NOT NULL
       ORDER BY p.entry_id, p.sort_order`,
@@ -49,6 +51,34 @@ export async function listTransfers(exec: Exec, ledgerId: string): Promise<Trans
   for (const e of entryRows) {
     const eid = String(e.id);
     const legs = legsByEntry.get(eid) ?? [];
+    if (String(e.kind) === 'interledger') {
+      // One half: this ledger's account on one side; the other ledger's side is
+      // the name iOS stamped on the half, as the projection reads it.
+      if (legs.length !== 1) continue;
+      const leg = legs[0];
+      const accountId = String(leg.account_id);
+      const here = nameById.get(accountId) ?? null;
+      const there = String(leg.memo ?? e.description ?? '') || null;
+      const sent = Number(leg.amount) < 0;
+      const currency = String(leg.currency ?? 'USD');
+      const amount = Math.abs(Number(leg.amount));
+      result.push({
+        id: eid,
+        date: String(e.date),
+        time: e.time == null ? null : String(e.time),
+        amount,
+        toAmount: amount,
+        fromCurrency: currency,
+        toCurrency: currency,
+        fromAccountId: sent ? accountId : null,
+        toAccountId: sent ? null : accountId,
+        fromName: sent ? here : there,
+        toName: sent ? there : here,
+        note: e.notes == null ? null : String(e.notes),
+        betweenLedgers: true,
+      });
+      continue;
+    }
     if (legs.length < 2) continue;
 
     // from = negative leg, to = positive leg.

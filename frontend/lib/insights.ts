@@ -51,8 +51,8 @@ type Rule = (ctx: InsightCtx) => Insight | null;
 /** Confirmed plain expenses in the ledger (refunds, transfers and interledger
  *  halves out), ONE ROW PER PURCHASE: what the five pattern rules below read.
  *  Mirrors iOS's `patternExpenses`. A purchase split across cards is one
- *  expense, so `quietestDay`'s 25-expense gate counts purchases, and a grid
- *  purchase books its total on its first row's category, as iOS does. */
+ *  expense, so `quietestDay`'s 25-expense gate counts purchases; a grid
+ *  purchase carries each card's categories as `splits` (#904). */
 function patternExpenses(ctx: InsightCtx): Tx[] {
   return byPurchase(ctx.transactions.filter(
     (t) => ledgerOf(t) === ctx.ledgerId && !t.pending && kindOf(t) === 'expense',
@@ -214,10 +214,19 @@ const topCategoryByWeekday: Rule = (ctx) => {
   const byDay: Record<number, Record<string, number>> = {};
   for (let d = 0; d < 7; d++) byDay[d] = {};
   for (const t of patternExpenses(ctx)) {
-    if (!t.category) continue;
     const dow = dowOf(t.date);
     if (!Number.isFinite(dow)) continue;
-    byDay[dow][t.category] = (byDay[dow][t.category] ?? 0) + -t.amount;
+    // A purchase's categories by amount (#904): its splits when it has them —
+    // a grid purchase collapsed by `byPurchase` always does — else its category.
+    // Booking the whole purchase on one category read a 60 food + 50 transport
+    // Saturday as mostly food.
+    const shares = t.splits?.length
+      ? t.splits.map((s) => [s.categoryId, -s.amountBase] as const)
+      : [[t.category, -t.amount] as const];
+    for (const [cat, spent] of shares) {
+      if (!cat) continue;
+      byDay[dow][cat] = (byDay[dow][cat] ?? 0) + spent;
+    }
   }
   let best: { dow: number; categoryId: string; share: number } | null = null;
   for (let d = 0; d < 7; d++) {

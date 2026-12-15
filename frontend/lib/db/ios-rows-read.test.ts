@@ -16,7 +16,8 @@ import { transactionExportRows } from './queries/export';
 import { categorySpend as categorySpendSql, monthlyByCategory } from './queries/categories';
 import { auditLedger, type EntryKind } from './core/entries';
 import type { TxKind } from '@/lib/rules/types';
-import { categorySpend, byPurchase, purchaseKey } from '@/lib/select';
+import { categorySpend, byPurchase, purchaseKey, selectTransfers, budgetProgress } from '@/lib/select';
+import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import type { Exec } from './core/repo';
 import type { Tx } from '@/lib/store';
 
@@ -89,8 +90,35 @@ describe('the ledger switcher count', () => {
   });
 });
 
-test('the transfers list leaves interledger halves out, as selectTransfers does', async () => {
-  expect(await listTransfers(await iosDb(), 'l1')).toEqual([]);
+test("the transfers list shows each ledger's interledger half, as selectTransfers does (#904)", async () => {
+  const exec = await iosDb();
+  const { transactions, accounts } = await projectState(exec);
+  for (const ledger of ['l1', 'l2']) {
+    const list = await listTransfers(exec, ledger);
+    expect(list).toHaveLength(1);
+    expect(list[0].betweenLedgers).toBe(true);
+    expect(list).toEqual(selectTransfers(transactions, accounts, ledger));
+  }
+  const [out] = await listTransfers(exec, 'l1');
+  expect([out.fromName, out.toName, out.toAccountId]).toEqual(['Checking', 'Travel · Travel Card', null]);
+});
+
+test('a budget on the account: the bar and the rollover both leave the transfer out (#904)', async () => {
+  const exec = await iosDb();
+  await exec(
+    `INSERT INTO budgets
+       (id, ledger_id, name, kind, amount, carry_forward, frequency, start_date,
+        is_recurring, rollover, rollover_limit, account_ids, category_ids,
+        warning_pct, created_at, updated_at)
+     VALUES ('b-a1', 'l1', 'Checking', 'expense', 500, 0, 'monthly', '2026-05-01',
+             1, 1, NULL, '["a1"]', '[]', 80, '2026-01-01', '2026-01-01')`,
+  );
+  const { transactions, budgets } = await projectState(exec);
+  const may = budgetProgress(budgets.find((b) => b.id === 'b-a1')!, transactions, '2026-05-15');
+  expect(may.used).toBe(55); // coffee 25 + the grid's 30 on a1, not the 100 sent to Travel
+  await rollBudgetsIfDue(exec, '2026-06-02');
+  const [row] = await exec("SELECT carry_forward FROM budgets WHERE id = 'b-a1'");
+  expect(Number(row.carry_forward)).toBe(500 - may.used);
 });
 
 test('category spend leaves interledger halves out, server and client alike', async () => {

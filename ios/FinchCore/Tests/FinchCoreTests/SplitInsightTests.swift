@@ -56,6 +56,25 @@ final class SplitInsightTests: XCTestCase {
         XCTAssertEqual(pending?.title, "1 pending to review", "one purchase awaits confirmation, not two payments")
     }
 
+    /// #904: a grid purchase (one entry per card) collapses into one row that
+    /// keeps each card's categories by amount; the legs of ONE entry paid from
+    /// two cards already share its splits and must not have them doubled.
+    func test_byPurchase_keepsAGridPurchasesCategories_andOneEntrysSplitsOnce() {
+        var g1 = leg("p1", "e1", -60, account: "a1", category: "food"); g1.groupId = "g"
+        var g2 = leg("p2", "e2", -40, account: "a2", category: "transport"); g2.groupId = "g"
+        let grid = try! XCTUnwrap(Selectors.byPurchase([g1, g2]).first)
+        XCTAssertEqual(grid.amount, -100, accuracy: 0.001)
+        XCTAssertEqual(grid.category, "food", "the largest share, as the projection picks")
+        XCTAssertEqual(grid.splits?.map(\.categoryId), ["food", "transport"])
+        XCTAssertEqual(grid.splits?.map(\.amountBase), [-60, -40])
+
+        let splits = [TxSplit(id: "s1", categoryId: "food", amount: -70, amountBase: -70),
+                      TxSplit(id: "s2", categoryId: "fun", amount: -30, amountBase: -30)]
+        var l1 = leg("q1", "e3", -60, account: "a1"); l1.splits = splits
+        var l2 = leg("q2", "e3", -40, account: "a2"); l2.splits = splits
+        XCTAssertEqual(Selectors.byPurchase([l1, l2]).first?.splits, splits)
+    }
+
     /// The Watch can only write a single-card transaction, so a purchase paid on
     /// two cards cannot be repeated in one tap. Offering it twice ate two of three
     /// slots; offering it once would silently book the whole amount to one card.

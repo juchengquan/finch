@@ -2,7 +2,7 @@
 // read queries in lib/db/queries/* so the read screens can compute from the
 // store (which mirrors the server DB) instead of a second in-browser query DB.
 
-import type { Tx, ScheduledTemplate } from '@/lib/store';
+import type { Tx, TxSplit, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { ListOptions } from '@/lib/db/domain/transactions/types';
 import type { Transfer } from '@/lib/db/domain/transfers/types';
@@ -38,14 +38,37 @@ export const purchaseKey = (t: Tx): string => t.groupId ?? t.entryId ?? t.id;
  *
  *  Identity fields (`id`, `account`, `clearedAt`, `pending`) are the FIRST leg's;
  *  do not use this where a specific leg's account or reconcile mark matters. On a
- *  transfer the legs cancel to amount 0 — every caller filters by kind first. */
+ *  transfer the legs cancel to amount 0 — every caller filters by kind first.
+ *
+ *  Categories are kept by amount (#904). The legs of one entry already share its
+ *  `splits`, so those need nothing. A grid purchase is several entries, one per
+ *  card, each with its own categories: collapsed, the row carries every card's
+ *  categories as `splits`, and `category` is the largest share's, as the
+ *  projection picks for a split entry. Anything that reads `splits` before
+ *  `category` (category spend, the digest, suggestions, the weekday card) then
+ *  books a 60 food + 40 transport purchase as exactly that. */
 export function byPurchase(txns: Tx[]): Tx[] {
   const order: string[] = [];
   const acc = new Map<string, Tx>();
+  const entriesOf = new Map<string, Set<string>>();
   for (const t of txns) {
     const key = purchaseKey(t);
     const seen = acc.get(key);
-    if (!seen) { order.push(key); acc.set(key, { ...t }); continue; }
+    if (!seen) {
+      order.push(key);
+      acc.set(key, { ...t });
+      entriesOf.set(key, new Set([t.entryId ?? t.id]));
+      continue;
+    }
+    const entries = entriesOf.get(key)!;
+    if (!entries.has(t.entryId ?? t.id)) {
+      // Another card of a grid purchase: before the amounts are summed, while
+      // `seen` still holds only the rows merged so far.
+      entries.add(t.entryId ?? t.id);
+      const splits = [...categoryShares(seen), ...categoryShares(t)];
+      seen.splits = splits;
+      seen.category = splits.reduce((a, b) => (Math.abs(b.amountBase) > Math.abs(a.amountBase) ? b : a)).categoryId;
+    }
     seen.amount = r2(seen.amount + t.amount);
     seen.accountAmount = undefined; // per leg; a merged row is several
     if (seen.currency === t.currency && seen.nativeAmount != null && t.nativeAmount != null) {
@@ -58,12 +81,20 @@ export function byPurchase(txns: Tx[]): Tx[] {
   return order.map((k) => acc.get(k)!).filter(Boolean);
 }
 
+/** A row's category shares, signed like its amount: its `splits`, or its one
+ *  category as a single share named by the row's id. An uncategorised row is a
+ *  share with no category, so the shares still add up to the amount. */
+function categoryShares(t: Tx): TxSplit[] {
+  if (t.splits && t.splits.length) return t.splits.map((s) => ({ ...s }));
+  return [{ id: t.id, categoryId: t.category, amount: t.amount, amountBase: t.amount, description: null }];
+}
+
 /** A transaction's kind, with a fallback for pre-hydration seed rows that
  *  predate the `kind` column (derived from the transfer link + amount sign).
  *  'interledger' (half of a transfer between ledgers, iOS-only) is none of the
- *  others, so every `=== 'expense'`-style test leaves it out, and the few that
- *  test by exclusion (`monthlyCashflow`, `budgetProgress`) count it — as iOS's
- *  `Selectors.kindOf` does (open question 4 of the contract design). */
+ *  others, so every `=== 'expense'`-style test leaves it out. The ones that test
+ *  by exclusion name it (#904): it is neither income nor expense in cashflow,
+ *  no budget counts it, and net worth explained gives it a bucket of its own. */
 export const kindOf = (t: Tx): NonNullable<Tx['kind']> =>
   t.kind ?? (t.transferGroupId ? 'transfer' : t.amount > 0 ? 'income' : 'expense');
 
@@ -286,11 +317,14 @@ export function netWorthByMonth(
  *                positive on the account leg, so taking |amount| would
  *                double-count).
  *  - adjustment: sum of confirmed kind='adjustment' account-leg amounts (signed)
- *  - fx:         the residual — `net - (income - expense + adjustment)`. By
- *                construction (every entry's postings sum to zero), anything
- *                that moves the headline net-worth and isn't one of the three
- *                kinds above is an FX residue leg (sys:fx-gain equity category,
- *                in practice only emitted on cross-currency transfers).
+ *  - interledger: sum of confirmed kind='interledger' amounts (signed): money
+ *                moved to (−) or from (+) another ledger (#904). It used to fall
+ *                into `fx` as part of the residual.
+ *  - fx:         the residual — `net - (income - expense + adjustment +
+ *                interledger)`. By construction (every entry's postings sum to
+ *                zero), anything that moves the headline net-worth and isn't one
+ *                of the kinds above is an FX residue leg (sys:fx-gain equity
+ *                category, in practice only emitted on cross-currency transfers).
  *  - net:        the month's end-to-start netWorthSeries delta (i.e. what the
  *                headline trend chart shows).
  *
@@ -302,7 +336,7 @@ export function netWorthExplained(
   endMonth: string,
   n: number,
   toBase: ToBase = identityBase,
-): { m: string; income: number; expense: number; adjustment: number; fx: number; net: number }[] {
+): { m: string; income: number; expense: number; adjustment: number; interledger: number; fx: number; net: number }[] {
   if (!endMonth) return [];
   const months = monthsBack(endMonth, n);
   const series = netWorthByMonth(txns, accounts, ledgerId, endMonth, n + 1, toBase);
@@ -322,16 +356,21 @@ export function netWorthExplained(
     let expensePositive = 0;
     let refundPositive = 0;
     let adjustment = 0;
+    let interledger = 0;
     for (const t of inMonth) {
       if (t.kind === 'income') income += t.amount;
       else if (t.kind === 'expense') expensePositive += Math.abs(t.amount);
       else if (t.kind === 'refund') refundPositive += t.amount; // refund.amount is positive on the account leg
       else if (t.kind === 'adjustment') adjustment += t.amount;
+      else if (t.kind === 'interledger') interledger += t.amount;
     }
     const expense = expensePositive - refundPositive; // refunds net against expense
     const net = deltas.get(m) ?? 0;
-    const fx = round2(net - income + expense - adjustment);
-    return { m, income: round2(income), expense: round2(expense), adjustment: round2(adjustment), fx, net: round2(net) };
+    const fx = round2(net - income + expense - adjustment - interledger);
+    return {
+      m, income: round2(income), expense: round2(expense), adjustment: round2(adjustment),
+      interledger: round2(interledger), fx, net: round2(net),
+    };
   });
 }
 
@@ -481,7 +520,9 @@ export function monthlyCashflow(txns: Tx[], ledgerId: string, endMonth: string, 
   for (const t of txns) {
     if (ledgerOf(t) !== ledgerId) continue;
     const k = kindOf(t);
-    if (t.pending || k === 'transfer' || k === 'adjustment') continue;
+    // A transfer between ledgers moves money to another set of books: neither
+    // income nor expense (#904), like a transfer within this one.
+    if (t.pending || k === 'transfer' || k === 'adjustment' || k === 'interledger') continue;
     const mo = t.date.slice(0, 7);
     if (!inc.has(mo)) continue;
     // Income by kind; everything else here (expense + refund) nets into expense
@@ -1423,20 +1464,58 @@ export function netWorthByAccountType(
   return order.map((type) => ({ type, balance: round2(byType.get(type) ?? 0) }));
 }
 
-/** Mirrors listTransfers(): reconstruct transfers by grouping on transferGroupId. */
+/** Mirrors listTransfers(): reconstruct transfers by grouping on transferGroupId.
+ *
+ *  A transfer between ledgers is listed too, marked `betweenLedgers` (#904). Only
+ *  this ledger's half is in its books, so its row is that half alone: this
+ *  ledger's account on one side, and on the other the name iOS stamped on the
+ *  half when it was written ("Family · Joint", the other ledger and account), with
+ *  no account id. Both amounts are this half's own figure, in its account's
+ *  currency; what the other ledger received or sent is in the other ledger. */
 export function selectTransfers(txns: Tx[], accounts: AccountRow[], ledgerId: string): Transfer[] {
   const ledgerAccounts = accounts.filter((a) => a.ledgerId === ledgerId);
   const nameById = new Map(ledgerAccounts.map((a) => [a.id, a.name]));
   const curById = new Map(ledgerAccounts.map((a) => [a.id, a.currency]));
   const groups = new Map<string, Tx[]>();
+  const halves = new Set<string>();
   for (const t of txns) {
-    if (ledgerOf(t) !== ledgerId || !t.transferGroupId) continue;
-    const arr = groups.get(t.transferGroupId);
+    if (ledgerOf(t) !== ledgerId) continue;
+    let key = t.transferGroupId;
+    if (!key && kindOf(t) === 'interledger') {
+      key = t.entryId ?? t.id;
+      halves.add(key);
+    }
+    if (!key) continue;
+    const arr = groups.get(key);
     if (arr) arr.push(t);
-    else groups.set(t.transferGroupId, [t]);
+    else groups.set(key, [t]);
   }
   const out: Transfer[] = [];
   for (const [id, rows] of groups) {
+    if (halves.has(id)) {
+      const half = rows[0];
+      const here = nameById.get(half.account) ?? null;
+      const there = half.merchant || null;
+      const sent = half.amount < 0;
+      const currency = curById.get(half.account) ?? half.currency ?? 'USD';
+      const amount = Math.abs(half.nativeAmount ?? half.amount);
+      out.push({
+        id,
+        date: half.date,
+        time: half.time ?? null,
+        amount,
+        toAmount: amount,
+        fromCurrency: currency,
+        toCurrency: currency,
+        fromAccountId: sent ? half.account : null,
+        toAccountId: sent ? null : half.account,
+        fromName: sent ? here : there,
+        toName: sent ? there : here,
+        note: half.note ?? null,
+        betweenLedgers: true,
+      });
+      continue;
+    }
     const out_ = rows.find((r) => r.amount < 0);
     const in_ = rows.find((r) => r.amount > 0);
     const date = rows.reduce((d, r) => (r.date > d ? r.date : d), rows[0].date);
@@ -1654,7 +1733,9 @@ export function budgetProgress(
   const incomeUnscoped = oneShotIncome && !accountSet && matchSet.size === 0 && !tagSet && !cpSet;
   if (!incomeUnscoped) for (const t of txns) {
     if (ledgerOf(t) !== budget.ledgerId) continue;
-    if (t.pending || kindOf(t) === 'adjustment') continue;
+    // A transfer between ledgers counts against no budget or goal (#904): it is
+    // not spending, and the rollover (budgets/rollover.ts) never counted it.
+    if (t.pending || kindOf(t) === 'adjustment' || kindOf(t) === 'interledger') continue;
     // Transfers are excluded for expense budgets only; income goals count
     // incoming transfer legs (positive amount) landing in a matched account.
     if (budget.type === 'expense' && kindOf(t) === 'transfer') continue;
