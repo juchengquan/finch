@@ -46,7 +46,7 @@ final class StatusGlyphTapUITests: XCTestCase {
         let header = pendingHeader()
         XCTAssertNotNil(header, "no \"To confirm\" bucket — the seed has no pending rows")
 
-        tapGlyphOfFirstConfirmedRow()
+        app.tapStatusGlyphOfFirstConfirmedRow()
 
         let after = waitForChange(from: header) { self.pendingHeader() }
         XCTAssertNotEqual(after, header,
@@ -72,8 +72,11 @@ final class StatusGlyphTapUITests: XCTestCase {
         }
         return now
     }
+}
 
-    // MARK: Driving it
+// MARK: Driving it
+
+extension XCUIApplication {
 
     /// Tap the leading glyph of the first row under the "Transactions" section — a
     /// CONFIRMED row, so the tap moves it INTO the bucket and the count rises.
@@ -81,7 +84,10 @@ final class StatusGlyphTapUITests: XCTestCase {
     /// Moving a row in rather than out matters: with this seed a category can hold a
     /// single pending row, and confirming the last one empties the section, which
     /// removes it and its header entirely. That looks correct however the code behaves.
-    private func tapGlyphOfFirstConfirmedRow() {
+    ///
+    /// Call it on the account detail (`-routeTo account:<id>`). Shared because a glyph
+    /// tap is the cheapest write a UI test can make (`NotificationsStayQuietUITests`).
+    func tapStatusGlyphOfFirstConfirmedRow() {
         // The account detail groups by MONTH — there is no "Transactions" section header
         // here, that one belongs to the category/tag screens. Anchor on the first month
         // header and take the row under it: the pending bucket is pinned above every
@@ -90,12 +96,12 @@ final class StatusGlyphTapUITests: XCTestCase {
         // NOT the last row. `isHittable` is true for the row at the bottom of the list,
         // but the floating tab bar overlaps it, so the tap lands on the tab bar and
         // nothing happens — silently, because the count simply does not change.
-        let months = app.staticTexts.matching(
+        let months = staticTexts.matching(
             NSPredicate(format: "label MATCHES %@", "^[A-Za-z]+ [0-9]{4}$")).allElementsBoundByIndex
         guard let month = months.min(by: { $0.frame.minY < $1.frame.minY }) else {
             return XCTFail("no month header on the account detail")
         }
-        let rows = app.cells.allElementsBoundByIndex.filter(\.isHittable)
+        let rows = cells.allElementsBoundByIndex.filter(\.isHittable)
         guard let row = rows.first(where: { $0.frame.minY > month.frame.minY }) else {
             return XCTFail("no confirmed row under the first month header")
         }
