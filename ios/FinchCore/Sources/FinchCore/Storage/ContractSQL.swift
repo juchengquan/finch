@@ -166,6 +166,125 @@ public enum ContractSQL {
         return s.count - 1
     }
 
+    private static let constraintWords: Set<String> = ["CONSTRAINT", "PRIMARY", "UNIQUE", "CHECK", "FOREIGN"]
+
+    /// The parts of a CREATE TABLE's definition list, normalised: split at the top-level
+    /// commas, string literals and nested parentheses respected (the web's
+    /// `tableDefinitionParts`).
+    public static func tableDefinitionParts(_ createTableSQL: String) -> [String] {
+        let s = Array(normalise(createTableSQL).unicodeScalars)
+        var open = -1
+        var i = 0
+        while i < s.count {
+            if s[i] == "'" { i = skipLiteral(s, i); continue }
+            if s[i] == "(" { open = i; break }
+            i += 1
+        }
+        guard open >= 0 else { return [] }
+        let close = matchParen(s, open)
+        var parts: [String] = []
+        var depth = 0
+        var start = open + 1
+        var j = open + 1
+        func trimmed(_ a: Int, _ b: Int) -> String {
+            String(String.UnicodeScalarView(s[a..<max(a, b)])).trimmingCharacters(in: CharacterSet(charactersIn: " "))
+        }
+        while j < close {
+            let c = s[j]
+            if c == "'" { j = skipLiteral(s, j); continue }
+            if c == "(" { depth += 1 } else if c == ")" { depth -= 1 } else if c == ",", depth == 0 {
+                parts.append(trimmed(start, j))
+                start = j + 1
+            }
+            j += 1
+        }
+        parts.append(trimmed(start, close))
+        return parts.filter { !$0.isEmpty }
+    }
+
+    /// A part's words outside string literals and parentheses, ASCII-uppercased.
+    private static func topLevelWords(_ part: String) -> [String] {
+        let s = Array(part.unicodeScalars)
+        var out = String.UnicodeScalarView()
+        var depth = 0
+        var i = 0
+        while i < s.count {
+            let c = s[i]
+            if c == "'" { i = skipLiteral(s, i); out.append(" "); continue }
+            if c == "(" { depth += 1; out.append(" ") } else if c == ")" { depth -= 1; out.append(" ") } else { out.append(depth == 0 ? asciiUpper(c) : " ") }
+            i += 1
+        }
+        return String(out).split(separator: " ").map(String.init)
+    }
+
+    static func lowerASCII(_ s: String) -> String {
+        String(String.UnicodeScalarView(s.unicodeScalars.map { ("A"..."Z").contains($0) ? Unicode.Scalar($0.value + 32)! : $0 }))
+    }
+
+    /// A part's first word as a column name: quotes removed, ASCII-lowercased.
+    static func partName(_ part: String) -> String {
+        let s = Array(part.unicodeScalars)
+        guard let first = s.first else { return "" }
+        var raw = String.UnicodeScalarView()
+        switch first {
+        case "\"":
+            var i = 1
+            while i < s.count {
+                if s[i] == "\"" {
+                    if i + 1 < s.count, s[i + 1] == "\"" { raw.append("\""); i += 2; continue }
+                    break
+                }
+                raw.append(s[i]); i += 1
+            }
+        case "`", "[":
+            let end: Unicode.Scalar = first == "`" ? "`" : "]"
+            for c in s.dropFirst() { if c == end { break }; raw.append(c) }
+        default:
+            for c in s { if c == " " || c == "(" { break }; raw.append(c) }
+        }
+        return lowerASCII(String(raw))
+    }
+
+    private static func isConstraint(_ part: String) -> Bool {
+        constraintWords.contains(topLevelWords(part).first ?? "")
+    }
+
+    /// Each column's declared COLLATE, ASCII-uppercased, by lowercased column name; BINARY
+    /// when none is declared (the web's `columnCollations`).
+    public static func columnCollations(_ createTableSQL: String) -> [String: String] {
+        var out: [String: String] = [:]
+        for part in tableDefinitionParts(createTableSQL) where !isConstraint(part) {
+            let words = topLevelWords(part)
+            var coll = "BINARY"
+            if let at = words.firstIndex(of: "COLLATE"), at + 1 < words.count {
+                coll = words[at + 1].trimmingCharacters(in: CharacterSet(charactersIn: "\""))
+            }
+            out[partName(part)] = coll
+        }
+        return out
+    }
+
+    /// The lowercased columns whose foreign key is DEFERRABLE INITIALLY DEFERRED (the web's
+    /// `deferredForeignKeyColumns`).
+    public static func deferredForeignKeyColumns(_ createTableSQL: String) -> Set<String> {
+        var out: Set<String> = []
+        for part in tableDefinitionParts(createTableSQL) {
+            let text = " " + topLevelWords(part).joined(separator: " ") + " "
+            guard text.contains(" REFERENCES "), text.contains(" DEFERRABLE INITIALLY DEFERRED "),
+                  !text.contains(" NOT DEFERRABLE ") else { continue }
+            if !isConstraint(part) { out.insert(partName(part)); continue }
+            // FOREIGN KEY ?(cols)
+            let upper = String(String.UnicodeScalarView(part.unicodeScalars.map(asciiUpper)))
+            guard let fk = upper.range(of: "FOREIGN KEY") else { continue }
+            let afterKey = part[part.index(part.startIndex, offsetBy: upper.distance(from: upper.startIndex, to: fk.upperBound))...]
+            guard let open = afterKey.firstIndex(of: "("), let close = afterKey[open...].firstIndex(of: ")") else { continue }
+            for col in afterKey[afterKey.index(after: open)..<close].split(separator: ",") {
+                out.insert(partName(col.trimmingCharacters(in: CharacterSet(charactersIn: " "))))
+            }
+        }
+        return out
+    }
+
     /// Lowercase hex of a string's UTF-8 bytes: the one spelling both engines share (§5.3).
     public static func hexUTF8(_ s: String) -> String {
         hex(Array(s.utf8))

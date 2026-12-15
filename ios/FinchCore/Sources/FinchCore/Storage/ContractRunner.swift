@@ -16,15 +16,19 @@ public struct ContractStep: Equatable, Sendable {
     public let foreignKeysOff: Bool
     public let legacyAlterTable: Bool
     public let summary: String
+    /// The §6.6 counts this step may change (`ContractShape.countKeys`); every other count
+    /// must be the same after it as before (§5.1.1). step.json's `changes_counts`.
+    public let changesCounts: [String]
     public let body: Body
 
     public init(version: String, minReaderVersion: String, foreignKeysOff: Bool, legacyAlterTable: Bool,
-                summary: String, body: Body) {
+                summary: String, changesCounts: [String] = [], body: Body) {
         self.version = version
         self.minReaderVersion = minReaderVersion
         self.foreignKeysOff = foreignKeysOff
         self.legacyAlterTable = legacyAlterTable
         self.summary = summary
+        self.changesCounts = changesCounts
         self.body = body
     }
 }

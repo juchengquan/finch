@@ -7,7 +7,7 @@
 //   <era>.web-post-frozen.sqlite3      R: the web's frozen list run on it
 //                                      (frontend/scripts/write-contract-fixtures.ts);
 //   <era>.ios-post-frozen.sqlite3      R: FinchCore's frozen GRDB list run on it
-//                                      (`swift run ContractEras`, macOS only);
+//                                      (`swift run contract-eras`, macOS only);
 //   <era>.<post-frozen>.after.dump     the §5.3 dump after every contract step;
 // and manifest.json: for each (era, post-frozen state, version) the sha256 of
 // the dump after that step and after the re-derive. The FROZEN_VERSION entry
@@ -24,7 +24,7 @@ import * as path from 'node:path';
 import { applyPragmaBootstrap, execFor, openDb, runOnce, allOnce, type SqliteDriver } from './driver';
 import { migrate } from './schema';
 import { contractDump, rederive, sha256 } from './contract-dump';
-import { applyContractPragmas, buildShape, fingerprint, HARNESS_INSTANCE_ID, HARNESS_NOW, shapeCheck, type Fingerprint, type ShapeSource } from './contract-shape';
+import { applyContractPragmas, buildShape, contractCounts, fingerprint, HARNESS_INSTANCE_ID, HARNESS_NOW, shapeCheck, type Fingerprint, type ShapeSource } from './contract-shape';
 import { runContractSteps } from './contract-runner';
 import { CONTRACT_KNOWN_EXTRAS, CONTRACT_SOURCE, shapeAt } from './contract';
 import { FROZEN_VERSION } from './contract.generated';
@@ -127,7 +127,8 @@ export interface HarnessResult {
  *   - D = R + the re-derive, taken once, before any step;
  *   - every step runs on R and on D;
  *   - after each step v: R's shape is shapeAt(v), with the known extras
- *     allowed (check 1); a copy of R re-derives without error, and both dumps
+ *     allowed, and every §6.6 count the step doesn't declare is unchanged
+ *     (check 1); a copy of R re-derives without error, and both dumps
  *     are recorded (check 2); D still has shapeAt(v), and re-deriving it
  *     changes nothing (check 3).
  * The FROZEN_VERSION entry records R and its re-derive before any step.
@@ -173,7 +174,15 @@ export async function runEraHarness(postFrozen: string, src: ShapeSource = CONTR
       await recoveryIsNoOp(FROZEN_VERSION);
       const steps = [...src.steps].sort((a, b) => (a.version < b.version ? -1 : 1));
       for (const step of steps) {
+        const before = contractCounts(rDb);
         await runContractSteps(rDb, steps, { ...ctx, upTo: step.version });
+        // §6.6, after every step (§5.1.1): only the counts the step declares may move.
+        const after = contractCounts(rDb);
+        for (const [key, n] of Object.entries(after)) {
+          if (n !== before[key] && !(step.changesCounts ?? []).includes(key)) {
+            problems.push(`${step.version}: R: count ${key} went from ${before[key]} to ${n}, and step.json doesn't declare it in changes_counts`);
+          }
+        }
         const dDb = await openDb(D);
         try {
           applyContractPragmas(dDb);

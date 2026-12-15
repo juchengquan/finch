@@ -15,6 +15,17 @@ final class ContractSQLTests: XCTestCase {
         }
     }
 
+    func testTheSharedColumnVector() throws {
+        let file = try XCTUnwrap(ContractFixtures.json("fixtures/sql-columns.json") as? [String: Any])
+        let cases = try XCTUnwrap(file["cases"] as? [[String: Any]])
+        XCTAssertFalse(cases.isEmpty)
+        for (i, c) in cases.enumerated() {
+            let sql = try XCTUnwrap(c["sql"] as? String)
+            XCTAssertEqual(ContractSQL.columnCollations(sql), c["collations"] as? [String: String], "case \(i)")
+            XCTAssertEqual(ContractSQL.deferredForeignKeyColumns(sql), Set(c["deferred"] as? [String] ?? ["?"]), "case \(i)")
+        }
+    }
+
     func testTheSharedCanonicalJSONVector() throws {
         let file = try XCTUnwrap(ContractFixtures.json("fixtures/canonical-json.json") as? [String: Any])
         let cases = try XCTUnwrap(file["cases"] as? [[String: Any]])

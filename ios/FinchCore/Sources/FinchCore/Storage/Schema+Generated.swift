@@ -1386,7 +1386,7 @@ extension ContractSteps {
 /// sha256 of the shape fingerprint `shapeAt(v)` gives (§4.2 check 5).
 public enum ContractShapes {
     public static let sha256: [String: String] = [
-        "2026-10-19T00:00:00Z": "db3cec45bb961a0040949b6172c247e9fc20c43e55d922650ec4ee3b5c728d7f",
+        "2026-10-19T00:00:00Z": "b0af0eb25d97d62a3f22bfe820785b35e35b9ff093b52fb7ae2753f96641f770",
     ]
 }
 

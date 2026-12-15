@@ -10,7 +10,7 @@
 
 import { createHash } from 'node:crypto';
 import { allOnce, openDb, type SqliteDriver } from './driver';
-import { checkClauses, hexUtf8, normaliseSql } from './contract-sql';
+import { checkClauses, columnCollations, deferredForeignKeyColumns, hexUtf8, normaliseSql } from './contract-sql';
 import { runContractSteps, type ContractStep, type PairedStep } from './contract-runner';
 
 export interface ColumnShape {
@@ -19,14 +19,22 @@ export interface ColumnShape {
   notnull: number;
   dflt: string | null;
   pk: number;
+  /** pragma_table_xinfo's `hidden`: 0 ordinary, 1 a virtual table's hidden column, 2/3 generated. */
+  hidden: number;
+  /** The declared COLLATE, ASCII-uppercased; BINARY when none is declared. */
+  collation: string;
 }
 
 export interface TableShape {
   virtual: boolean;
   columns: Map<string, ColumnShape>;
-  /** Serialised foreign keys (from, table, to, on update, on delete, match). */
+  /** Serialised foreign keys (from, table, to, on update, on delete, match, deferred). */
   foreignKeys: Map<string, string>; // serialised fk -> its `from` column
   checks: Set<string>;
+  /** Serialised automatic indexes: the UNIQUE and PRIMARY KEY constraints, which have
+   *  no SQL of their own (origin, unique, partial, then each key column with its
+   *  collation and order). Named by content, not by their sqlite_autoindex_* name. */
+  autoIndexes: Set<string>;
 }
 
 export interface Fingerprint {
@@ -66,24 +74,37 @@ export function fingerprint(db: SqliteDriver): Fingerprint {
     if (r.type === 'table') {
       if (isShadow(name)) continue;
       const virtual = virtuals.includes(name);
-      const t: TableShape = { virtual, columns: new Map(), foreignKeys: new Map(), checks: new Set() };
+      const t: TableShape = { virtual, columns: new Map(), foreignKeys: new Map(), checks: new Set(), autoIndexes: new Set() };
       if (!virtual) {
-        for (const c of allOnce(db, `SELECT name, type, "notnull" AS nn, dflt_value, pk FROM pragma_table_xinfo(?)`, name) as Row[]) {
+        const collations = columnCollations(sql ?? '');
+        const deferred = deferredForeignKeyColumns(sql ?? '');
+        for (const c of allOnce(db, `SELECT name, type, "notnull" AS nn, dflt_value, pk, hidden FROM pragma_table_xinfo(?)`, name) as Row[]) {
           t.columns.set(str(c.name), {
             name: str(c.name),
             type: str(c.type),
             notnull: Number(c.nn),
             dflt: c.dflt_value == null ? null : str(c.dflt_value),
             pk: Number(c.pk),
+            hidden: Number(c.hidden),
+            collation: collations.get(lowerAscii(str(c.name))) ?? 'BINARY',
           });
         }
         for (const f of allOnce(db, `SELECT * FROM pragma_foreign_key_list(?)`, name) as Row[]) {
           t.foreignKeys.set(
-            fields([S(str(f.from)), S(str(f.table)), f.to == null ? 'N' : S(str(f.to)), S(str(f.on_update)), S(str(f.on_delete)), S(str(f.match))]),
+            fields([
+              S(str(f.from)), S(str(f.table)), f.to == null ? 'N' : S(str(f.to)),
+              S(str(f.on_update)), S(str(f.on_delete)), S(str(f.match)),
+              I(deferred.has(lowerAscii(str(f.from))) ? 1 : 0),
+            ]),
             str(f.from),
           );
         }
         for (const k of checkClauses(sql ?? '')) t.checks.add(k);
+        for (const ix of allOnce(db, `SELECT name, "unique" AS u, origin, partial FROM pragma_index_list(?) WHERE origin <> 'c'`, name) as Row[]) {
+          const cols = (allOnce(db, `SELECT name, coll, "desc" AS d FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno`, str(ix.name)) as Row[])
+            .map((c) => fields([S(str(c.name)), S(str(c.coll)), I(Number(c.d))]));
+          t.autoIndexes.add(fields([S(str(ix.origin)), I(Number(ix.u)), I(Number(ix.partial)), I(cols.length), ...cols]));
+        }
       }
       fp.tables.set(name, t);
     } else if (r.type === 'index') {
@@ -99,6 +120,7 @@ export function fingerprint(db: SqliteDriver): Fingerprint {
 }
 
 const S = (s: string) => 'S' + hexUtf8(s);
+const lowerAscii = (s: string) => s.replace(/[A-Z]/g, (ch) => ch.toLowerCase());
 const I = (n: number) => 'I' + String(n);
 const fields = (xs: string[]) => xs.join(' ');
 
@@ -108,8 +130,9 @@ export function fingerprintLines(fp: Fingerprint): string[] {
   for (const [name, t] of fp.tables) {
     lines.push(fields([t.virtual ? 'V' : 'T', S(name)]));
     for (const c of t.columns.values()) {
-      lines.push(fields(['C', S(name), S(c.name), S(c.type), I(c.notnull), c.dflt == null ? 'N' : S(c.dflt), I(c.pk)]));
+      lines.push(fields(['C', S(name), S(c.name), S(c.type), I(c.notnull), c.dflt == null ? 'N' : S(c.dflt), I(c.pk), I(c.hidden), S(c.collation)]));
     }
+    for (const a of t.autoIndexes) lines.push(fields(['A', S(name), a]));
     for (const f of t.foreignKeys.keys()) lines.push(fields(['F', S(name), f]));
     for (const k of t.checks) lines.push(fields(['K', S(name), S(k)]));
   }
@@ -131,7 +154,8 @@ export interface ShapeCheck {
 }
 
 const describeColumn = (c: ColumnShape) =>
-  `${c.type}${c.notnull ? ' NOT NULL' : ''}${c.dflt == null ? '' : ` DEFAULT ${c.dflt}`}${c.pk ? ` pk${c.pk}` : ''}`;
+  `${c.type}${c.notnull ? ' NOT NULL' : ''}${c.dflt == null ? '' : ` DEFAULT ${c.dflt}`}${c.pk ? ` pk${c.pk}` : ''}` +
+  `${c.hidden ? ` hidden${c.hidden}` : ''}${c.collation === 'BINARY' ? '' : ` COLLATE ${c.collation}`}`;
 
 /**
  * Compare a file's fingerprint with an expected one (§6.5): every expected
@@ -168,6 +192,8 @@ export function shapeCheck(actual: Fingerprint, expected: Fingerprint, known: Kn
       if (extraCols.has(from) && !REBUILT_TABLES.includes(name)) extras.push(`table ${name}: foreign key on ${from}`);
       else differences.push(`table ${name}: unexpected foreign key ${fk}`);
     }
+    for (const a of want.autoIndexes) if (!got.autoIndexes.has(a)) differences.push(`table ${name}: missing automatic index ${a}`);
+    for (const a of got.autoIndexes) if (!want.autoIndexes.has(a)) differences.push(`table ${name}: unexpected automatic index ${a}`);
     for (const k of want.checks) if (!got.checks.has(k)) differences.push(`table ${name}: missing ${k}`);
     for (const k of got.checks) {
       if (want.checks.has(k)) continue;
@@ -196,6 +222,39 @@ export function shapeCheck(actual: Fingerprint, expected: Fingerprint, known: Kn
   objects('trigger', expected.triggers, actual.triggers, known.triggers);
   objects('view', expected.views, actual.views, []);
   return { differences, extras };
+}
+
+/**
+ * The row counts a contract step must leave as they were (§6.6), unless its
+ * step.json declares them in `changes_counts`: every CANONICAL_TABLES table,
+ * the full-text index, and the references whose cascade or SET NULL a table
+ * rebuild could trip. `<table>` counts rows, `<table>.<column>` non-null
+ * values; a table or column the file doesn't have counts 0. FinchCore's
+ * `ContractShape.countKeys` is the same list.
+ */
+export const CONTRACT_COUNT_KEYS: readonly string[] = [
+  'ledgers', 'account_groups', 'accounts', 'categories', 'counterparties', 'entries', 'postings',
+  'entry_tags', 'entry_attachments', 'budgets', 'tags', 'scheduled_templates', 'scheduled_splits',
+  'exchange_rates', 'app_state',
+  'entries_fts',
+  'entries.group_id', 'entries.interledger_link_id', 'entries.refunded_entry_id',
+  'postings.category_id', 'categories.parent_id', 'scheduled_templates.category_id',
+];
+
+export function contractCounts(db: SqliteDriver): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const key of CONTRACT_COUNT_KEYS) {
+    const [table, column] = key.split('.');
+    const cols = (allOnce(db, `SELECT name FROM pragma_table_info(?)`, table) as Row[]).map((r) => str(r.name));
+    const exists = allOnce(db, `SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`, table).length > 0;
+    if (!exists || (column && !cols.includes(column))) {
+      out[key] = 0;
+      continue;
+    }
+    const sql = column ? `SELECT COUNT("${column}") AS n FROM "${table}"` : `SELECT COUNT(*) AS n FROM "${table}"`;
+    out[key] = Number((allOnce(db, sql) as Row[])[0].n);
+  }
+  return out;
 }
 
 export interface ShapeSource {

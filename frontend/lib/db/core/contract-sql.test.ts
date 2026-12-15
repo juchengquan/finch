@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { checkClauses, normaliseSql } from './contract-sql';
+import { checkClauses, columnCollations, deferredForeignKeyColumns, normaliseSql } from './contract-sql';
 import { canonicalJson } from './contract-dump';
 
 const FIXTURES = path.join(import.meta.dir, '../../../../contract/fixtures');
@@ -23,5 +23,13 @@ describe('canonical JSON (shared vector, contract/fixtures/canonical-json.json)'
 
   test('refuses a number that is not an integer', () => {
     expect(() => canonicalJson({ x: 0.5 })).toThrow();
+  });
+});
+
+describe('column collations and deferred foreign keys (shared vector, contract/fixtures/sql-columns.json)', () => {
+  const { cases } = load('sql-columns.json') as { cases: { sql: string; collations: Record<string, string>; deferred: string[] }[] };
+  test.each(cases.map((c, i) => [i, c] as const))('case %d', (_i, c) => {
+    expect(Object.fromEntries(columnCollations(c.sql))).toEqual(c.collations);
+    expect([...deferredForeignKeyColumns(c.sql)].sort()).toEqual([...c.deferred].sort());
   });
 });

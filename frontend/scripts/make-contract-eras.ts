@@ -17,7 +17,7 @@
 // Run rarely: only to add an era. The committed files are the fixtures; their
 // timestamps differ on every run, so nothing compares a fresh run with them.
 // After it, regenerate what is derived from them:
-//   cd ios && swift run ContractEras            (the iOS post-frozen files)
+//   cd ios && swift run contract-eras            (the iOS post-frozen files)
 //   cd frontend && bun scripts/write-contract-fixtures.ts
 //
 // Run from frontend/:  bun scripts/make-contract-eras.ts [era …]

@@ -102,5 +102,15 @@ final class ContractErasTests: XCTestCase {
         let r = try ContractEras.runHarness(postFrozen: eraR("web-post-frozen"), steps: [sqlStep(v1, meta)], paired: [:])
         XCTAssertTrue(r.problems.contains("\(v1): R: missing column entries.group_id"), "\(r.problems)")
     }
+
+    func testHarnessFailsAStepThatChangesACountItDoesNotDeclare() throws {
+        let sql = "\(meta) DELETE FROM exchange_rates WHERE currency = 'XTS';"
+        let r = try ContractEras.runHarness(postFrozen: eraR("ios-post-frozen"), steps: [sqlStep(v1, sql)], paired: [:])
+        XCTAssertEqual(r.problems.count, 1, "\(r.problems)")
+        XCTAssertTrue(r.problems.first?.hasPrefix("\(v1): R: count exchange_rates went from ") ?? false, "\(r.problems)")
+        let declared = ContractStep(version: v1, minReaderVersion: v1, foreignKeysOff: false, legacyAlterTable: false,
+                                    summary: "test", changesCounts: ["exchange_rates"], body: .sql(sql))
+        XCTAssertEqual(try ContractEras.runHarness(postFrozen: eraR("ios-post-frozen"), steps: [declared], paired: [:]).problems, [])
+    }
 }
 

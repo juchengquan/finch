@@ -7,7 +7,8 @@ version is above the ledger's `contract_version` (design §5).
 ```
 <YYYYMMDDTHHMMSSZ>/
   step.json            { "version", "min_reader_version", "kind": "sql" | "paired",
-                         "foreign_keys_off", "legacy_alter_table", "summary" }
+                         "foreign_keys_off", "legacy_alter_table", "summary",
+                         "changes_counts": [] }
   up.sql               kind "sql": one multi-statement string. No PRAGMA, nothing
                        that depends on the clock or chance.
   README.md            kind "paired": the spec both halves follow (required)
@@ -19,6 +20,10 @@ registered in `frontend/lib/db/contract-steps/index.ts`, and FinchCore's
 `ContractPairedSteps.registry`. They take `now` and the instance id as
 parameters and catch no error.
 
+`changes_counts` (optional, default none) lists the §6.6 counts the step may
+change: a table name for its row count, `<table>.<column>` for its non-null
+values (the keys are `CONTRACT_COUNT_KEYS` in `frontend/lib/db/core/contract-shape.ts`).
+
 Every step must pass the per-step harness on every era (design §5.1.1): after
-it, each era's shape is `shapeAt(version)`, the re-derive runs, and a recovery
-changes nothing. There are no steps yet; the first is the baseline upgrade `B`.
+it, each era's shape is `shapeAt(version)`, every count it doesn't declare is
+unchanged, the re-derive runs, and a recovery changes nothing. There are no steps yet; the first is the baseline upgrade `B`.

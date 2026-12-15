@@ -66,13 +66,38 @@ describe("the web's SCHEMA against contract/schema.sql", () => {
     }
   });
 
+  // What a column's pragma rows don't show (review round 1 of #913): each drift is one
+  // edit of the web's SCHEMA that must surface as exactly these unexplained lines.
+  const drifts: [string, string, string, string[]][] = [
+    ['a dropped COLLATE', '  name              TEXT NOT NULL COLLATE NOCASE,\n', '  name              TEXT NOT NULL,\n',
+      ['web: C "counterparties" "name" "TEXT" I1 N I0 I0 "BINARY"', 'contract: C "counterparties" "name" "TEXT" I1 N I0 I0 "NOCASE"']],
+    ['an inline UNIQUE (an automatic index)', '  tagline       TEXT,\n', '  tagline       TEXT UNIQUE,\n',
+      ['web: A "ledgers" "u" I1 I0 I1 "tagline" "BINARY" I0']],
+    ['a column made generated (hidden)', '  tagline       TEXT,\n', '  tagline       TEXT GENERATED ALWAYS AS (name) VIRTUAL,\n',
+      ['web: C "ledgers" "tagline" "TEXT" I0 N I0 I2 "BINARY"', 'contract: C "ledgers" "tagline" "TEXT" I0 N I0 I0 "BINARY"']],
+    ['a foreign key made DEFERRABLE', "CREATE TABLE IF NOT EXISTS tags (\n  id         TEXT PRIMARY KEY,\n  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,",
+      "CREATE TABLE IF NOT EXISTS tags (\n  id         TEXT PRIMARY KEY,\n  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,",
+      ['web: F "tags" "ledger_id" "ledgers" "id" "NO ACTION" "CASCADE" "NONE" I1', 'contract: F "tags" "ledger_id" "ledgers" "id" "NO ACTION" "CASCADE" "NONE" I0']],
+  ];
+  test.each(drifts)('the guard catches %s', async (_name, from, to, want) => {
+    const drifted = SCHEMA.replace(from, to);
+    expect(drifted).not.toBe(SCHEMA);
+    const web = new Set(fingerprintLines(await fingerprintOfDdl(drifted)));
+    const contract = new Set(fingerprintLines(await fingerprintOfDdl(CONTRACT_SCHEMA_DDL)));
+    const got = [
+      ...unexplained([...web].filter((l) => !contract.has(l))).map((l) => 'web: ' + decode(l)),
+      ...unexplained([...contract].filter((l) => !web.has(l))).map((l) => 'contract: ' + decode(l)),
+    ];
+    expect(got.sort()).toEqual([...want].sort());
+  });
+
   test('the guard catches drift outside the allowlist', async () => {
     const drifted = SCHEMA.replace('  tagline       TEXT,\n', '  tagline       TEXT NOT NULL DEFAULT \'\',\n');
     expect(drifted).not.toBe(SCHEMA);
     const web = new Set(fingerprintLines(await fingerprintOfDdl(drifted)));
     const contract = new Set(fingerprintLines(await fingerprintOfDdl(CONTRACT_SCHEMA_DDL)));
     expect(unexplained([...web].filter((l) => !contract.has(l))).map(decode)).toEqual([
-      'C "ledgers" "tagline" "TEXT" I1 "\'\'" I0',
+      'C "ledgers" "tagline" "TEXT" I1 "\'\'" I0 I0 "BINARY"',
     ]);
   });
 });

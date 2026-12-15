@@ -8,7 +8,7 @@ import GRDB
 ///
 /// Only FinchCore can make an era's iOS post-frozen state (its frozen GRDB list), so
 /// `makeIOSPostFrozen` writes the committed `<era>.ios-post-frozen.sqlite3` files, through
-/// `swift run ContractEras` (macOS only). Its freshness check runs post-merge on macOS and in
+/// `swift run contract-eras` (macOS only). Its freshness check runs post-merge on macOS and in
 /// `ci-local.sh`, since pull-request checks are ubuntu-only.
 public enum ContractEras {
     public static let postFrozenKinds = ["web-post-frozen", "ios-post-frozen"]
@@ -83,7 +83,8 @@ public enum ContractEras {
 
     /// The per-step shape harness (§5.1.1) on one post-frozen state R, as the web's
     /// `runEraHarness`: D = R + the re-derive, taken once; every step runs on R and on D;
-    /// after each step v, R and D have shapeAt(v) with the known extras allowed, a copy of R
+    /// after each step v, R and D have shapeAt(v) with the known extras allowed, R keeps every
+    /// §6.6 count the step doesn't declare, a copy of R
     /// re-derives without error (both dumps recorded), and re-deriving D changes nothing.
     public static func runHarness(postFrozen: URL, steps: [ContractStep] = ContractSteps.all,
                                   paired: [String: ContractPairedStep] = ContractPairedSteps.registry) throws -> HarnessResult {
@@ -129,8 +130,14 @@ public enum ContractEras {
             result.finalDump = try record(Schema.frozenVersion)
             try recoveryIsNoOp(Schema.frozenVersion)
             for step in steps.sorted(by: { $0.version < $1.version }) {
+                let before = try r.read { try ContractShape.counts($0) }
                 try ContractRunner.run(on: r, steps: steps, now: now, instanceId: ContractShape.harnessInstanceId,
                                        appVersion: "contract-harness", paired: paired, upTo: step.version)
+                // §6.6, after every step (§5.1.1): only the counts the step declares may move.
+                let after = try r.read { try ContractShape.counts($0) }
+                for key in ContractShape.countKeys where after[key] != before[key] && !step.changesCounts.contains(key) {
+                    result.problems.append("\(step.version): R: count \(key) went from \(before[key] ?? 0) to \(after[key] ?? 0), and step.json doesn't declare it in changes_counts")
+                }
                 // shapeAt(v) of the steps being run: cached for the contract's own steps,
                 // built fresh for any other list (the harness's own tests).
                 let expected = steps == ContractSteps.all

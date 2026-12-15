@@ -29,6 +29,9 @@ export interface ContractStep {
   foreignKeysOff: boolean;
   legacyAlterTable: boolean;
   summary: string;
+  /** The §6.6 counts this step may change (keys of CONTRACT_COUNT_KEYS); every other
+   *  count must be the same after it as before (§5.1.1). step.json's `changes_counts`. */
+  changesCounts?: readonly string[];
   /** kind "sql": up.sql, run as one multi-statement string. */
   sql?: string;
 }

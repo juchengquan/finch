@@ -87,6 +87,7 @@ describe('contract/tools/generate.ts', () => {
     ['a PRAGMA in up.sql', (r) => { validStep(r); write(r, 'steps/20270110T000000Z/up.sql', `PRAGMA foreign_keys = OFF;\n${META}${INDEX}`); }, 'PRAGMA lines are not allowed'],
     ['a pragma flag that is not a boolean', (r) => { validStep(r); write(r, 'steps/20270110T000000Z/step.json', stepJson({ foreign_keys_off: 'yes' })); }, 'foreign_keys_off must be true or false'],
     ['a paired step with no TypeScript half', (r) => { validStep(r); write(r, 'steps/20270110T000000Z/step.json', stepJson({ kind: 'paired' })); write(r, 'steps/20270110T000000Z/README.md', 'x'); write(r, 'steps/20270110T000000Z/fixture/before.sql', ''); }, 'no TypeScript half registered'],
+    ['a changes_counts key that is not a §6.6 count', (r) => { validStep(r); write(r, 'steps/20270110T000000Z/step.json', stepJson({ changes_counts: ['tags', 'nonsense'] })); }, 'changes_counts must list keys from'],
     ['baseline_version set with no step', (r) => setVersions(r, { baseline_version: V1 }), 'has no step'],
     ['a first step that leaves the stamp nowhere to write', (r) => { validStep(r); write(r, 'steps/20270110T000000Z/up.sql', INDEX); }, 'no such column: contract_version'],
     ['baseline_version not the first step', (r) => { validStep(r); setVersions(r, { baseline_version: '2027-01-11T00:00:00Z' }); }, "must be the first step's version"],

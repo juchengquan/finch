@@ -25,7 +25,7 @@ export const BASELINE_SHA256 = "41b7bca0ac61e8cd962361427b1c997dc3cbbcf10a14ed44
 export const CONTRACT_STEPS: readonly ContractStep[] = [];
 
 /** sha256 of the shape fingerprint shapeAt(v) gives, per step version and FROZEN_VERSION (§4.2 check 5). */
-export const CONTRACT_SHAPE_SHA256: Readonly<Record<string, string>> = {"2026-10-19T00:00:00Z":"db3cec45bb961a0040949b6172c247e9fc20c43e55d922650ec4ee3b5c728d7f"};
+export const CONTRACT_SHAPE_SHA256: Readonly<Record<string, string>> = {"2026-10-19T00:00:00Z":"b0af0eb25d97d62a3f22bfe820785b35e35b9ff093b52fb7ae2753f96641f770"};
 
 /** contract/known-extras.json (§6.5). */
 export const KNOWN_EXTRAS = {

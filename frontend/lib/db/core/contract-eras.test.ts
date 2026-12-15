@@ -23,7 +23,8 @@ import {
 import { openDb } from './driver';
 import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION } from './contract.generated';
 import type { ContractStep, PairedStep } from './contract-runner';
-import type { ShapeSource } from './contract-shape';
+import { CONTRACT_COUNT_KEYS, type ShapeSource } from './contract-shape';
+import { CANONICAL_TABLES } from '../queries/metadata';
 import { HARNESS_INSTANCE_ID, HARNESS_NOW } from './contract-shape';
 import { WEB_ERAS } from '../../../scripts/make-contract-eras';
 import * as path from 'node:path';
@@ -132,6 +133,23 @@ describe('the per-step harness, on hand-made steps', () => {
     const step = { ...sqlStep(V1, ''), kind: 'paired' as const, sql: undefined };
     const r = await runEraHarness(iosR(), src([step], { [V1]: branchy }));
     expect(r.problems.sort()).toEqual([`${V1}: D: unknown index idx_contract_test`, `${V1}: R: unknown index idx_contract_test`]);
+  });
+
+  test('a step that changes a §6.6 count it does not declare fails, and passes once declared', async () => {
+    const drop = sqlStep(V1, `${META} DELETE FROM exchange_rates WHERE currency = 'XTS';`);
+    const r = await runEraHarness(iosR(), src([drop]));
+    expect(r.problems).toHaveLength(1);
+    expect(r.problems[0]).toMatch(new RegExp(`^${V1}: R: count exchange_rates went from (\\d+) to (\\d+), and step.json doesn't declare it in changes_counts$`));
+    const declared = await runEraHarness(iosR(), src([{ ...drop, changesCounts: ['exchange_rates'] }]));
+    expect(declared.problems).toEqual([]);
+  });
+
+  test('the count keys are CANONICAL_TABLES plus the full-text index and the §6.6 references', () => {
+    expect(CONTRACT_COUNT_KEYS.slice(0, CANONICAL_TABLES.length)).toEqual(CANONICAL_TABLES);
+    expect(CONTRACT_COUNT_KEYS.slice(CANONICAL_TABLES.length)).toEqual([
+      'entries_fts', 'entries.group_id', 'entries.interledger_link_id', 'entries.refunded_entry_id',
+      'postings.category_id', 'categories.parent_id', 'scheduled_templates.category_id',
+    ]);
   });
 
   test("before the baseline upgrade, the web's post-frozen state is not yet at the baseline shape", async () => {

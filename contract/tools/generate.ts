@@ -23,7 +23,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { createHash } from 'node:crypto';
-import { buildShape, fingerprintLines, fingerprintOfDdl, fingerprintSha256 } from '../../frontend/lib/db/core/contract-shape';
+import { buildShape, CONTRACT_COUNT_KEYS, fingerprintLines, fingerprintOfDdl, fingerprintSha256 } from '../../frontend/lib/db/core/contract-shape';
 import type { ContractStep } from '../../frontend/lib/db/core/contract-runner';
 import { PAIRED_STEPS } from '../../frontend/lib/db/contract-steps/index';
 
@@ -97,6 +97,10 @@ export function readSteps(stepsDir: string, frozen: string): ContractStep[] {
     for (const flag of ['foreign_keys_off', 'legacy_alter_table']) {
       if (typeof meta[flag] !== 'boolean') fail(`${rel}/step.json: ${flag} must be true or false`);
     }
+    const changes = meta.changes_counts ?? [];
+    if (!Array.isArray(changes) || changes.some((k) => typeof k !== 'string' || !CONTRACT_COUNT_KEYS.includes(k))) {
+      fail(`${rel}/step.json: changes_counts must list keys from: ${CONTRACT_COUNT_KEYS.join(', ')}`);
+    }
     const step: ContractStep = {
       version,
       minReaderVersion: minReader,
@@ -104,6 +108,7 @@ export function readSteps(stepsDir: string, frozen: string): ContractStep[] {
       foreignKeysOff: meta.foreign_keys_off as boolean,
       legacyAlterTable: meta.legacy_alter_table as boolean,
       summary: String(meta.summary ?? ''),
+      changesCounts: [...(changes as string[])].sort(),
     };
     if (kind === 'sql') {
       const sql = fs.readFileSync(path.join(dir, 'up.sql'), 'utf8');
@@ -234,6 +239,7 @@ export function renderSwift(c: Contract): string {
       `        ContractStep(version: ${swiftString(s.version)}, minReaderVersion: ${swiftString(s.minReaderVersion)},\n` +
       `                     foreignKeysOff: ${s.foreignKeysOff}, legacyAlterTable: ${s.legacyAlterTable},\n` +
       `                     summary: ${swiftString(s.summary)},\n` +
+      `                     changesCounts: [${(s.changesCounts ?? []).map(swiftString).join(', ')}],\n` +
       `                     body: ${body}),`
     );
   });

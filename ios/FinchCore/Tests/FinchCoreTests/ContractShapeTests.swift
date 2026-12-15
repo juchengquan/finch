@@ -65,4 +65,55 @@ final class ContractShapeTests: XCTestCase {
         XCTAssertEqual(r.extras.sorted(), ["index idx_txn_account_date", "table grdb_migrations",
                                            "table transactions", "table transactions_fts"])
     }
+
+    /// What no column pragma shows (review round 1 of #913): each drift of the baseline text
+    /// must surface as a difference naming the object.
+    private func drifted(_ from: String, _ to: String) throws -> [String] {
+        let ddl = BaselineSchema.ddl.replacingOccurrences(of: from, with: to)
+        XCTAssertNotEqual(ddl, BaselineSchema.ddl, from)
+        return ContractShape.check(try ContractShape.fingerprint(ofDDL: ddl), against: try ContractShape.shapeAt(Schema.frozenVersion))
+            .differences.sorted()
+    }
+
+    func testADroppedCollateIsADifference() throws {
+        XCTAssertEqual(try drifted("  name              TEXT NOT NULL COLLATE NOCASE,\n", "  name              TEXT NOT NULL,\n"),
+                       ["column counterparties.name is TEXT NOT NULL, expected TEXT NOT NULL COLLATE NOCASE"])
+    }
+
+    func testAnInlineUniqueIsADifference() throws {
+        let d = try drifted("  tagline       TEXT,\n", "  tagline       TEXT UNIQUE,\n")
+        XCTAssertEqual(d.count, 1)
+        XCTAssertTrue(d.first?.hasPrefix("table ledgers: unexpected automatic index ") ?? false, "\(d)")
+    }
+
+    func testAGeneratedColumnIsADifference() throws {
+        XCTAssertEqual(try drifted("  tagline       TEXT,\n", "  tagline       TEXT GENERATED ALWAYS AS (name) VIRTUAL,\n"),
+                       ["column ledgers.tagline is TEXT hidden2, expected TEXT"])
+    }
+
+    func testADeferrableForeignKeyIsADifference() throws {
+        let d = try drifted("""
+            CREATE TABLE IF NOT EXISTS tags (
+              id         TEXT PRIMARY KEY,
+              ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
+            """, """
+            CREATE TABLE IF NOT EXISTS tags (
+              id         TEXT PRIMARY KEY,
+              ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE DEFERRABLE INITIALLY DEFERRED,
+            """)
+        XCTAssertEqual(d.count, 2, "\(d)")
+        XCTAssertTrue(d.allSatisfy { $0.hasPrefix("table tags: ") && $0.contains("foreign key") }, "\(d)")
+    }
+
+    /// The count keys are the web's CONTRACT_COUNT_KEYS, in order.
+    func testTheCountKeysAreTheWebs() throws {
+        let web = try String(contentsOf: ContractFixtures.repo.appendingPathComponent("frontend/lib/db/core/contract-shape.ts"),
+                             encoding: .utf8)
+        let start = try XCTUnwrap(web.range(of: "export const CONTRACT_COUNT_KEYS: readonly string[] = ["))
+        let end = try XCTUnwrap(web.range(of: "];", range: start.upperBound..<web.endIndex))
+        let keys = web[start.upperBound..<end.lowerBound].split(separator: "'", omittingEmptySubsequences: false)
+            .enumerated().filter { $0.offset % 2 == 1 }.map { String($0.element) }
+        XCTAssertEqual(keys, ContractShape.countKeys)
+    }
 }
+

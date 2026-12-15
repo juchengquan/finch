@@ -14,9 +14,14 @@ public enum ContractShape {
         public let notnull: Int
         public let dflt: String?
         public let pk: Int
+        /// pragma_table_xinfo's `hidden`: 0 ordinary, 1 a virtual table's hidden column, 2/3 generated.
+        public let hidden: Int
+        /// The declared COLLATE, ASCII-uppercased; BINARY when none is declared.
+        public let collation: String
 
         var described: String {
             "\(type)\(notnull != 0 ? " NOT NULL" : "")\(dflt.map { " DEFAULT \($0)" } ?? "")\(pk != 0 ? " pk\(pk)" : "")"
+                + "\(hidden != 0 ? " hidden\(hidden)" : "")\(collation == "BINARY" ? "" : " COLLATE \(collation)")"
         }
     }
 
@@ -26,6 +31,9 @@ public enum ContractShape {
         /// Serialised foreign key -> its `from` column.
         public var foreignKeys: [String: String] = [:]
         public var checks: Set<String> = []
+        /// Serialised automatic indexes (UNIQUE / PRIMARY KEY constraints): origin, unique,
+        /// partial, then each key column with its collation and order. Named by content.
+        public var autoIndexes: Set<String> = []
     }
 
     public struct Object: Equatable, Sendable {
@@ -63,19 +71,33 @@ public enum ContractShape {
                 if virtuals.contains(where: { name.hasPrefix($0 + "_") }) { continue }
                 var t = Table(virtual: virtuals.contains(name))
                 if !t.virtual {
-                    for c in try Row.fetchAll(db, sql: #"SELECT name, type, "notnull" AS nn, dflt_value, pk FROM pragma_table_xinfo(?)"#,
+                    let collations = ContractSQL.columnCollations(sql ?? "")
+                    let deferred = ContractSQL.deferredForeignKeyColumns(sql ?? "")
+                    for c in try Row.fetchAll(db, sql: #"SELECT name, type, "notnull" AS nn, dflt_value, pk, hidden FROM pragma_table_xinfo(?)"#,
                                               arguments: [name]) {
-                        let col = Column(name: str(c, "name"), type: str(c, "type"), notnull: c["nn"] ?? 0,
-                                         dflt: c["dflt_value"], pk: c["pk"] ?? 0)
+                        let colName = str(c, "name")
+                        let col = Column(name: colName, type: str(c, "type"), notnull: c["nn"] ?? 0,
+                                         dflt: c["dflt_value"], pk: c["pk"] ?? 0, hidden: c["hidden"] ?? 0,
+                                         collation: collations[ContractSQL.lowerASCII(colName)] ?? "BINARY")
                         t.columns[col.name] = col
                     }
                     for f in try Row.fetchAll(db, sql: "SELECT * FROM pragma_foreign_key_list(?)", arguments: [name]) {
                         let to: String? = f["to"]
-                        let key = [S(str(f, "from")), S(str(f, "table")), to.map(S) ?? "N",
-                                   S(str(f, "on_update")), S(str(f, "on_delete")), S(str(f, "match"))].joined(separator: " ")
-                        t.foreignKeys[key] = str(f, "from")
+                        let from = str(f, "from")
+                        let key = [S(from), S(str(f, "table")), to.map(S) ?? "N",
+                                   S(str(f, "on_update")), S(str(f, "on_delete")), S(str(f, "match")),
+                                   I(deferred.contains(ContractSQL.lowerASCII(from)) ? 1 : 0)].joined(separator: " ")
+                        t.foreignKeys[key] = from
                     }
                     t.checks = Set(ContractSQL.checkClauses(sql ?? ""))
+                    for ix in try Row.fetchAll(db, sql: #"SELECT name, "unique" AS u, origin, partial FROM pragma_index_list(?) WHERE origin <> 'c'"#,
+                                               arguments: [name]) {
+                        let cols = try Row.fetchAll(db, sql: #"SELECT name, coll, "desc" AS d FROM pragma_index_xinfo(?) WHERE key = 1 ORDER BY seqno"#,
+                                                    arguments: [str(ix, "name")])
+                            .map { [S(str($0, "name")), S(str($0, "coll")), I($0["d"] ?? 0)].joined(separator: " ") }
+                        t.autoIndexes.insert(([S(str(ix, "origin")), I(ix["u"] ?? 0), I(ix["partial"] ?? 0), I(cols.count)] + cols)
+                            .joined(separator: " "))
+                    }
                 }
                 fp.tables[name] = t
             case "index":
@@ -101,8 +123,10 @@ public enum ContractShape {
         for (name, t) in fp.tables {
             out.append("\(t.virtual ? "V" : "T") \(S(name))")
             for c in t.columns.values {
-                out.append(["C", S(name), S(c.name), S(c.type), I(c.notnull), c.dflt.map(S) ?? "N", I(c.pk)].joined(separator: " "))
+                out.append(["C", S(name), S(c.name), S(c.type), I(c.notnull), c.dflt.map(S) ?? "N", I(c.pk), I(c.hidden),
+                            S(c.collation)].joined(separator: " "))
             }
+            for a in t.autoIndexes { out.append("A \(S(name)) \(a)") }
             for f in t.foreignKeys.keys { out.append("F \(S(name)) \(f)") }
             for k in t.checks { out.append("K \(S(name)) \(S(k))") }
         }
@@ -160,6 +184,12 @@ public enum ContractShape {
                 if extraCols.contains(from) && !rebuiltTables.contains(name) { r.extras.append("table \(name): foreign key on \(from)") }
                 else { r.differences.append("table \(name): unexpected foreign key \(fk)") }
             }
+            for a in want.autoIndexes.sorted() where !got.autoIndexes.contains(a) {
+                r.differences.append("table \(name): missing automatic index \(a)")
+            }
+            for a in got.autoIndexes.sorted() where !want.autoIndexes.contains(a) {
+                r.differences.append("table \(name): unexpected automatic index \(a)")
+            }
             for k in want.checks.sorted() where !got.checks.contains(k) { r.differences.append("table \(name): missing \(k)") }
             for k in got.checks.sorted() where !want.checks.contains(k) {
                 if rebuiltTables.contains(name) { r.differences.append("table \(name): unexpected \(k)") }
@@ -187,6 +217,32 @@ public enum ContractShape {
         objects("trigger", expected.triggers, actual.triggers, knownTriggers)
         objects("view", expected.views, actual.views, [])
         return r
+    }
+
+    /// The row counts a contract step must leave as they were (§6.6), unless its step.json
+    /// declares them in `changes_counts`. `<table>` counts rows, `<table>.<column>` non-null
+    /// values; a table or column the file doesn't have counts 0. The web's
+    /// `CONTRACT_COUNT_KEYS` is the same list.
+    public static let countKeys = Projection.canonicalTables + [
+        "entries_fts",
+        "entries.group_id", "entries.interledger_link_id", "entries.refunded_entry_id",
+        "postings.category_id", "categories.parent_id", "scheduled_templates.category_id",
+    ]
+
+    public static func counts(_ db: Database) throws -> [String: Int] {
+        var out: [String: Int] = [:]
+        for key in countKeys {
+            let parts = key.split(separator: ".").map(String.init)
+            let table = parts[0]
+            let column = parts.count > 1 ? parts[1] : nil
+            let cols = try String.fetchAll(db, sql: "SELECT name FROM pragma_table_info(?)", arguments: [table])
+            let exists = try Int.fetchOne(db, sql: "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?",
+                                          arguments: [table]) != nil
+            guard exists, column.map(cols.contains) ?? true else { out[key] = 0; continue }
+            let sql = column.map { "SELECT COUNT(\"\($0)\") FROM \"\(table)\"" } ?? "SELECT COUNT(*) FROM \"\(table)\""
+            out[key] = try Int.fetchOne(db, sql: sql) ?? 0
+        }
+        return out
     }
 
     /// The fixed values every shape build and harness run uses (§5.3).
