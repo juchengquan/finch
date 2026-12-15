@@ -38,12 +38,13 @@ struct InlineLine: View {
     }
 }
 
-/// The app's note on out-of-date figures. Already in the app's language.
+/// The app's note on out-of-date figures. Already in the app's language. It shrinks rather
+/// than truncates: the small widgets have about 100pt for it.
 struct StaleNote: View {
     let mark: WidgetStaleMark
     var body: some View {
         Text(verbatim: mark.note).font(.caption2).foregroundStyle(.secondary)
-            .lineLimit(1).minimumScaleFactor(0.8)
+            .lineLimit(1).minimumScaleFactor(0.65)
     }
 }
 
