@@ -39,8 +39,10 @@ export interface Tx {
    *  carries it rather than dropping a value iOS wrote. */
   pendingKind?: string | null;
   /** Classification. Optional only for the pre-hydration seed; the DB always sets
-   *  it. 'adjustment' = manual balance reconciliation (excluded from spend/flow). */
-  kind?: 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund';
+   *  it. 'adjustment' = manual balance reconciliation (excluded from spend/flow).
+   *  'interledger' = one half of a transfer between two ledgers; only iOS writes
+   *  it, and the web shows it but can't change it (#864, #885). */
+  kind?: 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund' | 'interledger';
   ledgerId?: string;
   transferGroupId?: string;
   /** Number of account legs on this Tx's entry (>= 1). A split purchase has
@@ -54,6 +56,16 @@ export interface Tx {
    *  counting rows counts it more than once. Optional only because fixtures
    *  written before this field existed decode without it. */
   entryId?: string;
+  /** Ties this row to the other transactions of one grid purchase: a purchase
+   *  split by card AND by category, stored by iOS as one entry per card
+   *  (`entries.group_id`). Absent for everything else, and on files without the
+   *  column. `purchaseKey` groups by it first. */
+  groupId?: string;
+  /** Ties the two halves of one transfer between ledgers
+   *  (`entries.interledger_link_id`): set on `kind = 'interledger'` rows, one
+   *  half per ledger. Absent for everything else. Not on iOS's `Tx`: iOS reads
+   *  the partner from the DB when it needs it. */
+  interledgerLinkId?: string;
   /** The scheduled template this row was auto-generated from (if any). */
   sourceTemplateId?: string;
   /** The scheduled occurrence this row fulfils (`entries.occurrence_date`).

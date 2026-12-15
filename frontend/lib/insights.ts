@@ -9,7 +9,7 @@
 
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import { categorySpend, netWorthSeries, prevMonth, kindOf } from '@/lib/select';
+import { categorySpend, netWorthSeries, prevMonth, kindOf, byPurchase } from '@/lib/select';
 
 type Params = Record<string, string | number>;
 
@@ -47,6 +47,17 @@ function dowOf(date: string): number {
 }
 
 type Rule = (ctx: InsightCtx) => Insight | null;
+
+/** Confirmed plain expenses in the ledger (refunds, transfers and interledger
+ *  halves out), ONE ROW PER PURCHASE: what the five pattern rules below read.
+ *  Mirrors iOS's `patternExpenses`. A purchase split across cards is one
+ *  expense, so `quietestDay`'s 25-expense gate counts purchases, and a grid
+ *  purchase books its total on its first row's category, as iOS does. */
+function patternExpenses(ctx: InsightCtx): Tx[] {
+  return byPurchase(ctx.transactions.filter(
+    (t) => ledgerOf(t) === ctx.ledgerId && !t.pending && kindOf(t) === 'expense',
+  ));
+}
 
 // Total spending this month vs last month.
 const spendingTrend: Rule = (ctx) => {
@@ -86,7 +97,9 @@ const overBudget: Rule = (ctx) => {
 
 // Pending transactions awaiting confirmation.
 const pending: Rule = (ctx) => {
-  const items = ctx.transactions.filter((t) => ledgerOf(t) === ctx.ledgerId && t.pending);
+  // One row per PURCHASE, as iOS's `pendingInsight`: a pending purchase paid on
+  // two cards, or split across them, is one thing to confirm.
+  const items = byPurchase(ctx.transactions.filter((t) => ledgerOf(t) === ctx.ledgerId && t.pending));
   if (!items.length) return null;
   const total = items.reduce((s, t) => s + Math.abs(t.amount), 0);
   return {
@@ -119,8 +132,7 @@ const topCategory: Rule = (ctx) => {
 const weekdaySkew: Rule = (ctx) => {
   const totals = new Array(7).fill(0);
   let any = false;
-  for (const t of ctx.transactions) {
-    if (ledgerOf(t) !== ctx.ledgerId || t.pending || kindOf(t) !== 'expense') continue;
+  for (const t of patternExpenses(ctx)) {
     const dow = dowOf(t.date);
     if (!Number.isFinite(dow)) continue;
     totals[dow] += -t.amount;
@@ -158,8 +170,7 @@ const weekendVsWeekday: Rule = (ctx) => {
   let weekdaySum = 0;
   let earliest = '';
   let latest = '';
-  for (const t of ctx.transactions) {
-    if (ledgerOf(t) !== ctx.ledgerId || t.pending || kindOf(t) !== 'expense') continue;
+  for (const t of patternExpenses(ctx)) {
     if (!earliest || t.date < earliest) earliest = t.date;
     if (!latest || t.date > latest) latest = t.date;
     const dow = dowOf(t.date);
@@ -202,8 +213,7 @@ const topCategoryByWeekday: Rule = (ctx) => {
   if (!ctx.categories.length) return null;
   const byDay: Record<number, Record<string, number>> = {};
   for (let d = 0; d < 7; d++) byDay[d] = {};
-  for (const t of ctx.transactions) {
-    if (ledgerOf(t) !== ctx.ledgerId || t.pending || kindOf(t) !== 'expense') continue;
+  for (const t of patternExpenses(ctx)) {
     if (!t.category) continue;
     const dow = dowOf(t.date);
     if (!Number.isFinite(dow)) continue;
@@ -238,8 +248,7 @@ const endOfMonthBump: Rule = (ctx) => {
   let lastWeekSum = 0;
   let restSum = 0;
   const months = new Set<string>();
-  for (const t of ctx.transactions) {
-    if (ledgerOf(t) !== ctx.ledgerId || t.pending || kindOf(t) !== 'expense') continue;
+  for (const t of patternExpenses(ctx)) {
     months.add(t.date.slice(0, 7));
     const day = Number(t.date.slice(8, 10));
     if (day >= 23) lastWeekSum += -t.amount;
@@ -267,8 +276,7 @@ const endOfMonthBump: Rule = (ctx) => {
 const quietestDay: Rule = (ctx) => {
   const totals = new Array(7).fill(0);
   const counts = new Array(7).fill(0);
-  for (const t of ctx.transactions) {
-    if (ledgerOf(t) !== ctx.ledgerId || t.pending || kindOf(t) !== 'expense') continue;
+  for (const t of patternExpenses(ctx)) {
     const dow = dowOf(t.date);
     if (!Number.isFinite(dow)) continue;
     totals[dow] += -t.amount;

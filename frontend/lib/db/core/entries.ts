@@ -928,6 +928,7 @@ export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBa
             SUM(CASE WHEN COALESCE(c.kind, '') = 'equity' AND c.system = 'opening'    THEN 1 ELSE 0 END) AS eq_open,
             SUM(CASE WHEN COALESCE(c.kind, '') = 'equity' AND c.system = 'adjustment' THEN 1 ELSE 0 END) AS eq_adj,
             SUM(CASE WHEN COALESCE(c.kind, '') = 'equity' AND c.system = 'fx'         THEN 1 ELSE 0 END) AS eq_fx,
+            SUM(CASE WHEN COALESCE(c.kind, '') = 'equity' AND c.system = 'interledger' THEN 1 ELSE 0 END) AS eq_inter,
             SUM(CASE WHEN p.account_id IS NOT NULL AND p.amount <= 0 THEN 1 ELSE 0 END) AS neg_acct
        FROM entries e JOIN postings p ON p.entry_id = e.id LEFT JOIN categories c ON c.id = p.category_id
       WHERE 1=1 ${scope} GROUP BY e.id`, bind)) {
@@ -937,6 +938,7 @@ export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBa
     const eqOpen = Number(r.eq_open);
     const eqAdj = Number(r.eq_adj);
     const eqFx = Number(r.eq_fx);
+    const eqInter = Number(r.eq_inter);
     const negAcct = Number(r.neg_acct);
     const bad =
       (kind === 'transfer' && (acct !== 2 || plain > 0 || eqOpen + eqAdj > 0)) ||
@@ -946,7 +948,13 @@ export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBa
       // `acct < 1` not `acct !== 1`: split tender means one purchase may be paid
       // from several accounts. Mirrors ios/FinchCore/.../Audit.swift — invariant I7
       // never required a single account leg for income/expense/refund.
-      (['income', 'expense', 'refund'].includes(kind) && (acct < 1 || plain < 1 || eqOpen + eqAdj > 0));
+      (['income', 'expense', 'refund'].includes(kind) && (acct < 1 || plain < 1 || eqOpen + eqAdj > 0)) ||
+      // One half of a transfer between ledgers (iOS-only): exactly one account
+      // leg (the money leaving or arriving), no ordinary category leg (it is not
+      // spending), exactly one interledger equity leg (where it went). Ported
+      // from Audit.swift; the clauses above flag only the kinds they name, so a
+      // malformed half would otherwise pass. The detail keeps iOS's wording.
+      (kind === 'interledger' && (acct !== 1 || plain > 0 || eqInter !== 1 || eqOpen + eqAdj > 0));
     if (bad) {
       problems.push({
         code: 'kind-shape', entryId: String(r.id),

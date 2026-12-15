@@ -11,7 +11,6 @@ import type {
   Rule,
   RulePatch,
   SplitTemplate,
-  TxKind,
 } from '@/lib/rules/types';
 
 // ---------------------------------------------------------------------------
@@ -25,8 +24,10 @@ import type {
 const nativeAmount = (t: Tx): number => Math.abs(t.nativeAmount ?? t.amount);
 
 /** Tx kind, with the same legacy fallback shape used elsewhere in finch
- *  (a pre-hydration row without `kind` is inferred from transfer link + sign). */
-function kindOf(t: Tx): TxKind {
+ *  (a pre-hydration row without `kind` is inferred from transfer link + sign).
+ *  An interledger half reads as 'interledger', which no kind condition names,
+ *  so it never matches one — as in iOS's `RulesEngine`. */
+function kindOf(t: Tx): NonNullable<Tx['kind']> {
   if (t.kind) return t.kind;
   if (t.transferGroupId) return 'transfer';
   return t.amount > 0 ? 'income' : 'expense';
@@ -104,7 +105,7 @@ function evaluateLeaf(t: Tx, leaf: Leaf): boolean {
     case 'kind': {
       const k = kindOf(t);
       if (leaf.op === 'is') return k === leaf.value;
-      if (leaf.op === 'in') return leaf.value.includes(k);
+      if (leaf.op === 'in') return k !== 'interledger' && leaf.value.includes(k);
       return false;
     }
     case 'tag_id': {

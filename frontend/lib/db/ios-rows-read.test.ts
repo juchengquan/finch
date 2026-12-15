@@ -1,0 +1,125 @@
+// The web reads the rows only iOS writes (#885): a transfer between two ledgers
+// (two `kind = 'interledger'` halves tied by `interledger_link_id`) and a
+// purchase split across cards (entries tied by `group_id`). They show, add up
+// and audit the way iOS does; the cross-engine side of each is in the parity
+// fixtures (scripts/export-fixtures.ts). Web-made files don't have the two
+// columns until the baseline upgrade, so every reader is also run on one.
+
+import { test, expect, describe } from 'bun:test';
+import { freshDb, seededDb } from './core/test-utils';
+import { stageIosRowsScenario, stageInterledgerHalf, IOS_ROWS } from './core/ios-shaped';
+import { projectState } from './state';
+import { listTransactions } from './queries/transactions';
+import { listTransfers } from './queries/transfers';
+import { transactionExportRows } from './queries/export';
+import { categorySpend as categorySpendSql, monthlyByCategory } from './queries/categories';
+import { auditLedger, type EntryKind } from './core/entries';
+import type { TxKind } from '@/lib/rules/types';
+import { categorySpend, byPurchase, purchaseKey } from '@/lib/select';
+import type { Exec } from './core/repo';
+import type { Tx } from '@/lib/store';
+
+async function iosDb(): Promise<Exec> {
+  const { exec } = await freshDb();
+  await stageIosRowsScenario(exec);
+  return exec;
+}
+
+const byId = (txns: Tx[]) => new Map(txns.map((t) => [t.entryId!, t]));
+
+describe('the projection', () => {
+  test('carries group_id and interledger_link_id, and kind interledger', async () => {
+    const { transactions } = await projectState(await iosDb());
+    const rows = byId(transactions);
+    const out = rows.get(IOS_ROWS.halves.out)!;
+    expect(out.kind).toBe('interledger');
+    expect(out.interledgerLinkId).toBe(IOS_ROWS.link);
+    expect(out.groupId).toBeUndefined();
+    // The equity leg is not a category, as on iOS: the half has none.
+    expect(out.category).toBeNull();
+    expect(rows.get(IOS_ROWS.halves.in)!.ledgerId).toBe('l2');
+    for (const id of IOS_ROWS.grid) {
+      expect(rows.get(id)!.groupId).toBe(IOS_ROWS.group);
+      expect(rows.get(id)!.interledgerLinkId).toBeUndefined();
+    }
+    expect(rows.get(IOS_ROWS.plain)!.groupId).toBeUndefined();
+  });
+
+  test('listTransactions carries the same fields', async () => {
+    const rows = byId(await listTransactions(await iosDb(), { ledgerId: 'l1' }));
+    expect(rows.get(IOS_ROWS.halves.out)!.interledgerLinkId).toBe(IOS_ROWS.link);
+    expect(rows.get('g-b')!.groupId).toBe(IOS_ROWS.group);
+  });
+
+  test('a web-made file, without the two columns, still projects', async () => {
+    const { exec } = await seededDb();
+    const { transactions } = await projectState(exec);
+    expect(transactions.length).toBeGreaterThan(0);
+    expect(transactions.every((t) => t.groupId === undefined && t.interledgerLinkId === undefined)).toBe(true);
+    expect((await listTransactions(exec, { ledgerId: 'personal' })).length).toBeGreaterThan(0);
+  });
+});
+
+test('a split purchase counts once in the purchase grouping', async () => {
+  const { transactions } = await projectState(await iosDb());
+  const grid = transactions.filter((t) => t.groupId === IOS_ROWS.group);
+  expect(grid).toHaveLength(2);
+  expect(new Set(grid.map(purchaseKey)).size).toBe(1);
+  const merged = byPurchase(transactions).filter((t) => t.groupId === IOS_ROWS.group);
+  expect(merged).toHaveLength(1);
+  expect(merged[0].amount).toBe(-50);
+});
+
+test('the transfers list leaves interledger halves out, as selectTransfers does', async () => {
+  expect(await listTransfers(await iosDb(), 'l1')).toEqual([]);
+});
+
+test('category spend leaves interledger halves out, server and client alike', async () => {
+  const exec = await iosDb();
+  const sql = await categorySpendSql(exec, 'l1');
+  expect(sql).toEqual({ c1: 55, c2: 20 });
+  const { transactions } = await projectState(exec);
+  expect(categorySpend(transactions, 'l1')).toEqual(sql);
+  expect(await monthlyByCategory(exec, 'l1', '2026-05')).toEqual([
+    { id: 'c1', name: 'Food', spent: 55 },
+    { id: 'c2', name: 'Transport', spent: 20 },
+  ]);
+});
+
+test('the CSV export names an interledger half by its kind', async () => {
+  const rows = await transactionExportRows(await iosDb(), { ledgerId: 'l1' });
+  const half = rows.find((r) => r.date === '2026-05-02')!;
+  expect(half.kind).toBe('interledger');
+  expect(half.category).toBe(''); // the equity leg is not a category
+  expect(half.amount).toBe(-100);
+});
+
+test('reading interledger rows does not make them writable', () => {
+  // Checked by `tsc`: the web's write path and the rules engine's kinds stay
+  // without 'interledger' (contract design §8.3), though `Tx['kind']` has it.
+  // @ts-expect-error postEntry can't write an interledger half
+  const entryKind: EntryKind = 'interledger';
+  // @ts-expect-error a rule can't test for or set it either
+  const ruleKind: TxKind = 'interledger';
+  const txKind: NonNullable<Tx['kind']> = 'interledger';
+  expect([entryKind, ruleKind, txKind]).toHaveLength(3);
+});
+
+describe('the audit', () => {
+  test('passes well-formed interledger halves and grid purchases', async () => {
+    expect(await auditLedger(await iosDb())).toEqual([]);
+  });
+
+  test('flags a malformed interledger half, as iOS does', async () => {
+    const exec = await iosDb();
+    // An ordinary category leg where the interledger equity leg belongs.
+    await stageInterledgerHalf(exec, {
+      id: 'il-bad', ledgerId: 'l1', date: '2026-05-06', description: 'Travel · Travel Card', linkId: 'link-2',
+      legs: [{ accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 5 }],
+    });
+    expect(await auditLedger(exec, 'l1')).toEqual([{
+      code: 'kind-shape', entryId: 'il-bad',
+      detail: 'kind=interledger but shape is acct=1 plain=1 eq=[0,0,0]',
+    }]);
+  });
+});
