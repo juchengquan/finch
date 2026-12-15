@@ -643,7 +643,7 @@ export default function AccountDetailPage() {
                   ) : (
                     <CatBar color={cat.color} />
                   )}
-                  <div className="flex-1">
+                  <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-1.5">
                       <span className="text-[13px] font-medium">{tx.merchant}</span>
                       {tx.kind === 'refund' && <RefundBadge />}
