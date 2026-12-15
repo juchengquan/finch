@@ -7,7 +7,9 @@
 
 import type { Tx } from '@/lib/store';
 
-export type TxKind = NonNullable<Tx['kind']>;
+/** The kinds a rule can test for and set. Not 'interledger': only iOS writes
+ *  that kind, and the web can't change those rows (#864). */
+export type TxKind = Exclude<NonNullable<Tx['kind']>, 'interledger'>;
 
 // --- Conditions -----------------------------------------------------------
 

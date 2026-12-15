@@ -108,7 +108,8 @@ test('every stamp in an exported DB is the fixed time, and every zip entry carri
       dbs.push({ name: f, bytes: await zip.file('finch.sqlite3')!.async('uint8array') });
     }
   }
-  expect(dbs.length).toBe(13);
+  // 11 audit + projection + ios-rows (#885) + 2 packs' inner DBs.
+  expect(dbs.length).toBe(15);
   const stamps: string[] = [];
   for (const { name, bytes } of dbs) {
     const file = path.join(scratch, 'stamps.sqlite3');
