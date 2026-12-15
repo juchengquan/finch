@@ -323,28 +323,52 @@ the file swapped in must be the one that was migrated, audited and judged. So:
    5. Move the live `attachments` to `attachments.old`, then
       `rename(attachments.incoming, attachments)`. This is also on one volume,
       replacing today's cross-volume rename at `server.ts:510`.
-   6. **fsync the live directory**, so both renames survive a power cut, then
-      delete the marker and `attachments.old`, and fsync again.
+   6. **fsync the live directory**, so both renames survive a power cut. Then
+      delete `attachments.old`, **then** the marker, and fsync again. The
+      marker goes last, so a crash during cleanup leaves it for `open()` to
+      finish.
+
+   **At the start of every swap**, before step 1, while holding the write lock
+   and with no marker present, any leftover `${full}.incoming`,
+   `attachments.incoming` and `attachments.old` are removed. They can only be
+   from a swap that crashed before writing its marker, which never touched
+   anything live.
 
    **A crash between the renames** would leave the new ledger with the old
    receipts. So `open()` checks for `finch.swap` **before** `probe`, and settles
    it:
    - **`${full}.incoming` still exists:** the database rename never happened.
-     *Roll back*: delete `${full}.incoming` and `attachments.incoming`, and put
-     `attachments.old` back if it exists.
+     *Roll back*: delete `${full}.incoming` and `attachments.incoming`. Put
+     `attachments.old` back **only when there is no live `attachments`**. If
+     both exist, the live one is the pre-swap folder, and `.old` is removed.
    - **`${full}.incoming` is gone:** the new database is live. *Finish*: if
-     `attachments.incoming` exists, move any live `attachments` to
-     `attachments.old` and rename `attachments.incoming` into place.
+     `attachments.incoming` exists, move a live `attachments` to
+     `attachments.old` (unless `.old` already exists, in which case the live
+     folder was already moved and none remains), then rename
+     `attachments.incoming` into place.
 
-   Either way it then deletes `attachments.old` and the marker, and fsyncs.
-   Each branch is safe to repeat after a second crash.
+   Either way it then deletes `attachments.old`, then the marker, and fsyncs.
+
+   **Every crash point**, with what `open()` does:
+
+   | crashed after | state | outcome |
+   |---|---|---|
+   | items 1–2, before the marker | `.incoming` files, no marker | ignored by `open()`; removed by the next swap's start |
+   | 3, marker written | marker, DB `.incoming`, `attachments.incoming` | roll back: both `.incoming` removed; live untouched |
+   | 4, sidecars removed | the same, live sidecars gone | roll back. Losing the sidecars is safe: `swapLiveFile` checkpoints and closes the live connection first (`closeLiveDb`, `server.ts:227-242`) |
+   | 4, DB renamed | marker, no DB `.incoming`, live `attachments`, `attachments.incoming` | finish: live receipts to `.old`, incoming in, cleanup |
+   | 5, live receipts moved to `.old` | no live `attachments` | finish: incoming renamed in, cleanup |
+   | 5, incoming renamed in | `.old` present | finish: cleanup only |
+   | 6, `.old` deleted | marker only | finish: delete the marker |
+
+   Each outcome is safe to repeat after a second crash.
 
    iOS's `atomicSwap` (`FinchStore+ImportExport.swift:139-190`) has the same gap
    today, between its database move and its attachments move. That is out of
    scope here, and should be its own issue.
 5. **One connection per process, really.** Under Next dev, a module reload
    creates a second copy of `server.ts` with its own `_db`, `_swap` and
-   `_writeChain`. Two copies mean two live connections, and item 3's "close
+   `_writeChain`. Two copies mean two live connections, and §2.2.1 item 3's "close
    every connection" can't be true. These three move onto `globalThis` under
    `Symbol.for('finch.db.*')` keys, as `SHUTDOWN_FLAG` already does
    (`server.ts:208-212`).
@@ -408,8 +432,12 @@ ledger is not shown (open question 1).
   from `pruneBackups`** (`server.ts:647-652`), which today deletes every
   backup past the retention count, newest first, whatever it is. They are
   written as `finch-<stamp>.kept.finch.bak`. `listBackups` still lists them,
-  labelled, so they can be restored or deleted by hand, but `pruneBackups`
-  skips any name containing `.kept.`. Open question 11 covers both engines.
+  labelled, so they can be restored or deleted by hand. **Both
+  `pruneBackups` and the backup throttle** (`server.ts:695-699`, which compares
+  the newest backup's age with the frequency) **ignore any name containing
+  `.kept.`**. So a kept copy never uses up a retention slot, and never delays
+  the next scheduled backup by looking like a fresh one. Open question 11 covers
+  both engines.
 - `/api/mutate`, attachment writes, the auto-backup schedule and
   `rollBudgetsIfDue` return the same 409.
 
@@ -572,33 +600,70 @@ the same lowered recovery below.
 `probe` reports `lowered` (`schema_version < contract_version`). The ledger is
 admitted on its floor as usual. Then, in this order:
 
-1. **Re-converge to the current schema**, inside one runner-style transaction
-   (FK off before BEGIN, prior pragmas restored). Objects named `sqlite_%`
-   (`sqlite_sequence`, `sqlite_stat*`, automatic indexes, whose `sql` is NULL)
-   and the `entries_fts_*` shadow tables are **never touched or reported**.
-   - Compute `shapeCheck` against `fingerprint(contract/schema.sql)` for this
-     build's own `SCHEMA_VERSION`, not the baseline.
-   - **Drop every trigger and index that isn't in the current schema.**
-   - **Drop and recreate every trigger and index whose name is in the current
-     schema but whose normalised SQL differs** (§6.5's normalisation). An old
+1. **Re-converge to the shape at the file's own `contract_version`**, inside
+   one runner-style transaction (FK off before BEGIN, prior pragmas restored).
+   Objects named `sqlite_%` (`sqlite_sequence`, `sqlite_stat*`, automatic
+   indexes, whose `sql` is NULL) and the `entries_fts_*` shadow tables are
+   **never touched or reported**.
+
+   **Why the file's own version, not this build's.** Steps above
+   `contract_version` haven't run yet; they run in step 5. Comparing against
+   this build's `schema.sql` would demand their columns and indexes now. The
+   round-5 review found that round 3–4's wording did exactly that: an index on
+   a column a waiting step adds fails with `no such column`, the missing column
+   counts as a remaining difference, and the open aborts every time an upgrade
+   is waiting. Example 4 hit this.
+
+   **`shapeAt(v)`** is the schema a file has after the contract steps up to and
+   including `v`: `baseline.sql`, then every step with `version ≤ v`. Each
+   engine builds it from code it already ships:
+   - open an **in-memory** database, with the same pragmas the runner uses;
+   - apply `BaselineSchema.ddl` (generated, §4.2);
+   - run the contract runner over `ContractSteps.all` up to `v`, with the
+     fixed harness `now` and `instanceId` (§5.3). The steps run on empty
+     tables, so this takes milliseconds;
+   - read `sqlite_master` for the objects and their SQL, and compute
+     `fingerprint` (§6.5).
+
+   The result is cached per version for the life of the process. The
+   generator emits **`CONTRACT_SHAPE_SHA256[v]` for every step version**: the
+   sha256 of the canonical fingerprint, serialised as in the §5.3 dump. Each
+   engine has a test that builds `shapeAt(v)` itself for every `v` and compares
+   it with that constant. This proves the two engines agree on every
+   intermediate shape, not only on the newest one, which §4.2's fresh-equals-
+   upgraded check already covers.
+
+   **If `contract_version` is above this build's `SCHEMA_VERSION`** (a newer
+   build left a floor this build meets, as in Example 1b), this build can't
+   construct the shape. It **skips step 1**. It runs steps 2–3, does not
+   restore the mirror, and leaves `lowered` set for a build that knows the
+   shape. There are no waiting steps, so there is no hold.
+
+   Then, against `shapeAt(contract_version)`:
+   - Compute `shapeCheck` against `fingerprint(shapeAt(contract_version))`.
+   - **Drop every trigger and index that isn't in that shape.**
+   - **Drop and recreate every trigger and index whose name is in that shape
+     but whose normalised SQL differs** (§6.5's normalisation). An old
      build's `CREATE … IF NOT EXISTS` never replaces an object with the same
      name, so a mismatch means something else wrote it. Recreating it can lose
      no data, and is safer than aborting the open.
-   - **Never drop a table.** A table that isn't in the current schema and isn't
+   - **Never drop a table.** A table that isn't in that shape and isn't
      on the known-extras list of §6.5 (`grdb_migrations`, the legacy
      `transactions` family) counts as *brought back*. If it is **non-empty**,
      it is reported as an audit problem: `brought-back-table`, with the name and
      row count. It is data an old build wrote that this build will never read.
      An empty one is listed in the recovery result only.
-   - Create every current-schema object that is missing.
+   - Create every object of that shape that is missing, from its SQL in
+     `shapeAt(contract_version)`.
    - Any remaining difference, which can only be in a table (an unknown column
      in a rebuilt table, a changed column type), aborts the open, as a failed
-     step does (§5.4).
+     step does (§5.4). A column that a *waiting* step adds is not a difference,
+     because the comparison is with the file's own version.
 
    *This is not a contradiction of §6.5's "nothing is dropped".* That rule is
    about step `B`, which converges a file nobody has damaged and must keep
    everything. This recovery may remove only what can't hold data (triggers and
-   indexes), and only what the current schema doesn't define. That is how a
+   indexes), and only what the file's own shape doesn't define. That is how a
    resurrected `tr_post_balance` is removed (§12.10).
 2. **Re-derive what old code may have left wrong.** These are the same
    statements both engines already run, with no new data rules:
@@ -618,6 +683,11 @@ admitted on its floor as usual. Then, in this order:
    which leaves `entries_fts` and `pending_kind` stale. Both engines run these,
    and the dump tests (§5.3) prove them equal, so this is not a one-engine
    repair.
+
+   These statements run **before** the waiting steps, so they must be valid at
+   every shape from `B` on. Today they use only columns that exist at `B`. A
+   later step that renames or removes one of them must also give the
+   re-derive a version-gated form, under the same paired-step fixture rules.
 3. **Run the full audit**, before first paint.
 4. **Compare with the last recorded audit.**
    - Audits are recorded in **`db_metadata.last_audit`**, a JSON column added
@@ -686,6 +756,12 @@ admitted on its floor as usual. Then, in this order:
    A later import is OK only if the pack holds that ended timeline at the
    sentinel, which means it was made from this file after the visit. Otherwise
    it warns, without a count. Nothing unknown spreads to other files (§7.1).
+
+   This step runs whether or not step 1 ran. Ending a timeline twice (when a
+   build that skipped step 1 leaves `lowered` set for a newer one) is harmless:
+   a file always holds all of its own current timeline, so recording it at the
+   sentinel is true. The only effect is that packs made before the second end
+   warn instead of saying OK, which is the safe direction.
 7. **The user is told.** This is a product decision: open question 12.
 
 #### 2.6.3 A lowered file arriving as an import
@@ -694,20 +770,27 @@ A pack made by an old build from a file it lowered (§1.6) is admitted by a new
 build like any other. Its staged copy can carry what the old build brought
 back. Without recovery, a brought-back trigger would reach the live ledger
 through the import. So on **both engines, an import whose staged copy probes as
-`lowered`** runs **§2.6.2 steps 1–3 only**: re-converge, re-derive, audit, on
-the staged copy.
-- The audit **is** the import's audit gate (§7.5), so a brought-back table or
-  any problem left after recovery is shown exactly as any audit failure is,
-  with Force import on iOS.
+`lowered`** runs, on the staged copy, in this order:
+1. **re-converge and re-derive**: §2.6.2 steps 1–2, against
+   `shapeAt(contract_version)` of the *pack*. This is the case round 5 found
+   aborting: an old build's export of a file at `B`, imported into a build at
+   `B+n` with steps still to run;
+2. **the waiting steps**, as on any import (§5.4);
+3. **one audit**, which both **gates the import** (§7.5) and is **written as
+   the staged copy's `last_audit`** (§2.6.2, step 4). A brought-back table or
+   any problem left is shown exactly as any audit failure is, with Force import
+   on iOS.
+
+If `contract_version` is above this build's `SCHEMA_VERSION`, step 1 is
+skipped, as in §2.6.2, and the staged copy keeps `lowered` for a newer build.
 - **No hold and no notice.** The user is choosing to replace the ledger, and
-  the audit gate already asks.
+  the audit gate already asks. The import's audit doesn't compare with an old
+  `last_audit`: the gate shows every problem, old or new.
 - **No timeline ending.** The import gives the staged copy a new
   `instance_id` anyway (§7.1). The pack's own `vec` goes into `lineage` as it
   is. The old build's edits on that pack were uncounted, but they are *in* the
   pack, and nothing of the live file is hidden by them, so the verdict stays
   right.
-- Pending steps then run as on any import, and the staged `last_audit` is
-  written from the post-step audit.
 - On iOS, `FinchStore.stage` → `runAll` uses this **import variant**, never
   the live one (`runAll(on:purpose: .import)`). The live variant's hold and
   notice would mean nothing on a staged file.
@@ -861,13 +944,32 @@ on the same data folder.
    - re-convergence drops anything the old web's `applySchema` resurrected;
    - the balances are recomputed;
    - the audit runs.
-4. If the audit is clean, the runner runs the steps above `contract_version`
-   B, which are only the genuinely new ones. **Step `B` is not re-run.** Keyed
-   off `schema_version`, as in round 1, it would have been: that was the
-   blocker. The mirror is restored and the ledger's own change count becomes
-   unknown. If the audit isn't clean and steps are pending, the ledger is held
-   (§2.6.2, step 4).
-5. The notice is shown (open question 12).
+4. If the audit finds no new problems (§2.6.2, step 4), the runner runs the
+   steps above `contract_version` B, which are only the genuinely new ones.
+   **Step `B` is not re-run.** Keyed off `schema_version`, as in round 1, it
+   would have been: that was the blocker. The mirror is restored. If there are
+   new problems and steps are waiting, the ledger is held (§2.6.2, step 5).
+5. The timeline is ended: its `instance_id` goes into `lineage` at the
+   `2^53` sentinel, and a new one starts at 0 (§2.6.2, step 6).
+6. The notice is shown (open question 12).
+
+**Walked again with a waiting step (round 5).** Suppose the redeployed web is
+at `B+1`, and step `B+1` adds `entries.foo` and `idx_entry_foo ON entries(foo)`.
+- **Round 3–4's rule** re-converged against this build's `schema.sql`. It
+  tried to create `idx_entry_foo` while `foo` didn't exist yet: `no such
+  column: foo`. The column counted as a remaining difference, and the open
+  aborted, at every launch, until the user restored a backup.
+- **Now:**
+  1. `probe`: B / B, floor B ≤ B+1 → admit; `lowered`.
+  2. Re-converge against `shapeAt(B)`, the baseline shape, which `entries`
+     already matches. `foo` isn't expected yet. Anything the old web's
+     `applySchema` brought back that isn't in `shapeAt(B)` is dropped (for
+     triggers and indexes) or reported (for non-empty tables).
+  3. Re-derive balances, FTS and `pending_kind`.
+  4. Audit and compare with `last_audit`. With no new problems, step `B+1`
+     runs: `foo` and `idx_entry_foo` are created, and the stamps become
+     B+1 / B+1 / B+1.
+  5. End the timeline, and show the notice.
 
 **Example 5: an older build installed over a newer one on the iPhone.** The
 live file is B+1 / B+1 / B+1. It may be an iOS-made file, a web-made file the
@@ -883,9 +985,10 @@ table, and an old build would have re-run all 17 frozen steps.
 2. The app works normally. Edits are not counted, and while it runs, a
    resurrected trigger can show wrong balances.
 3. The user reinstalls the new build. `probe` reports `lowered`, and the
-   lowered recovery runs (§2.6.2): resurrected triggers dropped, balances
-   recomputed, audit, then any pending steps. The change count becomes unknown,
-   and the user gets the notice.
+   lowered recovery runs (§2.6.2): re-converge against `shapeAt(B+1)`, which
+   drops resurrected triggers, then balances recomputed, audit, then any
+   waiting steps. The timeline is ended at the `2^53` sentinel, and the user
+   gets the notice.
 4. *If the re-run had failed* (a cause the safeguards didn't foresee), a build
    from before 2026-12-14 would have said **"Restore a backup or reinstall"**,
    and reinstalling erases the ledger (open question 13).
@@ -945,6 +1048,13 @@ Checks:
    any `min_reader` above the step's own version.
 4. **Fresh equals upgraded:** each engine asserts
    `fingerprint(schema.sql) == fingerprint(baseline.sql + every step)` (§6.5).
+5. **Every intermediate shape.** The generator emits
+   `CONTRACT_SHAPE_SHA256[v]` for every step version `v`. It computes them by
+   building `shapeAt(v)` (§2.6.2) through the web's runner in an in-memory
+   database under bun, so it imports `frontend/lib/db/core/contract-runner.ts`
+   and the paired steps. Each engine's test builds `shapeAt(v)` with its own
+   code and compares. `--check` fails when a step changes and the constants
+   aren't regenerated.
 
 ### 4.3 How the web reads `contract/` under Next 16
 
@@ -1039,6 +1149,15 @@ existing tests. Era fixtures whose frozen-list results differ between engines
 **from each engine's own post-frozen state**: the harness saves both
 post-frozen databases and runs both engines' steps on *both*. Each pair must be
 byte-equal.
+
+**The iOS post-frozen databases are committed, and only Swift can make
+them.** They are generated by FinchCore's frozen GRDB list, under
+`contract/fixtures/eras/<era>.ios-post-frozen.sqlite3`, by a macOS-only
+`swift run` tool. PR checks are ubuntu-only, so the web side reads the
+committed copies there, and their freshness check (regenerate, then diff)
+runs **only in the post-merge macOS suite** and in `ci-local.sh`. A stale copy
+is therefore caught after merge, not on the PR. That is acceptable because the
+frozen list never changes: only adding an era makes a new one.
 
 **What is dumped: the shared data only.**
 - every table in `CANONICAL_TABLES` (`queries/metadata.ts:47`), plus
@@ -1573,9 +1692,16 @@ the sentinel, and instances get new ids on every import.
 
 ### 7.5 Where it runs: before `flush()` or replace, on every path
 
-The order is parse → extract → probe/admit → (web: checksum) → staged migration
-→ audit → **verdict** → *(UI: confirm on Warn; the audit-failure offer)* →
-automatic safety backup → **renew `instance_id` on the staged copy** → swap.
+The order, on the staged copy, is:
+
+parse → extract → probe/admit → (web: checksum) → staged frozen list → *(if
+`lowered`: re-converge and re-derive, §2.6.3)* → waiting contract steps →
+**one audit** (the gate; written as `last_audit`) → **verdict** → *(UI: confirm
+on Warn; the audit-failure offer)* → automatic safety backup → **renew
+`instance_id` on the staged copy** → swap.
+
+The audit and the verdict both read the staged copy *after* every step, so the
+user is asked about the file that will actually go live.
 
 | path | change |
 |---|---|
@@ -1917,6 +2043,11 @@ In order. Each merges before the next unless noted.
      engine's post-frozen state, with `now` and `instanceId` injected,
      canonical JSON, and pending rows dated outside 2000–2090;
      `pack-format.md`.
+   - The Swift tool that writes the committed iOS post-frozen era databases.
+     **Their freshness check runs only post-merge on macOS** (and in
+     `ci-local.sh`), since PR checks are ubuntu-only (§5.3).
+   - `shapeAt(v)` on both engines, and `CONTRACT_SHAPE_SHA256[v]` with its
+     tests (§4.2, check 5).
    - Depends on 2 merged.
 4. **Web read support (part of step 5; in parallel with 3).** §8.2 items 1-5,
    with every listed site given a fixture. Divergences found go into a report
@@ -1933,21 +2064,29 @@ In order. Each merges before the next unless noted.
      Option A with both safeguards, `old_ddl_safe` per step and the owner-kept
      `contract/installable-ios-builds.json`; or Option B.
    - **The lowered recovery (§2.6.2)**:
-     - re-converge to the current schema, dropping extra triggers and indexes,
-       recreating name-matched ones whose SQL differs, excluding `sqlite_%`,
-       and reporting non-empty brought-back tables;
+     - re-converge to `shapeAt(contract_version)` (never this build's newest
+       schema), dropping extra triggers and indexes, recreating name-matched
+       ones whose SQL differs, excluding `sqlite_%`, and reporting non-empty
+       brought-back tables; skipped when `contract_version` is above this
+       build;
      - re-derive balances, FTS and `pending_kind`;
      - audit from the full problem list, and compare with `last_audit`;
      - hold only on new problems, writing `last_audit` only when not holding,
        with "Upgrade anyway";
-     - the import variant (§2.6.3), steps 1–3 on the staged copy, on both
-       engines, used by iOS `stage`;
+     - the import variant (§2.6.3) on the staged copy, on both engines, used
+       by iOS `stage`: re-converge and re-derive, then the waiting steps, then
+       one audit that gates the import and becomes `last_audit`;
+     - fixtures that put a waiting step above the lowered file's version,
+       both live and imported (the round-5 case);
      - the notice of open question 12.
 
      The fixtures are §2.6.2's list. Nothing can be lowered before `B` exists,
      so this ships here.
-   - The `.kept.` safety copies, exempt from `pruneBackups` (§2.3).
-   - The web swap's completion marker and receipt fsyncs (§2.2.1). Whether the
+   - The `.kept.` safety copies, ignored by `pruneBackups` and by the backup
+     throttle (§2.3).
+   - The web swap's completion marker, the clean-up at the start of every
+     swap, and the receipt fsyncs (§2.2.1), with a test per crash point in its
+     table. Whether the
      web marker ships with step 3 is the builder's choice, since it doesn't
      depend on `B`.
    - **Writers emit pack format `"2"`.**
@@ -2251,3 +2390,22 @@ after ten years of daily round trips.
 | note | Preference writes | They count as user changes. Open question 16 (minor) asks the owner to confirm (§7.2). |
 | note | Name-matched objects with different SQL | Dropped and recreated by the re-converge, instead of aborting (§2.6.2 step 1). |
 | note | Q12 wording | "Upgrade anyway (risky)" removed from the alternatives, and "the next import asks" is now "an import of a pack made before the return asks". Q13 and Q15 are unchanged. |
+
+### Round 5
+
+The round-4 fixes are confirmed: `.kept.finch.bak` stays listed and
+restorable, the `finch.swap` rules cover every crash point in a swap, and
+cross-applying both engines' steps to both post-frozen states is sound. One
+older finding was missed in rounds 3–4.
+
+| # | finding | resolution |
+|---|---|---|
+| 1 | The lowered recovery aborts whenever an upgrade is waiting: it re-converged against this build's schema before the waiting steps had run | Re-converge against `shapeAt(contract_version)`, which is `baseline.sql` plus the steps up to the file's own version. Each engine builds it in memory from the `BaselineSchema` and `ContractSteps` it already ships. The generator emits `CONTRACT_SHAPE_SHA256[v]` per version, with a test on each engine (§4.2 check 5). When `contract_version` is above the build, the re-converge is skipped and `lowered` is left for a newer build. The re-derive statements must stay valid at every shape from `B`. §2.6.2, §2.6.3 and Example 4 are updated, and Example 4 is walked again with a waiting step. |
+| 2 | The order in §2.6.3 | Re-converge and re-derive → waiting steps → one audit that both gates the import and is written as `last_audit`. §7.5's order is rewritten to match. |
+| note | The backup throttle and `pruneBackups` | Both ignore `.kept.` names (§2.3). |
+| note | `finch.swap` clean-up | `attachments.old` is deleted before the marker. Leftover `.incoming`/`.old` items are cleared at the start of each swap. The rollback restores `.old` only when the live `attachments` is absent. A crash-point table covers every step (§2.2.1). |
+| note | The iOS post-frozen state | Committed, produced by a Swift tool, with its freshness check post-merge on macOS only (§5.3, §11 step 4). |
+| note | Example 4 step 4 | "Change count becomes unknown" is replaced by the `2^53` sentinel ending (Example 4, step 5). |
+
+Q12, Q13 and Q15 are unchanged. Finding 1 changes when the recovery succeeds,
+not what the user sees.
