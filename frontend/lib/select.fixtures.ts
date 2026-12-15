@@ -35,7 +35,9 @@ export type SelectorName =
   | 'latestRateMap'
   // #885 — the kind readers that had no fixture: the what-if baseline, the
   // rules engine's conditions, and the insight cards (lib/insights.ts)
-  | 'whatIfBaseline' | 'evaluateCondition' | 'generateInsights';
+  | 'whatIfBaseline' | 'evaluateCondition' | 'generateInsights'
+  // #904 — one row per purchase, the collapse every purchase-level reader uses
+  | 'byPurchase';
 
 /** One parity case. `input` is a NAMED-OBJECT (the selector's named args, per
  *  _CANONICAL_WEB_FACTS.md §E) — NOT a positional array. `expected` is NOT stored
@@ -125,6 +127,34 @@ export const INSIGHT_ROWS: Tx[] = [
   gridRow('q2', 'grp-pend', 'a2', 'food', -8, '2026-05-20', { pending: true }),
 ];
 
+// ── #904: grid purchases whose cards hold several categories ──
+const share = (id: string, categoryId: string, amount: number) =>
+  ({ id, categoryId, amount, amountBase: amount, description: null });
+
+/** Two cards, each food 30 + transport 20: collapsed, food 60 + transport 40,
+ *  one share per category — the same purchase as `SPLIT_PURCHASE`. */
+export const GRID_2X2: Tx[] = [
+  gridRow('k1', 'grp-2x2', 'a1', 'food', -50, '2026-05-13', { splits: [share('k1-f', 'food', -30), share('k1-t', 'transport', -20)] }),
+  gridRow('k2', 'grp-2x2', 'a2', 'food', -50, '2026-05-13', { splits: [share('k2-f', 'food', -30), share('k2-t', 'transport', -20)] }),
+];
+/** One card, one entry, split food 60 / transport 40. */
+export const SPLIT_PURCHASE: Tx[] = [
+  txOf({ id: 'sp-p', entryId: 'sp', kind: 'expense', merchant: 'Market', category: 'food', amount: -100,
+    date: '2026-05-13', accountLegCount: 1, splits: [share('sp-f', 'food', -60), share('sp-t', 'transport', -40)] }),
+];
+/** Card A food 30 + transport 35, card B food 35: food is 65 of 100, though
+ *  the largest single piece (35) is a tie that transport reaches first. */
+export const GRID_SPLIT_AND_SINGLE: Tx[] = [
+  gridRow('r1', 'grp-r', 'a1', 'transport', -65, '2026-05-13', { splits: [share('r1-f', 'food', -30), share('r1-t', 'transport', -35)] }),
+  gridRow('r2', 'grp-r', 'a2', 'food', -35, '2026-05-13'),
+];
+/** The smaller card first: food 40, then transport 60 — the purchase is
+ *  mostly transport, whatever card came first. */
+export const GRID_SMALLER_FIRST: Tx[] = [
+  gridRow('v1', 'grp-v', 'a1', 'food', -40, '2026-05-13'),
+  gridRow('v2', 'grp-v', 'a2', 'transport', -60, '2026-05-13'),
+];
+
 /** Thirteen grid purchases of two rows each: 26 rows, 13 purchases, none on a
  *  Sunday. The quietest-day card needs 25 expenses and a day at half the
  *  average; Sunday is at zero, so it fires exactly when it counts rows. */
@@ -190,6 +220,14 @@ export const CASES: SelectorCase[] = [
   { name: 'ios-rows-food', selector: 'budgetProgress',
     input: { budget: budgetOf({ amount: 500, categoryIds: ['food'] }), txns: IOS_ROWS, today: '2026-05-15', categories: [{ id: 'food', parentId: null }] } },
   { name: 'ios-rows-out', selector: 'selectTransactions', input: { txns: IOS_ROWS, opts: { ledgerId: 'personal', direction: 'out' } } },
+
+  // ── byPurchase(txns): a grid purchase's categories, summed by category ──
+  { name: 'grid-2x2', selector: 'byPurchase', input: { txns: GRID_2X2 } },
+  { name: 'grid-split-and-single', selector: 'byPurchase', input: { txns: GRID_SPLIT_AND_SINGLE } },
+  { name: 'grid-smaller-card-first', selector: 'byPurchase', input: { txns: GRID_SMALLER_FIRST } },
+  // A 2×2 grid votes once per category, exactly as the same split purchase does.
+  { name: 'grid-2x2', selector: 'suggestCategory', input: { txns: GRID_2X2, ledgerId: 'personal', description: 'Market' } },
+  { name: 'split-purchase', selector: 'suggestCategory', input: { txns: SPLIT_PURCHASE, ledgerId: 'personal', description: 'Market' } },
 
   // ── whatIfBaseline(txns, ledgerId, anchorMonth, opts?) ──
   { name: 'ios-rows', selector: 'whatIfBaseline', input: { txns: IOS_ROWS, ledgerId: 'personal', anchorMonth: '2026-06' } },

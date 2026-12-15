@@ -734,8 +734,9 @@ public extension Selectors {
     /// **Categories are kept by amount (#904).** The legs of one entry share its
     /// `splits`, so those need nothing. A grid purchase is several entries, one
     /// per card, each with its own categories: collapsed, the row carries every
-    /// card's categories as `splits`, and `category` is the largest share's, as
-    /// the projection picks for a split entry. Anything that reads `splits`
+    /// card's categories as `splits`, ONE share per category (summed across
+    /// cards, so a 2×2 grid is the same as one split purchase), and `category` is
+    /// the largest of those, as the projection picks for a split entry. Anything that reads `splits`
     /// before `category` (category spend, the digest, suggestions, the weekday
     /// card) then books a 60 food + 40 transport purchase as exactly that. A
     /// category screen still narrows amounts BEFORE collapsing (`categoryShares`).
@@ -757,7 +758,7 @@ public extension Selectors {
             if entriesOf[key]?.insert(t.entryId ?? t.id).inserted == true {
                 // Another card of a grid purchase: before the amounts are summed,
                 // while `seen` still holds only the rows merged so far.
-                let splits = categoryShares(of: seen) + categoryShares(of: t)
+                let splits = sumByCategory(categoryShares(of: seen) + categoryShares(of: t))
                 seen.splits = splits
                 seen.category = splits.reduce(splits[0]) { abs($1.amountBase) > abs($0.amountBase) ? $1 : $0 }.categoryId
             }
@@ -780,5 +781,26 @@ public extension Selectors {
     private static func categoryShares(of t: Tx) -> [TxSplit] {
         if let splits = t.splits, !splits.isEmpty { return splits }
         return [TxSplit(id: t.id, categoryId: t.category, amount: t.amount, amountBase: t.amount)]
+    }
+
+    /// One share per category, in the order each first appears; a summed share
+    /// keeps the first piece's id. Its typed figure (`origAmount`) is dropped:
+    /// pieces typed on different cards need not share a currency.
+    private static func sumByCategory(_ shares: [TxSplit]) -> [TxSplit] {
+        var order: [String?] = []
+        var out: [String?: TxSplit] = [:]
+        for s in shares {
+            guard var seen = out[s.categoryId] else {
+                order.append(s.categoryId)
+                out[s.categoryId] = s
+                continue
+            }
+            seen.amount = r2(seen.amount + s.amount)
+            seen.amountBase = r2(seen.amountBase + s.amountBase)
+            seen.origAmount = nil
+            seen.origCurrency = nil
+            out[s.categoryId] = seen
+        }
+        return order.compactMap { out[$0] }
     }
 }

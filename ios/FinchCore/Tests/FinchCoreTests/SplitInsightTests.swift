@@ -70,6 +70,16 @@ final class SplitInsightTests: XCTestCase {
 
         let splits = [TxSplit(id: "s1", categoryId: "food", amount: -70, amountBase: -70),
                       TxSplit(id: "s2", categoryId: "fun", amount: -30, amountBase: -30)]
+        // A piece typed in another currency keeps that figure only while it is
+        // alone: summed with another card's piece, it no longer names one.
+        var y1 = leg("y1", "e4", -30, account: "a1", category: "food"); y1.groupId = "h"
+        y1.splits = [TxSplit(id: "y1f", categoryId: "food", amount: -30, amountBase: -30, origAmount: -4000, origCurrency: "JPY")]
+        var y2 = leg("y2", "e5", -20, account: "a2", category: "food"); y2.groupId = "h"
+        let summed = try! XCTUnwrap(Selectors.byPurchase([y1, y2]).first?.splits)
+        XCTAssertEqual(summed.map(\.amountBase), [-50])
+        XCTAssertNil(summed[0].origAmount)
+        XCTAssertNil(summed[0].origCurrency)
+
         var l1 = leg("q1", "e3", -60, account: "a1"); l1.splits = splits
         var l2 = leg("q2", "e3", -40, account: "a2"); l2.splits = splits
         XCTAssertEqual(Selectors.byPurchase([l1, l2]).first?.splits, splits)

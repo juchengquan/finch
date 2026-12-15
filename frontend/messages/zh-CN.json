@@ -528,7 +528,7 @@
       "expense": "支出",
       "adjustment": "调整",
       "fx": "汇兑损益",
-      "interledger": "账本间转移",
+      "interledger": "跨账本转移",
       "chartAria": "按月堆叠的净资产变化(六个月,围绕零轴)",
       "netLatest": "上月净变化: {value}"
     },

@@ -43,8 +43,9 @@ export const purchaseKey = (t: Tx): string => t.groupId ?? t.entryId ?? t.id;
  *  Categories are kept by amount (#904). The legs of one entry already share its
  *  `splits`, so those need nothing. A grid purchase is several entries, one per
  *  card, each with its own categories: collapsed, the row carries every card's
- *  categories as `splits`, and `category` is the largest share's, as the
- *  projection picks for a split entry. Anything that reads `splits` before
+ *  categories as `splits`, ONE share per category (summed across cards, so a
+ *  2×2 grid is the same as one split purchase), and `category` is the largest
+ *  of those, as the projection picks for a split entry. Anything that reads `splits` before
  *  `category` (category spend, the digest, suggestions, the weekday card) then
  *  books a 60 food + 40 transport purchase as exactly that. */
 export function byPurchase(txns: Tx[]): Tx[] {
@@ -65,7 +66,7 @@ export function byPurchase(txns: Tx[]): Tx[] {
       // Another card of a grid purchase: before the amounts are summed, while
       // `seen` still holds only the rows merged so far.
       entries.add(t.entryId ?? t.id);
-      const splits = [...categoryShares(seen), ...categoryShares(t)];
+      const splits = sumByCategory([...categoryShares(seen), ...categoryShares(t)]);
       seen.splits = splits;
       seen.category = splits.reduce((a, b) => (Math.abs(b.amountBase) > Math.abs(a.amountBase) ? b : a)).categoryId;
     }
@@ -87,6 +88,19 @@ export function byPurchase(txns: Tx[]): Tx[] {
 function categoryShares(t: Tx): TxSplit[] {
   if (t.splits && t.splits.length) return t.splits.map((s) => ({ ...s }));
   return [{ id: t.id, categoryId: t.category, amount: t.amount, amountBase: t.amount, description: null }];
+}
+
+/** One share per category, in the order each first appears; a summed share
+ *  keeps the first piece's id. */
+function sumByCategory(shares: TxSplit[]): TxSplit[] {
+  const out = new Map<string | null, TxSplit>();
+  for (const s of shares) {
+    const seen = out.get(s.categoryId);
+    if (!seen) { out.set(s.categoryId, { ...s }); continue; }
+    seen.amount = r2(seen.amount + s.amount);
+    seen.amountBase = r2(seen.amountBase + s.amountBase);
+  }
+  return [...out.values()];
 }
 
 /** A transaction's kind, with a fallback for pre-hydration seed rows that

@@ -12,7 +12,10 @@ import {
   weeklyDigest, suggestCategory, byPurchase,
 } from '@/lib/select';
 import { generateInsights } from '@/lib/insights';
-import { IOS_ROWS, IOS_ACCOUNTS, IOS_CATEGORIES, INSIGHT_ROWS } from '@/lib/select.fixtures';
+import {
+  IOS_ROWS, IOS_ACCOUNTS, IOS_CATEGORIES, INSIGHT_ROWS,
+  GRID_2X2, SPLIT_PURCHASE, GRID_SPLIT_AND_SINGLE, GRID_SMALLER_FIRST,
+} from '@/lib/select.fixtures';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import type { Tx } from '@/lib/store';
 
@@ -91,6 +94,27 @@ describe('5. grid purchases split their categories by amount', () => {
       { id: 'p2', entryId: 'e', merchant: 'm', category: 'food', amount: -40, account: 'a2', date: '2026-05-01', kind: 'expense', splits },
     ];
     expect(byPurchase(legs)[0].splits).toEqual(splits);
+  });
+
+  const sharesOf = (t: Tx) => t.splits?.map((s) => [s.categoryId, s.amountBase]);
+
+  test('one share per category: a 2×2 grid reads as the same split purchase', () => {
+    const [grid] = byPurchase(GRID_2X2);
+    expect(sharesOf(grid)).toEqual([['food', -60], ['transport', -40]]);
+    expect(grid.category).toBe('food');
+    const vote = suggestCategory(GRID_2X2, 'personal', 'Market');
+    expect(vote).toEqual({ categoryId: 'food', count: 1, confidence: 0.5 });
+    expect(vote).toEqual(suggestCategory(SPLIT_PURCHASE, 'personal', 'Market'));
+  });
+
+  test('the category is the largest category, not the largest piece', () => {
+    const [grid] = byPurchase(GRID_SPLIT_AND_SINGLE);
+    expect(sharesOf(grid)).toEqual([['food', -65], ['transport', -35]]);
+    expect(grid.category).toBe('food');
+  });
+
+  test('the category is the largest share, whichever card comes first', () => {
+    expect(byPurchase(GRID_SMALLER_FIRST)[0].category).toBe('transport');
   });
 
   test('weekly digest: top categories', () => {
