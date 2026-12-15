@@ -15,8 +15,14 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 
-/** Pack format version. Bumped only on incompatible format changes. */
+/** Pack format version this build writes unless told otherwise. Bumped only on
+ *  incompatible format changes. */
 export const PACK_FORMAT_VERSION = '1';
+
+/** Every pack format this build reads. `"2"` has the same layout as `"1"`; it
+ *  exists so that builds which can't check a ledger's floor refuse it
+ *  (plans/2026-12-15-contract-and-versions-design.md §1.6). */
+export const PACK_FORMAT_VERSIONS: readonly string[] = ['1', '2'];
 
 /** Reserved entry path for the DB inside the pack. */
 export const PACK_DB_FILENAME = 'finch.sqlite3';
@@ -44,7 +50,12 @@ export interface PackManifest {
   pack_format_version: string;
   app_name: string;
   app_version: string;
-  schema_version: string;
+  /** The exported database's `contract_version`, else its `schema_version`;
+   *  `"unknown"` for an as-is export. Optional to a reader (design §1.1). */
+  schema_version?: string;
+  /** The exported database's floor, when it has one. The database inside is
+   *  authoritative; this copy is only there for an early refusal. */
+  min_reader_version?: string;
   exported_at: string;
   exported_from?: {
     device: 'web' | 'ios' | 'macos';
@@ -79,6 +90,10 @@ export interface BuildPackInput {
   meta: {
     appVersion: string;
     schemaVersion: string;
+    /** Left out (or null), the manifest has no `min_reader_version`. */
+    minReaderVersion?: string | null;
+    /** Defaults to PACK_FORMAT_VERSION. */
+    packFormatVersion?: string;
     exportedAt: string;
     exportedFrom?: PackManifest['exported_from'];
     rowCounts: Record<string, number>;
@@ -128,11 +143,16 @@ export async function buildPack(input: BuildPackInput): Promise<BuiltPack> {
     totalBytes += bytes.length;
   }
 
+  const format = input.meta.packFormatVersion ?? PACK_FORMAT_VERSION;
+  if (!PACK_FORMAT_VERSIONS.includes(format)) throw new Error(`Unknown pack format version ${format}`);
   const manifest: PackManifest = {
-    pack_format_version: PACK_FORMAT_VERSION,
+    pack_format_version: format,
     app_name: 'finch',
     app_version: input.meta.appVersion,
     schema_version: input.meta.schemaVersion,
+    // Only when there is one, so a pack of a file without a floor is the same
+    // bytes it always was.
+    ...(input.meta.minReaderVersion != null ? { min_reader_version: input.meta.minReaderVersion } : {}),
     exported_at: input.meta.exportedAt,
     exported_from: input.meta.exportedFrom,
     db: {
@@ -207,10 +227,10 @@ export async function parsePack(zipBytes: Uint8Array): Promise<ParsedPack> {
   if (typeof manifest.pack_format_version !== 'string') {
     throw new PackError('manifest.pack_format_version missing');
   }
-  if (manifest.pack_format_version !== PACK_FORMAT_VERSION) {
+  if (!PACK_FORMAT_VERSIONS.includes(manifest.pack_format_version)) {
     throw new PackError(
       `Unsupported pack format version ${manifest.pack_format_version} ` +
-        `(this app understands ${PACK_FORMAT_VERSION})`,
+        `(this app understands ${PACK_FORMAT_VERSIONS.join(', ')})`,
     );
   }
   if (manifest.app_name !== 'finch') {

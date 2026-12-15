@@ -129,6 +129,63 @@ test('parsePack: rejects an unsupported pack_format_version', async () => {
   await expect(parsePack(bytes)).rejects.toThrow(/Unsupported pack format version 99/);
 });
 
+/** A bare pack with the given manifest fields over the stock ones. */
+async function manifestPack(fields: Record<string, unknown>): Promise<Uint8Array> {
+  const zip = new JSZip();
+  zip.file(PACK_DB_FILENAME, new Uint8Array([1, 2, 3]));
+  const manifest: Record<string, unknown> = {
+    pack_format_version: '1',
+    app_name: 'finch',
+    app_version: '0',
+    schema_version: '2026-10-19T00:00:00Z',
+    exported_at: '',
+    db: { filename: PACK_DB_FILENAME, byte_size: 3, sha256: sha256Hex(new Uint8Array([1, 2, 3])), row_counts: {} },
+    attachments: { count: 0, total_bytes: 0, items: [] },
+    ...fields,
+  };
+  for (const [k, v] of Object.entries(manifest)) if (v === undefined) delete manifest[k];
+  zip.file(PACK_MANIFEST_FILENAME, JSON.stringify(manifest));
+  return zip.generateAsync({ type: 'uint8array' });
+}
+
+// Pack format "2" (plans/2026-12-15-contract-and-versions-design.md §1.6): the
+// same layout, read by every build that checks a ledger's floor.
+test('parsePack: reads format "2", with its optional min_reader_version', async () => {
+  const parsed = await parsePack(await manifestPack({
+    pack_format_version: '2', schema_version: '2027-01-10T00:00:00Z', min_reader_version: '2027-01-10T00:00:00Z',
+  }));
+  expect(parsed.manifest.pack_format_version).toBe('2');
+  expect(parsed.manifest.min_reader_version).toBe('2027-01-10T00:00:00Z');
+});
+
+test('parsePack: both version fields are optional to a reader', async () => {
+  const parsed = await parsePack(await manifestPack({ schema_version: undefined }));
+  expect(parsed.manifest.schema_version).toBeUndefined();
+  expect(parsed.manifest.min_reader_version).toBeUndefined();
+});
+
+test('parsePack: still refuses a format it does not know, naming the ones it does', async () => {
+  await expect(parsePack(await manifestPack({ pack_format_version: '3' }))).rejects.toThrow(
+    'Unsupported pack format version 3 (this app understands 1, 2)',
+  );
+});
+
+test('buildPack: a "1" pack without a floor is unchanged; a floor and a format are written when given', async () => {
+  const meta = { appVersion: '0', schemaVersion: '2026-10-19T00:00:00Z', exportedAt: '', rowCounts: {} };
+  const one = await buildPack({ dbBytes: fakeDbBytes(), attachmentFiles: [], meta });
+  expect(one.manifest.pack_format_version).toBe('1');
+  expect('min_reader_version' in one.manifest).toBe(false);
+
+  const two = await buildPack({
+    dbBytes: fakeDbBytes(),
+    attachmentFiles: [],
+    meta: { ...meta, minReaderVersion: '2027-01-10T00:00:00Z', packFormatVersion: '2' },
+  });
+  const parsed = await parsePack(two.bytes);
+  expect(parsed.manifest.pack_format_version).toBe('2');
+  expect(parsed.manifest.min_reader_version).toBe('2027-01-10T00:00:00Z');
+});
+
 test('parsePack: rejects a manifest from another app', async () => {
   const zip = new JSZip();
   zip.file(PACK_DB_FILENAME, new Uint8Array([1, 2, 3]));

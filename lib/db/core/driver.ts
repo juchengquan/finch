@@ -32,16 +32,43 @@ export interface SqliteStatement {
 /** Open a file-backed (or `:memory:`) SQLite database. The returned driver
  *  is sync; callers wrap it with `execFor` to get the async `Exec` shape the
  *  query layer expects. */
-export async function openDb(file: string): Promise<SqliteDriver> {
+export async function openDb(file: string, opts?: OpenOptions): Promise<SqliteDriver> {
   const bunVersion = (process as { versions?: { bun?: string } }).versions?.bun;
   if (bunVersion) {
     const { Database } = await import('bun:sqlite');
-    return new Database(file) as unknown as SqliteDriver;
+    if (!opts) return new Database(file) as unknown as SqliteDriver;
+    const db = (opts.readonly
+      ? new Database(file, { readonly: true })
+      : new Database(file, { readwrite: true, create: false })) as unknown as SqliteDriver;
+    try {
+      db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(opts.busyTimeoutMs))}`);
+    } catch (err) {
+      db.close();
+      throw err;
+    }
+    return db;
   }
   const mod = (await import('better-sqlite3')) as unknown as {
-    default: new (path: string) => SqliteDriver;
+    default: new (
+      path: string,
+      options?: { readonly?: boolean; fileMustExist?: boolean; timeout?: number },
+    ) => SqliteDriver;
   };
-  return new mod.default(file);
+  if (!opts) return new mod.default(file);
+  return new mod.default(file, {
+    readonly: opts.readonly,
+    fileMustExist: true,
+    timeout: Math.max(0, Math.floor(opts.busyTimeoutMs)),
+  });
+}
+
+/** An open of an EXISTING file, for the version probe
+ *  (plans/2026-12-15-contract-and-versions-design.md §2.1): never creates it,
+ *  waits `busyTimeoutMs` on a lock, and sets nothing else, so it writes no
+ *  pragma to the file. Without options, `openDb` is the ordinary open. */
+export interface OpenOptions {
+  readonly: boolean;
+  busyTimeoutMs: number;
 }
 
 /** Return the name of the SQLite engine actually loaded, for diagnostics. */

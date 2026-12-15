@@ -478,6 +478,11 @@ type ExecFn = (sql: string, bind?: (string | number | null)[]) => Promise<Record
 export const SCHEMA_VERSION = '2026-10-19T00:00:00Z';
 export const APP_NAME = 'finch';
 
+/** The last version before the contract (plans/2026-12-15-contract-and-versions-design.md
+ *  §1.3): every existing file carries it or less. The frozen MIGRATIONS below
+ *  stamp it once, at their end. FinchCore's `Schema.frozenVersion` is the same. */
+export const FROZEN_VERSION = '2026-10-19T00:00:00Z';
+
 // Schema changes made after the baseline, keyed by the version they upgrade TO.
 // Applied in lex (== chronological) order for versions strictly greater than a
 // database's recorded schema_version.
@@ -854,6 +859,10 @@ function appVersion(): string {
   }
 }
 
+/** Insert the metadata row, stamped `schemaVersion`, when it is missing; on an
+ *  existing row, record only which app last opened the file. It never writes
+ *  a version there: a file a newer finch stamped keeps its stamp, and a
+ *  version only ever goes up (S3, plans/2026-12-15-contract-and-versions-design.md §3.1). */
 async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<void> {
   const rows = await exec('SELECT id FROM db_metadata WHERE id = 1');
   const now = nowIso();
@@ -864,12 +873,13 @@ async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<v
       [APP_NAME, schemaVersion, appVersion(), now, now],
     );
   } else {
-    await exec(
-      `UPDATE db_metadata SET schema_version = ?, app_version = ?, updated_at = ? WHERE id = 1`,
-      [schemaVersion, appVersion(), now],
-    );
+    await exec(`UPDATE db_metadata SET app_version = ?, updated_at = ? WHERE id = 1`, [appVersion(), now]);
   }
 }
+
+/** A version stamp that can only raise the column: `MAX(NULL, x)` is NULL, so
+ *  the column is wrapped (design §1.2). */
+const RAISE_SCHEMA_VERSION = `UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), ?) WHERE id = 1`;
 
 /**
  * Stamp/upgrade a database to SCHEMA_VERSION. `fresh` files were just created
@@ -908,7 +918,10 @@ export async function migrate(
     await applyMigration(exec, version, migrations[version], hasMetadata);
   }
   await applySchema(exec);
-  await ensureMetadataRow(exec, SCHEMA_VERSION);
+  // The frozen list's one stamp, at its end (design §3.2): FROZEN_VERSION, as
+  // a MAX, so a file stamped later by a newer finch keeps its stamp.
+  await ensureMetadataRow(exec, FROZEN_VERSION);
+  await exec(RAISE_SCHEMA_VERSION, [FROZEN_VERSION]);
 }
 
 // A table rebuild (create new, copy, drop old, rename) needs foreign keys OFF,
@@ -948,7 +961,7 @@ async function applyMigration(
     }
     // A file from before db_metadata has nowhere to record it yet; the stamp
     // after the SCHEMA does.
-    if (stamps) await exec('UPDATE db_metadata SET schema_version = ? WHERE id = 1', [version]);
+    if (stamps) await exec(RAISE_SCHEMA_VERSION, [version]); // S5: never lowers
     await exec(`RELEASE ${sp}`);
   } catch (err) {
     await exec(`ROLLBACK TO ${sp}`);
