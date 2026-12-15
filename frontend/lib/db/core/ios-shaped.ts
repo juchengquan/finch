@@ -100,23 +100,28 @@ export async function stageGroup(exec: Exec, groupId: string, entryIds: string[]
  *
  *  | id               | acct | plain | eqInter | eqOpen+eqAdj | clause      |
  *  |------------------|------|-------|---------|--------------|-------------|
- *  | il-bad-accounts  | 2    | 0     | 0       | 0            | acct != 1   |
- *  | il-bad-plain     | 1    | 1     | 0       | 0            | plain > 0   |
+ *  | il-bad-accounts  | 2    | 0     | 1       | 0            | acct != 1   |
+ *  | il-bad-plain     | 1    | 1     | 1       | 0            | plain > 0   |
  *  | il-bad-fx        | 1    | 0     | 0       | 0            | eqInter != 1 (the leg is FX) |
  *  | il-bad-two-il    | 1    | 0     | 2       | 0            | eqInter != 1 |
  *  | il-bad-opening   | 1    | 0     | 1       | 1            | eqOpen+eqAdj > 0 |
  *
- *  il-bad-plain and il-bad-accounts also have eqInter = 0; il-bad-fx,
- *  il-bad-two-il and il-bad-opening fail one clause each. */
+ *  Each row fails exactly one clause, so dropping any one clause turns the
+ *  audit fixture red. */
 export async function stageMalformedInterledgerHalves(exec: Exec): Promise<string[]> {
   const sys = await ensureSystemCategories(exec, 'l1');
   const half = (id: string, date: string, legs: StagedLeg[]) => stageInterledgerHalf(exec, {
     id, ledgerId: 'l1', date, time: '10:00', description: 'Travel · Travel Card', linkId: `link-${id}`, legs,
   });
-  // An ordinary category leg where the interledger equity leg belongs.
-  await half('il-bad-plain', '2026-05-06', [{ accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 5 }]);
-  // Two account legs and no equity leg: a transfer wearing the wrong kind.
-  await half('il-bad-accounts', '2026-05-07', [{ accountId: 'a1', amount: -7 }, { accountId: 'a2', amount: 7 }]);
+  // A valid interledger leg plus an ordinary category leg (spending inside a
+  // transfer).
+  await half('il-bad-plain', '2026-05-06', [
+    { accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 1 }, { categoryId: 'il-cat-l1', amount: 4 },
+  ]);
+  // A valid interledger leg plus a second account leg.
+  await half('il-bad-accounts', '2026-05-07', [
+    { accountId: 'a1', amount: -7 }, { accountId: 'a2', amount: 3 }, { categoryId: 'il-cat-l1', amount: 4 },
+  ]);
   // The right shape against the wrong equity category (FX, which no other
   // clause counts).
   await half('il-bad-fx', '2026-05-08', [{ accountId: 'a1', amount: -6 }, { categoryId: sys.fx, amount: 6 }]);
