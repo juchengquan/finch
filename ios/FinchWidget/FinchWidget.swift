@@ -18,6 +18,26 @@ extension View {
     func dimmed(_ stale: WidgetStaleMark?) -> some View { opacity(stale == nil ? 1 : 0.4) }
 }
 
+/// An inline lock-screen widget's single line. It can't be dimmed and has no room for
+/// the note, so while stale a clock symbol goes in front (owner, 2026-12-15), and
+/// VoiceOver reads the note for it.
+struct InlineLine: View {
+    let text: Text
+    let stale: WidgetStaleMark?
+    var body: some View {
+        if let stale {
+            Label {
+                text
+            } icon: {
+                Image(systemName: "clock.badge.exclamationmark")
+                    .accessibilityLabel(Text(verbatim: stale.note))
+            }
+        } else {
+            text
+        }
+    }
+}
+
 /// The app's note on out-of-date figures. Already in the app's language.
 struct StaleNote: View {
     let mark: WidgetStaleMark
@@ -81,7 +101,7 @@ struct FinchWidgetView: View {
             }
             .containerBackground(.clear, for: .widget)
         case .accessoryInline:
-            Text("finch · \(nw)").privacySensitive()
+            InlineLine(text: Text("finch · \(nw)"), stale: entry.stale).privacySensitive()
                 .containerBackground(.clear, for: .widget)
         default:
             systemLayout
@@ -131,7 +151,9 @@ struct FinchWidgetView: View {
 struct FinchWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "FinchOverview", provider: FinchProvider()) { entry in
-            FinchWidgetView(entry: entry).widgetURL(URL(string: "finch://add"))
+            // While stale a tap opens finch itself: the ledger can't take a transaction.
+            FinchWidgetView(entry: entry)
+                .widgetURL(WidgetStaleMark.tapURL(URL(string: "finch://add"), stale: entry.stale))
         }
         .configurationDisplayName("finch overview")
         .description("Net worth, budget usage, and this week's spending.")
@@ -180,7 +202,8 @@ struct AccountWidgetView: View {
             let amount = entry.masked ? maskedAmount : Money.format(item.balance, currency: item.currency)
             switch family {
             case .accessoryInline:
-                Text("\(item.name) · \(amount)").privacySensitive().containerBackground(.clear, for: .widget)
+                InlineLine(text: Text("\(item.name) · \(amount)"), stale: entry.stale)
+                    .privacySensitive().containerBackground(.clear, for: .widget)
             case .accessoryRectangular:
                 VStack(alignment: .leading, spacing: 2) {
                     Group {
@@ -211,8 +234,9 @@ struct AccountWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "FinchAccount", intent: SelectAccountIntent.self, provider: AccountProvider()) { entry in
             // Quick-add lands on this widget's account (falls back to a plain add
-            // while unconfigured/empty).
-            AccountWidgetView(entry: entry).widgetURL(addURL(accountId: entry.item?.id))
+            // while unconfigured/empty); while stale, finch itself.
+            AccountWidgetView(entry: entry)
+                .widgetURL(WidgetStaleMark.tapURL(addURL(accountId: entry.item?.id), stale: entry.stale))
         }
         .configurationDisplayName("finch account")
         .description("A chosen account's balance.")
@@ -271,7 +295,8 @@ struct BudgetWidgetView: View {
 struct BudgetWidget: Widget {
     var body: some WidgetConfiguration {
         AppIntentConfiguration(kind: "FinchBudget", intent: SelectBudgetIntent.self, provider: BudgetProvider()) { entry in
-            BudgetWidgetView(entry: entry).widgetURL(URL(string: "finch://add"))
+            BudgetWidgetView(entry: entry)
+                .widgetURL(WidgetStaleMark.tapURL(URL(string: "finch://add"), stale: entry.stale))
         }
         .configurationDisplayName("finch budget")
         .description("A chosen budget's usage.")

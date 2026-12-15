@@ -20,7 +20,7 @@ final class WidgetStaleMarkTests: XCTestCase {
     }
 
     func test_aWrittenMarkReadsBack_andRemovingItClearsIt() {
-        let mark = WidgetStaleMark(note: "Open finch to update")
+        let mark = WidgetStaleMark(note: "Out of date · open finch")
         XCTAssertTrue(AppGroup.setWidgetStaleMark(mark, at: url), "writing it is a change")
         XCTAssertEqual(AppGroup.readWidgetStaleMark(at: url), mark)
 
@@ -33,16 +33,16 @@ final class WidgetStaleMarkTests: XCTestCase {
     /// as they were doesn't ask WidgetKit for a redraw.
     func test_settingWhatIsAlreadyThereIsNoChange() {
         XCTAssertFalse(AppGroup.setWidgetStaleMark(nil, at: url), "nothing to remove")
-        let mark = WidgetStaleMark(note: "Open finch to update")
+        let mark = WidgetStaleMark(note: "Out of date · open finch")
         AppGroup.setWidgetStaleMark(mark, at: url)
         XCTAssertFalse(AppGroup.setWidgetStaleMark(mark, at: url), "the same mark again")
-        XCTAssertTrue(AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "打开 finch 以更新"), at: url),
+        XCTAssertTrue(AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "数据已过时 · 打开 finch 查看"), at: url),
                       "a new language is a change")
     }
 
     /// The mark holds the note and nothing else: no figure, name or id from the ledger.
     func test_theMarkHoldsOnlyTheNote() throws {
-        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: url)
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Out of date · open finch"), at: url)
         let json = try JSONSerialization.jsonObject(with: Data(contentsOf: url)) as? [String: Any]
         XCTAssertEqual(json?.keys.sorted(), ["note"])
     }
@@ -63,7 +63,7 @@ final class WidgetStaleMarkTests: XCTestCase {
 
     func test_figuresAndTheirMarkAreReadTogether() throws {
         try writeSnapshot()
-        let mark = WidgetStaleMark(note: "Open finch to update")
+        let mark = WidgetStaleMark(note: "Out of date · open finch")
         AppGroup.setWidgetStaleMark(mark, at: url)
         let reading = read()
         XCTAssertEqual(reading.snapshot?.netWorth, 100)
@@ -78,7 +78,7 @@ final class WidgetStaleMarkTests: XCTestCase {
 
     /// No snapshot yet: there are no figures to show as old, so no note either.
     func test_aMarkWithNoFiguresChangesNothing() {
-        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: url)
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Out of date · open finch"), at: url)
         XCTAssertNil(read().snapshot)
         XCTAssertNil(read().stale)
     }
@@ -87,7 +87,7 @@ final class WidgetStaleMarkTests: XCTestCase {
     /// show ("Pick an account"), there are no figures to mark.
     func test_aWidgetWithNoItemToShowGetsNoNote() throws {
         try writeSnapshot()
-        let mark = WidgetStaleMark(note: "Open finch to update")
+        let mark = WidgetStaleMark(note: "Out of date · open finch")
         AppGroup.setWidgetStaleMark(mark, at: url)
         let reading = read()
         let none: AccountSnapshotItem? = nil
@@ -96,9 +96,24 @@ final class WidgetStaleMarkTests: XCTestCase {
         XCTAssertEqual(reading.stale(for: reading.snapshot?.budgets?.first), mark)
     }
 
+    // MARK: - The tap (owner, 2026-12-15)
+
+    /// While stale the widget opens finch itself (no URL), not the Add sheet or an
+    /// account: the ledger can't take a new transaction until it opens.
+    func test_aStaleWidgetsTapOpensFinchItself() throws {
+        let add = try XCTUnwrap(URL(string: "finch://add?account=a1"))
+        XCTAssertNil(WidgetStaleMark.tapURL(add, stale: WidgetStaleMark(note: "Out of date · open finch")))
+    }
+
+    func test_aCurrentWidgetsTapIsUnchanged() throws {
+        let add = try XCTUnwrap(URL(string: "finch://add"))
+        XCTAssertEqual(WidgetStaleMark.tapURL(add, stale: nil), add)
+        XCTAssertNil(WidgetStaleMark.tapURL(nil, stale: nil))
+    }
+
     /// A mark the widget can't decode still says the figures are out of date.
     func test_anUnreadableMarkStillMarksTheFiguresStale() throws {
         try Data("not json".utf8).write(to: url)
-        XCTAssertEqual(AppGroup.readWidgetStaleMark(at: url)?.note, WidgetStaleMark.fallbackNote)
+        XCTAssertEqual(AppGroup.readWidgetStaleMark(at: url)?.note, "Out of date · open finch", "the app's English note")
     }
 }

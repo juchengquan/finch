@@ -327,7 +327,7 @@ final class VersionRefusalTests: XCTestCase {
         store.bootstrap()
 
         XCTAssertNil(store.dbQueue)
-        XCTAssertEqual(AppGroup.readWidgetStaleMark(at: mark), WidgetStaleMark(note: "Open finch to update"))
+        XCTAssertEqual(AppGroup.readWidgetStaleMark(at: mark), WidgetStaleMark(note: "Out of date · open finch"))
 
         try await store.loadPack(from: try sampleBackup())
         XCTAssertNotNil(store.dbQueue, "the restored ledger is open")
@@ -348,7 +348,7 @@ final class VersionRefusalTests: XCTestCase {
     /// ledger (after an update, say) is what clears it.
     func test_aLaunchThatOpensTheLedgerClearsAnEarlierLaunchsMark() throws {
         let (store, mark) = try storeMarkingWidget()
-        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: mark)
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Out of date · open finch"), at: mark)
         store.bootstrap()
         XCTAssertNotNil(store.dbQueue)
         XCTAssertNil(AppGroup.readWidgetStaleMark(at: mark))
@@ -366,7 +366,7 @@ final class VersionRefusalTests: XCTestCase {
         }
         try q.close()
         let (store, mark) = try storeMarkingWidget()
-        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: mark)
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Out of date · open finch"), at: mark)
         store.bootstrap()
         XCTAssertNil(store.dbQueue, "the upgrade failed")
         XCTAssertNil(store.liveFileRefusal, "it was admitted")
@@ -380,7 +380,7 @@ final class VersionRefusalTests: XCTestCase {
         XCTAssertNil(AppGroup.readWidgetStaleMark(at: busy.widgetStaleURL), "a busy launch doesn't mark it")
 
         let (store, mark) = try storeMarkingWidget()
-        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: mark)
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Out of date · open finch"), at: mark)
         store.liveProbeBusyTimeout = 0.05
         store.bootstrap()
         XCTAssertNil(store.dbQueue)

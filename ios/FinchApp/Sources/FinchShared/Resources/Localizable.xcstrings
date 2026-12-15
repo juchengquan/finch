@@ -6895,16 +6895,6 @@
         }
       }
     },
-    "Open finch to update": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "打开 finch 以更新"
-          }
-        }
-      }
-    },
     "Opening %@ in finch.": {
       "localizations": {
         "zh-Hans": {
@@ -6981,6 +6971,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "另一边"
+          }
+        }
+      }
+    },
+    "Out of date · open finch": {
+      "localizations": {
+        "zh-Hans": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "数据已过时 · 打开 finch 查看"
           }
         }
       }

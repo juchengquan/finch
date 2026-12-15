@@ -76,7 +76,13 @@ public struct WidgetStaleMark: Codable, Equatable, Sendable {
     public init(note: String) { self.note = note }
 
     /// What the widget says when a mark can't be decoded. The app's English note.
-    public static let fallbackNote = "Open finch to update"
+    public static let fallbackNote = "Out of date · open finch"
+
+    /// Where a tap on a widget goes: `url` while its figures are current; nil, which
+    /// opens finch itself, while they are marked out of date (owner, 2026-12-15).
+    public static func tapURL(_ url: URL?, stale: WidgetStaleMark?) -> URL? {
+        stale == nil ? url : nil
+    }
 }
 
 /// What a widget reads from the App Group: the app's last figures and, when the app

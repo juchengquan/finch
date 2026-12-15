@@ -63,7 +63,7 @@ extension FinchStore {
     /// widget keeps its last figures and shows them dimmed, with the note. WidgetKit
     /// redraws only when the mark changed.
     func markWidgetStale(_ stale: Bool) {
-        let mark = stale ? WidgetStaleMark(note: String(localized: "Open finch to update")) : nil
+        let mark = stale ? WidgetStaleMark(note: String(localized: "Out of date · open finch")) : nil
         if AppGroup.setWidgetStaleMark(mark, at: widgetStaleURL) {
             WidgetCenter.shared.reloadAllTimelines()
         }
