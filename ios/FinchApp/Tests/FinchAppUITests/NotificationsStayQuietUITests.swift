@@ -52,8 +52,15 @@ final class NotificationsStayQuietUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { pending.label != before },
                       "the glyph tap did not move a row, so nothing was written")
 
-        // The alerts went on a 3 s trigger about half a second after the write, and a
-        // banner stays up for about five seconds: ten covers the arrival with room.
+        // The alerts went on a 3 s trigger about half a second after the write (the
+        // ambient round's 400 ms debounce). Go to the home screen before they are due:
+        // in the foreground `willPresent` decides whether a banner shows, but one that
+        // fires with the app gone shows regardless, which is how a test's alerts came
+        // down over the NEXT test's launch. So this asserts that nothing was scheduled,
+        // not only that nothing was presented. A banner stays up for about five
+        // seconds: ten covers the arrival with room.
+        Thread.sleep(forTimeInterval: 1.5)
+        XCUIDevice.shared.press(.home)
         let banner = springboard.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier == 'NotificationShortLookView' AND label CONTAINS[c] 'finch'"))
             .firstMatch
