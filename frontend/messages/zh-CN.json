@@ -1731,7 +1731,8 @@
     "ledgerRefused": {
       "needsNewerApp": "此账本由更新版本的 finch 保存。请更新 finch 后再打开。其中的内容未作任何更改。",
       "unreadable": "finch 无法安全读取此账本，因此没有打开它。其中的内容未作任何更改。",
-      "predatesDoubleEntry": "此账本来自早期版本的 finch，当前版本无法打开。其中的内容未作任何更改。"
+      "predatesDoubleEntry": "此账本来自早期版本的 finch，当前版本无法打开。其中的内容未作任何更改。",
+      "interruptedImport": "此账本的一次导入被中断，finch 无法确定哪些收据属于它，因此没有打开它。其中的内容未作任何更改。"
     },
     "ledgerBusy": "finch 正在处理此账本，请稍后再试。其中的内容未作任何更改。",
     "importRefused": {

@@ -325,20 +325,25 @@ the file swapped in must be the one that was migrated, audited and judged. So:
    2. **Copy the staged database** to `${full}.incoming` and fsync it.
    3. **Write the completion marker** `${dir}/finch.swap` (`{"started": ISO}`),
       fsync it and the directory.
-   4. Remove the live sidecars (`-wal`, `-shm` **and `-journal`**), then
+   4. Set the live `-wal` and `-journal` aside as `${full}-wal.swap` and
+      `${full}-journal.swap`, delete the live `-shm`, then
       `rename(${full}.incoming, ${full})`. This is atomic, because both names
-      are on one volume.
+      are on one volume. The sidecars are set aside, not deleted: a refused
+      live file was never opened, so it was never checkpointed, and its
+      newest rows may be only in its `-wal` (round-2 review of #894).
    5. Move the live `attachments` to `attachments.old`, then
       `rename(attachments.incoming, attachments)`. This is also on one volume,
       replacing today's cross-volume rename at `server.ts:510`.
    6. **fsync the live directory**, so both renames survive a power cut. Then
-      delete `attachments.old`, **then** the marker, and fsync again. The
+      delete the set-aside sidecars and `attachments.old`, **then** the
+      marker, and fsync again. The
       marker goes last, so a crash during cleanup leaves it for `open()` to
       finish.
 
    **At the start of every swap**, before step 1, while holding the write lock
    and with no marker present, any leftover `${full}.incoming`,
-   `attachments.incoming` and `attachments.old` are removed. They can only be
+   `attachments.incoming`, `attachments.old` and set-aside `*.swap` sidecars
+   are removed. They can only be
    from a swap that crashed before writing its marker, which never touched
    anything live.
 
@@ -346,16 +351,27 @@ the file swapped in must be the one that was migrated, audited and judged. So:
    receipts. So `open()` checks for `finch.swap` **before** `probe`, and settles
    it:
    - **`${full}.incoming` still exists:** the database rename never happened.
-     *Roll back*: delete `${full}.incoming` and `attachments.incoming`. Put
-     `attachments.old` back **only when there is no live `attachments`**. If
-     both exist, the live one is the pre-swap folder, and `.old` is removed.
+     *Roll back*: first put the set-aside `-wal.swap` and `-journal.swap` back
+     beside the live file (first, because once `${full}.incoming` is gone a
+     second crash would settle as a finish), then delete `${full}.incoming`
+     and `attachments.incoming`. Put `attachments.old` back **only when there
+     is no live `attachments`**. If both exist, the live one is the pre-swap
+     folder, and `.old` is removed.
    - **`${full}.incoming` is gone:** the new database is live. *Finish*: if
      `attachments.incoming` exists, move a live `attachments` to
      `attachments.old` (unless `.old` already exists, in which case the live
      folder was already moved and none remains), then rename
-     `attachments.incoming` into place.
+     `attachments.incoming` into place. The set-aside sidecars belong to the
+     old file and are deleted.
 
-   Either way it then deletes `attachments.old`, then the marker, and fsyncs.
+     As built (#894): if `attachments.incoming`, `.old` **and** a live
+     `attachments` all exist, which no swap leaves, nothing is touched and the
+     live file is refused (409, `error.ledgerRefused.interruptedImport`). It
+     stays exportable, and an import or restore replaces it after keeping a
+     `.kept.` copy that holds the receipts of all three folders.
+
+   Either way it then deletes the set-aside sidecars, `attachments.old`, then
+   the marker, and fsyncs.
 
    **Every crash point**, with what `open()` does:
 
@@ -363,7 +379,7 @@ the file swapped in must be the one that was migrated, audited and judged. So:
    |---|---|---|
    | items 1–2, before the marker | `.incoming` files, no marker | ignored by `open()`; removed by the next swap's start |
    | 3, marker written | marker, DB `.incoming`, `attachments.incoming` | roll back: both `.incoming` removed; live untouched |
-   | 4, sidecars removed | the same, live sidecars gone | roll back. Losing the sidecars is safe: `swapLiveFile` checkpoints and closes the live connection first (`closeLiveDb`, `server.ts:227-242`) |
+   | 4, sidecars set aside | the same, live `-wal`/`-journal` renamed to `*.swap`, `-shm` gone | roll back, putting the `*.swap` sidecars back. Deleting them would **not** be safe: `closeLiveDb` checkpoints an open ledger, but a refused one was never opened, so its rows can be only in its `-wal` (round-2 review of #894) |
    | 4, DB renamed | marker, no DB `.incoming`, live `attachments`, `attachments.incoming` | finish: live receipts to `.old`, incoming in, cleanup |
    | 5, live receipts moved to `.old` | no live `attachments` | finish: incoming renamed in, cleanup |
    | 5, incoming renamed in | `.old` present | finish: cleanup only |

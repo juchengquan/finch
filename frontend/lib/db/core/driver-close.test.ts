@@ -2,7 +2,7 @@ import { test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { openDb, execFor } from './driver';
+import { openDb, execFor, runOnce, _openStatementCountForTests } from './driver';
 
 // A closed connection must really be closed. On bun:sqlite, close() leaves it
 // open, unseen, while a prepare()d statement is unfinalized, holding the
@@ -36,5 +36,22 @@ test('after close, removing the sidecars leaves the file openable, whichever way
     expect(again.prepare('SELECT v FROM t').all()).toEqual([{ v: 'a' }]);
   } finally {
     again.close();
+  }
+});
+
+test('execFor and runOnce leave no statement open on a long-lived connection', async () => {
+  const file = path.join(dir, 'y.sqlite3');
+  const db = await openDb(file);
+  try {
+    const exec = execFor(db);
+    await exec('CREATE TABLE t (v TEXT)');
+    await exec('INSERT INTO t VALUES (?)', ['a']);
+    await exec('SELECT v FROM t');
+    runOnce(db, 'VACUUM INTO ?', path.join(dir, 'copy.sqlite3'));
+    // better-sqlite3 has nothing to finalize: -1.
+    expect([0, -1]).toContain(_openStatementCountForTests(db));
+    if (typeof Bun !== 'undefined') expect(_openStatementCountForTests(db)).toBe(0);
+  } finally {
+    db.close();
   }
 });

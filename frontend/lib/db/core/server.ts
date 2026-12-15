@@ -2,16 +2,33 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';
+import { openDb, execFor, applyPragmaBootstrap, runOnce, type SqliteDriver } from './driver';
 import { applySchema, migrate } from './schema';
 import { seedDatabase } from './seed';
 import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
-import { probe, admit, packFormatFor, withReadOnly, isBusyError, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
+import {
+  probe,
+  admit,
+  packFormatFor,
+  withReadOnly,
+  isBusyError,
+  PROBE_BUSY_TIMEOUT_MS,
+} from './version-probe';
 import { LedgerRefusedError, LedgerBusyError, liveRefusal } from './refusal';
-import { settleSwap, swapPaths, writeSwapMarker, finishSwapCleanup, fsyncPath } from './swap-marker';
+import {
+  settleSwap,
+  swapPaths,
+  writeSwapMarker,
+  finishSwapCleanup,
+  setAsideSidecars,
+  discardAmbiguousSwap,
+  AmbiguousSwapError,
+  fsyncPath,
+} from './swap-marker';
+import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 
@@ -109,15 +126,20 @@ class SimulatedCrash extends Error {
 }
 
 let crashPoint: SwapCrashPoint | null = null;
+let crashFails = false;
 
 /** Test-only: stop the next swap (or kept copy) at `point` with no clean-up,
- *  as a killed process would. null turns it off. */
-export function _setSwapCrashPointForTests(point: SwapCrashPoint | null): void {
+ *  as a killed process would; with `fail`, throw an ordinary error there
+ *  instead, which the swap handles as any failure. null turns it off. */
+export function _setSwapCrashPointForTests(point: SwapCrashPoint | null, opts?: { fail?: boolean }): void {
   crashPoint = point;
+  crashFails = opts?.fail === true;
 }
 
 function crashAt(point: SwapCrashPoint): void {
-  if (crashPoint === point) throw new SimulatedCrash(point);
+  if (crashPoint !== point) return;
+  if (crashFails) throw new Error(`simulated failure at ${point}`);
+  throw new SimulatedCrash(point);
 }
 
 async function open(): Promise<ServerDb> {
@@ -125,8 +147,18 @@ async function open(): Promise<ServerDb> {
   await fs.mkdir(dir, { recursive: true });
 
   // A swap a crash interrupted is settled first, so the probe sees the
-  // ledger that is really live (design §2.2.1).
-  await settleSwap(dir, full);
+  // ledger that is really live (design §2.2.1). The one state it won't
+  // settle is refused like any ledger this build can't open safely: kept as
+  // it is, exportable, replaceable after a copy with every receipt is kept.
+  try {
+    await settleSwap(dir, full);
+  } catch (err) {
+    if (!(err instanceof AmbiguousSwapError)) throw err;
+    console.error(err.message);
+    const found = await probe(full, 'live', { busyTimeoutMs: probeBusyTimeoutMs });
+    if (found.kind === 'busy') throw new LedgerBusyError();
+    throw new LedgerRefusedError('interruptedImport', found);
+  }
 
   // Before anything writes to the file, not even the pragma bootstrap (its
   // journal_mode = WAL writes the header): can this build read it correctly?
@@ -359,6 +391,8 @@ async function importStagedLocked(
   // to be backed up; any other gets the usual forced backup.
   const refusal = await liveRefusalLocked();
   const backupPath = refusal ? await keepAsIsCopyLocked(refusal) : (await autoBackupLocked({ force: true })).path;
+  // The kept copy holds every receipt of an interrupted swap's three folders.
+  if (refusal?.reason === 'interruptedImport') await discardAmbiguousSwap(dbFile().dir, dbFile().full);
   await swapInStaged(stagedDb, stagedAttachments);
   // The live connection is closed (or never opened); the next getServerDb()
   // probes and opens the new file.
@@ -445,6 +479,7 @@ async function swapInStaged(stagedDb: string, stagedAttachments: string | null):
   await fs.rm(p.incoming, { force: true });
   await fs.rm(p.attachmentsIncoming, { recursive: true, force: true });
   await fs.rm(p.attachmentsOld, { recursive: true, force: true });
+  for (const aside of p.asideSidecars) await fs.rm(aside, { force: true });
 
   try {
     if (stagedAttachments) await copyTreeDurably(stagedAttachments, p.attachmentsIncoming);
@@ -464,9 +499,11 @@ async function swapInStaged(stagedDb: string, stagedAttachments: string | null):
     try {
       await writeSwapMarker(dir, p);
       crashAt('markerWritten');
-      // Every sidecar of the old file goes: an old -wal or a stale -journal
-      // could be taken for the new file's (design §2.2.2).
-      await removeSidecars(full);
+      // No sidecar of the old file may stay beside the new one: an old -wal or
+      // a stale -journal could be taken for the new file's (design §2.2.2).
+      // They are set aside, not deleted: a refused ledger was never
+      // checkpointed, and a rollback must put its -wal back.
+      await setAsideSidecars(dir, full);
       crashAt('sidecarsRemoved');
       await fs.rename(p.incoming, full);
       crashAt('dbRenamed');
@@ -702,7 +739,7 @@ async function exportDbBytesLocked(): Promise<{ bytes: Uint8Array; filename: str
   if (refusal) return { bytes: await asIsDbBytes(), filename: `finch-${fileTimestamp()}.sqlite3` };
   const db = await getServerDb();
   const tmp = path.join(os.tmpdir(), `finch-export-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`);
-  db.driver.prepare('VACUUM INTO ?').run(tmp);
+  runOnce(db.driver, 'VACUUM INTO ?', tmp);
   try {
     const clone = await openDb(tmp);
     try {
@@ -753,7 +790,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
 
   const db = await getServerDb();
   const tmp = path.join(os.tmpdir(), `finch-export-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`);
-  db.driver.prepare('VACUUM INTO ?').run(tmp);
+  runOnce(db.driver, 'VACUUM INTO ?', tmp);
   try {
     let attachmentRows: { id: string; relPath: string }[] = [];
     let rowCountsOut: Record<string, number> = {};
@@ -856,19 +893,23 @@ const fileTimestamp = () => new Date().toISOString().replace(/[:.]/g, '-');
  *  matches, and an import of the copy would be refused for it forever. The
  *  checksum doesn't cover `db_metadata`, so nothing else changes.
  *
- *  When the ledger can't be read in place (its folder can't be written, so a
- *  WAL ledger can't make its -shm: SQLITE_READONLY_DIRECTORY, 1544, on
- *  better-sqlite3), a private copy of its files is read instead: the copy is
- *  the user's safety net. Busy is LedgerBusyError. */
+ *  When the ledger can't be read in place because its folder can't be
+ *  written (a WAL ledger can't make its -shm; cantReadInPlace), a private
+ *  copy of its files is read
+ *  instead, and used only when it passes quick_check: the copy is the user's
+ *  safety net. Any other failure stands. Busy is LedgerBusyError. */
 async function asIsDbBytes(): Promise<Uint8Array> {
   const { full } = dbFile();
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-as-is-'));
   const tmp = path.join(tmpDir, 'finch.sqlite3');
   try {
     try {
-      await withReadOnly(full, (ro) => ro.prepare('VACUUM INTO ?').run(tmp), { busyTimeoutMs: probeBusyTimeoutMs });
+      await withReadOnly(full, (ro) => runOnce(ro, 'VACUUM INTO ?', tmp), { busyTimeoutMs: probeBusyTimeoutMs });
     } catch (err) {
       if (isBusyError(err)) throw new LedgerBusyError();
+      // Only for a folder nothing can write to: the files are copied with no
+      // lock, so for anything else the error stands.
+      if (!(await cantReadInPlace(err, full))) throw err;
       await fs.rm(tmp, { force: true });
       await vacuumPrivateCopy(full, tmpDir, tmp).catch(() => {
         throw err;
@@ -881,64 +922,39 @@ async function asIsDbBytes(): Promise<Uint8Array> {
   }
 }
 
-/** VACUUM INTO `out` from a copy of `full` and its -wal or -journal made in
- *  `tmpDir`. SQLite recovers the copy there, never the original. */
-async function vacuumPrivateCopy(full: string, tmpDir: string, out: string): Promise<void> {
-  const src = path.join(tmpDir, 'source.sqlite3');
-  await fs.copyFile(full, src);
-  for (const sfx of ['-wal', '-journal']) {
-    if (existsSync(full + sfx)) await fs.copyFile(full + sfx, src + sfx);
-  }
-  const db = await openDb(src);
-  try {
-    db.prepare('VACUUM INTO ?').run(out);
-  } finally {
-    db.close();
-  }
-}
-
-/** Clear `db_metadata.checksum` in a private copy, when it has one, and
- *  leave everything in its main file. Best-effort: a copy whose metadata
- *  can't be changed is still kept as it is. */
-async function clearChecksum(file: string): Promise<void> {
-  const db = await openDb(file);
-  try {
-    const cols = db.prepare('PRAGMA table_info(db_metadata)').all();
-    if (cols.some((c) => String(c.name) === 'checksum')) db.prepare('UPDATE db_metadata SET checksum = NULL').run();
-    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
-  } catch {
-    /* kept as it is */
-  } finally {
-    db.close();
-  }
-  for (const sfx of ['-wal', '-shm', '-journal']) await fs.rm(file + sfx, { force: true });
-}
-
 /** Every file in the live receipts folder, as pack attachments. The refused
  *  database can't be asked which receipts it has, so the folder is: each
  *  item's id is its file name without the extension, as in iOS's kept-copy
  *  packs. */
 async function receiptFolderFiles(): Promise<{ id: string; relPath: string; absPath: string }[]> {
-  const { dir } = dbFile();
-  const root = path.join(dir, 'attachments');
+  const { dir, full } = dbFile();
   const out: { id: string; relPath: string; absPath: string }[] = [];
-  const walk = async (d: string): Promise<void> => {
+  /** Every file under `root`, listed in the pack under `under`. */
+  const walk = async (root: string, d: string, under: string): Promise<void> => {
     let entries;
     try {
       entries = await fs.readdir(d, { withFileTypes: true });
     } catch {
-      return; // no receipts folder
+      return; // no such folder
     }
     for (const e of entries) {
       const abs = path.join(d, e.name);
-      if (e.isDirectory()) await walk(abs);
+      if (e.isDirectory()) await walk(root, abs, under);
       else if (e.isFile()) {
-        const rel = path.relative(dir, abs).split(path.sep).join('/');
-        out.push({ id: e.name.replace(/\.[^.]*$/, ''), relPath: rel, absPath: abs });
+        const rel = path.relative(root, abs).split(path.sep).join('/');
+        out.push({ id: e.name.replace(/\.[^.]*$/, ''), relPath: `${under}/${rel}`, absPath: abs });
       }
     }
   };
-  await walk(root);
+  const p = swapPaths(dir, full);
+  await walk(p.attachments, p.attachments, 'attachments');
+  // A swap a crash interrupted (a marker settle refused) may hold receipts in
+  // its other two folders too: each goes in under its own folder, so none is
+  // lost and none collides with a live one.
+  if (existsSync(p.marker)) {
+    await walk(p.attachmentsOld, p.attachmentsOld, 'attachments/_interrupted-old');
+    await walk(p.attachmentsIncoming, p.attachmentsIncoming, 'attachments/_interrupted-incoming');
+  }
   return out;
 }
 

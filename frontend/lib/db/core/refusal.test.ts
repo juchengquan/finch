@@ -63,6 +63,10 @@ test('each refusal maps to its code', () => {
     'error.ledgerRefused.unreadable',
   );
   expect(liveRefusal({ kind: 'busy' }, { refuse: 'busy' }).code).toBe('error.ledgerBusy');
+  const interrupted = new LedgerRefusedError('interruptedImport', file);
+  expect(interrupted.code).toBe('error.ledgerRefused.interruptedImport');
+  expect(interrupted.message).toBe(REFUSAL_ENGLISH['error.ledgerRefused.interruptedImport']);
+  expect(interrupted.status).toBe(409);
   expect(liveRefusal({ kind: 'busy' }, { refuse: 'busy' })).not.toBeInstanceOf(LedgerRefusedError);
 
   for (const [reason, code] of [

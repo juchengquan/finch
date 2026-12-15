@@ -12,11 +12,17 @@ import {
   _resetServerDbForTests,
   _setSwapCrashPointForTests,
   SWAP_CRASH_POINTS,
+  exportPackBytes,
   type SwapCrashPoint,
 } from './core/server';
 import { seededDb } from './core/test-utils';
 import { migrate } from './core/schema';
 import { buildPack, parsePack, extractPack } from './core/pack';
+import { Database } from 'bun:sqlite';
+import { LedgerRefusedError } from './core/refusal';
+import { errorResponse } from '@/lib/api-error';
+
+const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
 
 // The swap's completion marker, `finch.swap` (plans/2026-12-15-contract-and-versions-design.md
 // §2.2.1 item 4): a crash at any point of a swap leaves a state open()
@@ -146,6 +152,26 @@ const settled = async () => {
   }
 };
 
+const THREE_SETS = ['a third set', 'the new ledger receipt', 'the old ledger receipt'];
+
+/** The state no swap leaves: after the database rename, live, `.old` and
+ *  incoming receipts all present, and the marker. Returns a pack to import. */
+async function threeFolders(): Promise<{ pack: Uint8Array }> {
+  const { pack } = await setUp();
+  _setSwapCrashPointForTests('liveReceiptsMoved');
+  await expect(importPackBytes(pack)).rejects.toThrow(/simulated crash/);
+  _setSwapCrashPointForTests(null);
+  await fs.mkdir(path.join(dir, 'attachments', 'e-x'), { recursive: true });
+  await fs.writeFile(path.join(dir, 'attachments', 'e-x', 'x.jpg'), 'a third set');
+  return { pack };
+}
+
+const allReceipts = async () => ({
+  live: await filesUnder(path.join(dir, 'attachments')),
+  old: await filesUnder(path.join(dir, 'attachments.old')),
+  incoming: await filesUnder(path.join(dir, 'attachments.incoming')),
+});
+
 // The design's table: before the database rename it rolls back, after it finishes.
 const ROLLS_BACK: SwapCrashPoint[] = ['markerWritten', 'sidecarsRemoved'];
 const FINISHES: SwapCrashPoint[] = ['dbRenamed', 'liveReceiptsMoved', 'incomingReceiptsIn', 'oldReceiptsDeleted'];
@@ -273,27 +299,45 @@ describe('the marker is settled before anything else', () => {
     await settled();
   });
 
-  test('after the rename with live, .old and incoming receipts all present: nothing is deleted and the open fails', async () => {
+  test('after the rename with live, .old and incoming receipts all present: refused (409), nothing deleted', async () => {
     // No swap leaves this; settling it would have to drop one set of receipts.
-    const { pack } = await setUp();
-    _setSwapCrashPointForTests('liveReceiptsMoved');
-    await expect(importPackBytes(pack)).rejects.toThrow(/simulated crash/);
-    _setSwapCrashPointForTests(null);
-    await fs.mkdir(path.join(dir, 'attachments', 'e-x'), { recursive: true });
-    await fs.writeFile(path.join(dir, 'attachments', 'e-x', 'x.jpg'), 'a third set');
-    const before = {
-      live: await filesUnder(path.join(dir, 'attachments')),
-      old: await filesUnder(path.join(dir, 'attachments.old')),
-      incoming: await filesUnder(path.join(dir, 'attachments.incoming')),
-    };
+    await threeFolders();
+    const before = await allReceipts();
     _resetServerDbForTests();
-    await expect(getServerDb()).rejects.toThrow(/can't tell which receipts/);
-    expect({
-      live: await filesUnder(path.join(dir, 'attachments')),
-      old: await filesUnder(path.join(dir, 'attachments.old')),
-      incoming: await filesUnder(path.join(dir, 'attachments.incoming')),
-    }).toEqual(before);
+    const err = await getServerDb().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(LedgerRefusedError);
+    expect((err as LedgerRefusedError).code).toBe('error.ledgerRefused.interruptedImport');
+    expect(errorResponse(err).status).toBe(409);
+    await expect(readState()).rejects.toBeInstanceOf(LedgerRefusedError);
+    expect(await allReceipts()).toEqual(before);
     expect(existsSync(path.join(dir, 'finch.swap'))).toBe(true);
+  });
+
+  test('that state exports as it is, with every receipt of all three folders', async () => {
+    await threeFolders();
+    _resetServerDbForTests();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const out = path.join(dir, 'export-extracted');
+    await extractPack(await parsePack((await exportPackBytes()).bytes), out);
+    expect(Object.values(await filesUnder(path.join(out, 'attachments'))).sort()).toEqual(THREE_SETS);
+  });
+
+  test('an import over that state keeps a copy with every receipt first, then replaces it cleanly', async () => {
+    const { pack } = await threeFolders();
+    _resetServerDbForTests();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const r = await importPackBytes(pack);
+    expect(r.backupPath).toMatch(/\.kept\.finch\.bak$/);
+    const out = path.join(dir, 'kept-extracted');
+    await extractPack(await parsePack(new Uint8Array(await fs.readFile(r.backupPath))), out);
+    expect(Object.values(await filesUnder(path.join(out, 'attachments'))).sort()).toEqual(THREE_SETS);
+    _resetServerDbForTests();
+    expect(await liveName()).toEqual(['New']);
+    await settled();
+    expect(existsSync(path.join(dir, 'attachments.incoming'))).toBe(false);
   });
 
   test('before the rename with no live attachments folder: attachments.old is put back', async () => {
@@ -306,5 +350,109 @@ describe('the marker is settled before anything else', () => {
     expect(await liveName()).toEqual(['Old']);
     expect(await liveReceipts()).toEqual({ [relOf(oldR).slice(12)]: oldR.bytes.toString() });
     await settled();
+  });
+});
+
+describe('a refused WAL ledger whose newest rows are only in its -wal', () => {
+  /** frozen-plus-one (too new) in WAL mode, a table only in its -wal, as the
+   *  live ledger; the server has refused it, so nothing ever checkpointed it. */
+  async function refusedWalLive(): Promise<void> {
+    await getServerDb();
+    const live = path.join(dir, 'finch.sqlite3');
+    _resetServerDbForTests();
+    for (const sfx of ['', '-wal', '-shm']) await fs.rm(live + sfx, { force: true });
+    const src = path.join(dir, 'walsrc.sqlite3');
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    const w = new Database(src);
+    w.exec('PRAGMA journal_mode = WAL');
+    w.exec('PRAGMA wal_autocheckpoint = 0');
+    w.exec("CREATE TABLE only_in_wal (v TEXT); INSERT INTO only_in_wal VALUES ('newest')");
+    for (const sfx of ['', '-wal', '-shm']) await fs.copyFile(src + sfx, live + sfx);
+    w.close();
+    for (const sfx of ['', '-wal', '-shm']) await fs.rm(src + sfx, { force: true });
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+  }
+
+  function onlyInWal(): unknown {
+    const db = new Database(path.join(dir, 'finch.sqlite3'));
+    try {
+      return db.prepare('SELECT v FROM only_in_wal').all();
+    } finally {
+      db.close();
+    }
+  }
+
+  for (const [point, how] of [
+    ['sidecarsRemoved', 'a crash after its sidecars were set aside'],
+    ['markerWritten', 'a crash after the marker'],
+  ] as const) {
+    test(`${how}, then a restart: the rollback keeps its -wal rows`, async () => {
+      await refusedWalLive();
+      const pack = await packWithReceipt('New', { entryId: '', id: 'att-new', bytes: Buffer.from('new') });
+      _setSwapCrashPointForTests(point);
+      await expect(importPackBytes(pack)).rejects.toThrow(/simulated crash/);
+      _setSwapCrashPointForTests(null);
+      _resetServerDbForTests();
+      await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+      expect(onlyInWal()).toEqual([{ v: 'newest' }]);
+      await settled();
+      for (const sfx of ['-wal.swap', '-journal.swap']) expect(existsSync(path.join(dir, `finch.sqlite3${sfx}`))).toBe(false);
+    });
+  }
+
+  test('a failed database rename (not a crash): the swap rolls back at once and keeps the -wal rows', async () => {
+    await refusedWalLive();
+    const pack = await packWithReceipt('New', { entryId: '', id: 'att-new', bytes: Buffer.from('new') });
+    _setSwapCrashPointForTests('sidecarsRemoved', { fail: true });
+    await expect(importPackBytes(pack)).rejects.toThrow(/simulated failure/);
+    _setSwapCrashPointForTests(null);
+    expect(existsSync(path.join(dir, 'finch.swap'))).toBe(false);
+    expect(onlyInWal()).toEqual([{ v: 'newest' }]);
+    _resetServerDbForTests();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+  });
+
+  test('a crash after the rename: the new ledger goes live and the old sidecars are gone', async () => {
+    await refusedWalLive();
+    const pack = await packWithReceipt('New', { entryId: '', id: 'att-new', bytes: Buffer.from('new') });
+    _setSwapCrashPointForTests('dbRenamed');
+    await expect(importPackBytes(pack)).rejects.toThrow(/simulated crash/);
+    _setSwapCrashPointForTests(null);
+    expect(existsSync(path.join(dir, 'finch.sqlite3-wal.swap'))).toBe(true);
+    _resetServerDbForTests();
+    expect(await liveName()).toEqual(['New']);
+    expect(existsSync(path.join(dir, 'finch.sqlite3-wal.swap'))).toBe(false);
+    await settled();
+  });
+
+  test('a set-aside -wal with no marker is a leftover: the next swap clears it, and a rollback never pairs it with the ledger', async () => {
+    // A refused rollback-journal ledger has no -wal of its own, so nothing
+    // overwrites a leftover -wal.swap when the swap sets sidecars aside.
+    await getServerDb();
+    _resetServerDbForTests();
+    const live = path.join(dir, 'finch.sqlite3');
+    for (const sfx of ['', '-wal', '-shm']) await fs.rm(live + sfx, { force: true });
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), live);
+    // A valid -wal of some other file, with the same page size.
+    const other = path.join(dir, 'other.sqlite3');
+    const o = new Database(other);
+    o.exec('PRAGMA page_size = 512');
+    o.exec('PRAGMA journal_mode = WAL');
+    o.exec('PRAGMA wal_autocheckpoint = 0');
+    o.exec("CREATE TABLE foreign_rows (v TEXT); INSERT INTO foreign_rows VALUES ('not this ledger')");
+    const staleWal = await fs.readFile(`${other}-wal`);
+    o.close();
+    await fs.writeFile(`${live}-wal.swap`, staleWal);
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+
+    const pack = await packWithReceipt('New', { entryId: '', id: 'att-new', bytes: Buffer.from('new') });
+    _setSwapCrashPointForTests('sidecarsRemoved');
+    await expect(importPackBytes(pack)).rejects.toThrow(/simulated crash/);
+    _setSwapCrashPointForTests(null);
+    _resetServerDbForTests();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const wal = await fs.readFile(`${live}-wal`).catch(() => null);
+    expect(wal === null || !wal.equals(staleWal)).toBe(true);
+    for (const sfx of ['-wal.swap', '-journal.swap']) expect(existsSync(`${live}${sfx}`)).toBe(false);
   });
 });

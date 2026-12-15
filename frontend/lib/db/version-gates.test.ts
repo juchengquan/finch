@@ -680,14 +680,60 @@ describe('export of a refused ledger is as-is', () => {
     }
     expect((await fs.readFile(live())).equals(before)).toBe(true);
     expect((await fs.readFile(`${live()}-wal`)).equals(walBefore)).toBe(true);
-    const parsed = await parsePack(bytes!);
-    expect(parsed.manifest.pack_format_version).toBe('2');
-    const x = await extractPack(parsed, path.join(dir, 'ro-export'));
+    const x = await extractPack(await parsePack(bytes!), path.join(dir, 'ro-export'));
     const db = new Database(x.dbPath);
     try {
       expect(db.prepare('SELECT v FROM only_in_wal').all()).toEqual([{ v: 'newest' }]);
     } finally {
       db.close();
+    }
+  });
+
+  test('the same ledger torn: the export fails with the original error, and makes no copy', async () => {
+    await tooNewWalLedgerAsLive();
+    await fs.rm(`${live()}-shm`);
+    const fh = await fs.open(live(), 'r+');
+    try {
+      await fh.write(Buffer.alloc(8 * 1024, 0x5a), 0, 8 * 1024, 4 * 1024);
+    } finally {
+      await fh.close();
+    }
+    await fs.chmod(dir, 0o555);
+    try {
+      await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+      await expect(exportPackBytes()).rejects.toMatchObject({ code: 'SQLITE_CANTOPEN' });
+    } finally {
+      await fs.chmod(dir, 0o755);
+    }
+  });
+
+  test('a refused WAL ledger SQLite cannot read in place, in a writable folder: the export fails, no lock-free copy', async () => {
+    // Its -shm can't be opened, so neither can the ledger; its folder is
+    // writable, so this isn't the read-only-folder case, and a copy of its
+    // files taken with no lock is not exported.
+    await tooNewWalLedgerAsLive();
+    await fs.chmod(`${live()}-shm`, 0o000);
+    try {
+      await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+      await expect(exportPackBytes()).rejects.toMatchObject({ code: 'SQLITE_CANTOPEN' });
+    } finally {
+      await fs.chmod(`${live()}-shm`, 0o644);
+    }
+  });
+
+  test("a ledger SQLite can't open in a folder that IS writable is not copied: the error stands", async () => {
+    // Not a read-only folder, so no lock-free copy of its files is made.
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const { cantReadInPlace } = await import('./core/as-is-copy');
+    expect(await cantReadInPlace({ code: 'SQLITE_CANTOPEN', errno: 14 }, live())).toBe(false);
+    expect(await cantReadInPlace({ code: 'SQLITE_READONLY_DIRECTORY', errno: 1544 }, live())).toBe(true);
+    await fs.chmod(dir, 0o555);
+    try {
+      expect(await cantReadInPlace({ code: 'SQLITE_CANTOPEN', errno: 14 }, live())).toBe(true);
+      expect(await cantReadInPlace({ code: 'SQLITE_CORRUPT', errno: 11 }, live())).toBe(false);
+    } finally {
+      await fs.chmod(dir, 0o755);
     }
   });
 

@@ -485,7 +485,7 @@ async function main(): Promise<void> {
       }
     });
 
-    await check('a refused WAL ledger in a read-only folder (1544) is still exported as it is', async () => {
+    await check('a refused WAL ledger in a read-only folder (-wal, no -shm: 14) is still exported as it is', async () => {
       await freshDir();
       await tooNewWalLedgerAsLive();
       await fs.rm(`${live()}-shm`);
@@ -528,6 +528,122 @@ async function main(): Promise<void> {
         for (const n of ['finch.swap', 'attachments.old']) assert(!existsSync(path.join(dir, n)), `${n} left`);
       });
     }
+
+    for (const [point, fail] of [
+      ['sidecarsRemoved', false],
+      ['markerWritten', false],
+      ['sidecarsRemoved', true],
+    ] as const) {
+      await check(`a refused WAL ledger, ${fail ? 'a failed rename' : `a crash at ${point}`}: the rollback keeps its -wal rows`, async () => {
+        await freshDir();
+        await tooNewWalLedgerAsLive();
+        assert((await rejection(server.getServerDb())) instanceof LedgerRefusedError, 'not refused');
+        server._setSwapCrashPointForTests(point, { fail });
+        let err: unknown;
+        try {
+          err = await rejection(server.importPackBytes(await packWithReceipt('New', 'new-receipt')));
+        } finally {
+          server._setSwapCrashPointForTests(null);
+        }
+        assert(err instanceof Error && /simulated/.test(err.message), `no crash: ${String(err)}`);
+        server._resetServerDbForTests();
+        assert((await rejection(server.getServerDb())) instanceof LedgerRefusedError, 'not refused after restart');
+        assert(JSON.stringify(await onlyInWalRows(live())) === JSON.stringify([{ v: 'newest' }]), '-wal rows lost');
+        for (const n of ['finch.swap', 'finch.sqlite3-wal.swap', 'finch.sqlite3-journal.swap']) {
+          assert(!existsSync(path.join(dir, n)), `${n} left`);
+        }
+      });
+    }
+
+    await check('live, .old and incoming receipts all present after the rename: 409, exportable, replaceable', async () => {
+      await freshDir();
+      await server.getServerDb();
+      await server.importPackBytes(await packWithReceipt('Old', 'old-receipt'));
+      server._setSwapCrashPointForTests('liveReceiptsMoved');
+      try {
+        await rejection(server.importPackBytes(await packWithReceipt('New', 'new-receipt')));
+      } finally {
+        server._setSwapCrashPointForTests(null);
+      }
+      await fs.mkdir(path.join(dir, 'attachments', 'e-x'), { recursive: true });
+      await fs.writeFile(path.join(dir, 'attachments', 'e-x', 'x.jpg'), 'third-receipt');
+      server._resetServerDbForTests();
+      const err = await rejection(server.getServerDb());
+      assert(err instanceof LedgerRefusedError && err.code === 'error.ledgerRefused.interruptedImport', `got ${String(err)}`);
+      assert(errorResponse(err, 500).status === 409, 'status');
+      const want = 'new-receipt,old-receipt,third-receipt';
+      const ex = path.join(root, `three-${Math.random().toString(36).slice(2)}`);
+      await extractPack(await parsePack((await server.exportPackBytes()).bytes), ex);
+      assert(Object.values(await filesUnder(path.join(ex, 'attachments'))).sort().join() === want, 'export receipts');
+      const r = await server.importPackBytes(await packWithReceipt('Third', 'fourth-receipt'));
+      const kx = path.join(root, `three-kept-${Math.random().toString(36).slice(2)}`);
+      await extractPack(await parsePack(new Uint8Array(await fs.readFile(r.backupPath))), kx);
+      assert(Object.values(await filesUnder(path.join(kx, 'attachments'))).sort().join() === want, 'kept receipts');
+      const names = [...new Set((await server.readState()).ledgers.map((l) => l.name))];
+      assert(names.join() === 'Third', `live ${names.join()}`);
+      for (const n of ['finch.swap', 'attachments.old', 'attachments.incoming']) assert(!existsSync(path.join(dir, n)), `${n} left`);
+    });
+
+    await check('a too-new WAL ledger with no sidecars in a read-only folder (1544) is still exported', async () => {
+      await freshDir();
+      const src = path.join(root, `ro1544-${Math.random().toString(36).slice(2)}.sqlite3`);
+      await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+      const w = await openDb(src);
+      w.exec('PRAGMA journal_mode = WAL');
+      w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      w.close();
+      await fs.copyFile(src, live());
+      const main = await fs.readFile(live());
+      await fs.chmod(dir, 0o555);
+      let bytes: Uint8Array;
+      try {
+        assert((await rejection(server.getServerDb())) instanceof LedgerRefusedError, 'not refused');
+        bytes = (await server.exportPackBytes()).bytes;
+      } finally {
+        await fs.chmod(dir, 0o755);
+      }
+      assert((await fs.readFile(live())).equals(main), 'main file changed');
+      const x = await extractPack(await parsePack(bytes), path.join(root, `x1544-${Math.random().toString(36).slice(2)}`));
+      assert(JSON.stringify(await probe(x.dbPath, 'import')) === JSON.stringify(
+        { kind: 'file', schema: '2026-10-19T00:00:01Z', contract: '2026-10-19T00:00:01Z', floor: '2026-10-19T00:00:01Z', freshVisit: false, lowered: false },
+      ), 'the copy is the ledger');
+    });
+
+    await check('a refused WAL ledger with an unopenable -shm in a writable folder: the export fails, no lock-free copy', async () => {
+      await freshDir();
+      await tooNewWalLedgerAsLive();
+      await fs.chmod(`${live()}-shm`, 0o000);
+      let err: unknown;
+      try {
+        assert((await rejection(server.getServerDb())) instanceof LedgerRefusedError, 'not refused');
+        err = await rejection(server.exportPackBytes());
+      } finally {
+        await fs.chmod(`${live()}-shm`, 0o644);
+      }
+      assert((err as { code?: string })?.code === 'SQLITE_CANTOPEN', `got ${String(err)}`);
+    });
+
+    await check('read-only folder with a torn main file: the export fails with the original error, no copy', async () => {
+      await freshDir();
+      await tooNewWalLedgerAsLive();
+      await fs.rm(`${live()}-shm`);
+      const fh = await fs.open(live(), 'r+');
+      try {
+        await fh.write(Buffer.alloc(8 * 1024, 0x5a), 0, 8 * 1024, 4 * 1024);
+      } finally {
+        await fh.close();
+      }
+      await fs.chmod(dir, 0o555);
+      let err: unknown;
+      try {
+        await rejection(server.getServerDb());
+        err = await rejection(server.exportPackBytes());
+      } finally {
+        await fs.chmod(dir, 0o755);
+      }
+      // With a -wal and no -shm, better-sqlite3's answer is SQLITE_CANTOPEN.
+      assert((err as { code?: string })?.code === 'SQLITE_CANTOPEN', `got ${String(err)}`);
+    });
 
     await check('a crash between the two receipt renames, then another import: no receipt lost', async () => {
       await freshDir();

@@ -19,6 +19,8 @@ export const REFUSAL_ENGLISH = {
     "finch can't read this ledger safely, so it hasn't opened it. Nothing in it has been changed.",
   'error.ledgerRefused.predatesDoubleEntry':
     "This ledger is from an early version of finch that this version can't open. Nothing in it has been changed.",
+  'error.ledgerRefused.interruptedImport':
+    "An import into this ledger was interrupted, and finch can't tell which receipts belong to it, so it hasn't opened it. Nothing in it has been changed.",
   'error.ledgerBusy': 'finch is busy with this ledger. Try again in a moment. Nothing in it has been changed.',
   'error.importRefused.needsNewerApp':
     "This backup was saved by a newer version of finch. Update finch to import it. Your ledger hasn't been replaced. Nothing in it has been changed.",
@@ -38,7 +40,9 @@ export type RefusalCode = keyof typeof REFUSAL_ENGLISH;
  *  Cached by getServerDb until an import or restore replaces the file. */
 export class LedgerRefusedError extends I18nError {
   readonly status = 409;
-  readonly reason: Exclude<RefusalReason, 'noLedger' | 'busy'>;
+  /** `interruptedImport`: a swap a crash interrupted left receipts finch
+   *  can't assign (swap-marker.ts, AmbiguousSwapError). */
+  readonly reason: Exclude<RefusalReason, 'noLedger' | 'busy'> | 'interruptedImport';
   /** What the probe found: an as-is export picks its pack format from it. */
   readonly probe: Probe;
   constructor(reason: LedgerRefusedError['reason'], probe: Probe, floor?: string) {
@@ -47,7 +51,9 @@ export class LedgerRefusedError extends I18nError {
         ? 'error.ledgerRefused.needsNewerApp'
         : reason === 'predatesDoubleEntry'
           ? 'error.ledgerRefused.predatesDoubleEntry'
-          : 'error.ledgerRefused.unreadable';
+          : reason === 'interruptedImport'
+            ? 'error.ledgerRefused.interruptedImport'
+            : 'error.ledgerRefused.unreadable';
     super(code, floor ? { floor } : {}, REFUSAL_ENGLISH[code]);
     this.name = 'LedgerRefusedError';
     this.reason = reason;

@@ -85,6 +85,7 @@ function closesFully(db: SqliteDriver): SqliteDriver {
     return stmt;
   };
   (db as SqliteDriver & { [UNTRACK]?: (s: unknown) => void })[UNTRACK] = (s) => open.delete(s as Finalizable);
+  (db as SqliteDriver & { [OPEN]?: Set<Finalizable> })[OPEN] = open;
   db.close = () => {
     for (const stmt of open) {
       try {
@@ -100,6 +101,34 @@ function closesFully(db: SqliteDriver): SqliteDriver {
 }
 
 const UNTRACK = Symbol('finch.driver.untrack');
+const OPEN = Symbol('finch.driver.open');
+
+/** Test-only: how many statements a bun connection holds unfinalized; -1 on
+ *  better-sqlite3, which has nothing to finalize. */
+export function _openStatementCountForTests(db: SqliteDriver): number {
+  return (db as SqliteDriver & { [OPEN]?: Set<Finalizable> })[OPEN]?.size ?? -1;
+}
+
+/** Prepare, run once and finalize a statement made outside execFor (a
+ *  `VACUUM INTO`), so a long-lived connection doesn't hold it until close. */
+export function runOnce(db: SqliteDriver, sql: string, ...binds: unknown[]): void {
+  const stmt = db.prepare(sql);
+  try {
+    stmt.run(...binds);
+  } finally {
+    done(db, stmt);
+  }
+}
+
+/** `runOnce` for a statement that returns rows. */
+export function allOnce(db: SqliteDriver, sql: string, ...binds: unknown[]): Row[] {
+  const stmt = db.prepare(sql);
+  try {
+    return stmt.all(...binds);
+  } finally {
+    done(db, stmt);
+  }
+}
 
 /** Finalize a statement execFor is done with (bun only; better-sqlite3
  *  statements have no finalize and need none). */

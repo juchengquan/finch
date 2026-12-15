@@ -1730,7 +1730,8 @@
     "ledgerRefused": {
       "needsNewerApp": "This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.",
       "unreadable": "finch can't read this ledger safely, so it hasn't opened it. Nothing in it has been changed.",
-      "predatesDoubleEntry": "This ledger is from an early version of finch that this version can't open. Nothing in it has been changed."
+      "predatesDoubleEntry": "This ledger is from an early version of finch that this version can't open. Nothing in it has been changed.",
+      "interruptedImport": "An import into this ledger was interrupted, and finch can't tell which receipts belong to it, so it hasn't opened it. Nothing in it has been changed."
     },
     "ledgerBusy": "finch is busy with this ledger. Try again in a moment. Nothing in it has been changed.",
     "importRefused": {
