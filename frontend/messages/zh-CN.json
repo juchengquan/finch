@@ -1075,6 +1075,11 @@
     "upcoming": "即将到期",
     "done": "已完成"
   },
+  "rowLink": {
+    "transferTo": "转账至 {ledger} 账本",
+    "transferFrom": "来自 {ledger} 账本的转账",
+    "splitPurchase": "属于一笔拆分消费"
+  },
   "txnSheet": {
     "title": "交易详情",
     "description": "查看并编辑所选交易。"

@@ -19,14 +19,20 @@ import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/lib/db/domain/led
 /** List ledgers — projected so the UI can react when one's base flips.
  *  Includes live `accounts` + `txns` counts via subselects so the switcher
  *  reflects reality (LEDGER_CRUD_PLAN §3). Cheap at finch's scale (a handful
- *  of ledgers); each subselect uses the existing per-table ledger_id index. */
+ *  of ledgers); each subselect uses the existing per-table ledger_id index.
+ *
+ *  `txns` counts a purchase split across cards once: iOS stores it as one entry
+ *  per card, tied by `group_id`. Web-made files don't have the column until the
+ *  baseline upgrade, so probe (per call: an import swaps the file underneath). */
 export async function listLedgers(exec: Exec): Promise<LedgerRow[]> {
+  const cols = await exec('PRAGMA table_info(entries)', []);
+  const txnKey = cols.some((c) => c.name === 'group_id') ? 'COALESCE(e.group_id, e.id)' : 'e.id';
   const rows = await exec(
     `SELECT l.id, l.name, l.base_currency AS base, l.is_default AS isDefault,
             l.color, l.tagline,
             (SELECT COUNT(*) FROM accounts a
               WHERE a.ledger_id = l.id AND a.is_active = 1) AS accounts,
-            (SELECT COUNT(*) FROM entries e
+            (SELECT COUNT(DISTINCT ${txnKey}) FROM entries e
               WHERE e.ledger_id = l.id AND e.kind != 'opening') AS txns
        FROM ledgers l
       ORDER BY l.is_default DESC, l.name`,

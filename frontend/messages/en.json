@@ -1074,6 +1074,11 @@
     "upcoming": "Upcoming",
     "done": "Done"
   },
+  "rowLink": {
+    "transferTo": "Transfer to {ledger}",
+    "transferFrom": "Transfer from {ledger}",
+    "splitPurchase": "Part of a split purchase"
+  },
   "txnSheet": {
     "title": "Transaction details",
     "description": "View and edit the selected transaction."
