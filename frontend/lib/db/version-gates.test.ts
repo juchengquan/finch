@@ -1,0 +1,529 @@
+import { test, expect, beforeEach, afterEach, describe } from 'bun:test';
+import { Database } from 'bun:sqlite';
+import fs from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import {
+  getServerDb,
+  readState,
+  withWrite,
+  autoBackup,
+  getCachedAudit,
+  importDbBytes,
+  importPackBytes,
+  restoreBackup,
+  listBackups,
+  exportPackBytes,
+  exportDbBytes,
+  _resetServerDbForTests,
+  _resetAuditCacheForTests,
+  _setProbeBusyTimeoutForTests,
+} from './core/server';
+import { seededDb } from './core/test-utils';
+import { buildPack, parsePack, extractPack } from './core/pack';
+import { probe, admit, type Probe } from './core/version-probe';
+import { migrate } from './core/schema';
+import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/refusal';
+
+// The version checks on the web's own paths
+// (plans/2026-12-15-contract-and-versions-design.md §2.2–§2.4): the live file
+// is probed before open() writes anything, and every import is probed,
+// checked and upgraded on one staged copy that is then swapped in. Part A's
+// fixtures (shared with FinchCore) are run through each path.
+
+const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+
+interface Expected {
+  databases: Record<string, { probe: Probe; admit: ReturnType<typeof admit> }>;
+  packs: Record<string, { admitWithManifest: ReturnType<typeof admit> }>;
+}
+const expected = JSON.parse(await fs.readFile(path.join(FIXTURES, 'expected.json'), 'utf8')) as Expected;
+
+let dir: string;
+let originalDir: string | undefined;
+let originalInterval: string | undefined;
+beforeEach(async () => {
+  originalDir = process.env.FINCH_DB_DIR;
+  originalInterval = process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
+  dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-version-gates-'));
+  process.env.FINCH_DB_DIR = dir;
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  _resetServerDbForTests();
+  _resetAuditCacheForTests();
+});
+afterEach(async () => {
+  _resetServerDbForTests();
+  _resetAuditCacheForTests();
+  if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+  else process.env.FINCH_DB_DIR = originalDir;
+  if (originalInterval === undefined) delete process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
+  else process.env.FINCH_BACKUP_MIN_INTERVAL_MS = originalInterval;
+  await fs.chmod(dir, 0o755).catch(() => {});
+  await fs.rm(dir, { recursive: true, force: true });
+});
+
+const live = () => path.join(dir, 'finch.sqlite3');
+
+/** Put a fixture, with its sidecars, where the live ledger lives. */
+async function fixtureAsLive(name: string): Promise<void> {
+  for (const sfx of ['', '-journal', '-wal', '-shm']) {
+    const from = path.join(FIXTURES, name + sfx);
+    if (existsSync(from)) await fs.copyFile(from, live() + sfx);
+  }
+}
+
+const fixtureBytes = async (name: string) => new Uint8Array(await fs.readFile(path.join(FIXTURES, name)));
+
+/** The live file's bytes and which sidecars sit beside it. */
+async function liveSnapshot(): Promise<{ bytes: Buffer; sidecars: string[] }> {
+  return {
+    bytes: await fs.readFile(live()),
+    sidecars: ['-journal', '-wal', '-shm'].filter((s) => existsSync(live() + s)),
+  };
+}
+
+const REFUSED_CODE: Record<string, string> = {
+  needsNewerApp: 'error.ledgerRefused.needsNewerApp',
+  unreadableVersion: 'error.ledgerRefused.unreadable',
+  predatesDoubleEntry: 'error.ledgerRefused.predatesDoubleEntry',
+};
+const IMPORT_REFUSED_CODE: Record<string, string> = {
+  needsNewerApp: 'error.importRefused.needsNewerApp',
+  unreadableVersion: 'error.importRefused.unreadable',
+  predatesDoubleEntry: 'error.importRefused.predatesDoubleEntry',
+  noLedger: 'error.importRefused.noLedger',
+};
+
+const refusedFixtures = Object.entries(expected.databases).filter(([, w]) => 'refuse' in w.admit);
+const admittedFixtures = Object.entries(expected.databases).filter(([, w]) => 'admit' in w.admit);
+
+test('the fixtures cover both answers', () => {
+  expect(refusedFixtures.length).toBeGreaterThan(0);
+  expect(admittedFixtures.length).toBeGreaterThan(0);
+});
+
+/** A seeded ledger, every ledger named `marker`, as one self-contained file's bytes. */
+async function ledgerBytes(marker: string): Promise<Uint8Array> {
+  const file = path.join(dir, `src-${Math.random().toString(36).slice(2)}.sqlite3`);
+  const { exec, driver, close } = await seededDb();
+  try {
+    await exec('UPDATE ledgers SET name = ?', [marker]);
+    await migrate(exec, { fresh: true }); // the metadata row every ledger has
+    driver.prepare('VACUUM INTO ?').run(file);
+    return new Uint8Array(await fs.readFile(file));
+  } finally {
+    close();
+    for (const sfx of ['', '-wal', '-shm']) await fs.unlink(file + sfx).catch(() => {});
+  }
+}
+
+async function packOf(dbBytes: Uint8Array): Promise<Uint8Array> {
+  const built = await buildPack({
+    dbBytes,
+    attachmentFiles: [],
+    meta: { appVersion: 'test', schemaVersion: 'unknown', exportedAt: '2026-12-15T00:00:00Z', rowCounts: {} },
+  });
+  return built.bytes;
+}
+
+/** Staging folders this process left in the temp folder. */
+async function stagingLeftovers(before: Set<string>): Promise<string[]> {
+  return (await fs.readdir(os.tmpdir())).filter((n) => n.startsWith('finch-import-') && !before.has(n));
+}
+const stagingNow = async () => new Set((await fs.readdir(os.tmpdir())).filter((n) => n.startsWith('finch-import-')));
+
+describe('open: a live file is probed before anything writes to it', () => {
+  for (const [name, want] of refusedFixtures) {
+    test(`${name}: refused, and its bytes are unchanged`, async () => {
+      await fixtureAsLive(name);
+      const before = await liveSnapshot();
+      const err = await getServerDb().then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(LedgerRefusedError);
+      const refusal = want.admit as { refuse: string };
+      expect((err as LedgerRefusedError).code).toBe(REFUSED_CODE[refusal.refuse]);
+      expect((err as LedgerRefusedError).status).toBe(409);
+      expect(await liveSnapshot()).toEqual(before);
+    });
+  }
+
+  for (const [name] of admittedFixtures) {
+    test(`${name}: admitted, and opens`, async () => {
+      await fixtureAsLive(name);
+      const db = await getServerDb();
+      const [row] = await db.exec('SELECT app_name FROM db_metadata WHERE id = 1');
+      expect(row?.app_name).toBe('finch');
+    });
+  }
+
+  test('a refusal is remembered: nothing reopens the file until it is replaced', async () => {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    // The file changes underneath; the server still holds the refusal.
+    await fs.copyFile(path.join(FIXTURES, 'frozen.sqlite3'), live());
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+  });
+
+  test('every read and write on a refused ledger is refused, and none writes to it', async () => {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    const before = await liveSnapshot();
+    await expect(readState()).rejects.toBeInstanceOf(LedgerRefusedError);
+    await expect(withWrite(async () => {})).rejects.toBeInstanceOf(LedgerRefusedError);
+    await expect(getCachedAudit()).rejects.toBeInstanceOf(LedgerRefusedError);
+    // The scheduled backup, and a forced one: neither may read a ledger it
+    // can't promise to read correctly.
+    await expect(autoBackup()).rejects.toBeInstanceOf(LedgerRefusedError);
+    await expect(autoBackup({ force: true })).rejects.toBeInstanceOf(LedgerRefusedError);
+    expect(await listBackups()).toEqual([]);
+    expect(await liveSnapshot()).toEqual(before);
+  });
+
+  test('a live file another connection holds is busy: refused now, and not remembered', async () => {
+    await fixtureAsLive('frozen.sqlite3');
+    const holder = new Database(live());
+    holder.exec('BEGIN EXCLUSIVE');
+    holder.exec("UPDATE db_metadata SET app_version = 'held'");
+    const restore = _setProbeBusyTimeoutForTests(50);
+    try {
+      const err = await getServerDb().then(
+        () => null,
+        (e: unknown) => e,
+      );
+      expect(err).toBeInstanceOf(LedgerBusyError);
+      expect((err as LedgerBusyError).status).toBe(503);
+    } finally {
+      restore();
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
+    await expect(getServerDb()).resolves.toBeDefined();
+  });
+});
+
+describe('import: refused files leave the live ledger as it was', () => {
+  for (const [name, want] of refusedFixtures) {
+    test(`${name}: refused as a database file and inside a pack`, async () => {
+      await getServerDb();
+      const refusal = want.admit as { refuse: string };
+      const before = await liveSnapshot();
+      const staging = await stagingNow();
+      const bytes = await fixtureBytes(name);
+      for (const run of [() => importDbBytes(bytes), async () => importPackBytes(await packOf(bytes))]) {
+        const err = await run().then(
+          () => null,
+          (e: unknown) => e,
+        );
+        expect(err).toBeInstanceOf(ImportRefusedError);
+        expect((err as ImportRefusedError).code).toBe(IMPORT_REFUSED_CODE[refusal.refuse]);
+      }
+      expect((await liveSnapshot()).bytes.equals(before.bytes)).toBe(true);
+      expect(await listBackups()).toEqual([]);
+      expect(await stagingLeftovers(staging)).toEqual([]);
+    });
+  }
+
+  for (const [name] of admittedFixtures.filter(([n]) => n !== 'hot-journal.sqlite3')) {
+    test(`${name}: admitted, imported, and opens`, async () => {
+      await getServerDb();
+      const result = await importDbBytes(await fixtureBytes(name));
+      expect(result.ok).toBe(true);
+      const db = await getServerDb();
+      const [row] = await db.exec('SELECT app_name FROM db_metadata WHERE id = 1');
+      expect(row?.app_name).toBe('finch');
+    });
+  }
+
+  for (const [name, want] of Object.entries(expected.packs)) {
+    test(`${name}: the same answer through a pack import`, async () => {
+      await getServerDb();
+      const before = await liveSnapshot();
+      const err = await importPackBytes(await fixtureBytes(name)).then(
+        () => null,
+        (e: unknown) => e,
+      );
+      const refusal = want.admitWithManifest as { refuse: string };
+      expect((err as ImportRefusedError).code).toBe(IMPORT_REFUSED_CODE[refusal.refuse]);
+      expect((await liveSnapshot()).bytes.equals(before.bytes)).toBe(true);
+    });
+  }
+
+  test('a pack whose manifest claims a newer floor is refused before it is unpacked', async () => {
+    await getServerDb();
+    const staging = await stagingNow();
+    const built = await buildPack({
+      dbBytes: new Uint8Array(Buffer.from('never unpacked')),
+      attachmentFiles: [],
+      meta: {
+        appVersion: 'test',
+        schemaVersion: '2027-01-10T00:00:00Z',
+        minReaderVersion: '2027-01-10T00:00:00Z',
+        packFormatVersion: '2',
+        exportedAt: '2026-12-15T00:00:00Z',
+        rowCounts: {},
+      },
+    });
+    const err = await importPackBytes(built.bytes).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect((err as ImportRefusedError).code).toBe('error.importRefused.needsNewerApp');
+    expect(await stagingLeftovers(staging)).toEqual([]);
+  });
+
+  test('a restore of a backup this build can\'t read is refused the same way', async () => {
+    await getServerDb();
+    const name = 'finch-2026-12-01T00-00-00Z.sqlite3.bak';
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), path.join(dir, name));
+    const before = await liveSnapshot();
+    const err = await restoreBackup(name).then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect((err as ImportRefusedError).code).toBe('error.importRefused.needsNewerApp');
+    expect((await liveSnapshot()).bytes.equals(before.bytes)).toBe(true);
+    expect((await listBackups()).map((b) => b.name)).toEqual([name]);
+  });
+});
+
+describe('the staged copy', () => {
+  test('the checksum is checked on the file as exported, before any upgrade', async () => {
+    // An export of a file whose upgrade will change its rows: the frozen
+    // list's own stamp writes db_metadata, and applySchema adds objects. A
+    // checksum taken after the upgrade would refuse every healthy file.
+    await getServerDb();
+    const { bytes } = await exportDbBytes();
+    _resetServerDbForTests();
+    await fs.rm(dir, { recursive: true, force: true });
+    await fs.mkdir(dir, { recursive: true });
+    await expect(importDbBytes(bytes)).resolves.toMatchObject({ ok: true });
+  });
+
+  test('an import whose rows are only in the staged -wal goes live with every row', async () => {
+    // No metadata row: the staged upgrade inserts it, in WAL mode, so until a
+    // checkpoint it is only in the staged file's -wal.
+    await getServerDb();
+    await importDbBytes(await fixtureBytes('no-metadata.sqlite3'));
+    // The main file alone, without any sidecar: everything must be in it.
+    const alone = path.join(dir, 'alone.sqlite3');
+    await fs.copyFile(live(), alone);
+    // Read-write: Apple's SQLite can't open a WAL file with no sidecars read-only.
+    const db = new Database(alone);
+    try {
+      expect(db.prepare('SELECT app_name FROM db_metadata WHERE id = 1').get()).toEqual({ app_name: 'finch' });
+    } finally {
+      db.close();
+    }
+  });
+
+  test('nothing is left beside the live file but the ledger itself', async () => {
+    await getServerDb();
+    const { bytes } = await exportPackBytes();
+    await importPackBytes(bytes);
+    const names = (await fs.readdir(dir)).filter((n) => !n.endsWith('.bak'));
+    expect(names.sort()).toEqual(['attachments', 'finch.sqlite3']);
+  });
+
+  test('leftovers of a swap that stopped before touching anything live are cleared by the next one', async () => {
+    await getServerDb();
+    await fs.writeFile(`${live()}.incoming`, 'half a copy');
+    await fs.mkdir(path.join(dir, 'attachments.incoming'), { recursive: true });
+    await fs.mkdir(path.join(dir, 'attachments.old'), { recursive: true });
+    const { bytes } = await exportPackBytes();
+    await importPackBytes(bytes);
+    for (const n of ['finch.sqlite3.incoming', 'attachments.incoming', 'attachments.old']) {
+      expect(existsSync(path.join(dir, n))).toBe(false);
+    }
+  });
+});
+
+describe('a refused live ledger is kept before it is replaced', () => {
+  const RECEIPT = { rel: 'attachments/e-1/att-1.jpg', bytes: Buffer.from('a receipt of the refused ledger') };
+
+  async function refusedLiveWithReceipt(): Promise<Buffer> {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    const abs = path.join(dir, ...RECEIPT.rel.split('/'));
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await fs.writeFile(abs, RECEIPT.bytes);
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    return fs.readFile(live());
+  }
+
+  /** The one `.kept.` copy holds `original`'s rows and the receipt, as they
+   *  were; and no ordinary backup was taken of the refused ledger. */
+  async function expectKeptCopyOf(original: Buffer, otherBackups: string[] = []): Promise<void> {
+    const backups = await listBackups();
+    expect(backups.filter((b) => !b.kept).map((b) => b.name)).toEqual(otherBackups);
+    const keptCopies = backups.filter((b) => b.kept);
+    expect(keptCopies).toHaveLength(1);
+    const [kept] = keptCopies;
+    expect(kept.name).toMatch(/^finch-\d{4}-\d{2}-\d{2}T\d{2}-\d{2}-\d{2}Z(-\d+)?\.kept\.finch\.bak$/);
+
+    const parsed = await parsePack(new Uint8Array(await fs.readFile(kept.path)));
+    // As-is: no claim about versions, and a format old builds refuse (§1.5, §1.6).
+    expect(parsed.manifest.pack_format_version).toBe('2');
+    expect(parsed.manifest.schema_version).toBe('unknown');
+    expect(parsed.manifest.min_reader_version).toBeUndefined();
+    const out = path.join(dir, 'kept-extracted');
+    const extracted = await extractPack(parsed, out);
+    expect(await probe(extracted.dbPath, 'import')).toEqual(
+      expected.databases['frozen-plus-one.sqlite3'].probe,
+    );
+    // The same rows as the file it was kept from.
+    const orig = path.join(dir, 'orig.sqlite3');
+    await fs.writeFile(orig, original);
+    expect(dump(extracted.dbPath)).toEqual(dump(orig));
+    const receipt = await fs.readFile(path.join(out, ...RECEIPT.rel.split('/')));
+    expect(receipt.equals(RECEIPT.bytes)).toBe(true);
+    await fs.rm(out, { recursive: true, force: true });
+  }
+
+  function dump(file: string): unknown {
+    const db = new Database(file, { readonly: true });
+    try {
+      return {
+        meta: db.prepare('SELECT * FROM db_metadata').all(),
+        objects: db.prepare("SELECT type, name FROM sqlite_master ORDER BY type, name").all(),
+      };
+    } finally {
+      db.close();
+    }
+  }
+
+  test('an import keeps a .kept. copy as it was, then replaces the ledger', async () => {
+    const original = await refusedLiveWithReceipt();
+    const result = await importDbBytes(await ledgerBytes('Imported'));
+    expect(result.backupPath).toMatch(/\.kept\.finch\.bak$/);
+    await expectKeptCopyOf(original);
+    const state = await readState();
+    expect(state.ledgers.every((l) => l.name === 'Imported')).toBe(true);
+  });
+
+  test('a pack import does the same, and the kept copy holds the receipts the pack replaces', async () => {
+    const original = await refusedLiveWithReceipt();
+    await importPackBytes(await packOf(await ledgerBytes('Imported')));
+    await expectKeptCopyOf(original);
+    expect(existsSync(path.join(dir, ...RECEIPT.rel.split('/')))).toBe(false);
+  });
+
+  test('a restore does the same', async () => {
+    const original = await refusedLiveWithReceipt();
+    const name = 'finch-2026-12-01T00-00-00Z.finch.bak';
+    await fs.writeFile(path.join(dir, name), await packOf(await ledgerBytes('Restored')));
+    await fs.utimes(path.join(dir, name), new Date('2026-12-01'), new Date('2026-12-01'));
+    await restoreBackup(name);
+    await expectKeptCopyOf(original, [name]);
+    const state = await readState();
+    expect(state.ledgers.every((l) => l.name === 'Restored')).toBe(true);
+  });
+
+  test('a refused WAL ledger with rows only in its -wal: the kept copy has them, and the main file is unchanged', async () => {
+    // A too-new web ledger whose server stopped before a checkpoint: its newest
+    // rows are only in the -wal. Copied while the writer still holds them.
+    const src = path.join(dir, 'src.sqlite3');
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    const writer = new Database(src);
+    writer.exec('PRAGMA journal_mode = WAL');
+    writer.exec('PRAGMA wal_autocheckpoint = 0');
+    writer.exec("CREATE TABLE only_in_wal (v TEXT); INSERT INTO only_in_wal VALUES ('newest')");
+    for (const sfx of ['', '-wal', '-shm']) await fs.copyFile(src + sfx, live() + sfx);
+    writer.close();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+
+    await importDbBytes(await ledgerBytes('Imported'));
+
+    const [kept] = await listBackups();
+    const extracted = await extractPack(
+      await parsePack(new Uint8Array(await fs.readFile(kept.path))),
+      path.join(dir, 'kept-extracted'),
+    );
+    const db = new Database(extracted.dbPath);
+    try {
+      expect(db.prepare('SELECT v FROM only_in_wal').all()).toEqual([{ v: 'newest' }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('a refused import keeps nothing and changes nothing', async () => {
+    const original = await refusedLiveWithReceipt();
+    await expect(importDbBytes(await fixtureBytes('frozen-plus-one.sqlite3'))).rejects.toBeInstanceOf(
+      ImportRefusedError,
+    );
+    expect(await listBackups()).toEqual([]);
+    expect((await fs.readFile(live())).equals(original)).toBe(true);
+  });
+
+  test('two in the same second keep two copies', async () => {
+    await refusedLiveWithReceipt();
+    await importDbBytes(await ledgerBytes('A'));
+    // The ledger is now admitted; make it refused again and replace it once more.
+    _resetServerDbForTests();
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await importDbBytes(await ledgerBytes('B'));
+    const kept = (await listBackups()).filter((b) => b.kept);
+    expect(kept.length).toBe(2);
+    expect(new Set(kept.map((k) => k.name)).size).toBe(2);
+  });
+});
+
+describe('export of a refused ledger is as-is', () => {
+  test('a pack: format 2, no version claims, the database as it is, and the live file untouched', async () => {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const before = await liveSnapshot();
+    const { bytes, filename } = await exportPackBytes();
+    expect(filename).toMatch(/\.finch$/);
+    const parsed = await parsePack(bytes);
+    expect(parsed.manifest.pack_format_version).toBe('2');
+    expect(parsed.manifest.schema_version).toBe('unknown');
+    expect(parsed.manifest.min_reader_version).toBeUndefined();
+    const extracted = await extractPack(parsed, path.join(dir, 'x'));
+    expect(await probe(extracted.dbPath, 'import')).toEqual(expected.databases['frozen-plus-one.sqlite3'].probe);
+    expect(await liveSnapshot()).toEqual(before);
+  });
+
+  test('a WAL ledger with no sidecars, and one with rows only in its -wal: the main file is never written', async () => {
+    const src = path.join(dir, 'src.sqlite3');
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    const writer = new Database(src);
+    writer.exec('PRAGMA journal_mode = WAL');
+    writer.exec('PRAGMA wal_autocheckpoint = 0');
+    writer.exec("CREATE TABLE only_in_wal (v TEXT); INSERT INTO only_in_wal VALUES ('newest')");
+    for (const sfx of ['', '-wal', '-shm']) await fs.copyFile(src + sfx, live() + sfx);
+    writer.close();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const mainBefore = await fs.readFile(live());
+    const { bytes } = await exportPackBytes();
+    expect((await fs.readFile(live())).equals(mainBefore)).toBe(true);
+    const extracted = await extractPack(await parsePack(bytes), path.join(dir, 'x'));
+    const db = new Database(extracted.dbPath);
+    try {
+      expect(db.prepare('SELECT v FROM only_in_wal').all()).toEqual([{ v: 'newest' }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('a bare database: the file as it is, unstamped', async () => {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const before = await liveSnapshot();
+    const { bytes } = await exportDbBytes();
+    const out = path.join(dir, 'out.sqlite3');
+    await fs.writeFile(out, bytes);
+    expect(await probe(out, 'import')).toEqual(expected.databases['frozen-plus-one.sqlite3'].probe);
+    const db = new Database(out, { readonly: true });
+    try {
+      expect(db.prepare('SELECT exported_at, checksum FROM db_metadata').get()).toEqual({
+        exported_at: null,
+        checksum: null,
+      });
+    } finally {
+      db.close();
+    }
+    expect(await liveSnapshot()).toEqual(before);
+  });
+});

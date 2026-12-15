@@ -1,0 +1,95 @@
+// What the user is told when finch won't open or import a ledger
+// (plans/2026-12-15-contract-and-versions-design.md §2.3, §2.4). Each refusal
+// is an I18nError: its code is the message key in messages/*.json, its English
+// fallback is the same sentence, and `status` is the HTTP status the API
+// answers with (lib/api-error.ts). Every sentence says that nothing in the
+// ledger has been changed, because nothing has.
+
+import { I18nError } from '@/lib/i18n-error';
+import type { Admission, Probe } from './version-probe';
+
+/** The refusals `admit` can give (version-probe.ts). */
+export type RefusalReason = Exclude<Admission, { admit: true }>['refuse'];
+
+/** English text for each code; messages/en.json carries the same sentences. */
+export const REFUSAL_ENGLISH = {
+  'error.ledgerRefused.needsNewerApp':
+    'This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.',
+  'error.ledgerRefused.unreadable':
+    "finch can't read this ledger safely, so it hasn't opened it. Nothing in it has been changed.",
+  'error.ledgerRefused.predatesDoubleEntry':
+    "This ledger is from an early version of finch that this version can't open. Nothing in it has been changed.",
+  'error.ledgerBusy': 'finch is busy with this ledger. Try again in a moment. Nothing in it has been changed.',
+  'error.importRefused.needsNewerApp':
+    "This backup was saved by a newer version of finch. Update finch to import it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+  'error.importRefused.noLedger':
+    "This file has no ledger in it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+  'error.importRefused.unreadable':
+    "finch can't read the ledger in this file safely, so it hasn't imported it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+  'error.importRefused.predatesDoubleEntry':
+    "This backup is from an early version of finch that this version can't import. Your ledger hasn't been replaced. Nothing in it has been changed.",
+  'error.importRefused.busy':
+    "finch is busy with this ledger. Try again in a moment. Your ledger hasn't been replaced. Nothing in it has been changed.",
+} as const;
+
+export type RefusalCode = keyof typeof REFUSAL_ENGLISH;
+
+/** The live ledger can't be read safely by this build, so it isn't opened.
+ *  Cached by getServerDb until an import or restore replaces the file. */
+export class LedgerRefusedError extends I18nError {
+  readonly status = 409;
+  readonly reason: Exclude<RefusalReason, 'noLedger' | 'busy'>;
+  /** What the probe found: an as-is export picks its pack format from it. */
+  readonly probe: Probe;
+  constructor(reason: LedgerRefusedError['reason'], probe: Probe, floor?: string) {
+    const code: RefusalCode =
+      reason === 'needsNewerApp'
+        ? 'error.ledgerRefused.needsNewerApp'
+        : reason === 'predatesDoubleEntry'
+          ? 'error.ledgerRefused.predatesDoubleEntry'
+          : 'error.ledgerRefused.unreadable';
+    super(code, floor ? { floor } : {}, REFUSAL_ENGLISH[code]);
+    this.name = 'LedgerRefusedError';
+    this.reason = reason;
+    this.probe = probe;
+  }
+}
+
+/** Another connection held the live file past the probe's busy timeout. Not
+ *  cached: the next request tries again. */
+export class LedgerBusyError extends I18nError {
+  readonly status = 503;
+  constructor() {
+    super('error.ledgerBusy', {}, REFUSAL_ENGLISH['error.ledgerBusy']);
+    this.name = 'LedgerBusyError';
+  }
+}
+
+/** A file offered for import or restore that this build won't take. The live
+ *  ledger is left as it was, and the staged copy is deleted. */
+export class ImportRefusedError extends I18nError {
+  readonly status = 400;
+  readonly reason: RefusalReason;
+  constructor(reason: RefusalReason, floor?: string) {
+    const code: RefusalCode =
+      reason === 'unreadableVersion' ? 'error.importRefused.unreadable' : `error.importRefused.${reason}`;
+    super(code, floor ? { floor } : {}, REFUSAL_ENGLISH[code]);
+    this.name = 'ImportRefusedError';
+    this.reason = reason;
+  }
+}
+
+/** The error for a live file `admit` refused. */
+export function liveRefusal(p: Probe, a: Exclude<Admission, { admit: true }>): LedgerRefusedError | LedgerBusyError {
+  if (a.refuse === 'busy') return new LedgerBusyError();
+  if (a.refuse === 'needsNewerApp') return new LedgerRefusedError('needsNewerApp', p, a.floor);
+  if (a.refuse === 'predatesDoubleEntry') return new LedgerRefusedError('predatesDoubleEntry', p);
+  // noLedger is never a live answer (a missing or empty live file is Fresh);
+  // unreadableVersion covers every Malformed reason.
+  return new LedgerRefusedError('unreadableVersion', p);
+}
+
+/** The error for an import `admit` refused. */
+export function importRefusal(a: Exclude<Admission, { admit: true }>): ImportRefusedError {
+  return new ImportRefusedError(a.refuse, a.refuse === 'needsNewerApp' ? a.floor : undefined);
+}

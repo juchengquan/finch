@@ -4,6 +4,7 @@ import { Readable } from 'node:stream';
 import { withDb } from '@/lib/db/core/server';
 import { getAttachmentFile } from '@/lib/db/domain/attachments/queries';
 import { resolveAttachmentPath } from '@/lib/db/core/paths';
+import { ledgerUnavailableResponse } from '@/lib/api-error';
 
 // Serve route for receipt attachments. RECEIPT_PHOTOS_PLAN §5.2.
 //
@@ -75,6 +76,8 @@ export async function GET(
       },
     });
   } catch (err) {
+    const unavailable = ledgerUnavailableResponse(err);
+    if (unavailable) return unavailable;
     console.error('GET /api/attachments/[id] failed', err);
     return new Response('Server error', { status: 500 });
   }

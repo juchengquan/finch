@@ -5,7 +5,7 @@ import path from 'node:path';
 import JSZip from 'jszip';
 import { importPackBytes, readState, _resetServerDbForTests } from './core/server';
 import { seededDb } from './core/test-utils';
-import { SCHEMA_VERSION } from './core/schema';
+import { SCHEMA_VERSION, migrate } from './core/schema';
 import {
   PACK_DB_FILENAME,
   PACK_FORMAT_VERSION,
@@ -56,6 +56,9 @@ async function seededDbBytes(): Promise<Uint8Array> {
   const { exec, driver, close } = await seededDb();
   try {
     await exec(`UPDATE ledgers SET name = '${MARKER}'`);
+    // The metadata row every ledger has. Without it an import replays every
+    // frozen step on today's shape, and the audit of the upgraded copy fails.
+    await migrate(exec, { fresh: true });
     driver.prepare('VACUUM INTO ?').run(file);
     return new Uint8Array(await fs.readFile(file));
   } finally {

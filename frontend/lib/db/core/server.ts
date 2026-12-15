@@ -9,6 +9,9 @@ import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
+import { probe, admit, packFormatFor, withReadOnly, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
+import { LedgerRefusedError, liveRefusal } from './refusal';
+import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 
 // The authoritative database: a single file-backed SQLite connection held by
@@ -46,43 +49,58 @@ interface ServerDb {
   file: string;
 }
 
-/** A finch database created before the double-entry cutover has a `categories`
- *  table that lacks the equity `system` marker column. The canonical schema's
- *  `idx_cat_system` index references that column, so applySchema would otherwise
- *  fail deep inside `exec(SCHEMA)` with the opaque "no such column: system" —
- *  500-ing every read/write. Such files can't be carried forward: the
- *  transactions→entries data-move was intentionally not retained (pre-release;
- *  no legacy databases preserved — see the MIGRATIONS note in schema.ts). Detect
- *  the shape up front and surface the remedy instead of the opaque failure. */
-export async function assertCarryForwardable(exec: Exec, dbPath: string): Promise<void> {
-  const hasCategories =
-    (await exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'categories'`)).length > 0;
-  if (!hasCategories) return; // brand-new file — applySchema will create it
-  const cols = await exec('PRAGMA table_info(categories)');
-  if (cols.some((c) => String(c.name) === 'system')) return; // already on the DE schema
-  throw new Error(
-    `This finch database predates the double-entry migration (its "categories" table has ` +
-      `no "system" column) and cannot be carried forward — the transactions→entries data-move ` +
-      `was intentionally not retained (pre-release; no legacy databases preserved). Delete the ` +
-      `database file to recreate a fresh one:\n  rm "${dbPath}"*`,
-  );
+// The process's one live connection, the swap in progress, and the lock every
+// use of the connection takes. They live on globalThis, not in this module:
+// under Next dev a module reload makes a second copy of this file, and two
+// copies would mean two live connections, so "close every connection" before
+// a swap couldn't be true (plans/2026-12-15-contract-and-versions-design.md
+// §2.2.1 item 5).
+interface ProcessDb {
+  /** The open (or opening) live ledger, or the refusal that keeps it closed. */
+  db: Promise<ServerDb> | null;
+  /** Set while an import/restore has closed the live connection and is
+   *  replacing the file on disk. A getServerDb() call in that window must not
+   *  reopen the OLD file: the rename would then swap the file out from under
+   *  that connection, every later write would land in a deleted inode, and its
+   *  WAL would be paired with the new file on the next open (corruption,
+   *  observed). */
+  swap: Promise<void> | null;
+  writeChain: Promise<unknown>;
 }
+const PROCESS_DB = Symbol.for('finch.db.process');
+const proc: ProcessDb = ((globalThis as Record<symbol, unknown>)[PROCESS_DB] ??= {
+  db: null,
+  swap: null,
+  writeChain: Promise.resolve(),
+} satisfies ProcessDb) as ProcessDb;
 
-let _db: Promise<ServerDb> | null = null;
+let probeBusyTimeoutMs = PROBE_BUSY_TIMEOUT_MS;
+
+/** Test-only: how long the live probe waits on another connection's lock.
+ *  Returns a teardown that restores the default. */
+export function _setProbeBusyTimeoutForTests(ms: number): () => void {
+  const prev = probeBusyTimeoutMs;
+  probeBusyTimeoutMs = ms;
+  return () => {
+    probeBusyTimeoutMs = prev;
+  };
+}
 
 async function open(): Promise<ServerDb> {
   const { dir, full } = dbFile();
   await fs.mkdir(dir, { recursive: true });
-  const isFresh = !existsSync(full);
+
+  // Before anything writes to the file, not even the pragma bootstrap (its
+  // journal_mode = WAL writes the header): can this build read it correctly?
+  // A file it can't is refused and left exactly as it is (design §2.2, §2.3).
+  const found = await probe(full, 'live', { busyTimeoutMs: probeBusyTimeoutMs });
+  const admission = admit(found);
+  if ('refuse' in admission) throw liveRefusal(found, admission);
+  const isFresh = found.kind === 'fresh';
 
   const driver = await openDb(full);
   applyPragmaBootstrap(driver);
   const exec = execFor(driver);
-
-  // Reject pre-double-entry files before applySchema touches them — its
-  // idx_cat_system index would otherwise fail with an opaque "no such column:
-  // system" on a categories table that predates the equity `system` marker.
-  if (!isFresh) await assertCarryForwardable(exec, full);
 
   if (isFresh) {
     await applySchema(exec);
@@ -93,44 +111,45 @@ async function open(): Promise<ServerDb> {
     // and only then applies the canonical SCHEMA (its CREATE … IF NOT EXISTS
     // statements pick up objects added since the file was last opened). Never
     // the SCHEMA first: see migrate().
-    //
-    // PR-C-FOLLOWUPS NOTE: the pre-DE safety-net snapshot
-    // (`VACUUM INTO ${full}.pre-de.bak` when needsCutoverSnapshot) was removed
-    // alongside the 2026-06-14 MIGRATIONS cutover entry. The project is
-    // pre-release with no legacy databases to preserve, so the snapshot path
-    // is dead code. If a pre-DE database ever needs to be carried forward,
-    // reinstate the snapshot from git history at the DE PR C merge commit.
     await migrate(exec, { fresh: false });
   }
 
   return { exec, driver, file: full };
 }
 
-// Set while an import/restore has closed the live connection and is replacing
-// the file on disk. A getServerDb() call in that window must not reopen the
-// OLD file: the rename would then swap the file out from under that
-// connection, every later write would land in a deleted inode, and its WAL
-// would be paired with the new file on the next open (corruption, observed).
-let _swap: Promise<void> | null = null;
-
 /** The shared server database, opened once per process.
  *
  *  App code should not call this directly — use `withDb` / `withWrite` /
  *  `readState`, which hold the process lock. There is ONE connection, so an
  *  unlocked read can run inside another request's open transaction (seeing
- *  uncommitted rows, or failing `VACUUM INTO`). */
+ *  uncommitted rows, or failing `VACUUM INTO`).
+ *
+ *  Rejects with a LedgerRefusedError when this build can't read the live file
+ *  correctly. That answer is kept until an import or restore replaces the
+ *  file; any other failure (busy, a failed upgrade) is retried by the next
+ *  call. */
 export function getServerDb(): Promise<ServerDb> {
-  if (_swap) return _swap.then(getServerDb, getServerDb);
-  if (!_db) {
+  if (proc.swap) return proc.swap.then(getServerDb, getServerDb);
+  if (!proc.db) {
     const opening = open();
-    _db = opening;
-    // Don't cache a failed open for the life of the process — let the next
-    // call retry (e.g. after the user restores a good backup).
-    opening.catch(() => {
-      if (_db === opening) _db = null;
+    proc.db = opening;
+    opening.catch((err: unknown) => {
+      if (proc.db === opening && !(err instanceof LedgerRefusedError)) proc.db = null;
     });
   }
-  return _db;
+  return proc.db;
+}
+
+/** The refusal that keeps the live ledger closed, or null when it opens.
+ *  Other open failures propagate. Caller holds the write-chain lock. */
+async function liveRefusalLocked(): Promise<LedgerRefusedError | null> {
+  try {
+    await getServerDb();
+    return null;
+  } catch (err) {
+    if (err instanceof LedgerRefusedError) return err;
+    throw err;
+  }
 }
 
 /** Close the live connection, run `fn` (which replaces the file on disk), and
@@ -138,7 +157,7 @@ export function getServerDb(): Promise<ServerDb> {
  *  the write-chain lock. */
 async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
   let release!: () => void;
-  _swap = new Promise<void>((resolve) => (release = resolve));
+  proc.swap = new Promise<void>((resolve) => (release = resolve));
   try {
     // Close the live connection so the OS file lock + WAL sidecars are
     // released BEFORE we touch the file. Otherwise the rename could leave the
@@ -146,7 +165,7 @@ async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
     await closeLiveDb();
     return await fn();
   } finally {
-    _swap = null;
+    proc.swap = null;
     release();
   }
 }
@@ -154,10 +173,10 @@ async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
 /** Test-only: drop the cached connection so the next getServerDb() reopens
  *  against (possibly-changed) FINCH_DB_DIR. Never call from app code. */
 export function _resetServerDbForTests(): void {
-  if (_db) {
-    _db.then((d) => d.driver.close()).catch(() => {});
+  if (proc.db) {
+    proc.db.then((d) => d.driver.close()).catch(() => {});
   }
-  _db = null;
+  proc.db = null;
 }
 
 // ---------------------------------------------------------------------------
@@ -231,9 +250,9 @@ registerShutdownCheckpoint();
  *  cached promise. Used by import/restore before file-swapping, and by the
  *  shutdown hook above. */
 async function closeLiveDb(): Promise<void> {
-  if (!_db) return;
-  const cached = _db;
-  _db = null;
+  if (!proc.db) return;
+  const cached = proc.db;
+  proc.db = null;
   try {
     const d = await cached;
     try {
@@ -243,7 +262,7 @@ async function closeLiveDb(): Promise<void> {
     }
     d.driver.close();
   } catch {
-    /* opening failed earlier — nothing live to close */
+    /* opening failed or was refused — nothing live to close */
   }
 }
 
@@ -254,10 +273,9 @@ async function closeLiveDb(): Promise<void> {
 // transaction", or reopen the file mid-import. Single-process by design;
 // multi-worker is out of scope. Never call serialize() from inside a
 // serialized function — it would wait on itself.
-let _writeChain: Promise<unknown> = Promise.resolve();
 function serialize<T>(fn: () => Promise<T>): Promise<T> {
-  const next = _writeChain.then(fn, fn);
-  _writeChain = next.catch(() => {});
+  const next = proc.writeChain.then(fn, fn);
+  proc.writeChain = next.catch(() => {});
   return next;
 }
 
@@ -267,272 +285,86 @@ export function withDb<T>(fn: (db: ServerDb) => Promise<T>): Promise<T> {
   return serialize(async () => fn(await getServerDb()));
 }
 
-export interface ImportValidation {
-  ok: boolean;
-  reason?: string;
-  metadata?: import('@/lib/db/domain/_app/metadata.types').DbMetadata;
-}
-
-/**
- * Open the candidate DB bytes in a throwaway connection and run the semantic
- * audit. Throws on any problem so the caller aborts the import BEFORE the
- * live DB is touched. The byte-level checksum (`validateImportBytes`) only
- * proves the file matches what was stamped; this hook proves the postings
- * are double-entry sound.
- *
- * Implementation: write to a tempfile (better-sqlite3 / bun:sqlite both open
- * by path, not buffer), open via the cross-runtime driver, audit, close,
- * delete. We can't audit via the live `exec` because the swap hasn't happened
- * yet — the live DB still points at the *current* file.
- */
-async function assertImportAuditClean(bytes: Uint8Array): Promise<void> {
-  const tmp = path.join(
-    os.tmpdir(),
-    `finch-import-audit-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`,
-  );
-  await fs.writeFile(tmp, Buffer.from(bytes));
-  const driver = await openDb(tmp);
-  try {
-    const exec = execFor(driver);
-    const { auditLedger } = await import('./entries');
-    const problems = await auditLedger(exec);
-    if (problems.length > 0) {
-      const top = problems
-        .slice(0, 5)
-        .map((p) => `${p.code}${p.entryId ? `:${p.entryId}` : ''}`)
-        .join(', ');
-      throw new Error(
-        `Audit failed on imported DB (${problems.length} problem${problems.length === 1 ? '' : 's'}: ${top}${problems.length > 5 ? ', …' : ''})`,
-      );
-    }
-  } finally {
-    driver.close();
-    await fs.unlink(tmp).catch(() => {});
-    await removeSidecars(tmp).catch(() => {});
-  }
-}
-
-/**
- * Validate a candidate DB file in isolation (no swap). Returns ok + metadata
- * when the file passes every check, otherwise ok=false with a human-readable
- * reason. Checks, in order:
- *   - SQLite magic header
- *   - db_metadata.app_name = 'finch'
- *   - schema_version <= SCHEMA_VERSION (older is fine; newer rejects)
- *   - canonical tables exist
- *   - PRAGMA foreign_key_check passes
- *   - recorded checksum matches a freshly-computed one (catches tampering /
- *     truncation; only when a checksum was stamped)
- *
- * Implementation: writes the bytes to a tmp file (better-sqlite3 opens by
- * path, not by buffer) and opens it with the same driver the live DB uses.
- */
-export async function validateImportBytes(bytes: Uint8Array): Promise<ImportValidation> {
-  const header = Buffer.from(bytes.subarray(0, 15)).toString('latin1');
-  if (bytes.length < 16 || header !== 'SQLite format 3' || bytes[15] !== 0) {
-    return { ok: false, reason: "This doesn't look like a SQLite file." };
-  }
-  const probeFile = path.join(os.tmpdir(), `finch-probe-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`);
-  await fs.writeFile(probeFile, Buffer.from(bytes));
-  const probe = await openDb(probeFile);
-  try {
-    applyPragmaBootstrap(probe);
-    const exec = execFor(probe);
-
-    // No SCHEMA ahead of the migrations (see migrate()): a file without a
-    // metadata row is migrated, which applies the SCHEMA after the frozen list.
-    const { readMetadata } = await import('../queries/metadata');
-    let meta = await readMetadata(exec);
-    if (!meta) {
-      // Pre-bootstrap file: run migrate to populate metadata, then re-read.
-      await migrate(exec, { fresh: false });
-      meta = await readMetadata(exec);
-    }
-    if (!meta) return { ok: false, reason: 'Could not read database metadata.' };
-    if (meta.appName !== 'finch') {
-      return { ok: false, reason: "This doesn't look like a Finch export." };
-    }
-    const { SCHEMA_VERSION } = await import('./schema');
-    if (meta.schemaVersion > SCHEMA_VERSION) {
-      return { ok: false, reason: `This backup is from a newer Finch (schema ${meta.schemaVersion}).` };
-    }
-
-    const requiredTables = ['ledgers', 'accounts', 'categories', 'entries', 'postings'];
-    for (const t of requiredTables) {
-      const info = await exec(`PRAGMA table_info(${t})`);
-      if (info.length === 0) return { ok: false, reason: `Required table missing: ${t}` };
-    }
-
-    const fkRows = await exec('PRAGMA foreign_key_check');
-    if (fkRows.length > 0) return { ok: false, reason: 'Foreign-key check failed after migration.' };
-
-    if (meta.checksum) {
-      const fresh = await computeChecksum(exec);
-      if (fresh !== meta.checksum) {
-        return { ok: false, reason: 'Checksum mismatch — file may be corrupted or tampered with.' };
-      }
-    }
-
-    return { ok: true, metadata: meta };
-  } finally {
-    probe.close();
-    await fs.unlink(probeFile).catch(() => {});
-    await removeSidecars(probeFile).catch(() => {});
-  }
-}
-
 function importMaxMb(): number {
   const v = Number(process.env.FINCH_IMPORT_MAX_MB);
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 50;
 }
 
-export interface ImportResult {
-  ok: true;
-  metadata: import('@/lib/db/domain/_app/metadata.types').DbMetadata;
-  backupPath: string;
-}
-
-// Inner swap — assumes the caller already holds the write-chain mutex.
-async function importDbBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
+function assertUnderCap(bytes: Uint8Array): void {
   const cap = importMaxMb();
   if (bytes.byteLength > cap * 1024 * 1024) {
     throw new Error(`Upload too large (max ${cap} MB).`);
   }
-  const v = await validateImportBytes(bytes);
-  if (!v.ok) throw new Error(v.reason ?? 'Invalid file');
+}
 
-  // DE §3.3: semantic-integrity check on the swap candidate before any
-  // destructive operation. Open a throwaway driver over the incoming bytes,
-  // run auditLedger, abort on any problem so the live DB stays untouched.
-  await assertImportAuditClean(bytes);
-
-  const backup = await autoBackupLocked({ force: true }); // always snapshot — even if auto-backup is off
-  const { full } = dbFile();
-
-  await swapLiveFile(async () => {
-    await removeSidecars(full);
-    const incoming = `${full}.incoming`;
-    try {
-      await fs.writeFile(incoming, Buffer.from(bytes));
-      await fs.rename(incoming, full);
-    } catch (err) {
-      await fs.unlink(incoming).catch(() => {});
-      throw err;
-    }
-  });
-  // _db is null after the swap; the next getServerDb() reopens the new file.
-  return { ok: true, metadata: v.metadata!, backupPath: backup.path };
+export interface ImportResult {
+  ok: true;
+  metadata: import('@/lib/db/domain/_app/metadata.types').DbMetadata;
+  /** The snapshot of the ledger it replaced: a backup, or a `.kept.` copy
+   *  when that ledger was one this build had refused. */
+  backupPath: string;
 }
 
 /**
- * Atomically replace the live DB with `bytes`. autoBackup() runs first so
- * the previous state is recoverable. Validation, backup, and swap are
- * serialized via the write-chain mutex.
+ * Import the staged file (design §2.2): check and upgrade it where it is
+ * (validateStagedFile), keep the ledger it replaces, then swap it in.
+ * Assumes the caller holds the write-chain lock, and removes the staging
+ * folder itself afterwards, whatever happens.
+ */
+async function importStagedLocked(
+  stagedDb: string,
+  stagedAttachments: string | null,
+  manifest?: import('./pack').PackManifest,
+): Promise<ImportResult> {
+  const metadata = await validateStagedFile(stagedDb, manifest);
+  // The snapshot: a ledger this build refused is kept as it is, never opened
+  // to be backed up; any other gets the usual forced backup.
+  const refusal = await liveRefusalLocked();
+  const backupPath = refusal ? await keepAsIsCopyLocked(refusal) : (await autoBackupLocked({ force: true })).path;
+  await swapInStaged(stagedDb, stagedAttachments);
+  // The live connection is closed (or never opened); the next getServerDb()
+  // probes and opens the new file.
+  return { ok: true, metadata, backupPath };
+}
+
+// Inner import — assumes the caller already holds the write-chain mutex.
+async function importDbBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
+  assertUnderCap(bytes);
+  const stagingDir = await makeStagingDir();
+  try {
+    const staged = path.join(stagingDir, STAGED_DB);
+    await fs.writeFile(staged, Buffer.from(bytes));
+    return await importStagedLocked(staged, null);
+  } finally {
+    await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/**
+ * Replace the live DB with a bare database file. The ledger it replaces is
+ * kept first, and the import is checked and upgraded on a staged copy before
+ * the swap; all of it runs under the write-chain mutex.
  */
 export function importDbBytes(bytes: Uint8Array): Promise<ImportResult> {
   return serialize(() => importDbBytesLocked(bytes));
 }
 
-// Inner pack-swap — assumes the caller already holds the write-chain mutex.
-// PACK_FORMAT_PLAN §5: parse + extract pack to a staging dir (validates the
-// manifest + every per-file sha256), validate the extracted DB via the
-// existing path, autoBackup the live DB, then atomically swap both the
-// DB and the attachments folder.
+// Inner pack import — assumes the caller already holds the write-chain mutex.
+// PACK_FORMAT_PLAN §5: parse, refuse early on the manifest's claim, extract to
+// the staging folder (which verifies the DB + every attachment sha256), then
+// the same staged import, swapping in the receipts too.
 async function importPackBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
-  const cap = importMaxMb();
-  if (bytes.byteLength > cap * 1024 * 1024) {
-    throw new Error(`Upload too large (max ${cap} MB).`);
-  }
-
+  assertUnderCap(bytes);
   const { parsePack, extractPack } = await import('./pack');
-
-  // Validate the pack format + extract to a staging dir. extractPack
-  // verifies the DB + every attachment sha256.
   const parsed = await parsePack(bytes);
-  const stagingDir = path.join(
-    os.tmpdir(),
-    `finch-pack-import-${Date.now()}-${Math.random().toString(36).slice(2)}`,
-  );
-  let extracted;
+  precheckManifest(parsed.manifest);
+  const stagingDir = await makeStagingDir();
   try {
-    extracted = await extractPack(parsed, stagingDir);
-  } catch (err) {
+    const extracted = await extractPack(parsed, stagingDir);
+    return await importStagedLocked(extracted.dbPath, extracted.attachmentsDir, parsed.manifest);
+  } finally {
     await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-    throw err;
   }
-
-  // Validate the EXTRACTED DB via the existing path (schema, FK, checksum).
-  const dbBytes = new Uint8Array(await fs.readFile(extracted.dbPath));
-  const v = await validateImportBytes(dbBytes);
-  if (!v.ok) {
-    await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-    throw new Error(v.reason ?? 'Invalid DB inside pack');
-  }
-
-  // DE §3.3: semantic-integrity check on the extracted DB before any
-  // destructive operation. (The pack's own checksum + per-file sha256 verify
-  // bytes; auditLedger verifies semantics.) Tear the staging tree down if the
-  // audit rejects — the function propagates the error after this block, so
-  // the cleanup must be here (the success path teardown further down is
-  // unreachable on throw).
-  try {
-    await assertImportAuditClean(dbBytes);
-  } catch (err) {
-    await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-    throw err;
-  }
-
-  // Snapshot the live DB so the swap is recoverable. (Attachments aren't
-  // backed up here — see the rotation below.)
-  const backup = await autoBackupLocked({ force: true });
-
-  const { dir, full } = dbFile();
-  const liveAttachments = path.join(dir, 'attachments');
-
-  const ts = fsSafeTimestamp();
-  const oldAttach = `${liveAttachments}.old-${ts}`;
-  let attachRotated = false;
-  const incoming = `${full}.incoming`;
-
-  // swapLiveFile closes the live connection first (same reason as
-  // importDbBytesLocked) and holds getServerDb() callers until we're done.
-  await swapLiveFile(async () => {
-    await removeSidecars(full);
-    try {
-      // 1) Stage the new DB bytes next to the live path, then rename in.
-      await fs.writeFile(incoming, Buffer.from(dbBytes));
-      await fs.rename(incoming, full);
-
-      // 2) Rotate the live attachments folder aside (if any), then move the
-      //    extracted one into place. extractPack always creates the
-      //    attachments dir even when empty, so the rename is uniform.
-      if (existsSync(liveAttachments)) {
-        await fs.rename(liveAttachments, oldAttach);
-        attachRotated = true;
-      }
-      await fs.rename(extracted.attachmentsDir, liveAttachments);
-    } catch (err) {
-      // Best-effort rollback. The DB is also recoverable via the autoBackup
-      // we took at the top of the function.
-      await fs.unlink(incoming).catch(() => {});
-      if (attachRotated) {
-        await fs.rm(liveAttachments, { recursive: true, force: true }).catch(() => {});
-        await fs.rename(oldAttach, liveAttachments).catch(() => {});
-      }
-      await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-      throw err;
-    }
-  });
-
-  // Successful swap — drop the rotated attachments folder. (Plan §5
-  // open question #3: "Keep N rotations or one? — one rotation only
-  // for v1, disk hygiene over fine-grained history.")
-  if (attachRotated) {
-    await fs.rm(oldAttach, { recursive: true, force: true }).catch(() => {});
-  }
-  await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
-
-  return { ok: true, metadata: v.metadata!, backupPath: backup.path };
 }
 
 /** Public entry point for `.finch` pack imports. Mirrors `importDbBytes`. */
@@ -540,10 +372,103 @@ export function importPackBytes(bytes: Uint8Array): Promise<ImportResult> {
   return serialize(() => importPackBytesLocked(bytes));
 }
 
+/** fsync a file, or a folder (best-effort: not every platform syncs one). */
+async function fsyncPath(p: string, isDir = false): Promise<void> {
+  try {
+    const fh = await fs.open(p, 'r');
+    try {
+      await fh.sync();
+    } finally {
+      await fh.close();
+    }
+  } catch (err) {
+    if (!isDir) throw err;
+  }
+}
+
+/** Copy a folder and fsync every file and folder in the copy. */
+async function copyTreeDurably(from: string, to: string): Promise<void> {
+  await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false });
+  const walk = async (d: string): Promise<void> => {
+    for (const e of await fs.readdir(d, { withFileTypes: true })) {
+      const p = path.join(d, e.name);
+      if (e.isDirectory()) await walk(p);
+      else await fsyncPath(p);
+    }
+    await fsyncPath(d, true);
+  };
+  await walk(to);
+}
+
+/**
+ * Swap the sealed, staged database (and, for a pack, its receipts) in for the
+ * live ones (design §2.2.1 item 4). Everything is copied onto the live
+ * folder's volume first, where a rename is atomic, before anything live is
+ * touched; the staging folder may be on another volume (EXDEV). Leftovers of
+ * a swap that stopped before touching anything live are cleared first.
+ *
+ * The completion marker (`finch.swap`) that lets open() settle a crash
+ * between the database rename and the receipts rename is not built yet: that
+ * window is as it was before this change.
+ */
+async function swapInStaged(stagedDb: string, stagedAttachments: string | null): Promise<void> {
+  const { dir, full } = dbFile();
+  const incoming = `${full}.incoming`;
+  const liveAttachments = path.join(dir, 'attachments');
+  const attachIncoming = `${liveAttachments}.incoming`;
+  const attachOld = `${liveAttachments}.old`;
+
+  await fs.rm(incoming, { force: true });
+  await fs.rm(attachIncoming, { recursive: true, force: true });
+  await fs.rm(attachOld, { recursive: true, force: true });
+
+  try {
+    if (stagedAttachments) await copyTreeDurably(stagedAttachments, attachIncoming);
+    await fs.copyFile(stagedDb, incoming);
+    await fsyncPath(incoming);
+    await fsyncPath(dir, true);
+  } catch (err) {
+    await fs.rm(incoming, { force: true }).catch(() => {});
+    await fs.rm(attachIncoming, { recursive: true, force: true }).catch(() => {});
+    throw err;
+  }
+
+  let attachRotated = false;
+  // swapLiveFile closes the live connection (checkpointing it) and holds
+  // getServerDb() callers until the files are in place.
+  await swapLiveFile(async () => {
+    try {
+      // Every sidecar of the old file goes: an old -wal or a stale -journal
+      // could be taken for the new file's (design §2.2.2).
+      await removeSidecars(full);
+      await fs.rename(incoming, full);
+      if (stagedAttachments) {
+        if (existsSync(liveAttachments)) {
+          await fs.rename(liveAttachments, attachOld);
+          attachRotated = true;
+        }
+        await fs.rename(attachIncoming, liveAttachments);
+      }
+      await fsyncPath(dir, true);
+    } catch (err) {
+      // Best-effort: put the old receipts back. The old database, if it was
+      // already replaced, is in the snapshot taken before the swap.
+      await fs.rm(incoming, { force: true }).catch(() => {});
+      if (attachRotated && !existsSync(liveAttachments)) {
+        await fs.rename(attachOld, liveAttachments).catch(() => {});
+      }
+      await fs.rm(attachIncoming, { recursive: true, force: true }).catch(() => {});
+      throw err;
+    }
+  });
+  await fs.rm(attachOld, { recursive: true, force: true }).catch(() => {});
+}
+
 /** Replace the live DB with the contents of a named backup file. Routes by
  *  magic bytes — `.finch.bak` (zip) goes through importPackBytesLocked
  *  (restores DB + attachments); legacy `.sqlite3.bak` (bare DB) goes through
- *  importDbBytesLocked. Files older than this PR remain restorable. */
+ *  importDbBytesLocked. Files older than this PR remain restorable, and so
+ *  are `.kept.` copies. */
 export function restoreBackup(name: string): Promise<ImportResult> {
   return serialize(async () => {
     const all = await listBackups();
@@ -603,10 +528,17 @@ const BACKUP_NEW_SUFFIX = '.finch.bak';
 const BACKUP_LEGACY_SUFFIX = '.sqlite3.bak';
 const BACKUP_PREFIX = 'finch-';
 
+/** Marks a copy kept of a ledger this build refused, before it was replaced:
+ *  `finch-<stamp>.kept.finch.bak` (design §2.3). Retention never deletes one,
+ *  and the backup throttle never counts one. */
+const KEPT_MARK = '.kept.';
+
 function isBackupName(name: string): boolean {
   if (!name.startsWith(BACKUP_PREFIX)) return false;
   return name.endsWith(BACKUP_NEW_SUFFIX) || name.endsWith(BACKUP_LEGACY_SUFFIX);
 }
+
+const isKeptName = (name: string) => name.includes(KEPT_MARK);
 
 function fsSafeTimestamp(d: Date = new Date()): string {
   // ISO 8601 with colons / dots swapped for filesystem-friendly chars; ends
@@ -619,6 +551,8 @@ export interface BackupEntry {
   name: string;
   size: number;
   createdAt: string;
+  /** A `.kept.` copy: listed and restorable, deleted only by hand. */
+  kept: boolean;
 }
 
 /** List existing backup files in the data dir, newest first. Includes both
@@ -638,7 +572,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
     const full = path.join(dir, name);
     try {
       const st = await fs.stat(full);
-      out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString() });
+      out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name) });
     } catch {
       // race: file vanished between readdir and stat — skip
     }
@@ -648,7 +582,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
 }
 
 async function pruneBackups(keep: number): Promise<void> {
-  const all = await listBackups();
+  const all = (await listBackups()).filter((b) => !b.kept);
   if (all.length <= keep) return;
   for (const old of all.slice(keep)) {
     await fs.unlink(old.path).catch(() => {});
@@ -691,11 +625,12 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
   if (!forced && cfg.frequencyMs < 0) {
     // Off — return the most recent existing backup (if any), or an empty
     // marker the caller can detect via `created: false`.
-    const existing = await listBackups();
+    const existing = (await listBackups()).filter((b) => !b.kept);
     return { path: existing[0]?.path ?? '', created: false };
   }
 
-  const existing = await listBackups();
+  // A `.kept.` copy is no backup of this ledger: it never delays the next one.
+  const existing = (await listBackups()).filter((b) => !b.kept);
   if (!forced && existing.length > 0 && cfg.frequencyMs > 0) {
     const newest = existing[0];
     const ageMs = Date.now() - new Date(newest.createdAt).getTime();
@@ -734,6 +669,8 @@ export function exportDbBytes(): Promise<{ bytes: Uint8Array; filename: string }
 }
 
 async function exportDbBytesLocked(): Promise<{ bytes: Uint8Array; filename: string }> {
+  const refusal = await liveRefusalLocked();
+  if (refusal) return { bytes: await asIsDbBytes(), filename: `finch-${fileTimestamp()}.sqlite3` };
   const db = await getServerDb();
   const tmp = path.join(os.tmpdir(), `finch-export-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`);
   db.driver.prepare('VACUUM INTO ?').run(tmp);
@@ -778,6 +715,9 @@ export function exportPackBytes(): Promise<{ bytes: Uint8Array; filename: string
 
 // Inner pack export — assumes the caller already holds the write-chain lock.
 async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: string }> {
+  const refusal = await liveRefusalLocked();
+  if (refusal) return { bytes: await asIsPackBytes(refusal), filename: `finch-${fileTimestamp()}.finch` };
+
   const { listAttachmentFiles } = await import('../queries/attachments');
   const { resolveAttachmentPath } = await import('./paths');
   const { buildPack } = await import('./pack');
@@ -867,5 +807,97 @@ async function readAppVersion(): Promise<string> {
     return String(pkg.version ?? '0.0.0');
   } catch {
     return '0.0.0';
+  }
+}
+
+const fileTimestamp = () => new Date().toISOString().replace(/[:.]/g, '-');
+
+// ---------------------------------------------------------------------------
+// As-is copies of a refused ledger (design §1.5, §2.3)
+// ---------------------------------------------------------------------------
+// A ledger this build refused is never opened read-write: not for a backup,
+// not for an export. Its copies are taken from a read-only connection with
+// VACUUM INTO, which folds in any rows still in its -wal, and carry no claim
+// about versions: `schema_version: "unknown"`, no `min_reader_version`, and
+// the pack format its probe calls for ("2": old builds refuse it).
+
+/** The refused live database, as it is, through a read-only connection. */
+async function asIsDbBytes(): Promise<Uint8Array> {
+  const { full } = dbFile();
+  const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-as-is-'));
+  const tmp = path.join(tmpDir, 'finch.sqlite3');
+  try {
+    await withReadOnly(full, (ro) => ro.prepare('VACUUM INTO ?').run(tmp), { busyTimeoutMs: probeBusyTimeoutMs });
+    return new Uint8Array(await fs.readFile(tmp));
+  } finally {
+    await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
+  }
+}
+
+/** Every file in the live receipts folder, as pack attachments. The refused
+ *  database can't be asked which receipts it has, so the folder is: each
+ *  item's id is its file name without the extension, as in iOS's kept-copy
+ *  packs. */
+async function receiptFolderFiles(): Promise<{ id: string; relPath: string; absPath: string }[]> {
+  const { dir } = dbFile();
+  const root = path.join(dir, 'attachments');
+  const out: { id: string; relPath: string; absPath: string }[] = [];
+  const walk = async (d: string): Promise<void> => {
+    let entries;
+    try {
+      entries = await fs.readdir(d, { withFileTypes: true });
+    } catch {
+      return; // no receipts folder
+    }
+    for (const e of entries) {
+      const abs = path.join(d, e.name);
+      if (e.isDirectory()) await walk(abs);
+      else if (e.isFile()) {
+        const rel = path.relative(dir, abs).split(path.sep).join('/');
+        out.push({ id: e.name.replace(/\.[^.]*$/, ''), relPath: rel, absPath: abs });
+      }
+    }
+  };
+  await walk(root);
+  return out;
+}
+
+/** The refused live ledger and its receipts as a `.finch` pack, as they are. */
+async function asIsPackBytes(refusal: LedgerRefusedError): Promise<Uint8Array> {
+  const { buildPack } = await import('./pack');
+  const built = await buildPack({
+    dbBytes: await asIsDbBytes(),
+    attachmentFiles: await receiptFolderFiles(),
+    meta: {
+      appVersion: await readAppVersion(),
+      schemaVersion: 'unknown',
+      minReaderVersion: null,
+      packFormatVersion: packFormatFor(refusal.probe),
+      exportedAt: new Date().toISOString(),
+      exportedFrom: includeHostname() ? { device: 'web', device_name: os.hostname() } : { device: 'web' },
+      rowCounts: {},
+    },
+  });
+  return built.bytes;
+}
+
+/** Keep the refused live ledger, as it is, before an import or restore
+ *  replaces it: `finch-<stamp>.kept.finch.bak` beside the backups. Never
+ *  overwrites another copy. Returns its path. */
+async function keepAsIsCopyLocked(refusal: LedgerRefusedError): Promise<string> {
+  const { dir } = dbFile();
+  const bytes = await asIsPackBytes(refusal);
+  const stamp = fsSafeTimestamp();
+  for (let n = 1; ; n++) {
+    const target = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}.kept${BACKUP_NEW_SUFFIX}`);
+    try {
+      await fs.writeFile(target, Buffer.from(bytes), { flag: 'wx' });
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+      throw err;
+    }
+    await fsyncPath(target);
+    await fsyncPath(dir, true);
+    return target;
   }
 }

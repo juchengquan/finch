@@ -1,6 +1,8 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import Link from 'next/link';
+import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
@@ -22,8 +24,27 @@ import type { ErrorWithI18n } from '@/lib/i18n-error';
 // invisible to others until they re-sync. We therefore also refetch whenever
 // the tab regains visibility/focus — switching back to a tab pulls the latest
 // server state (which already includes every committed mutation).
+//
+// When the server won't open the ledger (it needs a newer finch, can't be
+// read safely, or is busy: plans/2026-12-15-contract-and-versions-design.md
+// §2.3), the store keeps its seed data, which isn't the user's. So the notice
+// covers the app, and points to Settings › Account, where the ledger can be
+// exported as it is, or replaced by a backup or an import (finch keeps a copy
+// first). There the notice is a banner, so those controls stay usable.
+
+/** The codes of the server's answers for a ledger it won't open. */
+function isLedgerUnavailable(code: string | undefined): code is string {
+  return !!code && (code.startsWith('error.ledgerRefused.') || code === 'error.ledgerBusy');
+}
+
+const ACCOUNT_SETTINGS = '/settings/account';
+
 export function StoreHydration() {
   const t = useTranslations();
+  const pathname = usePathname();
+  const [unavailable, setUnavailable] = useState<{ code: string; params: Record<string, string | number> } | null>(
+    null,
+  );
   // Read through a ref so the effect below runs once, not on every locale change.
   const tRef = useRef(t);
   useEffect(() => {
@@ -34,14 +55,28 @@ export function StoreHydration() {
     let cancelled = false;
     let inFlight = false;
 
+    const loaded = (state: Parameters<typeof applyServerState>[0]) => {
+      if (cancelled) return;
+      applyServerState(state);
+      setUnavailable(null);
+    };
+    // True when the failure is a ledger the server won't open: then the
+    // notice says so, instead of a log line.
+    const noticed = (err: unknown): boolean => {
+      const coded = err as Partial<ErrorWithI18n> | undefined;
+      if (!isLedgerUnavailable(coded?.code)) return false;
+      if (!cancelled) setUnavailable({ code: coded.code, params: coded.params ?? {} });
+      return true;
+    };
+
     const sync = (force = false) => {
       if (inFlight && !force) return;
       inFlight = true;
       void fetchState()
-        .then((state) => {
-          if (!cancelled) applyServerState(state);
+        .then(loaded)
+        .catch((err) => {
+          if (!noticed(err)) console.error('Could not load state from server', err);
         })
-        .catch((err) => console.error('Could not load state from server', err))
         .finally(() => {
           inFlight = false;
         });
@@ -51,11 +86,9 @@ export function StoreHydration() {
     // returns the full projected state. Fall back to a plain read on failure.
     inFlight = true;
     void mutate('generateDueScheduled', { today: localToday() })
-      .then((state) => {
-        if (!cancelled) applyServerState(state);
-      })
+      .then(loaded)
       .catch((err) => {
-        console.error('Could not generate scheduled items', err);
+        if (!noticed(err)) console.error('Could not generate scheduled items', err);
         if (!cancelled) sync();
       })
       .finally(() => {
@@ -74,6 +107,7 @@ export function StoreHydration() {
     // costs one request and can't show anything stale.
     const onSyncFailed = (e: Event) => {
       const { error } = (e as CustomEvent<SyncFailedDetail>).detail;
+      if (noticed(error)) return;
       const tr = tRef.current;
       const coded = error as Partial<ErrorWithI18n> | undefined;
       const reason =
@@ -106,5 +140,31 @@ export function StoreHydration() {
       window.removeEventListener(LOCKED_SKIPPED_EVENT, onLockedSkipped);
     };
   }, []);
-  return null;
+
+  if (!unavailable) return null;
+  const message = t.has(unavailable.code) ? t(unavailable.code, unavailable.params) : unavailable.code;
+  const onAccountSettings = pathname === ACCOUNT_SETTINGS || pathname.startsWith(`${ACCOUNT_SETTINGS}/`);
+  const body = (
+    <div className="space-y-2">
+      <p className="text-foreground text-sm font-medium">{message}</p>
+      <p className="text-muted-foreground text-xs">{t('ledgerNotice.hint')}</p>
+      {!onAccountSettings && (
+        <Link href={ACCOUNT_SETTINGS} className="text-foreground inline-block text-xs font-medium underline">
+          {t('ledgerNotice.action')}
+        </Link>
+      )}
+    </div>
+  );
+  if (onAccountSettings) {
+    return (
+      <div role="alert" className="border-warning bg-card fixed inset-x-0 top-0 z-50 border-b px-5 py-3 shadow-sm">
+        {body}
+      </div>
+    );
+  }
+  return (
+    <div role="alert" className="bg-background/95 fixed inset-0 z-50 flex items-center justify-center p-6">
+      <div className="border-border bg-card max-w-md rounded-xl border p-5 shadow-sm">{body}</div>
+    </div>
+  );
 }

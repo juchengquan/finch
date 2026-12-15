@@ -6,7 +6,6 @@ import {
   exportDbBytes,
   importDbBytes,
   importPackBytes,
-  validateImportBytes,
   listBackups,
   _resetServerDbForTests,
   getServerDb,
@@ -44,10 +43,8 @@ afterEach(async () => {
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
-test('validateImportBytes rejects a non-SQLite file with a clear reason', async () => {
-  const v = await validateImportBytes(new Uint8Array(Buffer.from('not a sqlite file')));
-  expect(v.ok).toBe(false);
-  expect(v.reason).toMatch(/SQLite/i);
+test('an import of a non-SQLite file is refused with a clear reason', async () => {
+  await expect(importDbBytes(new Uint8Array(Buffer.from('not a sqlite file')))).rejects.toThrow(/SQLite/i);
 });
 
 test('round-trip: export then import on a fresh process restores identical state', async () => {

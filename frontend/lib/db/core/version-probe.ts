@@ -11,8 +11,7 @@
 // FinchCore's `VersionProbe` is the same check; the fixtures in
 // ios/FinchCore/Tests/FinchCoreTests/VersionProbe hold both to the same answers.
 //
-// Library only: nothing calls it yet. Wiring it into `open()` and the import
-// paths is a later step.
+// server.ts runs it first in `open()` and on every import path (design §2.2).
 
 import { statSync } from 'node:fs';
 import { openDb, type SqliteDriver } from './driver';
@@ -80,6 +79,17 @@ export function needsRecoveryOpen(err: unknown): boolean {
   return e.errno === 776 || e.errno === 264 || e.errno === 14;
 }
 
+/** SQLITE_READONLY_DIRECTORY (1544): better-sqlite3's answer, on the
+ *  read-only open, for a WAL ledger in a folder nothing can write to. bun and
+ *  GRDB give SQLITE_CANTOPEN (14) there, and their recovery open then fails
+ *  too, so the file is Malformed(cannotOpen). 1544 goes straight to the same
+ *  answer, with no recovery open: every runtime agrees, and a folder that
+ *  can't be written is never written to. */
+export function isReadOnlyFolder(err: unknown): boolean {
+  const e = (err ?? {}) as SqliteErrorLike;
+  return e.code === 'SQLITE_READONLY_DIRECTORY' || e.errno === 1544;
+}
+
 function isBusy(err: unknown): boolean {
   const e = (err ?? {}) as SqliteErrorLike;
   return (typeof e.code === 'string' && /^SQLITE_BUSY(_|$)/.test(e.code)) || e.errno === 5;
@@ -109,6 +119,7 @@ export async function probe(
     first = err;
   }
   if (isBusy(first)) return { kind: 'busy' };
+  if (isReadOnlyFolder(first)) return { kind: 'malformed', reason: 'cannotOpen' };
   if (!needsRecoveryOpen(first)) throw first;
 
   // At most once per probe; a second failure is the file's, not the crash's.
@@ -141,6 +152,34 @@ async function readOnly(file: string, purpose: ProbePurpose, busyTimeoutMs: numb
   } finally {
     db.close();
   }
+}
+
+/** Run `fn` on a read-only connection to `file`, with the same one recovery
+ *  open the probe makes when SQLite needs it first (a hot journal, or a WAL
+ *  ledger with no sidecars yet). For reading a ledger this build has refused
+ *  (an as-is export, or the copy kept before it is replaced, design §2.3):
+ *  it runs no pragma and no finch SQL. Every failure propagates. */
+export async function withReadOnly<T>(
+  file: string,
+  fn: (db: SqliteDriver) => T,
+  opts?: { busyTimeoutMs?: number },
+): Promise<T> {
+  const busyTimeoutMs = opts?.busyTimeoutMs ?? PROBE_BUSY_TIMEOUT_MS;
+  const run = async () => {
+    const db = await openDb(file, { readonly: true, busyTimeoutMs });
+    try {
+      return fn(db);
+    } finally {
+      db.close();
+    }
+  };
+  try {
+    return await run();
+  } catch (err) {
+    if (!needsRecoveryOpen(err)) throw err;
+  }
+  await recoveryOpen(file, busyTimeoutMs);
+  return run();
 }
 
 function classify(db: SqliteDriver, purpose: ProbePurpose): Probe {

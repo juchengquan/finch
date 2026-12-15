@@ -19,3 +19,26 @@ test('errorMessage sends the same { error: { message } } shape', async () => {
   expect(r.status).toBe(400);
   expect(await r.json()).toEqual({ error: { message: 'Missing action' } });
 });
+
+test('a ledger finch refused answers with its own status, whatever the route asked for', async () => {
+  const { LedgerRefusedError, LedgerBusyError, ImportRefusedError } = await import('./db/core/refusal');
+  const { ledgerUnavailableResponse } = await import('./api-error');
+  const refused = new LedgerRefusedError('needsNewerApp', { kind: 'preDoubleEntry' }, '2027-01-10T00:00:00Z');
+  const r = errorResponse(refused, 400);
+  expect(r.status).toBe(409);
+  expect(await r.json()).toEqual({
+    error: {
+      code: 'error.ledgerRefused.needsNewerApp',
+      params: { floor: '2027-01-10T00:00:00Z' },
+      message: refused.message,
+    },
+  });
+  expect(errorResponse(new LedgerBusyError()).status).toBe(503);
+  expect(errorResponse(new ImportRefusedError('noLedger'), 400).status).toBe(400);
+
+  // Routes that otherwise answer a generic 500 pass these two through.
+  expect(ledgerUnavailableResponse(refused)?.status).toBe(409);
+  expect(ledgerUnavailableResponse(new LedgerBusyError())?.status).toBe(503);
+  expect(ledgerUnavailableResponse(new ImportRefusedError('noLedger'))).toBeNull();
+  expect(ledgerUnavailableResponse(new Error('disk full'))).toBeNull();
+});

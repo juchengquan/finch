@@ -470,11 +470,17 @@ type ExecFn = (sql: string, bind?: (string | number | null)[]) => Promise<Record
 
 // Versioning
 // ----------
-// A single ISO 8601 UTC datetime stamped into db_metadata. This project is
-// pre-release with no databases to preserve, so there is no legacy / backward-
-// compat machinery — fresh databases are created directly from the canonical
-// SCHEMA above. A future shape change bumps SCHEMA_VERSION and adds a MIGRATIONS
-// entry to carry forward databases created after this baseline.
+// Versions are ISO 8601 UTC datetimes (`YYYY-MM-DDTHH:MM:SSZ`) in db_metadata,
+// compared byte-wise (plans/2026-12-15-contract-and-versions-design.md §1).
+// `schema_version` only ever goes up: it is raised with MAX(), never written
+// lower. A ledger's floor (its `min_reader_version` once it has a
+// `contract_version`, else its `schema_version`) is the oldest build that
+// can read it correctly. SCHEMA_VERSION is what this build stamps and the
+// newest floor it reads: version-probe.ts checks the floor before open() or
+// any import writes anything, and a ledger above it is refused, unchanged
+// (server.ts). Fresh databases are created from the canonical SCHEMA above;
+// files from before the contract are carried forward by the frozen
+// MIGRATIONS below, which stamp FROZEN_VERSION once at their end.
 export const SCHEMA_VERSION = '2026-10-19T00:00:00Z';
 export const APP_NAME = 'finch';
 

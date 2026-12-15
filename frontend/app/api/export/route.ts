@@ -8,6 +8,10 @@ import { exportDbBytes, exportPackBytes } from '@/lib/db/core/server';
 //
 // Metadata (exported_at, exported_from, row_counts, checksum) is applied to a
 // clone so the live DB never carries stale "exported at X" stamps.
+//
+// A ledger this build refused is exported as it is, from a read-only
+// connection: unstamped, and as a pack in format "2" with no version claims
+// (plans/2026-12-15-contract-and-versions-design.md §1.5, §2.3).
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

@@ -26,6 +26,9 @@ export interface BackupEntry {
   name: string;
   size: number;
   createdAt: string;
+  /** A copy kept of a ledger finch couldn't open, before it was replaced:
+   *  never pruned, restorable, deleted only by hand. */
+  kept: boolean;
 }
 
 export interface ImportResult {
