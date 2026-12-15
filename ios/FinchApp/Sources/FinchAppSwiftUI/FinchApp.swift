@@ -70,6 +70,11 @@ struct FinchApp: App {
                     Task { await AutoBackupManager.shared.backupIfDue() }   // Phase 5: throttled backup before kill (local daily, folder per frequency)
                 case .active:
                     gate.didBecomeActive()
+                    // A launch that found the ledger locked by another process tries
+                    // again (version-checks design §2.1.1).
+                    if store.reopenAfterBusyLaunch(), !gate.isLocked {
+                        Task { await store.awaitTxnsReady(); await SpotlightIndexer.shared.indexAll(store: store) }
+                    }
                     // Daily FX refresh (Frankfurter) — lock-gated like Spotlight below.
                     if !gate.isLocked { Task { await RateAutoUpdater.refreshIfDue(store: store) } }
                     // A scheduled occurrence may have fallen due while backgrounded.

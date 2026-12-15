@@ -1,0 +1,431 @@
+import XCTest
+import GRDB
+import SQLite3
+import ZIPFoundation
+import FinchCore
+@testable import FinchApp
+
+/// The version checks, wired in (#892, design §2.2–§2.4): a ledger this build can't
+/// safely read is refused at launch and on every import path before anything opens
+/// it for writing, and stays protected and exportable.
+@MainActor
+final class VersionRefusalTests: XCTestCase {
+
+    private var dir: URL { FinchStore.dataDirectory }
+    private var live: URL { dir.appendingPathComponent("finch.sqlite3") }
+
+    override func setUp() async throws {
+        try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        Self.removeEverything()
+        addTeardownBlock { Self.removeEverything() }
+    }
+
+    nonisolated private static func removeEverything() {
+        let dir = FinchStore.dataDirectory
+        let fm = FileManager.default
+        for suffix in ["", "-wal", "-shm", "-journal", ".bak"] {
+            try? fm.removeItem(atPath: dir.appendingPathComponent("finch.sqlite3").path + suffix)
+        }
+        for name in ["attachments", "attachments.bak"] {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
+        for name in (try? fm.contentsOfDirectory(atPath: dir.path)) ?? []
+        where name.hasPrefix(UnopenedCopies.prefix) {
+            try? fm.removeItem(at: dir.appendingPathComponent(name))
+        }
+    }
+
+    // MARK: - Files
+
+    private static let sidecars = ["-wal", "-shm", "-journal"]
+
+    /// Every file beside the live one that a write would create or change.
+    private func liveFiles() -> [String: Data] {
+        var files: [String: Data] = [:]
+        for sfx in [""] + Self.sidecars {
+            if let d = FileManager.default.contents(atPath: live.path + sfx) { files[sfx] = d }
+        }
+        return files
+    }
+
+    private func sampleBackup() throws -> Data {
+        try Data(contentsOf: try XCTUnwrap(Bundle(for: Self.self).url(
+            forResource: "sample", withExtension: "finch", subdirectory: "Fixtures/roundtrip")))
+    }
+
+    /// A refused ledger of `kind`, as a pack, the way a newer finch would export it.
+    private func refusedPack(_ kind: RefusedLedgerSeed.Kind, manifestFloor: String? = nil) throws -> Data {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("refused-\(UUID().uuidString).sqlite3")
+        defer { for s in [""] + Self.sidecars { try? FileManager.default.removeItem(atPath: url.path + s) } }
+        try RefusedLedgerSeed.plant(kind, at: url)
+        return try Pack.build(.init(
+            dbBytes: try Data(contentsOf: url),
+            meta: .init(appVersion: "9", schemaVersion: RefusedLedgerSeed.tooNewVersion,
+                        exportedAt: "2099-01-01T00:00:00Z", exportedFrom: nil, rowCounts: [:],
+                        minReaderVersion: manifestFloor, packFormatVersion: "2"))).bytes
+    }
+
+    /// The sample backup's database in a pack whose manifest claims a floor above
+    /// this build: the stricter of the two wins (design §1.1).
+    private func sampleWithManifestFloor(_ floor: String) throws -> Data {
+        let parsed = try Pack.parse(try sampleBackup())
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("floor-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: staging) }
+        let extracted = try Pack.extract(parsed, to: staging)
+        return try Pack.build(.init(
+            dbBytes: try Data(contentsOf: extracted.dbPath),
+            meta: .init(appVersion: "9", schemaVersion: Schema.version, exportedAt: "2099-01-01T00:00:00Z",
+                        exportedFrom: nil, rowCounts: [:], minReaderVersion: floor, packFormatVersion: "2"))).bytes
+    }
+
+    /// A pack whose database has no tables: nothing to import.
+    private func emptyPack() throws -> Data {
+        try Pack.build(.init(dbBytes: Data(),
+                             meta: .init(appVersion: "9", schemaVersion: Schema.version,
+                                         exportedAt: "2099-01-01T00:00:00Z", exportedFrom: nil, rowCounts: [:]))).bytes
+    }
+
+    private func stagingDirs() -> Set<String> {
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent("import-staging")
+        return Set((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
+    }
+
+    private static func entry(_ archive: Archive, _ name: String) throws -> Data {
+        guard let e = archive[name] else { throw CocoaError(.fileNoSuchFile) }
+        var out = Data()
+        _ = try archive.extract(e, skipCRC32: false) { out.append($0) }
+        return out
+    }
+
+    // MARK: - Launch
+
+    private static let newerAppMessage =
+        "This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed."
+
+    func test_aTooNewLiveFileIsNeverWrittenAtLaunch_andNothingOfItIsShown() throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let before = liveFiles()
+        XCTAssertEqual(Set(before.keys), [""], "the planted file has no sidecars")
+
+        let store = FinchStore()
+        store.bootstrap()
+
+        XCTAssertNil(store.dbQueue, "nothing is opened")
+        XCTAssertEqual(store.liveFileRefusal, .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+        XCTAssertTrue(store.liveFileUnopened, "a restore keeps a copy of it")
+        XCTAssertEqual(store.dataError, Self.newerAppMessage)
+        XCTAssertTrue(store.ledgers.isEmpty && store.accounts.isEmpty && store.txns.isEmpty, "nothing is shown")
+        XCTAssertEqual(liveFiles(), before, "not a byte written, and no sidecar made")
+
+        // Everything that runs after launch leaves it alone too.
+        store.reprojectActiveLedger()
+        store.runAuditInBackground()
+        _ = store.reopenAfterBusyLaunch()
+        store.bootstrap()   // App Intents call it again
+        XCTAssertNil(store.dbQueue)
+        XCTAssertEqual(liveFiles(), before)
+    }
+
+    func test_everyRefusalAtLaunchSaysNothingInItHasBeenChanged() throws {
+        let expected: [RefusedLedgerSeed.Kind: String] = [
+            .needsNewerApp: Self.newerAppMessage,
+            .unreadableVersion: "finch can't tell which version of finch this ledger needs, so it hasn't opened it. Update finch, or restore a backup. Nothing in it has been changed.",
+            .predatesDoubleEntry: "This ledger is from an early version of finch that this version can't open. Restore a backup to carry on. Nothing in it has been changed.",
+        ]
+        for (kind, message) in expected {
+            try RefusedLedgerSeed.plant(kind, at: live)
+            let before = liveFiles()
+            let store = FinchStore()
+            store.bootstrap()
+            XCTAssertNil(store.dbQueue, "\(kind)")
+            XCTAssertNotNil(store.liveFileRefusal, "\(kind)")
+            XCTAssertEqual(store.dataError, message, "\(kind)")
+            XCTAssertEqual(liveFiles(), before, "\(kind)")
+        }
+    }
+
+    func test_aFileThisBuildReadsOpensAsBefore() throws {
+        let store = FinchStore()
+        store.bootstrap()
+        XCTAssertNotNil(store.dbQueue)
+        XCTAssertNil(store.liveFileRefusal)
+        XCTAssertFalse(store.liveFileUnopened)
+    }
+
+    /// Design §2.1.1: busy is not a refusal. The existing "couldn't open" state shows,
+    /// and the next return to the foreground tries again.
+    func test_aBusyLiveFileShowsCouldNotOpen_andTheNextForegroundOpensIt() throws {
+        let setup = try DatabaseQueue(path: live.path)   // a ledger this build reads
+        try Migrations.runAll(on: setup)
+        try setup.close()
+        // Another process's lock, held through SQLite itself: GRDB won't leave a
+        // transaction open between accesses.
+        var holder: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(live.path, &holder, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        defer { sqlite3_close_v2(holder) }
+        XCTAssertEqual(sqlite3_exec(holder, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
+
+        let store = FinchStore()
+        store.liveProbeBusyTimeout = 0.05
+        store.bootstrap()
+
+        XCTAssertNil(store.dbQueue)
+        XCTAssertNil(store.liveFileRefusal, "busy is not a refusal")
+        XCTAssertEqual(store.dataError, "Couldn't open the finch database.")
+        XCTAssertFalse(store.reopenAfterBusyLaunch(), "still busy")
+        XCTAssertNil(store.dbQueue)
+
+        XCTAssertEqual(sqlite3_exec(holder, "ROLLBACK", nil, nil, nil), SQLITE_OK)
+
+        XCTAssertTrue(store.reopenAfterBusyLaunch())
+        XCTAssertNotNil(store.dbQueue)
+        XCTAssertFalse(store.liveFileUnopened)
+        XCTAssertFalse(store.ledgers.isEmpty)
+        XCTAssertFalse(store.reopenAfterBusyLaunch(), "nothing left to retry")
+    }
+
+    // MARK: - Import
+
+    private func openStore() -> FinchStore {
+        let store = FinchStore()
+        store.bootstrap()
+        XCTAssertNotNil(store.dbQueue)
+        return store
+    }
+
+    private func assertRefused(_ store: FinchStore, _ pack: Data, as refusal: VersionProbe.Refusal,
+                               file: StaticString = #filePath, line: UInt = #line) async throws {
+        let q = store.dbQueue
+        let before = liveFiles()
+        let staged = stagingDirs()
+        do {
+            try await store.loadPack(from: pack)
+            XCTFail("expected the import to be refused", file: file, line: line)
+        } catch let e as ImportRefused {
+            XCTAssertEqual(e.refusal, refusal, file: file, line: line)
+        }
+        XCTAssertTrue(store.dbQueue === q, "the live connection is the same", file: file, line: line)
+        XCTAssertEqual(liveFiles().keys.sorted(), before.keys.sorted(), file: file, line: line)
+        XCTAssertEqual(liveFiles()[""], before[""], "the live file is untouched", file: file, line: line)
+        XCTAssertNil(store.pendingRejected, "nothing is kept for Force import", file: file, line: line)
+        XCTAssertEqual(stagingDirs(), staged, "the staged copy is deleted", file: file, line: line)
+        XCTAssertTrue(UnopenedCopies.names(in: dir).isEmpty, "nothing was swapped", file: file, line: line)
+    }
+
+    func test_aTooNewPackIsRefusedBeforeAnythingIsReplaced() async throws {
+        let store = openStore()
+        try await assertRefused(store, try refusedPack(.needsNewerApp),
+                                as: .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+    }
+
+    func test_aPackWhoseManifestClaimsANewerFloorIsRefused_theStricterWins() async throws {
+        let store = openStore()
+        try await assertRefused(store, try sampleWithManifestFloor(RefusedLedgerSeed.tooNewVersion),
+                                as: .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+    }
+
+    /// The manifest's claim alone refuses a pack before it is unpacked (design §2.2);
+    /// only a version is a claim (§1.5).
+    func test_theManifestCheckRefusesBeforeUnpacking_andOnlyAVersionIsAClaim() throws {
+        func manifest(_ floor: String?) throws -> PackManifest {
+            try Pack.parse(try Pack.build(.init(
+                dbBytes: Data("x".utf8),
+                meta: .init(appVersion: "9", schemaVersion: "unknown", exportedAt: "2099-01-01T00:00:00Z",
+                            exportedFrom: nil, rowCounts: [:], minReaderVersion: floor,
+                            packFormatVersion: "2"))).bytes).manifest
+        }
+        XCTAssertEqual(FinchStore.manifestCheck(try manifest(RefusedLedgerSeed.tooNewVersion)),
+                       .refuse(.needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion)))
+        for noClaim in [nil, "unknown", Schema.version, "2099-01-01"] {
+            XCTAssertEqual(FinchStore.manifestCheck(try manifest(noClaim)), .admit, "\(String(describing: noClaim))")
+        }
+    }
+
+    func test_otherRefusedPacksAreRefusedToo() async throws {
+        let store = openStore()
+        try await assertRefused(store, try refusedPack(.unreadableVersion), as: .unreadableVersion)
+        try await assertRefused(store, try refusedPack(.predatesDoubleEntry), as: .predatesDoubleEntry)
+        try await assertRefused(store, try emptyPack(), as: .noLedger)
+    }
+
+    /// Force import swaps only a pack the audit rejected, and a refused pack never
+    /// reaches the audit: there is nothing for it to force.
+    func test_forceImportHasNothingToForceAfterARefusal() async throws {
+        let store = openStore()
+        try await assertRefused(store, try refusedPack(.needsNewerApp),
+                                as: .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+        let before = liveFiles()
+        try store.forceImportCurrentPack()
+        XCTAssertEqual(liveFiles()[""], before[""])
+    }
+
+    /// A kept copy of a too-new ledger, restored: refused like any import, and the
+    /// copy stays listed (design §1.5).
+    func test_restoringAKeptCopyThatIsTooNewIsRefused_andTheCopyStays() async throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let store = FinchStore()
+        store.bootstrap()
+        try await store.loadPack(from: try sampleBackup())   // keeps a copy of the refused file
+        let copy = try XCTUnwrap(store.keptCopies().first)
+        let before = liveFiles()
+
+        do {
+            try await store.loadPack(from: try await store.keptCopyPack(copy), sparingKeptCopy: copy.name)
+            XCTFail("expected the restore to be refused")
+        } catch let e as ImportRefused {
+            XCTAssertEqual(e.refusal, .needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion))
+        }
+        XCTAssertEqual(liveFiles()[""], before[""])
+        XCTAssertEqual(store.keptCopies().map(\.name), [copy.name])
+    }
+
+    func test_whatARefusedImportSays() {
+        let expected: [(VersionProbe.Refusal, String)] = [
+            (.needsNewerApp(floor: RefusedLedgerSeed.tooNewVersion),
+             "This backup was saved by a newer version of finch. Update finch to import it. Your ledger wasn't replaced, and nothing in it has been changed."),
+            (.noLedger,
+             "This file has no ledger in it. Your ledger wasn't replaced, and nothing in it has been changed."),
+            (.busy,
+             "finch is busy with this ledger. Try again in a moment. Your ledger wasn't replaced, and nothing in it has been changed."),
+            (.predatesDoubleEntry,
+             "This backup is from an early version of finch that this version can't import. Your ledger wasn't replaced, and nothing in it has been changed."),
+            (.unreadableVersion,
+             "finch can't tell which version of finch this backup needs, so it hasn't imported it. Your ledger wasn't replaced, and nothing in it has been changed."),
+        ]
+        for (refusal, message) in expected {
+            let e = ImportRefused(refusal: refusal)
+            // The restore screens show `failure`; the import button `localizedDescription`.
+            XCTAssertEqual(RestoreWording.failure(e), message)
+            XCTAssertEqual(e.localizedDescription, message)
+        }
+    }
+
+    // MARK: - The copy a restore keeps of a refused ledger
+
+    private func plantCopy(_ stamp: String) throws -> String {
+        let name = UnopenedCopies.prefix + stamp
+        try Data("copy".utf8).write(to: dir.appendingPathComponent(name))
+        return name
+    }
+
+    /// Design §2.3, open question 11: the user's newest data, so no number of later
+    /// restores may prune it. It says why it was kept, and can still be deleted.
+    func test_theCopyOfATooNewLedgerIsExemptFromTheCap() async throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let refusedBytes = try Data(contentsOf: live)
+        let store = FinchStore()
+        store.bootstrap()
+        try await store.loadPack(from: try sampleBackup())
+
+        let kept = try XCTUnwrap(UnopenedCopies.names(in: dir).first)
+        XCTAssertEqual(try String(contentsOf: dir.appendingPathComponent(kept + ".reason"), encoding: .utf8),
+                       "needs-newer-app")
+        XCTAssertEqual(try Data(contentsOf: dir.appendingPathComponent(kept)), refusedBytes)
+        XCTAssertNil(store.liveFileRefusal, "the restored backup opened")
+        XCTAssertTrue(try XCTUnwrap(store.keptCopies().first).needsNewerApp)
+
+        // Three copies newer than it, then a restore over a refused file that isn't
+        // too new: four ordinary copies against the cap of 3.
+        let others = try ["20990101T000000000Z", "20990102T000000000Z", "20990103T000000000Z"].map(plantCopy)
+        try RefusedLedgerSeed.plant(.unreadableVersion, at: live)
+        let again = FinchStore()
+        again.bootstrap()
+        XCTAssertEqual(again.liveFileRefusal, .unreadableVersion)
+        try await again.loadPack(from: try sampleBackup())
+
+        let names = UnopenedCopies.names(in: dir)
+        XCTAssertTrue(names.contains(kept), "the exempt copy is never pruned: \(names)")
+        XCTAssertEqual(names.filter { $0 != kept }.count, 3, "the others keep the cap of 3: \(names)")
+        XCTAssertFalse(names.contains(others[0]), "the oldest of the others goes")
+        XCTAssertEqual(names.filter { FileManager.default.fileExists(
+            atPath: dir.appendingPathComponent($0 + ".reason").path) }, [kept],
+                       "only a too-new file's copy carries the reason")
+        XCTAssertFalse(names.contains(kept + ".reason"), "the reason file isn't listed as a copy")
+
+        let copy = try XCTUnwrap(again.keptCopies().first { $0.name == kept })
+        try again.deleteKeptCopy(copy)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(kept).path))
+        XCTAssertFalse(FileManager.default.fileExists(atPath: dir.appendingPathComponent(kept + ".reason").path))
+    }
+
+    // MARK: - Export a copy
+
+    func test_exportACopyPacksTheRefusedFilesExactBytes_inFormat2() async throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let receipt = dir.appendingPathComponent("attachments/e1/a1.jpg")
+        try FileManager.default.createDirectory(at: receipt.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("jpg".utf8).write(to: receipt)
+        let before = liveFiles()
+        let store = FinchStore()
+        store.bootstrap()
+
+        let url = try await store.exportRefusedLedger()
+        defer { try? FileManager.default.removeItem(at: url) }
+        XCTAssertEqual(url.pathExtension, "finch")
+        let data = try Data(contentsOf: url)
+        let archive = try Archive(data: data, accessMode: .read)
+        XCTAssertEqual(try Self.entry(archive, Pack.dbFilename), before[""], "the file's exact bytes")
+        XCTAssertEqual(try Self.entry(archive, "attachments/e1/a1.jpg"), Data("jpg".utf8), "with its receipts")
+        let manifest = try Pack.parse(data).manifest
+        XCTAssertEqual(manifest.packFormatVersion, "2", "an older finch refuses it")
+        XCTAssertEqual(manifest.schemaVersion, "unknown", "nothing upgraded it")
+        XCTAssertNil(manifest.minReaderVersion)
+        XCTAssertEqual(liveFiles(), before, "exporting writes nothing to it")
+        XCTAssertNil(store.dbQueue)
+    }
+
+    func test_thereIsNoCopyToExportWhenTheLedgerIsNotRefused() async throws {
+        let store = openStore()
+        do {
+            _ = try await store.exportRefusedLedger()
+            XCTFail("expected no export")
+        } catch {}
+    }
+
+    /// Design §1.5: an as-is pack's format comes from the database inside.
+    func test_aKeptCopyOfATooNewLedgerExportsInFormat2_andAnOlderOneIn1() async throws {
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let store = FinchStore()
+        store.bootstrap()
+        try await store.loadPack(from: try sampleBackup())
+        let tooNew = try XCTUnwrap(store.keptCopies().first)
+        let tooNewPack = try await store.keptCopyPack(tooNew)
+        XCTAssertEqual(try Pack.parse(tooNewPack).manifest.packFormatVersion, "2")
+
+        // A copy of a file this build reads, as one made when an upgrade failed.
+        let older = UnopenedCopies.prefix + "20200101T000000000Z"
+        let parsed = try Pack.parse(try sampleBackup())
+        let staging = FileManager.default.temporaryDirectory.appendingPathComponent("older-\(UUID().uuidString)")
+        defer { try? FileManager.default.removeItem(at: staging) }
+        try FileManager.default.copyItem(at: try Pack.extract(parsed, to: staging).dbPath,
+                                         to: dir.appendingPathComponent(older))
+        let copy = try XCTUnwrap(store.keptCopies().first { $0.name == older })
+        let olderPack = try await store.keptCopyPack(copy)
+        XCTAssertEqual(try Pack.parse(olderPack).manifest.packFormatVersion, "1")
+    }
+
+    // MARK: - The screens
+
+    func test_theExportRowShowsOnlyWhileTheLedgerIsRefused() throws {
+        let open = BackupsVC(store: openStore())
+        open.loadViewIfNeeded()
+        XCTAssertFalse(open.dataSource.snapshot().itemIdentifiers.contains(BackupsVC.exportRefusedID))
+
+        Self.removeEverything()
+        try RefusedLedgerSeed.plant(.needsNewerApp, at: live)
+        let store = FinchStore()
+        store.bootstrap()
+        let refused = BackupsVC(store: store)
+        refused.loadViewIfNeeded()
+        let snap = refused.dataSource.snapshot()
+        XCTAssertEqual(snap.sectionIdentifiers.first, .refused, "first, where it is seen")
+        XCTAssertEqual(snap.itemIdentifiers(inSection: .refused), [BackupsVC.exportRefusedID])
+    }
+
+    func test_databaseInfoSaysWhichVersionThisBuildReadsUpTo() {
+        let vc = AboutSettingsVC()
+        vc.loadViewIfNeeded()
+        XCTAssertTrue(vc.dataSource.snapshot().itemIdentifiers.contains(AboutSettingsVC.readsUpToID))
+        XCTAssertEqual(AboutSettingsVC.readsUpToValue, Schema.version)
+    }
+}

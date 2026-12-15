@@ -72,6 +72,18 @@ public final class FinchStore: ObservableObject {
     /// a copy of the file instead (`UnopenedCopies`) before replacing it. Set by
     /// `bootstrap`, cleared once a swapped-in database opens.
     @Published public internal(set) var liveFileUnopened = false
+    /// Why the version check refused the database file at launch, or nil
+    /// (version-checks design §2.3). A refused file is never opened for writing,
+    /// migrated or shown; it can be exported as it is (Backups › Export a copy) or
+    /// replaced, a copy of it kept first. Set by `bootstrap`, cleared once a
+    /// swapped-in database opens.
+    @Published public internal(set) var liveFileRefusal: VersionProbe.Refusal?
+    /// The last launch found the file locked by another process (the widget, the
+    /// share extension, an App Intent): not a refusal. `reopenAfterBusyLaunch` tries
+    /// again on the next return to the foreground (design §2.1.1).
+    private(set) var liveFileBusy = false
+    /// How long the launch's version check waits on another connection's lock.
+    var liveProbeBusyTimeout: TimeInterval = VersionProbe.busyTimeout
 
     // Shared with the ImportExport / ViewHelpers extensions (hence internal).
     var dbQueue: DatabaseQueue? {
@@ -164,6 +176,39 @@ public final class FinchStore: ObservableObject {
         guard dbQueue == nil else { return }
         try? FileManager.default.createDirectory(
             at: liveDBURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+        // The version check, before anything opens the file for writing: a pragma,
+        // a migration or a seed would change a ledger this build can't promise to
+        // read correctly (version-checks design §2.2, §2.3). It only reads.
+        let admission: VersionProbe.Admission
+        do {
+            admission = VersionProbe.admit(try VersionProbe.probe(
+                at: liveDBURL, purpose: .live, busyTimeout: liveProbeBusyTimeout))
+        } catch {
+            // SQLite couldn't read it at all (not a database, say): nothing to
+            // admit, so the same state as a file that wouldn't open.
+            liveFileBusy = false
+            liveFileRefusal = nil
+            dataError = String(localized: "Couldn't open the finch database.")
+            liveFileUnopened = true
+            return
+        }
+        liveFileBusy = false
+        switch admission {
+        case .admit:
+            liveFileRefusal = nil
+        case .refuse(.busy):
+            // Not a refusal: another process holds the file. The existing state, and
+            // another try on the next return to the foreground.
+            liveFileBusy = true
+            dataError = String(localized: "Couldn't open the finch database.")
+            liveFileUnopened = true
+            return
+        case .refuse(let refusal):
+            liveFileRefusal = refusal
+            dataError = RestoreWording.launchRefusal(refusal)
+            liveFileUnopened = true
+            return
+        }
         guard let live = try? DatabaseQueue(path: liveDBURL.path) else {
             dataError = String(localized: "Couldn't open the finch database.")
             liveFileUnopened = true
@@ -234,6 +279,21 @@ public final class FinchStore: ObservableObject {
         #if DEBUG
         LaunchTiming.mark("bootstrap done (projection ready)")
         #endif
+    }
+
+    /// After a launch that found the file locked by another process, try again: on
+    /// every return to the foreground until it opens (design §2.1.1). Returns whether
+    /// the database opened this time. Does nothing in any other state; in
+    /// particular, a refused file stays refused until finch is updated or the file
+    /// is replaced.
+    @discardableResult
+    func reopenAfterBusyLaunch() -> Bool {
+        guard liveFileBusy, dbQueue == nil else { return false }
+        bootstrap()
+        guard dbQueue != nil else { return false }
+        dataError = nil
+        runAuditInBackground()
+        return true
     }
 
     /// Run the integrity Audit off the main thread and publish `auditProblems`.

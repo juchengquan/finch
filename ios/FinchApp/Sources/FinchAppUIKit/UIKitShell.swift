@@ -153,6 +153,11 @@ final class MainSceneDelegate: UIResponder, UIWindowSceneDelegate {
 
     func sceneDidBecomeActive(_ scene: UIScene) {
         gate.didBecomeActive()
+        // A launch that found the ledger locked by another process tries again
+        // (version-checks design §2.1.1). Spotlight waits for the lock, as at launch.
+        if store.reopenAfterBusyLaunch(), !gate.isLocked {
+            Task { await store.awaitTxnsReady(); await SpotlightIndexer.shared.indexAll(store: store) }
+        }
         // After the lock decision, and with the lock window already up when it
         // locked: the `isLocked` sink presents it a main-queue turn later, and
         // dropping the cover first would show the content for that frame.
