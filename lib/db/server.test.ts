@@ -7,8 +7,12 @@ import { join } from 'node:path';
 // getServerDb runs). We set them per-test in beforeEach and reset in
 // afterEach to keep tests isolated from any prior server-state in the runner.
 let tmpDir = '';
+let originalDir: string | undefined;
+let originalFile: string | undefined;
 
 beforeEach(() => {
+  originalDir = process.env.FINCH_DB_DIR;
+  originalFile = process.env.FINCH_DB_FILE;
   tmpDir = mkdtempSync(join(tmpdir(), 'finch-server-audit-'));
   process.env.FINCH_DB_DIR = tmpDir;
   process.env.FINCH_DB_FILE = 'audit.sqlite3';
@@ -21,6 +25,12 @@ afterEach(async () => {
   _resetAuditCacheForTests();
   _resetServerDbForTests();
   rmSync(tmpDir, { recursive: true, force: true });
+  // Put both back: a FINCH_DB_FILE left set sends every later test file's
+  // server DB to a file of this name.
+  if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+  else process.env.FINCH_DB_DIR = originalDir;
+  if (originalFile === undefined) delete process.env.FINCH_DB_FILE;
+  else process.env.FINCH_DB_FILE = originalFile;
 });
 
 test('getCachedAudit populates the cache on first call', async () => {
