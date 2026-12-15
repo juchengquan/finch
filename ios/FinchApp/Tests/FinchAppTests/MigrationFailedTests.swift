@@ -25,7 +25,7 @@ final class MigrationFailedTests: XCTestCase {
     /// The live file, its sidecars, the `.bak` a restore moves it to, and every copy
     /// a restore kept of a file that couldn't be opened.
     nonisolated private static func removeDatabase(at url: URL) {
-        for suffix in ["", "-wal", "-shm", ".bak"] {
+        for suffix in ["", "-wal", "-shm", "-journal", ".bak"] {
             try? FileManager.default.removeItem(atPath: url.path + suffix)
         }
         let dir = url.deletingLastPathComponent()
@@ -176,6 +176,38 @@ final class MigrationFailedTests: XCTestCase {
             try XCTUnwrap(keptCopies(beside: store).first)).path
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: copy + "-wal")), wal)
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: copy + "-shm")), shm)
+    }
+
+    /// A `-journal` is a sidecar too (version-checks design §2.2.2): the copy takes
+    /// it, so a file a crash left mid-write can still be rolled back, and the swap
+    /// removes it from beside the live file, where SQLite could take it for a hot
+    /// journal of the restored one.
+    func test_theCopyTakesTheFilesJournal_andTheSwapLeavesNoneBesideTheLiveFile() async throws {
+        let store = try storeAfterAFailedUpgrade()
+        let live = store.liveDBURL
+        let journal = Data("journal bytes".utf8)
+        try journal.write(to: URL(fileURLWithPath: live.path + "-journal"))
+
+        try await store.loadPack(from: try sampleBackup())
+
+        let copy = live.deletingLastPathComponent().appendingPathComponent(
+            try XCTUnwrap(keptCopies(beside: store).first)).path
+        XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: copy + "-journal")), journal)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: live.path + "-journal"))
+    }
+
+    /// The same on the usual path, over a database that is open.
+    func test_aRestoreRemovesAStaleJournalBesideTheLiveFile() async throws {
+        let store = FinchStore()
+        addTeardownBlock { [url = store.liveDBURL] in Self.removeDatabase(at: url) }
+        Self.removeDatabase(at: store.liveDBURL)
+        store.bootstrap()
+        XCTAssertNotNil(store.dbQueue)
+        try Data("a journal from some other file".utf8).write(to: URL(fileURLWithPath: store.liveDBURL.path + "-journal"))
+
+        try await store.loadPack(from: try sampleBackup())
+
+        XCTAssertFalse(FileManager.default.fileExists(atPath: store.liveDBURL.path + "-journal"))
     }
 
     /// Owner's decision (2026-12-14): the newest 3 are kept, each with its sidecars.
