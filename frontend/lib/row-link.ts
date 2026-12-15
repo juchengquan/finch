@@ -1,12 +1,16 @@
-// What a transaction row says about the rows it is tied to (#905). Two links,
-// both written only by iOS, so a web-made file never has either:
-//   - half of a transfer between ledgers (`interledgerLinkId`): names the other
-//     ledger, and the direction the money went (just "between ledgers" when the
-//     other half is gone);
-//   - a purchase split across cards (`groupId`): one row per card.
+// What a transaction row says about the rows it is tied to (#905). Two links:
+//   - half of a transfer between ledgers (`interledgerLinkId`, written only by
+//     iOS): names the other ledger, and the direction the money went (just
+//     "between ledgers" when the other half is gone);
+//   - a purchase split across cards: one row per card. Either one entry with a
+//     leg per card (`accountLegCount > 1`, which the web writes too, #908) or an
+//     iOS grid, one entry per card tied by `groupId`. Never a transfer, though it
+//     too is one entry with two account legs: iOS's `isPartOfOnePurchase`
+//     (PurchaseCells.swift) is the same rule.
 // Pure, so the list and the detail say the same thing and a test can check it.
 
 import type { Tx } from '@/lib/store';
+import { kindOf } from '@/lib/select';
 
 export type RowLink =
   | { kind: 'transferTo'; ledger: string }
@@ -41,7 +45,9 @@ export function rowLinker(
       if (ledger == null) return { kind: 'betweenLedgers' };
       return { kind: tx.amount < 0 ? 'transferTo' : 'transferFrom', ledger };
     }
-    if (tx.groupId) return { kind: 'splitPurchase' };
+    if (kindOf(tx) !== 'transfer' && ((tx.accountLegCount ?? 1) > 1 || tx.groupId != null)) {
+      return { kind: 'splitPurchase' };
+    }
     return null;
   };
 }

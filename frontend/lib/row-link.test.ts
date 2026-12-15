@@ -1,7 +1,8 @@
 // What a row says about the rows it is tied to (#905): half of a transfer
 // between ledgers names the other ledger, and a row of a purchase split across
-// cards says so. Both shapes are written only by iOS; a web-made file has
-// neither, so no row in one gets a label.
+// cards says so. A purchase split across cards is either one entry per card
+// (an iOS grid, tied by `groupId`) or one entry with a leg per card, which the
+// web writes too (#908). A transfer is never "part of one purchase".
 
 import { test, expect, describe } from 'bun:test';
 import { createTranslator } from 'use-intl';
@@ -78,7 +79,7 @@ describe('on an iOS-shaped file', () => {
   });
 });
 
-test('on a web-made file, no row gets a label, its own transfers and split payments included', async () => {
+test('on a web-made file, each payment of a split purchase says so, and nothing else gets a label', async () => {
   const { exec } = await seededDb();
   // Two accounts and a spending category of one ledger, in one currency.
   const [a, b] = await exec(
@@ -87,8 +88,8 @@ test('on a web-made file, no row gets a label, its own transfers and split payme
   );
   expect(a.ledger_id).toBe(b.ledger_id);
   const [cat] = await exec("SELECT id FROM categories WHERE ledger_id = ? AND kind = 'expense' LIMIT 1", [String(a.ledger_id)]);
-  await postTransfer(exec, { fromAccountId: String(a.id), toAccountId: String(b.id), fromAmount: 40, date: '2026-05-02' });
-  await postEntry(exec, {
+  const transfer = await postTransfer(exec, { fromAccountId: String(a.id), toAccountId: String(b.id), fromAmount: 40, date: '2026-05-02' });
+  const purchase = await postEntry(exec, {
     ledgerId: String(a.ledger_id), date: '2026-05-03', description: 'Market run', kind: 'expense', skipRules: true,
     legs: [
       { accountId: String(a.id), amount: -60 },
@@ -98,8 +99,32 @@ test('on a web-made file, no row gets a label, its own transfers and split payme
   });
 
   const { transactions, ledgers } = await projectState(exec);
-  expect(transactions.some((t) => t.transferGroupId)).toBe(true);
-  expect(transactions.some((t) => (t.accountLegCount ?? 1) > 1 && !t.transferGroupId)).toBe(true);
   const link = rowLinker(transactions, ledgers);
-  expect(transactions.filter((t) => link(t) !== null)).toEqual([]);
+  const labelled = transactions.filter((t) => link(t) !== null);
+  // Both payment rows of the purchase, one per card, and no other row: not the
+  // transfer's two halves, though they too are one entry with two account legs.
+  expect(labelled.map((t) => t.entryId)).toEqual([purchase.entryId, purchase.entryId]);
+  expect(new Set(labelled.map((t) => t.account))).toEqual(new Set([String(a.id), String(b.id)]));
+  expect(labelled.map(link)).toEqual([{ kind: 'splitPurchase' }, { kind: 'splitPurchase' }]);
+  expect(transactions.filter((t) => t.entryId === transfer.entryId)).toHaveLength(2);
+  expect(render('en', en, link(labelled[0]))).toBe('Part of one purchase');
+});
+
+test('a transfer is never part of one purchase, whatever ties its rows', () => {
+  const row = (over: Partial<Tx>): Tx => ({
+    id: 'p', entryId: 'e', merchant: 'm', category: null, amount: -40, account: 'a1',
+    date: '2026-05-02', pending: false, ledgerId: 'personal', ...over,
+  });
+  const link = rowLinker([], []);
+  // A transfer row is one entry with two account legs; a file from before the
+  // projection stamped `kind` says it only by its transfer group.
+  expect(link(row({ kind: 'transfer', transferGroupId: 'e', accountLegCount: 2 }))).toBeNull();
+  expect(link(row({ transferGroupId: 'e', accountLegCount: 2 }))).toBeNull();
+  expect(link(row({ kind: 'transfer', accountLegCount: 2, groupId: 'g' }))).toBeNull();
+  // The same shapes on a purchase are each part of one.
+  expect(link(row({ kind: 'expense', accountLegCount: 2 }))).toEqual({ kind: 'splitPurchase' });
+  expect(link(row({ kind: 'expense', accountLegCount: 1, groupId: 'g' }))).toEqual({ kind: 'splitPurchase' });
+  expect(link(row({ kind: 'refund', accountLegCount: 2 }))).toEqual({ kind: 'splitPurchase' });
+  expect(link(row({ kind: 'expense', accountLegCount: 1 }))).toBeNull();
+  expect(link(row({}))).toBeNull();
 });
