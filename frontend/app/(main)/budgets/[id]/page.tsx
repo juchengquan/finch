@@ -20,6 +20,7 @@ import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { periodLabel, nextPeriod, type Frequency } from '@/lib/budgets/period';
 import type { BudgetRow } from '@/lib/db/domain/budgets/queries';
 import { useTransactionDialog } from '@/components/transaction-dialog';
+import { useRowLinkLabel } from '@/components/use-row-link';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -44,6 +45,8 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const allCategories = useFinanceStore((s) => s.categories);
   const removeBudget = useFinanceStore((s) => s.removeBudget);
   const { openTransaction } = useTransactionDialog();
+  // Half of a transfer between ledgers, or part of a split purchase (#905, #908).
+  const rowLinkLabel = useRowLinkLabel();
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
 
@@ -181,26 +184,30 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
               {t('noneInCycle')}
             </div>
           )}
-          {matched.map((tx, i) => (
-            <button
-              key={tx.id}
-              type="button"
-              onClick={() => openTransaction(tx.id)}
-              className={cn('hover:bg-secondary/40 flex w-full items-center gap-3 p-3.5 text-left', i && 'border-border border-t')}
-            >
-              <CatBar color={catById(tx.category).color} />
-              <div className="min-w-0 flex-1">
-                <div className="flex items-center gap-1.5">
-                  <span className="truncate text-sm font-medium">{tx.merchant}</span>
-                  {tx.kind === 'refund' && <RefundBadge />}
+          {matched.map((tx, i) => {
+            const linkLabel = rowLinkLabel(tx);
+            return (
+              <button
+                key={tx.id}
+                type="button"
+                onClick={() => openTransaction(tx.id)}
+                className={cn('hover:bg-secondary/40 flex w-full items-center gap-3 p-3.5 text-left', i && 'border-border border-t')}
+              >
+                <CatBar color={catById(tx.category).color} />
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center gap-1.5">
+                    <span className="truncate text-sm font-medium">{tx.merchant}</span>
+                    {tx.kind === 'refund' && <RefundBadge />}
+                  </div>
+                  <div className="text-muted-foreground mt-0.5 text-[11px]">
+                    {tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {acctById(tx.account).name}
+                  </div>
+                  {linkLabel && <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>}
                 </div>
-                <div className="text-muted-foreground mt-0.5 text-[11px]">
-                  {tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {acctById(tx.account).name}
-                </div>
-              </div>
-              <Money value={tx.amount} className="text-sm font-medium" />
-            </button>
-          ))}
+                <Money value={tx.amount} className="text-sm font-medium" />
+              </button>
+            );
+          })}
         </div>
       </div>
 
