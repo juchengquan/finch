@@ -2061,7 +2061,10 @@ can *write* that kind, with parity tests. From `B` on:
     failures get explicit convergence operations, never a looser check. The
     history check found only the two CHECK lists differing in those tables. The
     lowered recovery (§2.6.2) drops extra *triggers and indexes*, but never
-    tables.
+    tables. *(R8)* The known-extras list names its objects one by one (§6.5).
+    If a real backup carries an older pre-double-entry table (`goals`,
+    `subscriptions` and the like), that table and its objects are added to the
+    list by name, rather than by widening the rule.
 11. *(R1, R4)* **Safety copies are exempt from automatic pruning, on both
     engines.** These are the copies finch keeps of a ledger it couldn't open
     because it needs a newer finch, and the copy "Upgrade anyway" keeps before
