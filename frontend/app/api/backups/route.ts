@@ -1,11 +1,13 @@
 import { NextResponse } from 'next/server';
 import { autoBackup, listBackups } from '@/lib/db/core/server';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 
 // GET  /api/backups  — list existing on-disk backups (path + name + size +
 //                      createdAt), newest first.
 // POST /api/backups  — trigger autoBackup() (respects throttle); returns the
-//                      path it wrote / reused.
+//                      path it wrote / reused. A ledger finch refused is
+//                      never backed up: 409 (its copy is kept as-is when an
+//                      import or restore replaces it).
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -34,6 +36,8 @@ export async function POST(req: Request) {
     const result = await autoBackup(force ? { force: true } : undefined);
     return NextResponse.json(result);
   } catch (err) {
+    const unavailable = ledgerUnavailableResponse(err);
+    if (unavailable) return unavailable;
     console.error('POST /api/backups failed', err);
     return errorMessage('Backup failed', 500);
   }

@@ -126,3 +126,47 @@ test('autoBackup with force=true overrides both throttle AND off', async () => {
   expect(b.created).toBe(true);
   expect(b.path).not.toBe(a.path);
 });
+
+// A `.kept.` copy is the snapshot of a ledger finch couldn't open, taken before
+// it was replaced (plans/2026-12-15-contract-and-versions-design.md §2.3). It
+// may hold the user's newest data, so retention never deletes it, and it is no
+// reason to skip the next scheduled backup.
+
+test('a .kept. copy survives pruning and doesn\'t use up a retention slot', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const kept = path.join(tmpDir, 'finch-2024-01-01T00-00-00Z.kept.finch.bak');
+  await fs.writeFile(kept, Buffer.from('kept'));
+  await fs.utimes(kept, new Date('2024-01-01'), new Date('2024-01-01'));
+  for (let i = 0; i < 3; i++) {
+    const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
+    await fs.writeFile(p, Buffer.from('fake'));
+    const past = new Date(Date.now() - (10 + i) * 86400000);
+    await fs.utimes(p, past, past);
+  }
+  await autoBackup();
+  const all = await listBackups();
+  expect(all.filter((b) => !b.kept)).toHaveLength(2);
+  expect(all.filter((b) => b.kept).map((b) => b.name)).toEqual(['finch-2024-01-01T00-00-00Z.kept.finch.bak']);
+});
+
+test('a fresh .kept. copy doesn\'t delay the next scheduled backup', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '60000';
+  const old = path.join(tmpDir, 'finch-2025-01-01T00-00-00Z.finch.bak');
+  await fs.writeFile(old, Buffer.from('fake'));
+  await fs.utimes(old, new Date('2025-01-01'), new Date('2025-01-01'));
+  await fs.writeFile(path.join(tmpDir, 'finch-2099-01-01T00-00-00Z.kept.finch.bak'), Buffer.from('kept just now'));
+  const r = await autoBackup();
+  expect(r.created).toBe(true);
+  expect(path.basename(r.path)).not.toContain('.kept.');
+});
+
+test('listBackups lists .kept. copies, marked', async () => {
+  await fs.writeFile(path.join(tmpDir, 'finch-2026-01-01T00-00-00Z.kept.finch.bak'), Buffer.from('k'));
+  await fs.writeFile(path.join(tmpDir, 'finch-2026-01-02T00-00-00Z.finch.bak'), Buffer.from('b'));
+  const all = await listBackups();
+  expect(Object.fromEntries(all.map((b) => [b.name, b.kept]))).toEqual({
+    'finch-2026-01-01T00-00-00Z.kept.finch.bak': true,
+    'finch-2026-01-02T00-00-00Z.finch.bak': false,
+  });
+});

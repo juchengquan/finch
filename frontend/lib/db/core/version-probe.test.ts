@@ -4,7 +4,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { probe, admit, needsRecoveryOpen, isIsoVersion, type Probe } from './version-probe';
+import { probe, admit, needsRecoveryOpen, isReadOnlyFolder, isIsoVersion, type Probe } from './version-probe';
 import { parsePack, extractPack } from './pack';
 import { SCHEMA_VERSION, FROZEN_VERSION } from './schema';
 
@@ -216,6 +216,36 @@ describe('the recovery open', () => {
     } finally {
       await fs.chmod(ro, 0o755);
     }
+  });
+
+  test('a folder nothing can write to is Malformed(cannotOpen) on every driver, and is never written', () => {
+    // better-sqlite3 (the web server's driver) fails a WAL ledger's open there
+    // with SQLITE_READONLY_DIRECTORY (1544) where bun and GRDB give
+    // SQLITE_CANTOPEN (14) and then fail the recovery open. 1544 goes straight
+    // to cannotOpen, with no recovery open, so every runtime agrees. The real
+    // open is run under Node by scripts/check-version-gates-node.ts.
+    for (const e of [{ code: 'SQLITE_READONLY_DIRECTORY' }, { code: 'X', errno: 1544 }]) {
+      expect(isReadOnlyFolder(e)).toBe(true);
+      expect(needsRecoveryOpen(e)).toBe(false);
+    }
+    for (const e of [{ code: 'SQLITE_READONLY' }, { code: 'SQLITE_CANTOPEN' }, { errno: 8 }, new Error('x')]) {
+      expect(isReadOnlyFolder(e)).toBe(false);
+    }
+  });
+
+  test('a WAL ledger in a folder nothing can write to is Malformed(cannotOpen), and unchanged', async () => {
+    const ro = path.join(dir, 'read-only-wal');
+    await fs.mkdir(ro);
+    await fs.copyFile(path.join(FIXTURES, 'wal-no-sidecars.sqlite3'), path.join(ro, 'wal.sqlite3'));
+    const before = await fs.readFile(path.join(ro, 'wal.sqlite3'));
+    await fs.chmod(ro, 0o555);
+    try {
+      expect(await probe(path.join(ro, 'wal.sqlite3'), 'live')).toEqual({ kind: 'malformed', reason: 'cannotOpen' });
+    } finally {
+      await fs.chmod(ro, 0o755);
+    }
+    expect((await fs.readFile(path.join(ro, 'wal.sqlite3'))).equals(before)).toBe(true);
+    expect(await fs.readdir(ro)).toEqual(['wal.sqlite3']);
   });
 
   test('a path that is not a file is Malformed(cannotOpen), before anything opens it', async () => {

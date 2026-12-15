@@ -1509,7 +1509,8 @@
           "busy": "正在恢复…",
           "success": "备份已恢复",
           "successDescription": "原数据已备份至 {file}",
-          "failure": "恢复失败"
+          "failure": "恢复失败",
+          "kept": "保留的副本"
         },
         "importDialog": {
           "description": "将用 {name} 的内容替换当前数据库。当前数据库将先自动备份一次,以便撤销。",
@@ -1630,6 +1631,10 @@
       "tags": "标签"
     }
   },
+  "ledgerNotice": {
+    "hint": "你仍可以在“设置 › 账户”中导出它的副本、从备份恢复或导入文件。替换之前，finch 会先保留此账本的一份副本。",
+    "action": "打开“设置 › 账户”"
+  },
   "error": {
     "syncFailed": "无法保存此更改",
     "required": {
@@ -1722,6 +1727,20 @@
       "ledgerDelete": "此账本包含在 iOS 上创建的跨账本转账，暂时无法在网页端删除。",
       "ledgerBase": "此账本包含在 iOS 上创建的记录，暂时无法在网页端更改本位币。",
       "skipped": "{count} 条在 iOS 上创建的记录未作更改：网页端暂时无法修改它们。"
+    },
+    "ledgerRefused": {
+      "needsNewerApp": "此账本由更新版本的 finch 保存。请更新 finch 后再打开。其中的内容未作任何更改。",
+      "unreadable": "finch 无法安全读取此账本，因此没有打开它。其中的内容未作任何更改。",
+      "predatesDoubleEntry": "此账本来自早期版本的 finch，当前版本无法打开。其中的内容未作任何更改。",
+      "interruptedImport": "此账本的一次导入被中断，finch 无法确定哪些票据属于它，因此没有打开它。其中的内容未作任何更改。"
+    },
+    "ledgerBusy": "finch 正在处理此账本，请稍后再试。其中的内容未作任何更改。",
+    "importRefused": {
+      "needsNewerApp": "此备份由更新版本的 finch 保存。请更新 finch 后再导入。你的账本没有被替换，其中的内容未作任何更改。",
+      "noLedger": "此文件中没有账本。你的账本没有被替换，其中的内容未作任何更改。",
+      "unreadable": "finch 无法安全读取此文件中的账本，因此没有导入。你的账本没有被替换，其中的内容未作任何更改。",
+      "predatesDoubleEntry": "此备份来自早期版本的 finch，当前版本无法导入。你的账本没有被替换，其中的内容未作任何更改。",
+      "busy": "finch 正在处理此账本，请稍后再试。你的账本没有被替换，其中的内容未作任何更改。"
     },
     "unknownAction": "未知操作: {action}"
   }

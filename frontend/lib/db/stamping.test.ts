@@ -8,6 +8,7 @@ import { freshDb } from './core/test-utils';
 import { getServerDb, withWrite, exportPackBytes, _resetServerDbForTests } from './core/server';
 import { parsePack, extractPack } from './core/pack';
 import { packFormatFor } from './core/version-probe';
+import { readExportVersions } from './queries/metadata';
 import type { Exec } from './core/repo';
 
 // Stamping (plans/2026-12-15-contract-and-versions-design.md §3.1-§3.2):
@@ -210,7 +211,26 @@ describe('an export copies the versions from the database (S6, S7)', () => {
     expect(manifest.min_reader_version).toBe(FROZEN_VERSION);
   });
 
-  test('a file whose floor is above FROZEN_VERSION exports as format "2"', async () => {
+  test('a file whose floor is above FROZEN_VERSION exports as format "2", with its versions', async () => {
+    // This build reads up to FROZEN_VERSION, so it refuses such a live file
+    // (below); the versions an export copies are read from the database the
+    // same way whichever build exports it.
+    const { exec } = await freshDb();
+    await migrate(exec, { fresh: true });
+    await addContractColumns(exec);
+    await exec('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1', [
+      NEWER,
+      NEWER,
+      NEWER,
+    ]);
+    expect(await readExportVersions(exec)).toEqual({
+      schemaVersion: NEWER,
+      minReaderVersion: NEWER,
+      packFormatVersion: '2',
+    });
+  });
+
+  test('a live file whose floor is above this build is refused, and exported as it is: format "2", no claims', async () => {
     await liveLedgerStamped(
       [
         'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT',
@@ -219,8 +239,10 @@ describe('an export copies the versions from the database (S6, S7)', () => {
       ],
       [[], [], [NEWER, NEWER, NEWER]],
     );
-    const { manifest } = await exported();
+    const { manifest, inside } = await exported();
     expect(manifest.pack_format_version).toBe('2');
-    expect(manifest.min_reader_version).toBe(NEWER);
+    expect(manifest.schema_version).toBe('unknown');
+    expect('min_reader_version' in manifest).toBe(false);
+    expect([inside.schema_version, inside.contract_version, inside.min_reader_version]).toEqual([NEWER, NEWER, NEWER]);
   });
 });

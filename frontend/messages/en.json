@@ -1508,7 +1508,8 @@
           "busy": "Restoring…",
           "success": "Backup restored",
           "successDescription": "Previous data backed up to {file}",
-          "failure": "Restore failed"
+          "failure": "Restore failed",
+          "kept": "kept copy"
         },
         "importDialog": {
           "description": "This will replace your current database with the contents of {name}. A backup of your current data will be saved automatically before the swap.",
@@ -1629,6 +1630,10 @@
       "tags": "Tags"
     }
   },
+  "ledgerNotice": {
+    "hint": "You can still export a copy of it, restore a backup or import a file in Settings › Account. finch keeps a copy of this ledger before replacing it.",
+    "action": "Open Settings › Account"
+  },
   "error": {
     "syncFailed": "Couldn't save that change",
     "required": {
@@ -1721,6 +1726,20 @@
       "ledgerDelete": "This ledger has transfers to or from another ledger that were made on iOS, so it can't be deleted on the web yet.",
       "ledgerBase": "This ledger has entries created on iOS, so its base currency can't be changed on the web yet.",
       "skipped": "{count, plural, one {# entry was} other {# entries were}} created on iOS and left unchanged: the web can't change them yet."
+    },
+    "ledgerRefused": {
+      "needsNewerApp": "This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.",
+      "unreadable": "finch can't read this ledger safely, so it hasn't opened it. Nothing in it has been changed.",
+      "predatesDoubleEntry": "This ledger is from an early version of finch that this version can't open. Nothing in it has been changed.",
+      "interruptedImport": "An import into this ledger was interrupted, and finch can't tell which receipts belong to it, so it hasn't opened it. Nothing in it has been changed."
+    },
+    "ledgerBusy": "finch is busy with this ledger. Try again in a moment. Nothing in it has been changed.",
+    "importRefused": {
+      "needsNewerApp": "This backup was saved by a newer version of finch. Update finch to import it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+      "noLedger": "This file has no ledger in it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+      "unreadable": "finch can't read the ledger in this file safely, so it hasn't imported it. Your ledger hasn't been replaced. Nothing in it has been changed.",
+      "predatesDoubleEntry": "This backup is from an early version of finch that this version can't import. Your ledger hasn't been replaced. Nothing in it has been changed.",
+      "busy": "finch is busy with this ledger. Try again in a moment. Your ledger hasn't been replaced. Nothing in it has been changed."
     },
     "unknownAction": "Unknown action: {action}"
   }
