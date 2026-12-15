@@ -54,21 +54,27 @@ describe('on an iOS-shaped file', () => {
     expect([out, inn, grid].map((l) => render('en', en, l))).toEqual([
       'Transfer to Travel',
       'Transfer from Home',
-      'Part of a split purchase',
+      'Part of one purchase',
     ]);
     expect([out, inn, grid].map((l) => render('zh-CN', zhCN, l))).toEqual([
-      '转账至 Travel 账本',
-      '来自 Home 账本的转账',
-      '属于一笔拆分消费',
+      '转账至「Travel」',
+      '来自「Home」的转账',
+      '属于同一笔消费',
     ]);
     expect(render('en', en, null)).toBeNull();
   });
 
-  test('a half whose partner is gone gets no label rather than a wrong ledger', async () => {
+  test('a half whose partner is gone says it is between ledgers, naming none', async () => {
     const { transactions, ledgers } = await iosState();
+    // A file from an older iOS build, whose ledger delete took the other half.
     const alone = transactions.filter((t) => t.entryId !== IOS_ROWS.halves.in);
-    const links = linksByEntry(alone, ledgers);
-    expect(links.get(IOS_ROWS.halves.out)).toBeNull();
+    const out = linksByEntry(alone, ledgers).get(IOS_ROWS.halves.out)!;
+    expect(out).toEqual({ kind: 'betweenLedgers' });
+    expect(render('en', en, out)).toBe('Between ledgers');
+    expect(render('zh-CN', zhCN, out)).toBe('跨账本');
+    // The other half is there but its ledger isn't: the same, not a wrong name.
+    const noTravel = ledgers.filter((l) => l.id !== IOS_ROWS.ledgers.travel);
+    expect(linksByEntry(transactions, noTravel).get(IOS_ROWS.halves.out)).toEqual({ kind: 'betweenLedgers' });
   });
 });
 

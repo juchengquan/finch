@@ -32,7 +32,7 @@ export interface MutationOutcome {
 
 /** Does this file carry iOS's `entries.group_id`? Probed per call: an import
  *  swaps the file underneath, so a cached answer could go stale. */
-async function hasGroupId(exec: Exec): Promise<boolean> {
+export async function hasGroupId(exec: Exec): Promise<boolean> {
   const cols = await exec('PRAGMA table_info(entries)', []);
   return cols.some((c) => c.name === 'group_id');
 }

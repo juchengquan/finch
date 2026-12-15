@@ -1076,9 +1076,10 @@
     "done": "已完成"
   },
   "rowLink": {
-    "transferTo": "转账至 {ledger} 账本",
-    "transferFrom": "来自 {ledger} 账本的转账",
-    "splitPurchase": "属于一笔拆分消费"
+    "transferTo": "转账至「{ledger}」",
+    "transferFrom": "来自「{ledger}」的转账",
+    "betweenLedgers": "跨账本",
+    "splitPurchase": "属于同一笔消费"
   },
   "txnSheet": {
     "title": "交易详情",

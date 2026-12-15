@@ -1077,7 +1077,8 @@
   "rowLink": {
     "transferTo": "Transfer to {ledger}",
     "transferFrom": "Transfer from {ledger}",
-    "splitPurchase": "Part of a split purchase"
+    "betweenLedgers": "Between ledgers",
+    "splitPurchase": "Part of one purchase"
   },
   "txnSheet": {
     "title": "Transaction details",
