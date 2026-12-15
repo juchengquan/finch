@@ -616,7 +616,9 @@ export function recentExpenses(txns: Tx[], ledgerId: string, limit = 5): RecentE
     // templates, which can only write a single-card transaction, so a two-card
     // purchase cannot be repeated in one tap. Offering both legs ate two of three
     // slots; offering the total would silently book it all to one card.
-    if ((t.accountLegCount ?? 1) > 1) continue;
+    // A grid purchase (#904) is one entry per card, so each row has ONE
+    // account leg: its `groupId` is what says it spans several cards.
+    if ((t.accountLegCount ?? 1) > 1 || t.groupId != null) continue;
     const native = t.nativeAmount ?? t.amount;
     if (native >= 0) continue; // sanity: an expense must be negative
     const currency = t.currency ?? 'USD';

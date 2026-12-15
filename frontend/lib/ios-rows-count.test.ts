@@ -9,7 +9,7 @@
 import { test, expect, describe } from 'bun:test';
 import {
   monthlyCashflow, budgetProgress, selectTransfers, netWorthExplained,
-  weeklyDigest, suggestCategory, byPurchase,
+  weeklyDigest, suggestCategory, byPurchase, recentExpenses,
 } from '@/lib/select';
 import { generateInsights } from '@/lib/insights';
 import {
@@ -137,5 +137,14 @@ describe('5. grid purchases split their categories by amount', () => {
     const sat = cards.find((c) => c.title.key === 'topCategoryByWeekday')!;
     // Food 60 of Saturday's 130 (60 food + 50 transport + 20 fun).
     expect(sat.body.params).toEqual({ pct: 46, day: '6', name: 'Food' });
+  });
+});
+
+describe('6. quick-add chips', () => {
+  test('a grid purchase is left out, as a purchase paid from two cards is', () => {
+    // A chip writes one card and one category; the grid spans two of each.
+    expect(recentExpenses(IOS_ROWS, 'personal', 5)).toEqual([
+      { merchant: 'Market', amount: 30, currency: 'USD', accountId: 'a1', categoryId: 'food' },
+    ]);
   });
 });

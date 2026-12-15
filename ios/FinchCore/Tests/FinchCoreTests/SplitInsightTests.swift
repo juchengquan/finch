@@ -96,6 +96,15 @@ final class SplitInsightTests: XCTestCase {
         XCTAssertEqual(out.map(\.merchant), ["Coffee"], "no shortcut for a purchase a shortcut cannot make")
     }
 
+    /// #904: a grid purchase (one entry per card, each with one account leg) is
+    /// left out for the same reason a two-card purchase is.
+    func test_recentExpenses_omitsGridPurchases() {
+        var g1 = leg("g1", "e1", -60, account: "a1"); g1.accountLegCount = 1; g1.groupId = "g"
+        var g2 = leg("g2", "e2", -40, account: "a2"); g2.accountLegCount = 1; g2.groupId = "g"
+        var plain = leg("p3", "e3", -4, account: "a1", merchant: "Coffee"); plain.accountLegCount = 1
+        XCTAssertEqual(Selectors.recentExpenses([g1, g2, plain], "l1", 3).map(\.merchant), ["Coffee"])
+    }
+
     /// Re-adding a purchase that already exists as two payments got no warning at
     /// all, because the check compared the draft against a single leg.
     func test_findDuplicate_matchesAPurchaseByItsTotal_onAnyPayingCard() {

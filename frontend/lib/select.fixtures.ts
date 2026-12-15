@@ -186,6 +186,7 @@ export const CASES: SelectorCase[] = [
     input: { txns: IOS_ROWS, scheduled: [], ledgerId: 'personal', month: '2026-05', today: '2026-05-15' } },
   { name: 'ios-rows', selector: 'incomeCategoryFlow',
     input: { txns: IOS_ROWS, categories: IOS_CATEGORIES, ledgerId: 'personal', month: '2026-05', topN: 6 } },
+  // The grid purchase offers no chip, as a two-card purchase offers none (#904).
   { name: 'ios-rows', selector: 'recentExpenses', input: { txns: IOS_ROWS, ledgerId: 'personal', limit: 5 } },
   // The grid purchase totals 100 across a1 and a2: re-adding it on either card
   // is a duplicate — only when the rows group by `groupId`.
