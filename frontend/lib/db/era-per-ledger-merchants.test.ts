@@ -29,13 +29,19 @@ const FIXTURE = path.join(
 
 let tmpDir: string;
 let originalDir: string | undefined;
+let originalFile: string | undefined;
 let originalInterval: string | undefined;
 
+// The live file is `<FINCH_DB_DIR>/finch.sqlite3`, whatever an earlier test file
+// left in FINCH_DB_FILE: with another name, open() finds no file at the
+// fixture's path and seeds a fresh ledger instead.
 beforeEach(async () => {
   originalDir = process.env.FINCH_DB_DIR;
+  originalFile = process.env.FINCH_DB_FILE;
   originalInterval = process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
   tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-era-'));
   process.env.FINCH_DB_DIR = tmpDir;
+  delete process.env.FINCH_DB_FILE;
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
   _resetServerDbForTests();
 });
@@ -44,6 +50,8 @@ afterEach(async () => {
   _resetServerDbForTests();
   if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
   else process.env.FINCH_DB_DIR = originalDir;
+  if (originalFile === undefined) delete process.env.FINCH_DB_FILE;
+  else process.env.FINCH_DB_FILE = originalFile;
   if (originalInterval === undefined) delete process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
   else process.env.FINCH_BACKUP_MIN_INTERVAL_MS = originalInterval;
   await fs.rm(tmpDir, { recursive: true, force: true });
@@ -103,7 +111,9 @@ async function expectUpgraded(before: Record<string, number>, fresh: string[]): 
   await withDb(async ({ exec }) => {
     const cols = (await exec('PRAGMA table_info(counterparties)')).map((r) => String(r.name));
     expect(cols).not.toContain('ledger_id');
-    for (const [t, n] of Object.entries(before)) expect(await count(exec, t)).toBe(n);
+    const after: Record<string, number> = {};
+    for (const t of Object.keys(before)) after[t] = await count(exec, t);
+    expect(after).toEqual(before); // a mismatch names its table
     // Both ledgers' "7-Eleven" survive as their own rows in the one list.
     const names = (await exec("SELECT name FROM counterparties WHERE name = '7-eleven' ORDER BY id"))
       .map((r) => String(r.name));
@@ -162,6 +172,8 @@ test('an object the era file lacks, that no migration creates, is created after 
   d.exec('DROP TRIGGER tr_holdings_investment_only_insert');
   d.close();
   await withDb(async ({ exec }) => {
+    // The era file is what opened, not a fresh ledger (which has the trigger too).
+    expect(await exec("SELECT 1 FROM ledgers WHERE id = 'era-second'")).toHaveLength(1);
     const found = await exec(
       "SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = 'tr_holdings_investment_only_insert'",
     );
