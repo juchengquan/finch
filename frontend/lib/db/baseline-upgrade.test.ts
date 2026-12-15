@@ -159,6 +159,36 @@ describe("step B's guards: each refusal rolls back and leaves the ledger as it w
     refused(() => {}, 'no such table: main.entries', bWith({ legacyAlterTable: false })));
 });
 
+describe('an existing ledger changes only through a contract step (§4.4)', () => {
+  let dir: string;
+  let originalDir: string | undefined;
+  beforeEach(async () => {
+    originalDir = process.env.FINCH_DB_DIR;
+    dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-no-applyschema-'));
+    process.env.FINCH_DB_DIR = dir;
+    _resetServerDbForTests();
+  });
+  afterEach(async () => {
+    _resetServerDbForTests();
+    await new Promise((r) => setTimeout(r, 10));
+    if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+    else process.env.FINCH_DB_DIR = originalDir;
+    await fs.rm(dir, { recursive: true, force: true });
+  });
+
+  test("the new-ledger DDL never runs on an existing ledger: an object it lacks isn't quietly made", async () => {
+    // From the next step on, today's DDL on a ledger with a step still to run
+    // would name columns that step adds (the round-5 failure, design §2.6.2).
+    const conn = await getServerDb();
+    conn.driver.exec('DROP INDEX idx_cat_parent');
+    conn.driver.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    _resetServerDbForTests();
+    await new Promise((r) => setTimeout(r, 10));
+    const reopened = await getServerDb();
+    expect(await reopened.exec("SELECT name FROM sqlite_master WHERE name = 'idx_cat_parent'")).toEqual([]);
+  });
+});
+
 // §6.7: every era, through the whole new open path (probe, admit, the frozen
 // list, the contract runner), once as the live file and once as an import.
 // After each, the ledger is exactly what the per-step harness committed for

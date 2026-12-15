@@ -130,6 +130,16 @@ final class BaselineUpgradeTests: XCTestCase {
         try assertRefused({ _ in }, "no such table: main.entries", steps: bWith(legacyAlterTable: false))
     }
 
+    /// §4.4: the new-ledger DDL never runs on an existing ledger, so an object a contract
+    /// ledger lacks isn't quietly made on open; only a contract step changes a ledger.
+    func test_runAll_neverAppliesTheNewLedgerDDL_toAnExistingLedger() throws {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { try $0.execute(sql: "DROP INDEX idx_cat_parent") }
+        try Migrations.runAll(on: q)
+        XCTAssertNil(try q.read { try String.fetchOne($0, sql: "SELECT name FROM sqlite_master WHERE name = 'idx_cat_parent'") })
+    }
+
     // MARK: - Every era through the whole open path (§6.7)
 
     private func assertAtTheBaseline(_ q: DatabaseQueue, era: String, file: StaticString = #filePath, line: UInt = #line) throws {

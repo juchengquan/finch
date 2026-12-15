@@ -87,6 +87,12 @@ final class StampingTests: XCTestCase {
                                         against: try ContractShape.shapeAt(Schema.version))
         XCTAssertEqual(check.differences, [])
         XCTAssertEqual(check.extras, ["table grdb_migrations"])
+        // Made from Schema.ddl itself, not by the frozen list and the baseline upgrade's
+        // ALTERs: the stored statements are the contract's own text.
+        let reference = try DatabaseQueue()
+        try reference.write { try Schema.apply(to: $0) }
+        let sql = "SELECT sql FROM sqlite_master WHERE name = 'db_metadata'"
+        XCTAssertEqual(try q.read { try String.fetchOne($0, sql: sql) }, try reference.read { try String.fetchOne($0, sql: sql) })
     }
 
     /// The gate (§3.2 item 3): a file with a `contract_version` never goes back through the
