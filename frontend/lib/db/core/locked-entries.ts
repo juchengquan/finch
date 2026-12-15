@@ -6,9 +6,10 @@
 //     stops half a pair being deleted);
 //   - a purchase paid with several cards: one entry per card, tied by `group_id`.
 // Changing either from the web breaks the link, and iOS then refuses the backup.
-// So a row is LOCKED when its kind is 'interledger', or when the file has the
-// iOS-only `group_id` column and the row's value is set. Web-made files don't
-// have the column, so nothing in them is ever locked.
+// So a row is LOCKED when its kind is 'interledger', or when its `group_id` is
+// set. Every ledger has the column from the baseline upgrade on (contract step
+// B, plans/2026-12-15-contract-and-versions-design.md §8.3); the web never
+// writes it, so a row the web made is never locked.
 //
 // Locked rows still take flag-only changes (cleared, reviewed, confirm, tags):
 // they touch neither the links nor the money. Unlock a kind only when the web
@@ -30,24 +31,15 @@ export interface MutationOutcome {
   skippedLocked: number;
 }
 
-/** Does this file carry iOS's `entries.group_id`? Probed per call: an import
- *  swaps the file underneath, so a cached answer could go stale. */
-export async function hasGroupId(exec: Exec): Promise<boolean> {
-  const cols = await exec('PRAGMA table_info(entries)', []);
-  return cols.some((c) => c.name === 'group_id');
-}
-
-/** SQL for "entry `e` is locked", for a file with or without `group_id`. */
-function lockedPredicate(withGroupId: boolean, alias = 'e'): string {
-  return withGroupId
-    ? `(${alias}.kind = 'interledger' OR ${alias}.group_id IS NOT NULL)`
-    : `${alias}.kind = 'interledger'`;
+/** SQL for "entry `e` is locked". */
+function lockedPredicate(alias = 'e'): string {
+  return `(${alias}.kind = 'interledger' OR ${alias}.group_id IS NOT NULL)`;
 }
 
 /** Is this entry locked? Takes an entry id. */
 export async function isEntryLocked(exec: Exec, entryId: string): Promise<boolean> {
   const rows = await exec(
-    `SELECT 1 FROM entries e WHERE e.id = ? AND ${lockedPredicate(await hasGroupId(exec))}`,
+    `SELECT 1 FROM entries e WHERE e.id = ? AND ${lockedPredicate()}`,
     [entryId],
   );
   return rows.length > 0;
@@ -90,7 +82,7 @@ export async function assertLedgerDeletable(exec: Exec, ledgerId: string): Promi
  *  whole change is refused. */
 export async function assertLedgerRebaseable(exec: Exec, ledgerId: string): Promise<void> {
   const rows = await exec(
-    `SELECT 1 FROM entries e WHERE e.ledger_id = ? AND ${lockedPredicate(await hasGroupId(exec))} LIMIT 1`,
+    `SELECT 1 FROM entries e WHERE e.ledger_id = ? AND ${lockedPredicate()} LIMIT 1`,
     [ledgerId],
   );
   if (rows.length) {

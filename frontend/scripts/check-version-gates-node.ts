@@ -112,7 +112,7 @@ async function packOf(dbBytes: Uint8Array): Promise<Uint8Array> {
  *  live file: copied while its writer still holds the row. */
 async function tooNewWalLedgerAsLive(): Promise<void> {
   const src = path.join(root, `wal-src-${Math.random().toString(36).slice(2)}.sqlite3`);
-  await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+  await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
   const writer = await openDb(src);
   writer.exec('PRAGMA journal_mode = WAL');
   writer.exec('PRAGMA wal_autocheckpoint = 0');
@@ -271,7 +271,7 @@ async function main(): Promise<void> {
     await check('a too-new WAL ledger with no sidecars: refused; main file unchanged, any -wal empty', async () => {
       await freshDir();
       const src = path.join(root, `walns-${Math.random().toString(36).slice(2)}.sqlite3`);
-      await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+      await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
       const w = await openDb(src);
       w.exec('PRAGMA journal_mode = WAL');
       w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -342,7 +342,7 @@ async function main(): Promise<void> {
       await freshDir();
       await server.getServerDb();
       const name = 'finch-2026-12-01T00-00-00Z.sqlite3.bak';
-      await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), path.join(dir, name));
+      await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), path.join(dir, name));
       const before = await fs.readFile(live());
       const err = await rejection(server.restoreBackup(name));
       assert(err instanceof ImportRefusedError && err.reason === 'needsNewerApp', `got ${String(err)}`);
@@ -468,7 +468,7 @@ async function main(): Promise<void> {
 
     await check('a refused ledger another connection is writing: the as-is export is busy', async () => {
       await freshDir();
-      await fixtureAsLive('frozen-plus-one.sqlite3');
+      await fixtureAsLive('too-new.sqlite3');
       assert((await rejection(server.getServerDb())) instanceof LedgerRefusedError, 'not refused');
       const holder = await openDb(live());
       holder.exec('BEGIN EXCLUSIVE');
@@ -587,7 +587,7 @@ async function main(): Promise<void> {
     await check('a too-new WAL ledger with no sidecars in a read-only folder (1544) is still exported', async () => {
       await freshDir();
       const src = path.join(root, `ro1544-${Math.random().toString(36).slice(2)}.sqlite3`);
-      await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+      await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
       const w = await openDb(src);
       w.exec('PRAGMA journal_mode = WAL');
       w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -605,7 +605,7 @@ async function main(): Promise<void> {
       assert((await fs.readFile(live())).equals(main), 'main file changed');
       const x = await extractPack(await parsePack(bytes), path.join(root, `x1544-${Math.random().toString(36).slice(2)}`));
       assert(JSON.stringify(await probe(x.dbPath, 'import')) === JSON.stringify(
-        { kind: 'file', schema: '2026-10-19T00:00:01Z', contract: '2026-10-19T00:00:01Z', floor: '2026-10-19T00:00:01Z', freshVisit: false, lowered: false },
+        { kind: 'file', schema: '2999-01-01T00:00:00Z', contract: '2999-01-01T00:00:00Z', floor: '2999-01-01T00:00:00Z', freshVisit: false, lowered: false },
       ), 'the copy is the ledger');
     });
 

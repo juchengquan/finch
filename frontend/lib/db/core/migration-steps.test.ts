@@ -8,7 +8,10 @@ const versionOf = async (exec: Awaited<ReturnType<typeof freshDb>>['exec']) =>
 test('a migration that fails half-way is rolled back, and the file stays at the last complete version', async () => {
   const { exec } = await freshDb();
   await migrate(exec, { fresh: true }); // writes the metadata row
-  await exec("UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z' WHERE id = 1");
+  // A ledger from before the contract: the frozen list runs only on those.
+  await exec(
+    "UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z', contract_version = NULL, min_reader_version = NULL WHERE id = 1",
+  );
   const err = await migrate(exec, { fresh: false }, {
     '2000-01-02T00:00:00Z': ['CREATE TABLE step_one (id TEXT)'],
     '2000-01-03T00:00:00Z': ['CREATE TABLE step_two (id TEXT NOT NULL)', 'INSERT INTO step_two (id) VALUES (NULL)'],
@@ -23,7 +26,10 @@ test('a migration that fails half-way is rolled back, and the file stays at the 
 test('a table rebuild runs with foreign keys off, so dropping the old table cascades nothing', async () => {
   const { exec } = await freshDb();
   await migrate(exec, { fresh: true }); // writes the metadata row
-  await exec("UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z' WHERE id = 1");
+  // A ledger from before the contract: the frozen list runs only on those.
+  await exec(
+    "UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z', contract_version = NULL, min_reader_version = NULL WHERE id = 1",
+  );
   await exec('CREATE TABLE parent_t (id TEXT PRIMARY KEY)');
   await exec('CREATE TABLE child_t (id TEXT, parent_id TEXT REFERENCES parent_t(id) ON DELETE CASCADE)');
   await exec("INSERT INTO parent_t VALUES ('p1')");

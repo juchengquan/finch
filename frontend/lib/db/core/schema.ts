@@ -12,7 +12,8 @@
 import { ENTRIES_SCHEMA, CATEGORIES_UPGRADE } from './entries-schema';
 import { repairQuarterlyStartDays } from './repair-quarterly-start-day';
 import { nowIso } from '../domain/_shared/clock';
-import { SCHEMA_VERSION, FROZEN_VERSION } from './contract.generated';
+import { SCHEMA_VERSION, FROZEN_VERSION, MIN_READER_VERSION, CONTRACT_SCHEMA_DDL, BASELINE_DDL } from './contract.generated';
+import { readContractVersion } from './contract-runner';
 
 // Receipt attachments for the double-entry entries layer (PR B). Same
 // pointer-only design as transaction_attachments (RECEIPT_PHOTOS_PLAN §2),
@@ -56,413 +57,16 @@ CREATE TRIGGER IF NOT EXISTS tr_entry_fts_update AFTER UPDATE OF description, no
    WHERE id = NEW.id;
 END;`;
 
-export const SCHEMA = `
-PRAGMA foreign_keys = ON;
+// The DDL of a brand-new ledger is the contract's (contract/schema.sql, generated
+// into contract.generated.ts), the same text FinchCore creates a new ledger from
+// (plans/2026-12-15-contract-and-versions-design.md §4.4). It is used ONLY for
+// fresh files: an existing ledger changes only through the frozen MIGRATIONS
+// below and then the contract steps (core/upgrade.ts). The web's own canonical
+// SCHEMA, as it stood at 2026-10-19, is kept for the record as the first part of
+// contract/steps/20261216T000000Z/fixture/before.sql.
+export const SCHEMA = CONTRACT_SCHEMA_DDL;
 
-CREATE TABLE IF NOT EXISTS ledgers (
-  id            TEXT PRIMARY KEY,
-  name          TEXT NOT NULL,
-  base_currency TEXT NOT NULL DEFAULT 'SGD',
-  is_default    INTEGER NOT NULL DEFAULT 0,
-  -- Cosmetic fields surfaced in the ledger switcher (LEDGER_CRUD_PLAN section 2).
-  -- Previously lived in static data/ledgers.json only; now persisted so a
-  -- user-created ledger can carry its own colour/tagline and so packs
-  -- round-trip the full visual state across devices. Both nullable -- the
-  -- switcher falls back to a hue derived from the id when color is null.
-  color         TEXT,
-  tagline       TEXT,
-  created_at    TEXT NOT NULL,
-  updated_at    TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS account_groups (
-  id         TEXT PRIMARY KEY,
-  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  name       TEXT NOT NULL,
-  color      TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS budget_groups (
-  id         TEXT PRIMARY KEY,
-  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  name       TEXT NOT NULL,
-  color      TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS accounts (
-  id                   TEXT PRIMARY KEY,
-  ledger_id            TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  group_id             TEXT REFERENCES account_groups(id) ON DELETE SET NULL,
-  name                 TEXT NOT NULL,
-  type                 TEXT NOT NULL CHECK(type IN ('savings','credit_card','investment','cash','fx','virtual')),
-  currency             TEXT NOT NULL DEFAULT 'SGD',
-  -- Cached running balance. Kept in sync by recomputeAccountFromPostings() —
-  -- see queries/accounts.ts and lib/db/entries.ts. Treat as derived state;
-  -- the opening entry (open-<id>) is the source of truth for the starting
-  -- point and is included in the postings sum.
-  current_balance      REAL NOT NULL DEFAULT 0,
-  color                TEXT,
-  -- Per-account icon, mirroring categories.icon: a name resolved through the
-  -- curated set, NOT a raw platform symbol. NULL = derive from the type column,
-  -- which is what every account did before this column existed.
-  icon                 TEXT,
-  -- Free-text note. NULL and '' both mean "none"; nothing parses this.
-  notes                TEXT,
-  -- Credit-card cycle, day-of-month 1-31. statement_day is when the cycle
-  -- closes, due_day when payment is owed — the one you act on. Stored as a day
-  -- rather than a date because issuers state it that way and it repeats; a day
-  -- past the end of a short month clamps to that month's last day, the same
-  -- rule scheduled_templates.day_of_month already uses. Meaningless on other
-  -- account types and left NULL there; nothing enforces that, since a type can
-  -- change and dropping the values on the way through would lose them.
-  statement_day        INTEGER,
-  due_day              INTEGER,
-  -- Credit limit in the account's own currency. Enables utilisation and
-  -- available-credit figures; NULL = unknown, which is not the same as 0.
-  credit_limit         REAL,
-  -- Who holds the account -- "DBS", "Amex". Free text, purely descriptive:
-  -- nothing matches on it, and it is what tells two cards apart at a glance.
-  institution          TEXT,
-  -- Last four digits, for telling cards apart and matching a statement. TEXT,
-  -- not INTEGER: "0042" must stay "0042", and it is an identifier rather than a
-  -- number -- nothing ever does arithmetic on it. Deliberately only the last
-  -- four; this file is exported and synced, and a full number does not belong
-  -- in a backup.
-  account_last4        TEXT,
-  -- Sort order within the account group (and within "ungrouped"). Smaller
-  -- values come first.
-  sort_order           INTEGER NOT NULL DEFAULT 0,
-  -- Whether this account counts toward net worth. Defaulted from the type
-  -- column at create time (credit_card → 0, everything else → 1); the user
-  -- can flip it per-account afterwards. account_groups are purely
-  -- organisational and do not influence this flag.
-  include_in_net_worth INTEGER NOT NULL DEFAULT 1,
-  is_active            INTEGER NOT NULL DEFAULT 1,
-  -- Set when is_active flips to 0; null when active. Lets the UI surface
-  -- "archived <date>" without losing the audit trail.
-  archived_at          TEXT,
-  -- Reconcile-to-statement checkpoint (RECONCILE_PLAN §2.2). Stamped by
-  -- reconcileAccount when the user finishes a guided session: the statement's
-  -- ending date + the matching balance in this account's native currency.
-  -- Both null when the account has never been reconciled. Editing a row that
-  -- was cleared during this session flips the badge to "edited since" via a
-  -- transaction-level updated_at comparison; we don't store a separate "still
-  -- valid" flag.
-  last_reconciled_at      TEXT,
-  last_reconciled_balance REAL,
-  created_at           TEXT NOT NULL,
-  updated_at           TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS categories (
-  id         TEXT PRIMARY KEY,
-  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  -- Optional parent within a ≤3-level taxonomy (CATEGORIES_LEVEL3_PLAN).
-  -- NULL = top-level. Depth cap is enforced in the mutation layer
-  -- (assertCanBeParent / assertSubtreeFitsUnder in mutations.ts) — a
-  -- self-referential CHECK is hard to express cleanly in SQLite, so the
-  -- rule lives where the writes happen. Promote-on-delete: SET NULL pushes
-  -- children up to top-level when their parent is removed (recursively
-  -- safe at any depth — a level-3 grandchild becomes level-2 when its
-  -- level-2 parent is deleted, no rows are destroyed).
-  parent_id  TEXT REFERENCES categories(id) ON DELETE SET NULL,
-  name       TEXT NOT NULL,
-  kind       TEXT NOT NULL CHECK(kind IN ('expense','income','equity')),
-  icon       TEXT,
-  color      TEXT,
-  sort_order INTEGER NOT NULL DEFAULT 0,
-  -- Equity system rows (DOUBLE_ENTRY_PLAN §2.3): 'opening'/'adjustment'/'fx'
-  -- markers for the three per-ledger system categories. NULL = ordinary
-  -- user category. kind='equity' rows are hidden from pickers and excluded
-  -- from spend aggregations.
-  system     TEXT CHECK(system IN ('opening','adjustment','fx')),
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_cat_parent ON categories(parent_id) WHERE parent_id IS NOT NULL;
-CREATE UNIQUE INDEX IF NOT EXISTS idx_cat_system ON categories(ledger_id, system) WHERE system IS NOT NULL;
-
-CREATE TABLE IF NOT EXISTS tags (
-  id         TEXT PRIMARY KEY,
-  ledger_id  TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  name       TEXT NOT NULL,
-  color      TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS counterparties (
-  id                TEXT PRIMARY KEY,
-  -- Merchants are GLOBAL — one shared catalog across every ledger, so there is
-  -- no ledger_id. COLLATE NOCASE makes "=" and the name index case-insensitive
-  -- without needing LOWER() in the WHERE clause. resolveCounterpartyIdByName
-  -- runs on every transaction write, so the index actually getting used here
-  -- matters. Names are intentionally NOT unique — two merchants may share one.
-  name              TEXT NOT NULL COLLATE NOCASE,
-  is_verified       INTEGER NOT NULL DEFAULT 0,
-  created_at        TEXT NOT NULL,
-  updated_at        TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS budgets (
-  id                 TEXT PRIMARY KEY,
-  ledger_id          TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  group_id           TEXT REFERENCES budget_groups(id) ON DELETE SET NULL,
-  name               TEXT,
-  kind               TEXT NOT NULL CHECK(kind IN ('income','expense')),
-  amount             REAL NOT NULL,
-  saved              REAL NOT NULL DEFAULT 0,
-  carry_forward      REAL NOT NULL DEFAULT 0,
-  frequency          TEXT NOT NULL CHECK(frequency IN ('daily','weekly','biweekly','monthly','quarterly','yearly')),
-  start_date         TEXT NOT NULL,
-  -- Time-of-day the cycle turns over, 'HH:mm'. NULL = midnight.
-  start_time         TEXT,
-  end_date           TEXT,
-  end_time           TEXT,
-  is_recurring       INTEGER NOT NULL DEFAULT 1,
-  rollover           INTEGER NOT NULL DEFAULT 0,
-  rollover_limit     REAL,
-  -- Last period the auto-rollover has processed for this budget (e.g.
-  -- '2026-04', '2026-W17', '2026-Q2', 'BW-2026-04-13'). NULL = never rolled.
-  last_rolled_period TEXT,
-  -- Staged amount change activated at the next period boundary; NULL = no
-  -- pending change. Lets a mid-period amount edit affect only the next
-  -- cycle (BUDGET_CYCLES_PLAN §2).
-  pending_amount     REAL,
-  account_ids        TEXT,
-  category_ids       TEXT,
-  tag_ids            TEXT,
-  counterparty_ids   TEXT,
-  -- Free-text note, same shape and meaning as entries.notes and accounts.notes.
-  -- NULL and '' both mean "none"; nothing parses this.
-  notes              TEXT,
-  -- Visual identity, mirroring categories.icon/color. Budget GROUPS already
-  -- carry a colour; the budgets themselves did not, which is why the list reads
-  -- flatter than Categories. NULL on both = no icon / inherit nothing.
-  icon               TEXT,
-  color              TEXT,
-  warning_pct        REAL NOT NULL DEFAULT 80,
-  created_at         TEXT NOT NULL,
-  updated_at         TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS scheduled_templates (
-  id                   TEXT PRIMARY KEY,
-  ledger_id            TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  name                 TEXT,
-  -- Description stamped onto each posted transaction (falls back to name when
-  -- null). Distinct from name, which is the template's own label in the UI.
-  description          TEXT,
-  kind                 TEXT NOT NULL CHECK(kind IN ('income','expense','transfer')),
-  amount               REAL,
-  amount_varies        INTEGER NOT NULL DEFAULT 0,
-  splits_enabled       INTEGER NOT NULL DEFAULT 0,
-  -- Account references are real FKs (like transactions); display names are
-  -- derived by joining accounts at read time, not stored. The native currency
-  -- of a posted row is the linked account's currency.
-  account_id           TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
-  from_account_id      TEXT REFERENCES accounts(id) ON DELETE RESTRICT,
-  -- SET NULL on delete (matches transactions.category_id): the schedule keeps
-  -- running, posting uncategorized rows the user can re-classify later. RESTRICT
-  -- would block category cleanup whenever any schedule referenced it.
-  category_id          TEXT REFERENCES categories(id) ON DELETE SET NULL,
-  frequency            TEXT NOT NULL CHECK(frequency IN ('once','daily','weekly','biweekly','monthly','quarterly','yearly')),
-  day_of_month         INTEGER,
-  day_of_week          INTEGER,
-  start_date           TEXT NOT NULL,
-  end_date             TEXT,
-  next_run             TEXT,
-  last_run             TEXT,
-  auto_post            INTEGER NOT NULL DEFAULT 1,
-  is_active            INTEGER NOT NULL DEFAULT 1,
-  max_executions       INTEGER,
-  -- Installment plan tracking. installment_total = how many payments the plan
-  -- has in total (e.g. 24 for a 24-month phone contract); NULL = "this is a
-  -- normal recurring expense, not a finite plan". The matching "paid so far"
-  -- count is NOT stored — it's derived from the confirmed transactions linked
-  -- back through source_template_id, so pending rows don't inflate progress
-  -- and a cancelled pending row leaves the counter untouched. Cash math only:
-  -- the interest/principal split of a payment lives in transaction splits on
-  -- the posted row, not here.
-  installment_total    INTEGER,
-  color                TEXT,
-  created_at           TEXT NOT NULL,
-  updated_at           TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS scheduled_splits (
-  id           TEXT PRIMARY KEY,
-  template_id  TEXT NOT NULL REFERENCES scheduled_templates(id) ON DELETE CASCADE,
-  account_id   TEXT NOT NULL REFERENCES accounts(id) ON DELETE RESTRICT,
-  amount_pct   REAL,
-  amount_abs   REAL,
-  category_id  TEXT REFERENCES categories(id) ON DELETE RESTRICT,
-  description  TEXT,
-  sort_order   INTEGER NOT NULL DEFAULT 0,
-  CHECK (amount_pct IS NOT NULL OR amount_abs IS NOT NULL)
-);
-
--- Per-position investment holdings inside an investment-type account.
--- Cash sits in accounts.current_balance (driven by transactions); positions
--- (e.g. 100 shares of VTI) live here with a locked cost basis + the last price
--- the user logged. Total account value at display = cash + Σ shares × last_price
--- (computed live, not stored). Prices are entered manually; we keep no history
--- table — last_price is the authoritative figure and gets overwritten on update.
--- ON DELETE CASCADE on account_id: archiving an account is the supported
--- "decomission" path; a hard account delete (only possible when txn-less)
--- takes its holdings with it rather than leaving orphans.
-CREATE TABLE IF NOT EXISTS holdings (
-  id              TEXT PRIMARY KEY,
-  ledger_id       TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  account_id      TEXT NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
-  symbol          TEXT NOT NULL,
-  name            TEXT,
-  shares          REAL NOT NULL DEFAULT 0,
-  -- Total amount paid in the holding's own currency, locked at entry. The
-  -- per-share average is derived as cost_basis / shares; we don't store it
-  -- because partial sells / DRIP reinvestments would have to keep both in sync.
-  cost_basis      REAL NOT NULL DEFAULT 0,
-  currency        TEXT NOT NULL,
-  -- Last price the user logged (per share, in the row's own currency). NULL =
-  -- no price yet; the holding shows cost basis but no live valuation.
-  last_price      REAL,
-  last_price_date TEXT,
-  notes           TEXT,
-  created_at      TEXT NOT NULL,
-  updated_at      TEXT NOT NULL
-);
-
-CREATE TABLE IF NOT EXISTS exchange_rates (
-  date     TEXT NOT NULL,
-  currency TEXT NOT NULL,
-  rate     REAL NOT NULL,
-  source   TEXT,
-  PRIMARY KEY (date, currency)
-);
-
--- Conditional rules engine (RULES_ENGINE_PLAN). Each row is one if-then rule.
--- The condition tree and the ordered action list are stored as JSON text (same
--- flat-JSON idiom as budgets.account_ids / app_state.value) and deserialized
--- into the typed Condition / Action shapes by the engine at read time;
--- normalizing the tree into sub-tables would be over-engineering for a
--- single-user app. Rules apply in priority order (lower first); later rules
--- override earlier ones, with the losing rule still recorded in the
--- transaction's applied_rule_ids for traceability.
-CREATE TABLE IF NOT EXISTS rules (
-  id           TEXT PRIMARY KEY,
-  ledger_id    TEXT NOT NULL REFERENCES ledgers(id) ON DELETE CASCADE,
-  name         TEXT,
-  priority     INTEGER NOT NULL DEFAULT 100,
-  condition    TEXT NOT NULL,
-  actions      TEXT NOT NULL,
-  is_active    INTEGER NOT NULL DEFAULT 1,
-  -- Whether the rule re-fires when a transaction is edited (not just on
-  -- insert). Defaults to 0 (insert-only) — the safer footgun-free default;
-  -- the user opts a rule into edit-time re-application explicitly.
-  run_on_edit  INTEGER NOT NULL DEFAULT 0,
-  -- Last time this rule was run across existing rows (the "Apply to existing"
-  -- backfill); null = never backfilled.
-  last_applied_at TEXT,
-  created_at   TEXT NOT NULL,
-  updated_at   TEXT NOT NULL
-);
-
--- Transitional store slices not yet migrated to real tables (pending, scheduled,
--- and the override maps). Each later phase moves a key out of here into its
--- proper table. Holds one JSON value per key.
-CREATE TABLE IF NOT EXISTS app_state (
-  key        TEXT PRIMARY KEY,
-  value      TEXT,
-  created_at TEXT NOT NULL,
-  updated_at TEXT NOT NULL
-);
-
--- Single-row table describing the database itself: what produced it, what
--- schema version it carries, when it was last written, and (after an export)
--- the row counts + checksum a reimport uses to detect corruption / tampering.
-CREATE TABLE IF NOT EXISTS db_metadata (
-  id              INTEGER PRIMARY KEY CHECK (id = 1),
-  app_name        TEXT NOT NULL,
-  schema_version  TEXT NOT NULL,
-  app_version     TEXT NOT NULL,
-  created_at      TEXT NOT NULL,
-  updated_at      TEXT NOT NULL,
-  exported_at     TEXT,
-  exported_from   TEXT,
-  row_counts      TEXT,
-  checksum        TEXT
-);
-
--- ===== Double-entry core (DOUBLE_ENTRY_PLAN; PR A #114, canonicalized in PR B) =====
-${ENTRIES_SCHEMA}
-
--- Receipt attachments, re-pointed at entries (PR B). Same pointer-only design
--- as transaction_attachments (RECEIPT_PHOTOS_PLAN §2), which it replaces at
--- cutover; rel_path stays server-internal.
-${ENTRY_ATTACHMENTS_DDL}
-
--- FTS over entries.description + notes (replaces transactions_fts at cutover).
-${ENTRIES_FTS_DDL}
-
-CREATE INDEX IF NOT EXISTS idx_ag_ledger ON account_groups(ledger_id);
-CREATE INDEX IF NOT EXISTS idx_budget_groups_ledger ON budget_groups(ledger_id);
-CREATE INDEX IF NOT EXISTS idx_acc_ledger ON accounts(ledger_id);
-CREATE INDEX IF NOT EXISTS idx_acc_group ON accounts(group_id);
-CREATE INDEX IF NOT EXISTS idx_cat_ledger ON categories(ledger_id);
-CREATE INDEX IF NOT EXISTS idx_tags_ledger ON tags(ledger_id);
--- Resolver index: name under the column's NOCASE collation lets "WHERE name = ?"
--- short-circuit to an index seek for the per-write counterparty lookup. Without
--- it the resolver scans every row.
-CREATE INDEX IF NOT EXISTS idx_counterparty_name ON counterparties(name);
-CREATE INDEX IF NOT EXISTS idx_budget_ledger_freq ON budgets(ledger_id, frequency, start_date);
-CREATE INDEX IF NOT EXISTS idx_budget_last_rolled ON budgets(last_rolled_period);
-CREATE INDEX IF NOT EXISTS idx_scheduled_ledger_active ON scheduled_templates(ledger_id, is_active) WHERE is_active = 1;
-CREATE INDEX IF NOT EXISTS idx_scheduled_splits_template ON scheduled_splits(template_id);
-CREATE INDEX IF NOT EXISTS idx_rate_date ON exchange_rates(date);
--- Composite for rateToHub's WHERE currency = ? AND date <= ? ORDER BY date DESC;
--- a single-column (currency) index would force a scan over the date filter.
-CREATE INDEX IF NOT EXISTS idx_rate_currency_date ON exchange_rates(currency, date DESC);
-CREATE INDEX IF NOT EXISTS idx_holdings_ledger ON holdings(ledger_id);
-CREATE INDEX IF NOT EXISTS idx_holdings_account ON holdings(account_id);
-CREATE INDEX IF NOT EXISTS idx_rules_ledger_active ON rules(ledger_id, is_active);
-
--- One named budget per (ledger, name, cycle). Stops a double-submit or a
--- copy-paste from silently creating two identical budgets that both match the
--- same transactions. Legacy NULL-named rows are no longer created, but NULLs
--- would be distinct here anyway.
-CREATE UNIQUE INDEX IF NOT EXISTS idx_budget_unique ON budgets(ledger_id, name, frequency, start_date);
-
--- Defense-in-depth guard for holdings.account_id: the row's account MUST be
--- an investment-type account. The mutation handler already enforces this, but
--- a direct SQL insert (an import path, a future bulk loader, anything that
--- bypasses the handler) could slip a stock position into a credit card. The
--- BEFORE-trigger RAISES on the insert so the schema is its own contract.
-CREATE TRIGGER IF NOT EXISTS tr_holdings_investment_only_insert
-BEFORE INSERT ON holdings
-FOR EACH ROW
-WHEN COALESCE((SELECT type FROM accounts WHERE id = NEW.account_id), '') != 'investment'
-BEGIN
-  SELECT RAISE(ABORT, 'Holdings can only be added to an investment account');
-END;
-
--- Same guard on account_id updates. Today no mutation moves a holding between
--- accounts, but the column isn't immutable in SQL — a manual UPDATE would
--- otherwise be free to move a position to a non-investment account.
-CREATE TRIGGER IF NOT EXISTS tr_holdings_investment_only_update
-BEFORE UPDATE OF account_id ON holdings
-FOR EACH ROW
-WHEN COALESCE((SELECT type FROM accounts WHERE id = NEW.account_id), '') != 'investment'
-BEGIN
-  SELECT RAISE(ABORT, 'Holdings can only be added to an investment account');
-END;
-`;
-
+/** Create every object of a brand-new ledger. Fresh files only. */
 export async function applySchema(exec: (sql: string, bind?: (string | number | null)[]) => Promise<unknown>): Promise<void> {
   await exec(SCHEMA);
 }
@@ -473,23 +77,26 @@ type ExecFn = (sql: string, bind?: (string | number | null)[]) => Promise<Record
 // ----------
 // Versions are ISO 8601 UTC datetimes (`YYYY-MM-DDTHH:MM:SSZ`) in db_metadata,
 // compared byte-wise (plans/2026-12-15-contract-and-versions-design.md §1).
-// `schema_version` only ever goes up: it is raised with MAX(), never written
-// lower. A ledger's floor (its `min_reader_version` once it has a
-// `contract_version`, else its `schema_version`) is the oldest build that
-// can read it correctly. SCHEMA_VERSION is what this build stamps and the
-// newest floor it reads: version-probe.ts checks the floor before open() or
-// any import writes anything, and a ledger above it is refused, unchanged
-// (server.ts). Fresh databases are created from the canonical SCHEMA above;
-// files from before the contract are carried forward by the frozen
-// MIGRATIONS below, which stamp FROZEN_VERSION once at their end.
+// No version is ever written lower: every stamp is a MAX(). What decides what
+// runs is `contract_version`, the last contract step applied, which only this
+// build and newer ones write; `schema_version` is a mirror of it kept for
+// older builds, and nothing here decides anything from it. A ledger's floor
+// (`min_reader_version` once it has a `contract_version`, else its
+// `schema_version`) is the oldest build that can read it correctly.
+// SCHEMA_VERSION is what this build stamps and the newest floor it reads:
+// version-probe.ts checks the floor before open() or any import writes
+// anything, and a ledger above it is refused, unchanged (server.ts).
 //
-// SCHEMA_VERSION and FROZEN_VERSION (§1.3: the last version before the
-// contract; every existing file carries it or less) are generated from
-// contract/versions.json, like FinchCore's `Schema.version` and
-// `Schema.frozenVersion`. The canonical SCHEMA above is still the web's own
-// text until the baseline upgrade; contract-ddl-guard.test.ts holds it to
-// contract/schema.sql.
-export { SCHEMA_VERSION, FROZEN_VERSION };
+// A fresh ledger is created from the contract's DDL and stamped (S2). An
+// existing one goes through core/upgrade.ts: the frozen MIGRATIONS below run
+// only while it has no `contract_version`, then stamp FROZEN_VERSION once;
+// then the contract runner applies every step above its `contract_version`,
+// the first being the baseline upgrade B (contract/steps/).
+//
+// SCHEMA_VERSION, FROZEN_VERSION and MIN_READER_VERSION (§1.3) are generated
+// from contract/, like FinchCore's `Schema.version`, `Schema.frozenVersion`
+// and `Schema.minReaderVersion`.
+export { SCHEMA_VERSION, FROZEN_VERSION, MIN_READER_VERSION };
 export const APP_NAME = 'finch';
 
 // Schema changes made after the baseline, keyed by the version they upgrade TO.
@@ -842,8 +449,8 @@ function isAlreadyAppliedError(err: unknown): boolean {
   // - "no such column" — DROP COLUMN re-run after the column is gone
   // - "no such table/index" — DROP / table-recreation step where the target
   //   was already cleaned up, or an ADD COLUMN on a table the file doesn't
-  //   have yet: the SCHEMA, applied after the frozen list (migrate()), then
-  //   creates that table whole, column included.
+  //   have yet: the baseline upgrade's convergence, after the frozen list
+  //   (core/upgrade.ts), then creates that table whole, column included.
   return /duplicate column name|already exists|no such (column|table|index)/i.test(msg);
 }
 
@@ -890,21 +497,47 @@ async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<v
  *  the column is wrapped (design §1.2). */
 const RAISE_SCHEMA_VERSION = `UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), ?) WHERE id = 1`;
 
+/** S2 (design §3.1): a brand-new ledger is stamped with this build's versions,
+ *  all three. Its `contract_version` keeps the frozen list off it for good. */
+async function stampFresh(exec: ExecFn): Promise<void> {
+  const now = nowIso();
+  await exec(
+    `INSERT INTO db_metadata (id, app_name, schema_version, contract_version, min_reader_version, app_version, created_at, updated_at)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+     ON CONFLICT(id) DO UPDATE SET
+       schema_version     = MAX(COALESCE(schema_version, ''), excluded.schema_version),
+       contract_version   = MAX(COALESCE(contract_version, ''), excluded.contract_version),
+       min_reader_version = MAX(COALESCE(min_reader_version, ''), excluded.min_reader_version),
+       app_version = excluded.app_version, updated_at = excluded.updated_at`,
+    [APP_NAME, SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION, appVersion(), now, now],
+  );
+}
+
+/** The baseline's `db_metadata` statement: what the frozen list's stamp creates
+ *  the table from on a file that has none (the canonical SCHEMA used to, when it
+ *  still ran on existing files). Without the contract's columns: those are the
+ *  baseline upgrade's to add. */
+function baselineMetadataDdl(): string {
+  const head = 'CREATE TABLE IF NOT EXISTS db_metadata (';
+  const start = BASELINE_DDL.indexOf(head);
+  return BASELINE_DDL.slice(start, BASELINE_DDL.indexOf('\n);', start) + 3);
+}
+
 /**
- * Stamp/upgrade a database to SCHEMA_VERSION. `fresh` files were just created
- * from the canonical SCHEMA, so this only records the metadata row. Existing
- * files replay any MIGRATIONS newer than their recorded schema_version, THEN
- * apply the canonical SCHEMA, then re-stamp.
+ * The frozen list (design §3.2). A `fresh` file was just created from the
+ * contract's DDL, so it is only stamped (S2). On an existing file the frozen
+ * MIGRATIONS run, each newer than its recorded schema_version, **only while it
+ * has no `contract_version`**: once a contract step has run, the frozen list
+ * never runs again, however an older build has since re-stamped
+ * `schema_version`. It then stamps FROZEN_VERSION once, as a MAX.
  *
- * The SCHEMA comes after the frozen list, never before it. Each entry was
- * written against the file's own shape at its version; today's DDL ahead of
- * them gives `entries` the two pending_kind triggers before their column
- * exists, and the 2026-07-23 rebuild's RENAME re-parses every trigger and
- * fails ("no such column: NEW.pending_kind"), on every open of a ledger made
- * before 2026-07-20 (plans/2026-12-15-contract-and-versions-design.md §3.2,
- * the round-9 fix). The SCHEMA still runs: until the contract's baseline step
- * exists it is the only thing that creates objects the baseline added without
- * a version bump, and after the frozen list every column they name exists.
+ * Nothing else runs here: the contract steps take over after it
+ * (core/upgrade.ts), and the canonical SCHEMA never runs on an existing file.
+ * The baseline upgrade's convergence creates what the SCHEMA used to (design
+ * §4.4). Each frozen entry runs against the file's own shape, as it did when
+ * it was written: today's DDL ahead of them would give `entries` the two
+ * pending_kind triggers before their column exists, and the 2026-07-23
+ * rebuild's RENAME would fail re-parsing them (§3.2, the round-9 fix).
  */
 export async function migrate(
   exec: ExecFn,
@@ -912,21 +545,25 @@ export async function migrate(
   migrations: typeof MIGRATIONS = MIGRATIONS,
 ): Promise<void> {
   if (opts.fresh) {
-    await ensureMetadataRow(exec, SCHEMA_VERSION);
+    await stampFresh(exec);
     return;
   }
+  // The gate (§3.2 item 3): a file a contract step has run on never goes back
+  // through the frozen list.
+  if ((await readContractVersion(exec)) !== '') return;
   // A file from before db_metadata has none yet: every entry is due, and the
-  // SCHEMA below creates the table before the stamp.
-  const hasMetadata =
+  // stamp below creates the table.
+  const hasMetadata = async () =>
     (await exec(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'db_metadata'`)).length > 0;
-  const cur = hasMetadata
+  const stamps = await hasMetadata();
+  const cur = stamps
     ? String((await exec('SELECT schema_version FROM db_metadata WHERE id = 1'))[0]?.schema_version ?? '')
     : '';
   for (const version of Object.keys(migrations).sort()) {
     if (version <= cur) continue;
-    await applyMigration(exec, version, migrations[version], hasMetadata);
+    await applyMigration(exec, version, migrations[version], stamps);
   }
-  await applySchema(exec);
+  if (!(await hasMetadata())) await exec(baselineMetadataDdl());
   // The frozen list's one stamp, at its end (design §3.2): FROZEN_VERSION, as
   // a MAX, so a file stamped later by a newer finch keeps its stamp.
   await ensureMetadataRow(exec, FROZEN_VERSION);
@@ -969,7 +606,7 @@ async function applyMigration(
       }
     }
     // A file from before db_metadata has nowhere to record it yet; the stamp
-    // after the SCHEMA does.
+    // after the list does.
     if (stamps) await exec(RAISE_SCHEMA_VERSION, [version]); // S5: never lowers
     await exec(`RELEASE ${sp}`);
   } catch (err) {

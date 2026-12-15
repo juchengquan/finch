@@ -137,7 +137,13 @@ export async function runEraHarness(postFrozen: string, src: ShapeSource = CONTR
   return withTempDir(async (dir) => {
     const problems: string[] = [];
     const versions: Record<string, VersionHashes> = {};
-    const ctx = { now: HARNESS_NOW, instanceId: HARNESS_INSTANCE_ID, appVersion: 'contract-harness', paired: src.paired };
+    const ctx = {
+      now: HARNESS_NOW,
+      instanceId: HARNESS_INSTANCE_ID,
+      appVersion: 'contract-harness',
+      paired: src.paired,
+      contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
+    };
     const R = path.join(dir, 'R.sqlite3');
     const D = path.join(dir, 'D.sqlite3');
     await fs.copyFile(postFrozen, R);

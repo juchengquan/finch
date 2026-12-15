@@ -10,9 +10,14 @@ import { BASELINE_DDL, CONTRACT_STEPS, KNOWN_EXTRAS } from './contract.generated
 import { buildShape, type Fingerprint, type KnownExtras, type ShapeSource } from './contract-shape';
 import { PAIRED_STEPS } from '../contract-steps';
 
-export const CONTRACT_SOURCE: ShapeSource = { baselineDdl: BASELINE_DDL, steps: CONTRACT_STEPS, paired: PAIRED_STEPS };
-
 export const CONTRACT_KNOWN_EXTRAS: KnownExtras = KNOWN_EXTRAS;
+
+export const CONTRACT_SOURCE: ShapeSource = {
+  baselineDdl: BASELINE_DDL,
+  steps: CONTRACT_STEPS,
+  paired: PAIRED_STEPS,
+  knownExtras: CONTRACT_KNOWN_EXTRAS,
+};
 
 const shapes = new Map<string, Promise<Fingerprint>>();
 

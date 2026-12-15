@@ -21,7 +21,7 @@ import {
   withTempDir,
 } from './contract-eras';
 import { openDb } from './driver';
-import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION } from './contract.generated';
+import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION, KNOWN_EXTRAS } from './contract.generated';
 import type { ContractStep, PairedStep } from './contract-runner';
 import { CONTRACT_COUNT_KEYS, type ShapeSource } from './contract-shape';
 import { CANONICAL_TABLES } from '../queries/metadata';
@@ -105,7 +105,7 @@ describe('the per-step harness, on hand-made steps', () => {
   const sqlStep = (version: string, sql: string): ContractStep => ({
     version, minReaderVersion: version, kind: 'sql', foreignKeysOff: false, legacyAlterTable: false, summary: 'test', sql,
   });
-  const src = (steps: ContractStep[], paired: ShapeSource['paired'] = {}): ShapeSource => ({ baselineDdl: BASELINE_DDL, steps, paired });
+  const src = (steps: ContractStep[], paired: ShapeSource['paired'] = {}): ShapeSource => ({ baselineDdl: BASELINE_DDL, steps, paired, knownExtras: KNOWN_EXTRAS });
   const iosR = () => postFrozenFile('web-2026-10-19', 'ios-post-frozen');
 
   test('steps that keep the rules pass, with a hash per step', async () => {

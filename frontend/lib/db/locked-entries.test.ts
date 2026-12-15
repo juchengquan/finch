@@ -29,14 +29,12 @@ async function acctPosting(exec: Exec, entryId: string): Promise<string> {
   return String(p.id);
 }
 
-/** A seeded DB with iOS's extra columns and one of each iOS-only row:
+/** A seeded DB with one of each iOS-only row:
  *  - `il-out` (personal, chk −50) / `il-in` (family, f-dbs +50): a cross-ledger transfer
  *  - `grp-a` (chk −30) / `grp-b` (cc −20): one purchase paid with two cards
  *  - `plain-1` (chk −12): an ordinary web row */
 async function iosShapedDb(): Promise<Exec> {
   const { exec } = await seededDb();
-  await exec('ALTER TABLE entries ADD COLUMN group_id TEXT');
-  await exec('ALTER TABLE entries ADD COLUMN interledger_link_id TEXT');
 
   await exec('PRAGMA ignore_check_constraints = ON');
   for (const [ledgerId, catId] of [['personal', 'cat-il-p'], ['family', 'cat-il-f']]) {
@@ -290,7 +288,7 @@ test('deleting an account that holds a locked row is refused by its existing gua
   await expectRefused(exec, 'deleteAccount', { id: 'cc' }, 'error.account.hasTransactions');
 });
 
-describe('a web-made file (no group_id column) behaves as before', () => {
+describe('a row the web made is never locked', () => {
   test('a plain row edits and deletes, and bulk recategorise skips nothing', async () => {
     const { exec } = await seededDb();
     await postEntry(exec, {

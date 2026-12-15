@@ -36,8 +36,21 @@ export interface ContractStep {
   sql?: string;
 }
 
-/** A paired step's TypeScript half (§5.3): everything clock- or chance-dependent comes in. */
-export type PairedStep = (exec: Exec, ctx: { now: string; instanceId: string }) => Promise<void>;
+/** What the contract gives a paired step besides the clock: the frozen baseline
+ *  DDL and the known extras (contract/baseline.sql, contract/known-extras.json).
+ *  Passed in, so a step module imports nothing generated (the generator runs it). */
+export interface StepContract {
+  baselineDdl: string;
+  knownExtras: { tables: readonly string[]; indexes: readonly string[]; triggers: readonly string[] };
+}
+
+/** A paired step's TypeScript half (§5.3): everything clock- or chance-dependent comes
+ *  in, and so does the connection (a step that checks its own result reads the
+ *  file's shape through it) and the contract it builds to. */
+export type PairedStep = (
+  exec: Exec,
+  ctx: { now: string; instanceId: string; db: SqliteDriver; contract: StepContract | null },
+) => Promise<void>;
 
 export interface RunContext {
   /** ISO-8601 UTC; the stamp's `updated_at`, and a paired step's "today". */
@@ -47,6 +60,8 @@ export interface RunContext {
   paired: Readonly<Record<string, PairedStep>>;
   /** Run steps up to and including this version only (shapeAt, §2.6.2). */
   upTo?: string;
+  /** Handed to paired steps; a step that needs it fails loudly without it. */
+  contract?: StepContract;
 }
 
 export class ContractStepError extends Error {
@@ -119,7 +134,7 @@ async function runOne(db: SqliteDriver, exec: Exec, step: ContractStep, ctx: Run
     await exec('BEGIN IMMEDIATE');
     try {
       if (step.legacyAlterTable) await exec('PRAGMA legacy_alter_table = ON');
-      await runBody(exec, step, ctx);
+      await runBody(db, exec, step, ctx);
       if (step.foreignKeysOff) {
         const broken = (await exec('PRAGMA foreign_key_check')).length;
         if (broken > brokenBefore) {
@@ -139,12 +154,12 @@ async function runOne(db: SqliteDriver, exec: Exec, step: ContractStep, ctx: Run
   }
 }
 
-async function runBody(exec: Exec, step: ContractStep, ctx: RunContext): Promise<void> {
+async function runBody(db: SqliteDriver, exec: Exec, step: ContractStep, ctx: RunContext): Promise<void> {
   if (step.kind === 'sql') {
     await exec(step.sql ?? '');
     return;
   }
   const impl = ctx.paired[step.version];
   if (!impl) throw new ContractStepError(step.version, null, 'no TypeScript implementation is registered for this paired step');
-  await impl(exec, { now: ctx.now, instanceId: ctx.instanceId });
+  await impl(exec, { now: ctx.now, instanceId: ctx.instanceId, db, contract: ctx.contract ?? null });
 }

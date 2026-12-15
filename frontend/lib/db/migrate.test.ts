@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { migrate, SCHEMA_VERSION } from './core/schema';
+import { migrate, FROZEN_VERSION } from './core/schema';
 import { bareDb } from './core/test-utils';
 import type { Exec } from './core/repo';
 
@@ -64,8 +64,9 @@ test('migrate is idempotent when opening_balance_base already exists (no duplica
 
   const postCols = await cols(exec, 'accounts');
   expect(postCols).toContain('opening_balance_base');
+  // The frozen list's one stamp; the contract steps take it on from there.
   const [m] = await exec(`SELECT schema_version FROM db_metadata WHERE id = 1`);
-  expect(m.schema_version).toBe(SCHEMA_VERSION);
+  expect(m.schema_version).toBe(FROZEN_VERSION);
 });
 
 // #533 dropped counterparties.ledger_id from the baseline without a migration:

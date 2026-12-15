@@ -357,7 +357,20 @@ CREATE TABLE IF NOT EXISTS db_metadata (
   exported_at     TEXT,
   exported_from   TEXT,
   row_counts      TEXT,
-  checksum        TEXT
+  checksum        TEXT,
+  -- The contract's versions (plans/2026-12-15-contract-and-versions-design.md
+  -- §1). contract_version is the last contract step applied, and decides what
+  -- runs; schema_version above is only a mirror of it for older builds.
+  -- min_reader_version is the oldest finch that can read this file correctly.
+  -- Only a completed step or a new file writes them, and only ever upwards.
+  contract_version   TEXT,
+  min_reader_version TEXT,
+  -- The last full audit: {"at", "contract_version", "keys": [sorted problem
+  -- keys]}, canonical JSON. Lets finch tell a problem an older build brought
+  -- in from one already on record (§2.6.2).
+  last_audit         TEXT,
+  -- 1 while finch is still recovering after an older build opened the file (§2.6.2).
+  lowered_pending    INTEGER NOT NULL DEFAULT 0
 );
 
 -- ===== Double-entry core (DOUBLE_ENTRY_PLAN; PR A #114, canonicalized in PR B) =====
