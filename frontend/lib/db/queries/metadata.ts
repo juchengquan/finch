@@ -2,6 +2,7 @@
 // of truth for "what is this file?" — see schema.ts for the column shape.
 
 import type { Exec } from '../core/repo';
+import { fromMetadata, packFormatFor } from '../core/version-probe';
 import type { DbMetadata, ExportStamp } from '@/lib/db/domain/_app/metadata.types';
 
 /** Read the single metadata row; returns null when the table is absent or empty. */
@@ -25,6 +26,26 @@ export async function readMetadata(exec: Exec): Promise<DbMetadata | null> {
     // Table might not exist yet on a freshly-opened DB before applySchema runs.
     return null;
   }
+}
+
+/** What an export's manifest says about versions, copied from the exported
+ *  database and never from this app's constants (S6, plans/2026-12-15-contract-and-versions-design.md
+ *  §1.1, §3.1): its `contract_version` if it has one, else its
+ *  `schema_version`; its floor when it has one; and the pack format its floor
+ *  calls for (§1.6). */
+export interface ExportVersions {
+  schemaVersion: string;
+  minReaderVersion: string | null;
+  packFormatVersion: '1' | '2';
+}
+
+export async function readExportVersions(exec: Exec): Promise<ExportVersions> {
+  const row = (await exec('SELECT * FROM db_metadata WHERE id = 1'))[0] ?? {};
+  return {
+    schemaVersion: String(row.contract_version ?? row.schema_version ?? ''),
+    minReaderVersion: row.min_reader_version == null ? null : String(row.min_reader_version),
+    packFormatVersion: packFormatFor(fromMetadata(row)),
+  };
 }
 
 /** Bump the metadata row's updated_at to "now" (in UTC ISO 8601). */

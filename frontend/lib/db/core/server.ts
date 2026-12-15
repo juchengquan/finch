@@ -6,7 +6,7 @@ import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driv
 import { applySchema, migrate } from './schema';
 import { seedDatabase } from './seed';
 import { projectState, readBackupConfig } from '../state';
-import { bumpUpdated, rowCounts, stampExport } from '../queries/metadata';
+import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import type { Exec, ProjectedState } from './repo';
@@ -28,12 +28,16 @@ function dbFile(): { dir: string; full: string } {
   return { dir, full: path.join(dir, file) };
 }
 
-/** Remove the WAL sidecars alongside `full`, if they exist. Used after we
+/** Remove the SQLite sidecars alongside `full`, if they exist. Used after we
  *  close a connection prior to swapping the underlying file (import / restore)
- *  so the new file isn't accidentally paired with the old WAL on reopen. */
+ *  so the new file isn't accidentally paired with the old WAL on reopen. A
+ *  stale `-journal` goes too: nothing ties a rollback journal to the file it
+ *  came from, and SQLite could take it for a hot journal of the new one
+ *  (plans/2026-12-15-contract-and-versions-design.md §2.2.2). */
 async function removeSidecars(full: string): Promise<void> {
   await fs.unlink(`${full}-wal`).catch(() => {});
   await fs.unlink(`${full}-shm`).catch(() => {});
+  await fs.unlink(`${full}-journal`).catch(() => {});
 }
 
 interface ServerDb {
@@ -777,7 +781,6 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
   const { listAttachmentFiles } = await import('../queries/attachments');
   const { resolveAttachmentPath } = await import('./paths');
   const { buildPack } = await import('./pack');
-  const { SCHEMA_VERSION } = await import('./schema');
 
   const db = await getServerDb();
   const tmp = path.join(os.tmpdir(), `finch-export-${Date.now()}-${Math.random().toString(36).slice(2)}.sqlite3`);
@@ -785,11 +788,13 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
   try {
     let attachmentRows: { id: string; relPath: string }[] = [];
     let rowCountsOut: Record<string, number> = {};
+    let versions!: ExportVersions;
 
     const clone = await openDb(tmp);
     try {
       applyPragmaBootstrap(clone);
       const cloneExec = execFor(clone);
+      versions = await readExportVersions(cloneExec);
       rowCountsOut = await rowCounts(cloneExec);
       const checksum = await computeChecksum(cloneExec);
       await stampExport(cloneExec, {
@@ -838,7 +843,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
       attachmentFiles,
       meta: {
         appVersion,
-        schemaVersion: SCHEMA_VERSION,
+        ...versions,
         exportedAt: new Date().toISOString(),
         exportedFrom: includeHostname()
           ? { device: 'web', device_name: os.hostname() }
