@@ -287,7 +287,8 @@
     "row": {
       "deletedToast": "转账已删除",
       "deleteTitle": "删除此转账?",
-      "deleteDescription": "将删除两侧({from} → {to})并恢复账户余额。"
+      "deleteDescription": "将删除两侧({from} → {to})并恢复账户余额。",
+      "betweenLedgers": "跨账本"
     },
     "newDialog": {
       "title": "新建转账",
@@ -527,6 +528,7 @@
       "expense": "支出",
       "adjustment": "调整",
       "fx": "汇兑损益",
+      "interledger": "跨账本转移",
       "chartAria": "按月堆叠的净资产变化(六个月,围绕零轴)",
       "netLatest": "上月净变化: {value}"
     },

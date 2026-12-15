@@ -14,22 +14,25 @@ const W = 320;
 const H = 160;
 const COL_GAP = 6;
 
-// Bucket color palette (income / expense / adjustment / fx) — shared by the
-// chart segments and the legend so they can't drift.
+// Bucket color palette (income / expense / adjustment / fx / interledger) —
+// shared by the chart segments and the legend so they can't drift.
 const BUCKET_COLORS = [
   'var(--color-chart-2)',
   'var(--color-chart-1)',
   'var(--color-chart-3)',
   'var(--color-chart-4)',
+  'var(--color-chart-5)',
 ] as const;
 
-type Bucket = { key: 'income' | 'expense' | 'adjustment' | 'fx'; value: number; color: string };
+const BUCKETS = ['income', 'expense', 'adjustment', 'fx', 'interledger'] as const;
+type Bucket = { key: (typeof BUCKETS)[number]; value: number; color: string };
 
 /** DE §10.7 net-worth-explained panel. Decomposes the last 6 months of
- *  net-worth movement into four signed buckets (income, expense, adjustment,
- *  FX residual) using the {@link netWorthExplained} selector. Renders as a
+ *  net-worth movement into signed buckets (income, expense, adjustment, FX
+ *  residual, and money moved to or from another ledger, #904) using the
+ *  {@link netWorthExplained} selector. Renders as a
  *  bespoke inline-SVG stacked-bar chart (one column per month, positive
- *  segments above the zero axis, negative below) in the chart-1..4 palette,
+ *  segments above the zero axis, negative below) in the chart-1..5 palette,
  *  following the codebase precedent for one-off charts (Sankey, CalendarHeatmap).
  *
  *  Hides automatically when the active ledger has no movement in the window. */
@@ -50,7 +53,7 @@ export function NetWorthExplainedCard() {
 
   if (
     series.length === 0 ||
-    series.every((s) => s.income === 0 && s.expense === 0 && s.adjustment === 0 && s.fx === 0)
+    series.every((s) => s.income === 0 && s.expense === 0 && s.adjustment === 0 && s.fx === 0 && s.interledger === 0)
   ) {
     return null;
   }
@@ -60,12 +63,17 @@ export function NetWorthExplainedCard() {
   //   expense    contributes negatively (selector stores positive magnitude → flip)
   //   adjustment is signed as-is (either direction)
   //   fx         is signed as-is (residual, only non-zero on cross-currency flows)
+  //   interledger is signed as-is (out to another ledger −, in from one +)
   const columns: Bucket[][] = series.map((s) => [
     { key: 'income', value: s.income, color: BUCKET_COLORS[0] },
     { key: 'expense', value: -s.expense, color: BUCKET_COLORS[1] },
     { key: 'adjustment', value: s.adjustment, color: BUCKET_COLORS[2] },
     { key: 'fx', value: s.fx, color: BUCKET_COLORS[3] },
+    { key: 'interledger', value: s.interledger, color: BUCKET_COLORS[4] },
   ]);
+  // Only iOS moves money between ledgers: the legend names that bucket only
+  // when the window has some, rather than on every ledger that never can.
+  const legend = BUCKETS.filter((key) => key !== 'interledger' || series.some((s) => s.interledger !== 0));
 
   // Domain for the y axis: max sum-of-positives vs |sum-of-negatives| across all months.
   // Floor at 1 so a window with only tiny rounding-residue FX rows doesn't divide by zero.
@@ -120,11 +128,11 @@ export function NetWorthExplainedCard() {
         })}
       </svg>
       <ul className="text-muted-foreground mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs">
-        {(['income', 'expense', 'adjustment', 'fx'] as const).map((key, i) => (
+        {legend.map((key) => (
           <li key={key} className="flex items-center gap-1.5">
             <span
               className="inline-block size-3 rounded-sm"
-              style={{ background: BUCKET_COLORS[i] }}
+              style={{ background: BUCKET_COLORS[BUCKETS.indexOf(key)] }}
             />
             {t(key)}
           </li>
