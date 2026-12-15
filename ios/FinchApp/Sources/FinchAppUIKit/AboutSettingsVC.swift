@@ -221,15 +221,22 @@ final class AboutSettingsVC: UIViewController {
             preferredStyle: .alert)
         alert.addAction(UIAlertAction(title: String(localized: "Cancel"), style: .cancel))
         alert.addAction(UIAlertAction(title: String(localized: "Replace data"), style: .destructive) { [weak self] _ in
-            guard let self else { return }
-            Task { @MainActor in
-                guard await self.gate.confirmSensitive() else { return }
-                await AutoBackupManager.shared.flush()   // the data being replaced, kept as Latest
-                do { try self.store.forceImportCurrentPack() }
-                catch { self.presentImportError(RestoreWording.failure(error)) }
-            }
+            Task { @MainActor in await self?.forceImportConfirmed() }
         })
         present(alert, animated: true)
+    }
+
+    /// After the confirmation. A restore or import started while it was open lets the
+    /// held pack go (#897): say so, before Face ID and the backup, which would guard
+    /// nothing.
+    func forceImportConfirmed() async {
+        guard store.pendingRejected != nil else {
+            return presentImportError(RestoreWording.failure(FinchStore.NothingToForce()))
+        }
+        guard await gate.confirmSensitive() else { return }
+        await AutoBackupManager.shared.flush()   // the data being replaced, kept as Latest
+        do { try store.forceImportCurrentPack() }
+        catch { presentImportError(RestoreWording.failure(error)) }
     }
 
     private func presentImportError(_ message: String) {

@@ -450,6 +450,11 @@ struct SettingsAboutView: View {
             Button("Cancel", role: .cancel) {}
             Button("Replace data", role: .destructive) {
                 Task {
+                    // A restore or import started while this was open let the held
+                    // pack go (#897).
+                    guard store.pendingRejected != nil else {
+                        importError = RestoreWording.failure(FinchStore.NothingToForce()); return
+                    }
                     guard await gate.confirmSensitive() else { return }
                     await AutoBackupManager.shared.flush()   // the data being replaced, kept as Latest
                     do { try store.forceImportCurrentPack() }
