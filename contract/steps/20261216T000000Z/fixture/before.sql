@@ -700,3 +700,6 @@ INSERT INTO scheduled_splits (id, template_id, account_id, amount_abs, category_
   VALUES ('ss1', 'st1', 'a2', 40, 'groceries', 0);
 -- Stale derived state: e3 missing from the full-text index (B rebuilds it).
 DELETE FROM entries_fts WHERE id = 'e3';
+-- The balance trigger stamped the accounts with the wall clock: pin them, so the
+-- fixture gives the same bytes on every run.
+UPDATE accounts SET updated_at = '2026-01-01T00:00:00Z';
