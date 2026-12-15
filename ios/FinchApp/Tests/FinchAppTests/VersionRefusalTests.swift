@@ -503,6 +503,13 @@ final class VersionRefusalTests: XCTestCase {
 
     /// What the row shows, read from the cell on screen: its label and its value.
     func test_databaseInfoSaysWhichVersionThisBuildReadsUpTo() throws {
+        // A ledger stamped differently from this build, so the row can't pass by
+        // showing the file's version (the screen reads the shared store).
+        let shared = FinchStore.shared
+        let info = shared.dbInfo
+        shared.dbInfo = DatabaseInfo(filename: "finch.sqlite3", sizeBytes: 1, schemaVersion: "2020-01-01T00:00:00Z",
+                                     lastImportedAt: nil, rowCounts: [:])
+        defer { shared.dbInfo = info }
         let vc = AboutSettingsVC()
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 393, height: 852))
         window.rootViewController = vc
