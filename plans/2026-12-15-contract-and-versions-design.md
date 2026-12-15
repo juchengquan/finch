@@ -1202,14 +1202,29 @@ built in memory on empty tables, as the shape of a real file at `v`.
 the two engines agree on the *empty* build. A paired step that took one branch
 on empty tables and another on real ones would pass it.
 
-**Enforced by the era corpus, after every step** (§6.7). For every era file,
-on both engines, and after **each** step `v` (not only after the last):
-1. `fingerprint(file)` must equal `fingerprint(shapeAt(v))`, with §6.5's
+**Enforced by the era corpus, after every step** (§6.7). For every era file
+and on both engines:
+- each engine's frozen list brings the era to its **raw post-frozen state**
+  `R`, which is the first point where every column the re-derive uses exists.
+  `pending_kind` only arrives at `2026-08-12T01`, and the round-8 review
+  measured the re-derive failing on 6 of the 9 web eras before then;
+- **`B` and every later step run on `R` as it is**, damage included, with
+  their byte-equal dumps (§5.3), shape check and count check (§6.6). So `B`'s
+  own repairs (FTS, `pending_kind`, triggers) are what get tested on the
+  damaged inputs, not a re-derive that ran first;
+- a **re-derived copy** `D` = `R` plus §2.6.2 step 2 is taken once, at the same
+  point, and the steps also run on `D`. `D` is used **only for check 3**. Any
+  cached drift the era carries (the `balance-drift` audit fixture, real
+  backups) is gone from `D`, and check 3 needs a file with nothing left to
+  recover.
+
+After **each** step `v` (not only after the last):
+1. on `R`: `fingerprint(file)` must equal `fingerprint(shapeAt(v))`, with §6.5's
    known extras and extra columns allowed. This is the §6.5 check, applied at
    every step instead of only after `B`. Equivalently, §2.6.2's re-converge
    against `shapeAt(v)` must be a no-op on the file. The two statements are
    equivalent because both use the same known-extras list;
-2. on a copy of the file, **the re-derive statements** (§2.6.2, step 2:
+2. on a copy of `R`, **the re-derive statements** (§2.6.2, step 2:
    balances, FTS, `pending_kind`) must run without error. Their dump must be
    byte-equal across the engines (§5.3). This covers the live recovery
    (§2.6.2), which re-derives before the waiting steps at the file's own
@@ -1224,17 +1239,10 @@ on both engines, and after **each** step `v` (not only after the last):
    recompute and compare against it, and a mismatch prints the first
    differing dump line, regenerated locally. Only each era's final
    `.after.dump` (§5.3) is committed in full;
-3. on a copy, §2.6.2 steps 1–2 together must leave the dump unchanged. A file
-   that hasn't been visited has nothing to recover.
-
-   **Except where the file's cached data has drifted.** Some era files have
-   cached balances that disagree with their postings on purpose (the
-   `balance-drift` audit fixture, and real backups), and the re-derive would
-   correct them. So the harness first runs the re-derive once on the era file
-   at its starting version, then takes the post-frozen and per-step states
-   from that. After that, no later step can introduce drift without failing
-   this check. An era whose drift is the point of its fixture keeps an
-   un-derived copy for the audit tests.
+3. on a copy of `D`, §2.6.2 steps 1–2 together must leave the dump unchanged.
+   A file that hasn't been visited, and has nothing left to re-derive, has
+   nothing to recover. A step that introduces drift a re-derive would correct
+   fails here.
 
 A step that fails any of these at any era doesn't merge.
 
@@ -1558,9 +1566,34 @@ The only other objects allowed are the **known extras**, and extra columns.
 `contract/known-extras.json`:
 - the tables `grdb_migrations`, `transactions`, `transaction_attachments` and
   `transactions_fts` (with its `transactions_fts_*` shadow tables);
-- **every index and trigger whose `tbl_name` is one of those tables**, such
-  as `idx_txn_account_status`, `idx_txn_dedup`, `idx_attach_txn` and the
-  legacy FTS triggers on `transactions`.
+- **these indexes and triggers on them, by name**. This is every one any
+  version of the web schema ever created on those tables (collected from the
+  history of `schema.ts` and `entries-schema.ts`):
+  - indexes on `transactions`: `idx_txn_account_date`,
+    `idx_txn_account_status`, `idx_txn_category`, `idx_txn_counterparty`,
+    `idx_txn_dedup`, `idx_txn_ledger_date`, `idx_txn_pending`,
+    `idx_txn_refunded`, `idx_txn_source_template`, `idx_txn_transfer_group`;
+  - indexes on `transaction_attachments`: `idx_attach_ledger`,
+    `idx_attach_txn`;
+  - triggers on `transactions`: `tr_snapshot_balance`, `tr_txn_fts_delete`,
+    `tr_txn_fts_insert`, `tr_txn_fts_update`, `tr_update_account_balance`,
+    `tr_update_ledger_summary`, `tr_update_ledger_summary_status`.
+
+An index or trigger on a legacy table that **isn't** on this list is not an
+extra. The shape check reports it, and re-converge drops it like any other
+unknown object, instead of sparing it because of the table it sits on. The
+round-8 review measured that no build since the cutover creates any such
+object.
+
+**Older legacy tables.** The same history has pre-double-entry tables beyond
+these four: `goals`, `subscriptions`, `transaction_splits`, `transaction_tags`,
+`transfer_groups`, `recurring_templates`, `recurring_splits`,
+`scheduled_items`, `ledger_summaries`, `account_balance_snapshots`,
+`net_worth_snapshots` and `sync_log`. A file created before the 2026-06-13
+migration and carried forward by it could still hold some of them. They are
+**not** on the list yet. If the era corpus or a real backup has one, it is
+added here by name with its objects, as open question 10 says, rather than by
+widening the rule.
 
 They are left over from before the double-entry cutover, or are GRDB's
 bookkeeping. Nothing reads them, and nothing removes them.
@@ -2207,10 +2240,16 @@ In order. Each merges before the next unless noted.
    - `shapeAt(v)` on both engines, and `CONTRACT_SHAPE_SHA256[v]` with its
      tests (§4.2, check 5). The generator builds its step list from
      `contract/steps/` and never reads its own output.
-   - **The per-step shape harness (§5.1.1)**: for every era file, after every
-     step, the fingerprint equals `shapeAt(v)` with extras allowed, the
-     re-derive SQL runs and dumps byte-equal, and recovery is a no-op. It
-     ships here with no steps to run yet, so step 5 only adds `B`.
+   - **The per-step shape harness (§5.1.1)**: for every era file, each
+     engine's frozen list gives the raw state `R`, and one re-derived copy `D`
+     is taken there. Every step runs on both. After every step:
+     - on `R`, the fingerprint equals `shapeAt(v)` with known extras allowed,
+       with dumps, shape and count checks;
+     - on a copy of `R`, the re-derive SQL runs and dumps byte-equal;
+     - on `D`, recovery is a no-op.
+
+     The hashes go in `contract/fixtures/eras/manifest.json`. It ships here
+     with no steps to run yet, so step 5 only adds `B`.
    - A note in the split-day plan: the generator runs only in `finch`, and
      `Schema+Generated.swift` is synced (§4.2).
    - Depends on 2 merged.
@@ -2606,3 +2645,10 @@ Nearly clean. Step 0, `lowered_pending` and the deviation from
 | note | Step 0 before step 6 | Step 0 ends the timeline only once `instance_id` and `lineage` exist. Before step 6 it only restores the mirror and sets the flag, and step 6's `history_unknown = 1` covers an earlier visit. |
 | note | Where the per-era, per-version dumps live | Hashes go in `contract/fixtures/eras/manifest.json`, keyed by era, post-frozen engine and version. Only each era's final `.after.dump` is committed in full. |
 | note | Drifted balances vs check 3 | The harness re-derives each era once at its starting version before taking the per-step states. A fixture whose drift is the point keeps an un-derived copy for the audit tests. |
+
+### Round 8
+
+| # | finding | resolution |
+|---|---|---|
+| 1 | §5.1.1's pre-step re-derive fails on 6 of 9 web eras (`no such column: pending_kind`) and hides `B` from damaged inputs | The re-derive no longer runs at the starting version. `B` and later steps run on the raw post-frozen state `R`, with their dumps, shape and count checks. A re-derived copy `D` is taken at that point and used only for check 3. The separate un-derived drift copy is dropped. §11's step-4 issue is updated to match. |
+| optional | The known extras name tables, not objects | §6.5 and `contract/known-extras.json` now name the 12 indexes and 7 triggers from history, so an unlisted object on a legacy table is reported and dropped. Pre-double-entry tables beyond the four are noted, to be added by name if a real file has them. |
