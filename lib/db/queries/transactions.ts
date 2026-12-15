@@ -14,6 +14,7 @@ import {
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
 import { newId } from '@/lib/db/domain/_shared/ids';
+import { nowIso } from '@/lib/db/domain/_shared/clock';
 import type {
   ListOptions,
   AddInput,
@@ -730,7 +731,7 @@ export async function confirmTransaction(exec: Exec, id: string): Promise<void> 
   if (!ref) return;
   await exec(
     "UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
-    [new Date().toISOString(), ref.entryId],
+    [nowIso(), ref.entryId],
   );
   const acctLegs = await exec(
     'SELECT DISTINCT account_id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
@@ -779,7 +780,7 @@ export async function confirmPendingWithMerchant(
   // (the doc comment above). Writing the null used to erase it.
   await exec(
     "UPDATE entries SET status = 'confirmed', confirmed_at = ?, counterparty_id = COALESCE(?, counterparty_id), description = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
-    [new Date().toISOString(), counterpartyId, description, ref.entryId],
+    [nowIso(), counterpartyId, description, ref.entryId],
   );
 
   // Recompute balances.

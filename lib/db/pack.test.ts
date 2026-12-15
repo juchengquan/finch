@@ -258,3 +258,19 @@ test('detectFileKind: distinguishes zip vs sqlite vs unknown', () => {
 test('PACK_ATTACHMENTS_PREFIX is forward-slashed for cross-platform interop', () => {
   expect(PACK_ATTACHMENTS_PREFIX).toBe('attachments/');
 });
+
+// The parity-fixture export builds its packs with a fixed entry date, so the
+// same content gives the same bytes on every run.
+test('buildPack: a fixed entryDate gives the same bytes for the same content', async () => {
+  const input = {
+    dbBytes: fakeDbBytes(),
+    attachmentFiles: [],
+    meta: { appVersion: '1.0.0', schemaVersion: '1', exportedAt: '2026-06-14T00:00:00Z', rowCounts: {} },
+    entryDate: new Date('2026-06-14T00:00:00Z'),
+  };
+  const a = await buildPack(input);
+  const b = await buildPack(input);
+  expect(Buffer.from(b.bytes).equals(Buffer.from(a.bytes))).toBe(true);
+  const zip = await JSZip.loadAsync(a.bytes);
+  for (const e of Object.values(zip.files)) expect(e.date.toISOString()).toBe('2026-06-14T00:00:00.000Z');
+});
