@@ -1074,6 +1074,12 @@
     "upcoming": "Upcoming",
     "done": "Done"
   },
+  "rowLink": {
+    "transferTo": "Transfer to {ledger}",
+    "transferFrom": "Transfer from {ledger}",
+    "betweenLedgers": "Between ledgers",
+    "splitPurchase": "Part of one purchase"
+  },
   "txnSheet": {
     "title": "Transaction details",
     "description": "View and edit the selected transaction."

@@ -20,6 +20,7 @@ import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
 import { useLedger } from '@/components/ledger-provider';
 import { useTransactionDialog } from '@/components/transaction-dialog';
+import { useRowLinkLabel } from '@/components/use-row-link';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { EmptyState } from '@/components/empty-state';
@@ -63,6 +64,7 @@ export default function ActivityPage() {
   const { searches: savedSearches, save: saveSearch, remove: deleteSavedSearch } = useSavedSearches();
   const { activeId } = useLedger();
   const { openTransaction } = useTransactionDialog();
+  const rowLinkLabel = useRowLinkLabel();
   const ledgerTags = allTags.filter((t) => t.ledgerId === activeId);
   const ledgerCategories = allCategories.filter((c) => c.ledgerId === activeId);
 
@@ -438,6 +440,7 @@ export default function ActivityPage() {
                   const cat = catById(tx.category);
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
+                  const linkLabel = rowLinkLabel(tx);
                   return (
                     <button
                       key={tx.id}
@@ -483,6 +486,9 @@ export default function ActivityPage() {
                           {cat.name} · {acctById(tx.account).name}
                           {tx.pending && <span className="text-warning"> · {t('row.pending')}</span>}
                         </div>
+                        {linkLabel && (
+                          <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>
+                        )}
                       </div>
                       <Money
                         value={tx.amount}
@@ -516,6 +522,7 @@ export default function ActivityPage() {
                   const cat = catById(tx.category);
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
+                  const linkLabel = rowLinkLabel(tx);
                   return (
                     <tr
                       key={tx.id}
@@ -544,7 +551,10 @@ export default function ActivityPage() {
                           ) : (
                             <CatBar color={cat.color} className="h-4" />
                           )}
-                          {tx.merchant}
+                          <div className="min-w-0">
+                            {tx.merchant}
+                            {linkLabel && <div className="text-muted-foreground text-[11px]">{linkLabel}</div>}
+                          </div>
                           {tx.kind === 'refund' && <RefundBadge />}
                           {(() => {
                             const a = anomalyScore(tx, stats);
