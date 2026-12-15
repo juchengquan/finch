@@ -69,11 +69,11 @@ final class ContractRunnerTests: XCTestCase {
         XCTAssertTrue(try tables(q).contains("a"))
         XCTAssertTrue(try tables(q).contains("b"))
         let m = try meta(q)
-        XCTAssertEqual(m["contract_version"], v2)
-        XCTAssertEqual(m["schema_version"], v2)
-        XCTAssertEqual(m["min_reader_version"], v2)
-        XCTAssertEqual(m["app_version"], "9.9")
-        XCTAssertEqual(m["updated_at"], now)
+        XCTAssertEqual(m["contract_version"] as String?, v2)
+        XCTAssertEqual(m["schema_version"] as String?, v2)
+        XCTAssertEqual(m["min_reader_version"] as String?, v2)
+        XCTAssertEqual(m["app_version"] as String?, "9.9")
+        XCTAssertEqual(m["updated_at"] as String?, now)
         XCTAssertEqual(try run(q, [step(v1, "CREATE TABLE a (x)"), step(v2, "CREATE TABLE b (x)")]), [])
     }
 
@@ -82,7 +82,7 @@ final class ContractRunnerTests: XCTestCase {
         try q.write { try $0.execute(sql: "UPDATE db_metadata SET min_reader_version = ?", arguments: [self.v2]) }
         XCTAssertEqual(try run(q, [step(v1, "CREATE TABLE a (x)"), step(v2, "CREATE TABLE b (x)", minReader: v1)]), [v2])
         XCTAssertFalse(try tables(q).contains("a"))
-        XCTAssertEqual(try meta(q)["min_reader_version"], v2)
+        XCTAssertEqual(try meta(q)["min_reader_version"] as String?, v2)
     }
 
     func testAFailingStepRollsBackNamesItsVersionAndKeepsTheLastCompletedStep() throws {
@@ -97,7 +97,7 @@ final class ContractRunnerTests: XCTestCase {
         XCTAssertTrue(try tables(q).contains("a"))
         XCTAssertFalse(try tables(q).contains("b"))
         XCTAssertFalse(try tables(q).contains("c"))
-        XCTAssertEqual(try meta(q)["contract_version"], v1)
+        XCTAssertEqual(try meta(q)["contract_version"] as String?, v1)
     }
 
     func testSwallowsNoErrorNotEvenAnAlreadyAppliedOne() throws {
@@ -178,8 +178,8 @@ final class ContractRunnerTests: XCTestCase {
         XCTAssertFalse(try tables(q).contains("a"))
         try run(q, [step(v1, "ALTER TABLE db_metadata ADD COLUMN contract_version TEXT; ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT; ALTER TABLE db_metadata ADD COLUMN app_version TEXT; ALTER TABLE db_metadata ADD COLUMN updated_at TEXT;")])
         let m = try meta(q)
-        XCTAssertEqual(m["contract_version"], v1)
-        XCTAssertEqual(m["schema_version"], v1)
-        XCTAssertEqual(m["min_reader_version"], v1)
+        XCTAssertEqual(m["contract_version"] as String?, v1)
+        XCTAssertEqual(m["schema_version"] as String?, v1)
+        XCTAssertEqual(m["min_reader_version"] as String?, v1)
     }
 }
