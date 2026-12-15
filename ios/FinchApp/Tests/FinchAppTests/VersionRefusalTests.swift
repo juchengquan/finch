@@ -250,6 +250,33 @@ final class VersionRefusalTests: XCTestCase {
         XCTAssertFalse(store.reopenAfterBusyLaunch(), "nothing left to retry")
     }
 
+    /// A ledger that opens on the retry but whose data can't be loaded keeps the
+    /// "Couldn't load your data" message the load set: the retry must not clear it
+    /// (review round 2 of #895), as a plain launch of the same ledger shows it.
+    func test_aBusyRetryThatOpensKeepsTheLoadError() throws {
+        let setup = try DatabaseQueue(path: live.path)
+        try Migrations.runAll(on: setup)
+        try setup.write { db in
+            try db.execute(sql: "PRAGMA foreign_keys = OFF")
+            try db.execute(sql: "DROP TABLE tags")
+        }
+        try setup.close()
+
+        var holder: OpaquePointer?
+        XCTAssertEqual(sqlite3_open_v2(live.path, &holder, SQLITE_OPEN_READWRITE, nil), SQLITE_OK)
+        XCTAssertEqual(sqlite3_exec(holder, "BEGIN EXCLUSIVE", nil, nil, nil), SQLITE_OK)
+        let store = FinchStore()
+        store.liveProbeBusyTimeout = 0.05
+        store.bootstrap()
+        XCTAssertNil(store.dbQueue)
+        sqlite3_exec(holder, "ROLLBACK", nil, nil, nil)
+        sqlite3_close_v2(holder)
+
+        XCTAssertTrue(store.reopenAfterBusyLaunch())
+        XCTAssertTrue(store.dataError?.hasPrefix("Couldn't load your data") ?? false,
+                      "the retry kept the load error: \(String(describing: store.dataError))")
+    }
+
     /// The iPhone's return to the foreground is what retries: the scene delegate's
     /// `sceneDidBecomeActive`, as iOS calls it. (The Mac's `.active` handler is in
     /// `FinchApp.swift`, which only FinchMac compiles and no test target builds; it

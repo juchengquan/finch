@@ -314,7 +314,8 @@ public final class FinchStore: ObservableObject {
         guard liveFileBusy, dbQueue == nil else { return false }
         bootstrap()
         guard dbQueue != nil else { return false }
-        dataError = nil
+        // `bootstrap`'s load already cleared the "couldn't open" message, or set its
+        // own "couldn't load" one; clearing here would wipe the latter.
         runAuditInBackground()
         return true
     }
