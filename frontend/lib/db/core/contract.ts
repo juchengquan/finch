@@ -2,9 +2,8 @@
 // (contract.generated.ts) bound to the shape and runner code.
 // plans/2026-12-15-contract-and-versions-design.md §4, §5.
 //
-// Nothing here is on the open or import path yet: the runner has no step to
-// run until the baseline upgrade (`B`) lands, and that change wires it in
-// together with the frozen-list gate keyed on contract_version (§3.2).
+// upgrade.ts runs CONTRACT_SOURCE's steps on the open and import paths, after
+// the frozen list (which runs only while contract_version is NULL, §3.2).
 
 import { BASELINE_DDL, CONTRACT_STEPS, KNOWN_EXTRAS } from './contract.generated';
 import { buildShape, type Fingerprint, type KnownExtras, type ShapeSource } from './contract-shape';

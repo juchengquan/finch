@@ -2,8 +2,8 @@
 // (two `kind = 'interledger'` halves tied by `interledger_link_id`) and a
 // purchase split across cards (entries tied by `group_id`). They show, add up
 // and audit the way iOS does; the cross-engine side of each is in the parity
-// fixtures (scripts/export-fixtures.ts). Web-made files don't have the two
-// columns until the baseline upgrade, so every reader is also run on one.
+// fixtures (scripts/export-fixtures.ts). Every reader is also run on a ledger
+// the web made, where the two columns are there and empty.
 
 import { test, expect, describe } from 'bun:test';
 import { freshDb, seededDb } from './core/test-utils';
@@ -53,7 +53,7 @@ describe('the projection', () => {
     expect(rows.get('g-b')!.groupId).toBe(IOS_ROWS.group);
   });
 
-  test('a web-made file, without the two columns, still projects', async () => {
+  test('a web-made ledger, its two columns empty, still projects', async () => {
     const { exec } = await seededDb();
     const { transactions } = await projectState(exec);
     expect(transactions.length).toBeGreaterThan(0);
@@ -79,7 +79,7 @@ describe('the ledger switcher count', () => {
     expect(counts).toEqual({ l1: 3, l2: 1 });
   });
 
-  test('on a web-made file, without group_id, counts every entry but opening balances', async () => {
+  test('on a web-made ledger, with no group_id set, counts every entry but opening balances', async () => {
     const { exec } = await seededDb();
     const raw = await exec(
       "SELECT ledger_id AS id, COUNT(*) AS n FROM entries WHERE kind != 'opening' GROUP BY ledger_id",

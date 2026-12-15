@@ -137,8 +137,7 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
   );
 
   // 4. iOS's links: the grid purchase a row belongs to (`group_id`) and the
-  //    cross-ledger transfer it is half of (`interledger_link_id`). Web-made
-  //    files don't have the columns until the baseline upgrade, so probe.
+  //    cross-ledger transfer it is half of (`interledger_link_id`).
   const links = await iosLinksByEntry(exec, uniq);
 
   // Build category map: entryId → plain category legs (sorted by sort_order).
