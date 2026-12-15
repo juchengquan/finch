@@ -24,6 +24,7 @@ import { applySchema, migrate } from '@/lib/db/core/schema';
 import { seedDatabase } from '@/lib/db/core/seed';
 import { probe } from '@/lib/db/core/version-probe';
 import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from '@/lib/db/core/refusal';
+import { ContractStepError } from '@/lib/db/core/contract-runner';
 import { sealStagedFile } from '@/lib/db/core/staged-import';
 import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
 import { errorResponse } from '@/lib/api-error';
@@ -284,7 +285,9 @@ async function main(): Promise<void> {
       assert((wal?.size ?? 0) === 0, `-wal has ${wal?.size} bytes`);
     });
 
-    for (const [name] of admitted) {
+    // The hot journal's file is a toy, not a ledger: admitted (its journal
+    // rolled back), then the baseline upgrade refuses its unknown table.
+    for (const [name] of admitted.filter(([n]) => n !== 'hot-journal.sqlite3')) {
       await check(`open ${name}: admitted, and opens`, async () => {
         await freshDir();
         await fixtureAsLive(name);
@@ -293,6 +296,14 @@ async function main(): Promise<void> {
         assert(row?.app_name === 'finch', 'metadata row');
       });
     }
+
+    await check('open hot-journal.sqlite3: admitted, then the upgrade refuses its unknown table', async () => {
+      await freshDir();
+      await fixtureAsLive('hot-journal.sqlite3');
+      const err = await rejection(server.getServerDb());
+      assert(err instanceof ContractStepError, `not a step failure: ${String(err)}`);
+      assert(String((err as Error).message).includes('unknown table committed_rows'), String((err as Error).message));
+    });
 
     await check('a busy live file: 503, and not remembered', async () => {
       await freshDir();
@@ -418,8 +429,6 @@ async function main(): Promise<void> {
       });
       server._resetServerDbForTests();
       const w = await openDb(live());
-      w.exec('ALTER TABLE db_metadata ADD COLUMN contract_version TEXT');
-      w.exec('ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT');
       w.prepare('UPDATE db_metadata SET checksum = ?, schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1')
         .run('0'.repeat(64), '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z');
       w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
