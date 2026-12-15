@@ -4,20 +4,23 @@ import XCTest
 /// the screen it is driving (#899).
 ///
 /// It did not keep that promise. The flag skipped the permission prompt and the
-/// launch-time planner, but every WRITE still re-planned through the ambient side
-/// effects, and `-resetStore` reseeds the budgets under new ids, so each test that
-/// wrote scheduled the demo's two over-budget alerts ("Budget alert: Rent",
-/// "Budget alert: Shopping") on a 3-second trigger. The app's `willPresent` shows them
-/// as banners even in the foreground. A banner spans the top of the screen, and on the
-/// Add sheet it covers the toolbar, Cancel and Save. When it slid in after XCTest's
-/// check for interrupting elements and before the tap, the tap opened the banner and
-/// the sheet stayed up: `TabRootMechanicsUITests.testFABOpensTheAddSheet`'s
-/// "the Add sheet would not dismiss".
+/// launch-time planner, yet a launch under it still scheduled the demo's two over-budget
+/// alerts ("Budget alert: Rent", "Budget alert: Shopping") a few seconds in: the gate
+/// logs show a banner at the same point of the same tests in every run, tests that
+/// write nothing. Any write re-planned them as well, through the ambient side effects,
+/// and `-resetStore` reseeds the budgets under new ids, so nothing counted them as
+/// already sent. The app's `willPresent` shows them as banners even in the foreground.
+/// A banner spans the top of the screen, and on the Add sheet it covers the toolbar,
+/// Cancel and Save. When it slid in after XCTest's check for interrupting elements and
+/// before the tap, the tap opened the banner and the sheet stayed up:
+/// `TabRootMechanicsUITests.testFABOpensTheAddSheet`'s "the Add sheet would not dismiss".
 ///
-/// Only on a simulator where finch may notify: a gate run grants that by accident, when
-/// XCTest's default interruption handler taps "Allow" on the prompt the hosted unit
-/// tests raise. So this test grants it itself, and turns quiet hours off, so that a
-/// banner WOULD arrive on any simulator at any hour if the flag let one through.
+/// Only on a simulator where finch may notify, outside quiet hours. A gate run grants
+/// permission by accident, when XCTest's default interruption handler taps "Allow" on
+/// the prompt the hosted unit tests raise. So this test grants it itself, turns quiet
+/// hours off, and first REQUIRES a banner from a launch without the flag: with
+/// permission denied nothing is ever scheduled, and the check below would pass for
+/// nothing.
 final class NotificationsStayQuietUITests: XCTestCase {
 
     private var app: XCUIApplication!
@@ -34,7 +37,7 @@ final class NotificationsStayQuietUITests: XCTestCase {
     }
 
     func testNoFinchBannerAfterAWriteUnderDisableNotifications() throws {
-        allowNotifications()
+        try requireABannerWithoutTheFlag()
 
         app.launchArguments = ["-resetStore", "YES", "-disableNotifications", "YES",
                                "-uikitActivity", "YES", "-routeTo", "account:credit"]
@@ -52,40 +55,67 @@ final class NotificationsStayQuietUITests: XCTestCase {
         XCTAssertTrue(waitUntil(timeout: 5) { pending.label != before },
                       "the glyph tap did not move a row, so nothing was written")
 
-        // The alerts went on a 3 s trigger about half a second after the write (the
-        // ambient round's 400 ms debounce). Go to the home screen before they are due:
-        // in the foreground `willPresent` decides whether a banner shows, but one that
-        // fires with the app gone shows regardless, which is how a test's alerts came
-        // down over the NEXT test's launch. So this asserts that nothing was scheduled,
-        // not only that nothing was presented. A banner stays up for about five
-        // seconds: ten covers the arrival with room.
+        // The alerts would go on a 3 s trigger about half a second after the launch or the
+        // write (the ambient round's 400 ms debounce). Go to the home screen before they
+        // are due: in the foreground `willPresent` decides whether a banner shows, but one
+        // that fires with the app gone shows regardless, which is how alerts came down
+        // over the NEXT test's launch. So this asserts that nothing was scheduled, not
+        // only that nothing was presented. A banner stays up for about five seconds: ten
+        // covers the arrival with room.
         Thread.sleep(forTimeInterval: 1.5)
         XCUIDevice.shared.press(.home)
-        let banner = springboard.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView' AND label CONTAINS[c] 'finch'"))
-            .firstMatch
-        if waitUntil(timeout: 10, { banner.exists }) {
-            let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-            shot.name = "finch banner under -disableNotifications"
-            shot.lifetime = .keepAlways
-            add(shot)
-            XCTFail("a finch banner came down under -disableNotifications: \(banner.label)")
+        if waitUntil(timeout: 10, { finchBanner.exists }) {
+            keepScreen(named: "finch banner under -disableNotifications")
+            XCTFail("a finch banner came down under -disableNotifications: \(finchBanner.label)")
         }
     }
 
     // MARK: Helpers
 
-    /// Launch once without the flag, so the app asks, and allow it. A no-op where the
-    /// simulator already allows finch. Quiet for the whole hour, so this launch's own
-    /// alerts are held rather than delivered into the test below.
-    private func allowNotifications() {
-        let hour = Calendar.current.component(.hour, from: Date())
+    private var finchBanner: XCUIElement {
+        springboard.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier == 'NotificationShortLookView' AND label CONTAINS[c] 'finch'"))
+            .firstMatch
+    }
+
+    /// The precondition: on this simulator, at this hour, finch's alerts DO come down.
+    /// Launch without the flag (allowing notifications if asked) and with quiet hours
+    /// off, so the launch planner schedules the over-budget alerts; go home; require a
+    /// finch banner; then wait for the banners to go, so none is still up when the
+    /// flagged half starts looking.
+    private func requireABannerWithoutTheFlag() throws {
         app.launchArguments = ["-resetStore", "YES", "-uikitActivity", "YES"]
-                              + quietHours(from: hour, to: (hour + 1) % 24)
+                              + quietHours(from: 0, to: 0)
         app.launch()
         let allow = springboard.alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
+        XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "app did not reach foreground")
+        // Long enough for the planner, which waits for the transactions to load, to
+        // hand its alerts over; short of their 3 s trigger.
+        Thread.sleep(forTimeInterval: 2)
+        XCUIDevice.shared.press(.home)
+        guard waitUntil(timeout: 15, { finchBanner.exists }) else {
+            keepScreen(named: "no finch banner without the flag")
+            XCTFail("precondition not met: no finch banner came down even WITHOUT "
+                    + "-disableNotifications, so this simulator would hide a banner the flag let "
+                    + "through. Is finch's notification permission denied here?")
+            return
+        }
+        // Two alerts, which can arrive one after the other.
+        for _ in 0..<2 {
+            XCTAssertTrue(waitUntil(timeout: 20) { !finchBanner.exists },
+                          "the precondition's finch banner never went away")
+            Thread.sleep(forTimeInterval: 2)
+        }
+        XCTAssertFalse(finchBanner.exists, "the precondition's finch banners are still coming down")
         app.terminate()
+    }
+
+    private func keepScreen(named name: String) {
+        let shot = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 
     /// Typed, not `"0"`: a launch argument's value is read as a property list, and a

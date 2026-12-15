@@ -283,12 +283,14 @@ final class TabRootMechanicsUITests: TabMechanicsBase {
         XCTAssertTrue(waitUntil(timeout: 5) { cancel.isHittable }, "the Add sheet's Cancel can't be tapped")
         cancel.tap()
         // This failed now and then in gate runs, never alone (#899). The cause was finch's
-        // own budget alert: a write in another test re-planned notifications despite
-        // `-disableNotifications`, and the banner covered this toolbar. When it slid in
-        // after XCTest's check for interrupting elements, the tap opened the banner and
-        // the sheet stayed up. The flag now silences every path
-        // (`NotificationsStayQuietUITests`). A failure still records what was on screen,
-        // rather than retrying the tap, which would also hide a Cancel that does nothing.
+        // own budget alerts. Despite `-disableNotifications`, a launch scheduled them a few
+        // seconds in (the gate logs show a banner at the same point of the same tests in
+        // every run, tests that write nothing), and any write re-planned them too. The
+        // banner covers this toolbar; when it slid in after XCTest's check for
+        // interrupting elements, the tap opened the banner and the sheet stayed up. The
+        // flag now silences every path (`NotificationsStayQuietUITests`). A failure still
+        // records what was on screen, rather than retrying the tap, which would also hide
+        // a Cancel that does nothing.
         if !cancel.waitForNonExistence(timeout: 10) {
             recordScreen(named: "Add sheet still up after Cancel")
             XCTFail("the Add sheet would not dismiss. On screen: \(onScreenSummary())")

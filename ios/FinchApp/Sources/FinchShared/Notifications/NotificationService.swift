@@ -134,10 +134,11 @@ public final class NotificationService: NSObject, ObservableObject, UNUserNotifi
 
     /// `-disableNotifications YES`, the UI tests' flag: nothing is scheduled and nothing
     /// is shown, whichever path asks. The launch sequence skipped only the prompt and its
-    /// own planner, and every write re-planned anyway, so the demo's over-budget alerts
-    /// came down as banners over the Add sheet's Cancel and Save, and a tapped Cancel
-    /// opened the banner instead (#899). Read from the flag itself, not set during
-    /// launch: `willPresent` is nonisolated, and a write can re-plan at any point.
+    /// own planner, yet flagged launches still scheduled alerts a few seconds in, and every
+    /// write re-planned too. The banners came down over the Add sheet's Cancel and Save,
+    /// and a tapped Cancel opened the banner instead (#899). Read from the flag itself,
+    /// not set during launch: `willPresent` is nonisolated, and a write can re-plan at
+    /// any point.
     nonisolated static var isSilencedForUITests: Bool {
         #if DEBUG
         UserDefaults.standard.bool(forKey: "disableNotifications")
@@ -146,13 +147,15 @@ public final class NotificationService: NSObject, ObservableObject, UNUserNotifi
         #endif
     }
 
+    #if DEBUG
     /// Withdraw what an earlier launch without the flag left behind: a plan made by the
     /// hosted unit tests' launch, or by a run by hand, fires into whichever UI test is
     /// on screen when its trigger comes up.
-    public func withdrawAllForUITests() {
+    func withdrawAllForUITests() {
         center.removeAllPendingNotificationRequests()
         center.removeAllDeliveredNotifications()
     }
+    #endif
 
     /// Every request goes through here, so the UI-test flag covers each path that
     /// schedules: the planner, a refusal, a snooze.

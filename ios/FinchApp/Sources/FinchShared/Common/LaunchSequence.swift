@@ -149,9 +149,10 @@ enum LaunchSequence {
         // `-disableNotifications YES`: the demo seed dates transactions at
         // `store.today`, so the planner fires a budget alert immediately and the system
         // banner covers the accessibility tree a UI test is reading. Skipping them here
-        // is not the whole of it: a write re-plans too, so `NotificationService` itself
-        // schedules and shows nothing under the flag (`isSilencedForUITests`, #899), and
-        // what an earlier launch without it left behind is withdrawn here.
+        // was not the whole of it: flagged launches still scheduled alerts and a write
+        // re-plans, so `NotificationService` itself schedules and shows nothing under the
+        // flag (`isSilencedForUITests`, #899), and what an earlier launch without it left
+        // behind is withdrawn here.
         NotificationService.shared.configure(store: store, router: router)
         if !disableNotifications {
             await NotificationService.shared.requestPermissionIfNeeded()
@@ -159,9 +160,10 @@ enum LaunchSequence {
             // deferred projection or it plans from an empty list and schedules nothing.
             // Detached so it doesn't stall the trailing chores by ~600ms.
             Task { await store.awaitTxnsReady(); await NotificationService.shared.refresh() }
-        } else {
-            NotificationService.shared.withdrawAllForUITests()
         }
+        #if DEBUG
+        if disableNotifications { NotificationService.shared.withdrawAllForUITests() }
+        #endif
 
         AutoBackupManager.shared.configure(store: store)      // Phase 5
         ICloudSync.shared.start()                             // Phase 5: iCloud Drive sync
