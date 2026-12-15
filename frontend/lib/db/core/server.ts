@@ -9,8 +9,9 @@ import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
-import { probe, admit, packFormatFor, withReadOnly, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
-import { LedgerRefusedError, liveRefusal } from './refusal';
+import { probe, admit, packFormatFor, withReadOnly, isBusyError, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
+import { LedgerRefusedError, LedgerBusyError, liveRefusal } from './refusal';
+import { settleSwap, swapPaths, writeSwapMarker, finishSwapCleanup, fsyncPath } from './swap-marker';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 
@@ -86,9 +87,46 @@ export function _setProbeBusyTimeoutForTests(ms: number): () => void {
   };
 }
 
+/** The points a swap can be stopped at, as a killed process would stop
+ *  there, in the order the swap reaches them (design §2.2.1's crash table). */
+export const SWAP_CRASH_POINTS = [
+  'copiedBeforeMarker',
+  'markerWritten',
+  'sidecarsRemoved',
+  'dbRenamed',
+  'liveReceiptsMoved',
+  'incomingReceiptsIn',
+  'oldReceiptsDeleted',
+] as const;
+/** A swap's crash points, and the kept copy's: written, not yet named. */
+export type SwapCrashPoint = (typeof SWAP_CRASH_POINTS)[number] | 'keptCopyWritten';
+
+class SimulatedCrash extends Error {
+  constructor(point: SwapCrashPoint) {
+    super(`simulated crash at ${point}`);
+    this.name = 'SimulatedCrash';
+  }
+}
+
+let crashPoint: SwapCrashPoint | null = null;
+
+/** Test-only: stop the next swap (or kept copy) at `point` with no clean-up,
+ *  as a killed process would. null turns it off. */
+export function _setSwapCrashPointForTests(point: SwapCrashPoint | null): void {
+  crashPoint = point;
+}
+
+function crashAt(point: SwapCrashPoint): void {
+  if (crashPoint === point) throw new SimulatedCrash(point);
+}
+
 async function open(): Promise<ServerDb> {
   const { dir, full } = dbFile();
   await fs.mkdir(dir, { recursive: true });
+
+  // A swap a crash interrupted is settled first, so the probe sees the
+  // ledger that is really live (design §2.2.1).
+  await settleSwap(dir, full);
 
   // Before anything writes to the file, not even the pragma bootstrap (its
   // journal_mode = WAL writes the header): can this build read it correctly?
@@ -372,20 +410,6 @@ export function importPackBytes(bytes: Uint8Array): Promise<ImportResult> {
   return serialize(() => importPackBytesLocked(bytes));
 }
 
-/** fsync a file, or a folder (best-effort: not every platform syncs one). */
-async function fsyncPath(p: string, isDir = false): Promise<void> {
-  try {
-    const fh = await fs.open(p, 'r');
-    try {
-      await fh.sync();
-    } finally {
-      await fh.close();
-    }
-  } catch (err) {
-    if (!isDir) throw err;
-  }
-}
-
 /** Copy a folder and fsync every file and folder in the copy. */
 async function copyTreeDurably(from: string, to: string): Promise<void> {
   await fs.cp(from, to, { recursive: true, errorOnExist: true, force: false });
@@ -404,64 +428,69 @@ async function copyTreeDurably(from: string, to: string): Promise<void> {
  * Swap the sealed, staged database (and, for a pack, its receipts) in for the
  * live ones (design §2.2.1 item 4). Everything is copied onto the live
  * folder's volume first, where a rename is atomic, before anything live is
- * touched; the staging folder may be on another volume (EXDEV). Leftovers of
- * a swap that stopped before touching anything live are cleared first.
- *
- * The completion marker (`finch.swap`) that lets open() settle a crash
- * between the database rename and the receipts rename is not built yet: that
- * window is as it was before this change.
+ * touched; the staging folder may be on another volume (EXDEV). Then the
+ * completion marker `finch.swap` is written, the renames run, and the marker
+ * goes last, so a crash anywhere leaves a state settleSwap puts right
+ * (swap-marker.ts). A bare database import leaves the live receipts as they are.
  */
 async function swapInStaged(stagedDb: string, stagedAttachments: string | null): Promise<void> {
   const { dir, full } = dbFile();
-  const incoming = `${full}.incoming`;
-  const liveAttachments = path.join(dir, 'attachments');
-  const attachIncoming = `${liveAttachments}.incoming`;
-  const attachOld = `${liveAttachments}.old`;
+  const p = swapPaths(dir, full);
 
-  await fs.rm(incoming, { force: true });
-  await fs.rm(attachIncoming, { recursive: true, force: true });
-  await fs.rm(attachOld, { recursive: true, force: true });
+  // A marker here is a swap that stopped after touching something live:
+  // settle it before anything else (open() normally has already).
+  await settleSwap(dir, full);
+  // With no marker, leftovers can only be from a swap that stopped before
+  // writing its marker, which never touched anything live.
+  await fs.rm(p.incoming, { force: true });
+  await fs.rm(p.attachmentsIncoming, { recursive: true, force: true });
+  await fs.rm(p.attachmentsOld, { recursive: true, force: true });
 
   try {
-    if (stagedAttachments) await copyTreeDurably(stagedAttachments, attachIncoming);
-    await fs.copyFile(stagedDb, incoming);
-    await fsyncPath(incoming);
+    if (stagedAttachments) await copyTreeDurably(stagedAttachments, p.attachmentsIncoming);
+    await fs.copyFile(stagedDb, p.incoming);
+    await fsyncPath(p.incoming);
     await fsyncPath(dir, true);
   } catch (err) {
-    await fs.rm(incoming, { force: true }).catch(() => {});
-    await fs.rm(attachIncoming, { recursive: true, force: true }).catch(() => {});
+    await fs.rm(p.incoming, { force: true }).catch(() => {});
+    await fs.rm(p.attachmentsIncoming, { recursive: true, force: true }).catch(() => {});
     throw err;
   }
+  crashAt('copiedBeforeMarker');
 
-  let attachRotated = false;
   // swapLiveFile closes the live connection (checkpointing it) and holds
   // getServerDb() callers until the files are in place.
   await swapLiveFile(async () => {
     try {
+      await writeSwapMarker(dir, p);
+      crashAt('markerWritten');
       // Every sidecar of the old file goes: an old -wal or a stale -journal
       // could be taken for the new file's (design §2.2.2).
       await removeSidecars(full);
-      await fs.rename(incoming, full);
-      if (stagedAttachments) {
-        if (existsSync(liveAttachments)) {
-          await fs.rename(liveAttachments, attachOld);
-          attachRotated = true;
-        }
-        await fs.rename(attachIncoming, liveAttachments);
-      }
+      crashAt('sidecarsRemoved');
+      await fs.rename(p.incoming, full);
+      crashAt('dbRenamed');
+      if (stagedAttachments && existsSync(p.attachments)) await fs.rename(p.attachments, p.attachmentsOld);
+      crashAt('liveReceiptsMoved');
+      if (stagedAttachments) await fs.rename(p.attachmentsIncoming, p.attachments);
+      crashAt('incomingReceiptsIn');
       await fsyncPath(dir, true);
+      await fs.rm(p.attachmentsOld, { recursive: true, force: true });
+      crashAt('oldReceiptsDeleted');
+      await finishSwapCleanup(dir, p);
     } catch (err) {
-      // Best-effort: put the old receipts back. The old database, if it was
-      // already replaced, is in the snapshot taken before the swap.
-      await fs.rm(incoming, { force: true }).catch(() => {});
-      if (attachRotated && !existsSync(liveAttachments)) {
-        await fs.rename(attachOld, liveAttachments).catch(() => {});
+      if (err instanceof SimulatedCrash) throw err;
+      // Settle as open() would. When the database was already renamed the
+      // import has happened, and finishing it is the success it is; when
+      // settling fails, the marker stays for open().
+      const outcome = await settleSwap(dir, full).catch(() => null);
+      if (outcome === 'finished') {
+        console.error('The import had replaced the ledger when this failed; it was finished', err);
+        return;
       }
-      await fs.rm(attachIncoming, { recursive: true, force: true }).catch(() => {});
       throw err;
     }
   });
-  await fs.rm(attachOld, { recursive: true, force: true }).catch(() => {});
 }
 
 /** Replace the live DB with the contents of a named backup file. Routes by
@@ -821,17 +850,68 @@ const fileTimestamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 // about versions: `schema_version: "unknown"`, no `min_reader_version`, and
 // the pack format its probe calls for ("2": old builds refuse it).
 
-/** The refused live database, as it is, through a read-only connection. */
+/** The refused live database, as it is, through a read-only connection,
+ *  except its `db_metadata.checksum`, which is cleared: it describes the
+ *  ledger as some earlier export saw it, so after any later edit it no longer
+ *  matches, and an import of the copy would be refused for it forever. The
+ *  checksum doesn't cover `db_metadata`, so nothing else changes.
+ *
+ *  When the ledger can't be read in place (its folder can't be written, so a
+ *  WAL ledger can't make its -shm: SQLITE_READONLY_DIRECTORY, 1544, on
+ *  better-sqlite3), a private copy of its files is read instead: the copy is
+ *  the user's safety net. Busy is LedgerBusyError. */
 async function asIsDbBytes(): Promise<Uint8Array> {
   const { full } = dbFile();
   const tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-as-is-'));
   const tmp = path.join(tmpDir, 'finch.sqlite3');
   try {
-    await withReadOnly(full, (ro) => ro.prepare('VACUUM INTO ?').run(tmp), { busyTimeoutMs: probeBusyTimeoutMs });
+    try {
+      await withReadOnly(full, (ro) => ro.prepare('VACUUM INTO ?').run(tmp), { busyTimeoutMs: probeBusyTimeoutMs });
+    } catch (err) {
+      if (isBusyError(err)) throw new LedgerBusyError();
+      await fs.rm(tmp, { force: true });
+      await vacuumPrivateCopy(full, tmpDir, tmp).catch(() => {
+        throw err;
+      });
+    }
+    await clearChecksum(tmp);
     return new Uint8Array(await fs.readFile(tmp));
   } finally {
     await fs.rm(tmpDir, { recursive: true, force: true }).catch(() => {});
   }
+}
+
+/** VACUUM INTO `out` from a copy of `full` and its -wal or -journal made in
+ *  `tmpDir`. SQLite recovers the copy there, never the original. */
+async function vacuumPrivateCopy(full: string, tmpDir: string, out: string): Promise<void> {
+  const src = path.join(tmpDir, 'source.sqlite3');
+  await fs.copyFile(full, src);
+  for (const sfx of ['-wal', '-journal']) {
+    if (existsSync(full + sfx)) await fs.copyFile(full + sfx, src + sfx);
+  }
+  const db = await openDb(src);
+  try {
+    db.prepare('VACUUM INTO ?').run(out);
+  } finally {
+    db.close();
+  }
+}
+
+/** Clear `db_metadata.checksum` in a private copy, when it has one, and
+ *  leave everything in its main file. Best-effort: a copy whose metadata
+ *  can't be changed is still kept as it is. */
+async function clearChecksum(file: string): Promise<void> {
+  const db = await openDb(file);
+  try {
+    const cols = db.prepare('PRAGMA table_info(db_metadata)').all();
+    if (cols.some((c) => String(c.name) === 'checksum')) db.prepare('UPDATE db_metadata SET checksum = NULL').run();
+    db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } catch {
+    /* kept as it is */
+  } finally {
+    db.close();
+  }
+  for (const sfx of ['-wal', '-shm', '-journal']) await fs.rm(file + sfx, { force: true });
 }
 
 /** Every file in the live receipts folder, as pack attachments. The refused
@@ -882,22 +962,40 @@ async function asIsPackBytes(refusal: LedgerRefusedError): Promise<Uint8Array> {
 }
 
 /** Keep the refused live ledger, as it is, before an import or restore
- *  replaces it: `finch-<stamp>.kept.finch.bak` beside the backups. Never
- *  overwrites another copy. Returns its path. */
+ *  replaces it: `finch-<stamp>.kept.finch.bak` beside the backups. Written
+ *  under a temporary name in the same folder, fsynced, then linked to its
+ *  name, which never overwrites another copy, so a crash never leaves a
+ *  partial `.kept.` copy that looks whole. Returns its path. */
 async function keepAsIsCopyLocked(refusal: LedgerRefusedError): Promise<string> {
   const { dir } = dbFile();
   const bytes = await asIsPackBytes(refusal);
-  const stamp = fsSafeTimestamp();
-  for (let n = 1; ; n++) {
-    const target = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}.kept${BACKUP_NEW_SUFFIX}`);
-    try {
-      await fs.writeFile(target, Buffer.from(bytes), { flag: 'wx' });
-    } catch (err) {
-      if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
-      throw err;
+  // Partial copies a crash left: never listed (they aren't backup names).
+  for (const n of await fs.readdir(dir)) {
+    if (n.startsWith(KEPT_PARTIAL_PREFIX)) await fs.rm(path.join(dir, n), { force: true });
+  }
+  const partial = path.join(dir, `${KEPT_PARTIAL_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  try {
+    await fs.writeFile(partial, Buffer.from(bytes), { flag: 'wx' });
+    await fsyncPath(partial);
+    crashAt('keptCopyWritten');
+    const stamp = fsSafeTimestamp();
+    for (let n = 1; ; n++) {
+      const target = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}.kept${BACKUP_NEW_SUFFIX}`);
+      try {
+        await fs.link(partial, target);
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
+        throw err;
+      }
+      await fs.rm(partial, { force: true });
+      await fsyncPath(dir, true);
+      return target;
     }
-    await fsyncPath(target);
-    await fsyncPath(dir, true);
-    return target;
+  } catch (err) {
+    if (!(err instanceof SimulatedCrash)) await fs.rm(partial, { force: true }).catch(() => {});
+    throw err;
   }
 }
+
+/** The temporary name a kept copy is written under before it is named. */
+const KEPT_PARTIAL_PREFIX = '.finch-kept-partial-';

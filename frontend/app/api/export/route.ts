@@ -1,4 +1,5 @@
 import { exportDbBytes, exportPackBytes } from '@/lib/db/core/server';
+import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 
 // Streams a stamped copy of the authoritative server DB. Two formats:
 //   - default                        -> bare .sqlite3 file (back-compat)
@@ -23,6 +24,18 @@ function truthy(v: string | null): boolean {
 }
 
 export async function GET(req: Request) {
+  try {
+    return await exportResponse(req);
+  } catch (err) {
+    // Busy: 503. (A refused ledger isn't an error here: it is exported as it is.)
+    const unavailable = ledgerUnavailableResponse(err);
+    if (unavailable) return unavailable;
+    console.error('GET /api/export failed', err);
+    return errorMessage('Export failed', 500);
+  }
+}
+
+async function exportResponse(req: Request): Promise<Response> {
   const url = new URL(req.url);
   const withAttachments = truthy(url.searchParams.get('withAttachments'));
 

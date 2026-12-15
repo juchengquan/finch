@@ -36,10 +36,12 @@ export async function openDb(file: string, opts?: OpenOptions): Promise<SqliteDr
   const bunVersion = (process as { versions?: { bun?: string } }).versions?.bun;
   if (bunVersion) {
     const { Database } = await import('bun:sqlite');
-    if (!opts) return new Database(file) as unknown as SqliteDriver;
-    const db = (opts.readonly
-      ? new Database(file, { readonly: true })
-      : new Database(file, { readwrite: true, create: false })) as unknown as SqliteDriver;
+    if (!opts) return closesFully(new Database(file) as unknown as SqliteDriver);
+    const db = closesFully(
+      (opts.readonly
+        ? new Database(file, { readonly: true })
+        : new Database(file, { readwrite: true, create: false })) as unknown as SqliteDriver,
+    );
     try {
       db.exec(`PRAGMA busy_timeout = ${Math.max(0, Math.floor(opts.busyTimeoutMs))}`);
     } catch (err) {
@@ -60,6 +62,52 @@ export async function openDb(file: string, opts?: OpenOptions): Promise<SqliteDr
     fileMustExist: true,
     timeout: Math.max(0, Math.floor(opts.busyTimeoutMs)),
   });
+}
+
+interface Finalizable {
+  finalize?: () => void;
+}
+
+/** bun:sqlite's close() leaves the connection open, unseen, while any
+ *  statement made by prepare() is unfinalized: the file and its -shm stay
+ *  mapped, and once a swap has removed that -shm, the next open of the same
+ *  file fails with SQLITE_IOERR_VNODE. better-sqlite3's close() finalizes
+ *  every statement. So, on bun, close() finalizes every statement this
+ *  connection made that execFor hasn't already (execFor finalizes its own,
+ *  so a long-lived connection doesn't hold on to them). */
+function closesFully(db: SqliteDriver): SqliteDriver {
+  const open = new Set<Finalizable>();
+  const prepare = db.prepare.bind(db);
+  const close = db.close.bind(db);
+  db.prepare = (sql: string) => {
+    const stmt = prepare(sql);
+    open.add(stmt as Finalizable);
+    return stmt;
+  };
+  (db as SqliteDriver & { [UNTRACK]?: (s: unknown) => void })[UNTRACK] = (s) => open.delete(s as Finalizable);
+  db.close = () => {
+    for (const stmt of open) {
+      try {
+        stmt.finalize?.();
+      } catch {
+        /* already finalized */
+      }
+    }
+    open.clear();
+    close();
+  };
+  return db;
+}
+
+const UNTRACK = Symbol('finch.driver.untrack');
+
+/** Finalize a statement execFor is done with (bun only; better-sqlite3
+ *  statements have no finalize and need none). */
+function done(db: SqliteDriver, stmt: unknown): void {
+  const f = stmt as Finalizable;
+  if (typeof f.finalize !== 'function') return;
+  f.finalize();
+  (db as SqliteDriver & { [UNTRACK]?: (s: unknown) => void })[UNTRACK]?.(stmt);
 }
 
 /** An open of an EXISTING file, for the version probe
@@ -102,41 +150,49 @@ export function execFor(db: SqliteDriver): Exec {
       return [];
     }
     const stmt = db.prepare(sql);
-    const args = (bind ?? []) as unknown[];
-    // Ask the engine whether the prepared statement returns data. better-sqlite3
-    // exposes a `reader` flag (true for SELECT / PRAGMA-getter / EXPLAIN /
-    // RETURNING-bearing writes, false for INSERT / UPDATE / DELETE / DDL /
-    // PRAGMA-setter); the engine's own answer is the ground truth, so the
-    // PRAGMA-setter pitfall (`.all()` throws "This statement does not return
-    // data. Use run() instead") can't trip us up. bun:sqlite doesn't expose
-    // `reader`, so fall through to the prefix heuristic for that engine.
-    const reader = (stmt as { reader?: boolean }).reader;
-    if (reader === true) {
-      return stmt.all(...args) as Row[];
+    try {
+      return runStatement(stmt, sql, bind);
+    } finally {
+      done(db, stmt);
     }
-    if (reader === false) {
-      stmt.run(...args);
-      return [];
-    }
-    // Fallback heuristic for engines without `reader` (bun:sqlite).
-    // PRAGMA *setters* (`PRAGMA foreign_keys = OFF`) MUST go through `.run()`:
-    // whether `.all()` also executes a setter is engine-BUILD-specific —
-    // macOS bun:sqlite does, the Linux build does not, which silently
-    // no-opped the cutover dances' FK toggles in CI (FK-constrained DROPs and
-    // RENAMEs then failed mid-dance). `.run()` executes on every build.
-    if (/^\s*PRAGMA\b/i.test(sql) && sql.includes('=')) {
-      stmt.run(...args);
-      return [];
-    }
-    // Anything starting with SELECT / EXPLAIN / WITH returns rows, as does a
-    // PRAGMA *getter* (`PRAGMA foreign_keys`, `PRAGMA table_info(…)`); the
-    // remaining statements are writes.
-    if (/^\s*(SELECT|PRAGMA|EXPLAIN|WITH)\b/i.test(sql)) {
-      return stmt.all(...args) as Row[];
-    }
+  };
+}
+
+function runStatement(stmt: SqliteStatement, sql: string, bind?: SqlBind): Row[] {
+  const args = (bind ?? []) as unknown[];
+  // Ask the engine whether the prepared statement returns data. better-sqlite3
+  // exposes a `reader` flag (true for SELECT / PRAGMA-getter / EXPLAIN /
+  // RETURNING-bearing writes, false for INSERT / UPDATE / DELETE / DDL /
+  // PRAGMA-setter); the engine's own answer is the ground truth, so the
+  // PRAGMA-setter pitfall (`.all()` throws "This statement does not return
+  // data. Use run() instead") can't trip us up. bun:sqlite doesn't expose
+  // `reader`, so fall through to the prefix heuristic for that engine.
+  const reader = (stmt as { reader?: boolean }).reader;
+  if (reader === true) {
+    return stmt.all(...args) as Row[];
+  }
+  if (reader === false) {
     stmt.run(...args);
     return [];
-  };
+  }
+  // Fallback heuristic for engines without `reader` (bun:sqlite).
+  // PRAGMA *setters* (`PRAGMA foreign_keys = OFF`) MUST go through `.run()`:
+  // whether `.all()` also executes a setter is engine-BUILD-specific —
+  // macOS bun:sqlite does, the Linux build does not, which silently
+  // no-opped the cutover dances' FK toggles in CI (FK-constrained DROPs and
+  // RENAMEs then failed mid-dance). `.run()` executes on every build.
+  if (/^\s*PRAGMA\b/i.test(sql) && sql.includes('=')) {
+    stmt.run(...args);
+    return [];
+  }
+  // Anything starting with SELECT / EXPLAIN / WITH returns rows, as does a
+  // PRAGMA *getter* (`PRAGMA foreign_keys`, `PRAGMA table_info(…)`); the
+  // remaining statements are writes.
+  if (/^\s*(SELECT|PRAGMA|EXPLAIN|WITH)\b/i.test(sql)) {
+    return stmt.all(...args) as Row[];
+  }
+  stmt.run(...args);
+  return [];
 }
 
 /** The PRAGMA bootstrap from FILE_BACKED_DB_PLAN §3.1. Idempotent;

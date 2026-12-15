@@ -90,6 +90,11 @@ export function isReadOnlyFolder(err: unknown): boolean {
   return e.code === 'SQLITE_READONLY_DIRECTORY' || e.errno === 1544;
 }
 
+/** SQLITE_BUSY, in any of its extended forms. */
+export function isBusyError(err: unknown): boolean {
+  return isBusy(err);
+}
+
 function isBusy(err: unknown): boolean {
   const e = (err ?? {}) as SqliteErrorLike;
   return (typeof e.code === 'string' && /^SQLITE_BUSY(_|$)/.test(e.code)) || e.errno === 5;

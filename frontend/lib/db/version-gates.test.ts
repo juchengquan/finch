@@ -19,6 +19,7 @@ import {
   _resetServerDbForTests,
   _resetAuditCacheForTests,
   _setProbeBusyTimeoutForTests,
+  _setSwapCrashPointForTests,
 } from './core/server';
 import { seededDb } from './core/test-utils';
 import { buildPack, parsePack, extractPack } from './core/pack';
@@ -76,6 +77,20 @@ async function fixtureAsLive(name: string): Promise<void> {
 }
 
 const fixtureBytes = async (name: string) => new Uint8Array(await fs.readFile(path.join(FIXTURES, name)));
+
+/** A too-new ledger in WAL mode whose newest row is only in its -wal, as the
+ *  live file: copied, with its -wal and -shm, while its writer still holds the row. */
+async function tooNewWalLedgerAsLive(): Promise<void> {
+  const src = path.join(dir, `walsrc-${Math.random().toString(36).slice(2)}.sqlite3`);
+  await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+  const writer = new Database(src);
+  writer.exec('PRAGMA journal_mode = WAL');
+  writer.exec('PRAGMA wal_autocheckpoint = 0');
+  writer.exec("CREATE TABLE only_in_wal (v TEXT); INSERT INTO only_in_wal VALUES ('newest')");
+  for (const sfx of ['', '-wal', '-shm']) await fs.copyFile(src + sfx, live() + sfx);
+  writer.close();
+  for (const sfx of ['', '-wal', '-shm']) await fs.rm(src + sfx, { force: true });
+}
 
 /** The live file's bytes and which sidecars sit beside it. */
 async function liveSnapshot(): Promise<{ bytes: Buffer; sidecars: string[] }> {
@@ -160,6 +175,34 @@ describe('open: a live file is probed before anything writes to it', () => {
       expect(row?.app_name).toBe('finch');
     });
   }
+
+  test('a too-new WAL ledger with rows only in its -wal: refused, main file and -wal unchanged', async () => {
+    await tooNewWalLedgerAsLive();
+    const before = await liveSnapshot();
+    const walBefore = await fs.readFile(`${live()}-wal`);
+    expect(walBefore.length).toBeGreaterThan(0);
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    await expect(readState()).rejects.toBeInstanceOf(LedgerRefusedError);
+    await exportPackBytes();
+    await exportDbBytes();
+    expect((await fs.readFile(live())).equals(before.bytes)).toBe(true);
+    expect((await fs.readFile(`${live()}-wal`)).equals(walBefore)).toBe(true);
+  });
+
+  test('a too-new WAL ledger with no sidecars: refused, and its main file unchanged (SQLite may add an empty -wal and a -shm)', async () => {
+    const src = path.join(dir, 'walsrc.sqlite3');
+    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    const w = new Database(src);
+    w.exec('PRAGMA journal_mode = WAL');
+    w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    w.close();
+    await fs.copyFile(src, live());
+    const before = await fs.readFile(live());
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    expect((await fs.readFile(live())).equals(before)).toBe(true);
+    const wal = await fs.stat(`${live()}-wal`).catch(() => null);
+    expect(wal?.size ?? 0).toBe(0);
+  });
 
   test('a refusal is remembered: nothing reopens the file until it is replaced', async () => {
     await fixtureAsLive('frozen-plus-one.sqlite3');
@@ -466,6 +509,63 @@ describe('a refused live ledger is kept before it is replaced', () => {
     }
   });
 
+  test('copies of a ledger edited since its import restore once finch can read them (no stale checksum)', async () => {
+    // Import, then edit: the live db_metadata.checksum, from the export, no
+    // longer matches the rows. Then a newer finch stamps the ledger.
+    await getServerDb();
+    await importDbBytes((await exportDbBytes()).bytes);
+    const [{ checksum }] = await (await getServerDb()).exec('SELECT checksum FROM db_metadata WHERE id = 1');
+    expect(checksum).toBeNull();
+    await withWrite(async (exec) => {
+      await exec("UPDATE ledgers SET name = 'Edited after import'");
+    });
+    _resetServerDbForTests();
+    await new Promise((r) => setTimeout(r, 20));
+    const w = new Database(live());
+    w.exec('ALTER TABLE db_metadata ADD COLUMN contract_version TEXT');
+    w.exec('ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT');
+    // A checksum that doesn't match the rows, as a ledger imported before
+    // this change carries one.
+    w.prepare('UPDATE db_metadata SET checksum = ?, schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1')
+      .run('0'.repeat(64), '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z', '2099-01-01T00:00:00Z');
+    w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+    w.close();
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+
+    const asIs = await exportPackBytes();
+    await importDbBytes(await ledgerBytes('Replacement'));
+    const [kept] = (await listBackups()).filter((b) => b.kept);
+
+    // "After an update": lower only db_metadata, which the checksum doesn't cover.
+    for (const [i, bytes] of [asIs.bytes, new Uint8Array(await fs.readFile(kept.path))].entries()) {
+      const x = await extractPack(await parsePack(bytes), path.join(dir, `copy-${i}`));
+      const d = new Database(x.dbPath);
+      try {
+        expect(d.prepare('SELECT checksum FROM db_metadata').get()).toEqual({ checksum: null });
+        d.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = NULL, min_reader_version = NULL').run(
+          '2026-10-19T00:00:00Z',
+        );
+        d.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      } finally {
+        d.close();
+      }
+      await importDbBytes(new Uint8Array(await fs.readFile(x.dbPath)));
+      expect((await readState()).ledgers.every((l) => l.name === 'Edited after import')).toBe(true);
+    }
+  });
+
+  test('a crash while writing the kept copy leaves no .kept. copy listed, and the ledger as it was', async () => {
+    const original = await refusedLiveWithReceipt();
+    _setSwapCrashPointForTests('keptCopyWritten');
+    try {
+      await expect(importDbBytes(await ledgerBytes('Imported'))).rejects.toThrow(/simulated crash/);
+    } finally {
+      _setSwapCrashPointForTests(null);
+    }
+    expect(await listBackups()).toEqual([]);
+    expect((await fs.readFile(live())).equals(original)).toBe(true);
+  });
+
   test('a refused import keeps nothing and changes nothing', async () => {
     const original = await refusedLiveWithReceipt();
     await expect(importDbBytes(await fixtureBytes('frozen-plus-one.sqlite3'))).rejects.toBeInstanceOf(
@@ -519,6 +619,71 @@ describe('export of a refused ledger is as-is', () => {
     expect((await fs.readFile(live())).equals(mainBefore)).toBe(true);
     const extracted = await extractPack(await parsePack(bytes), path.join(dir, 'x'));
     const db = new Database(extracted.dbPath);
+    try {
+      expect(db.prepare('SELECT v FROM only_in_wal').all()).toEqual([{ v: 'newest' }]);
+    } finally {
+      db.close();
+    }
+  });
+
+  test('/api/export: a busy ledger is 503', async () => {
+    const { GET } = await import('@/app/api/export/route');
+    await fixtureAsLive('frozen.sqlite3');
+    const holder = new Database(live());
+    holder.exec('BEGIN EXCLUSIVE');
+    holder.exec("UPDATE db_metadata SET app_version = 'held'");
+    const restore = _setProbeBusyTimeoutForTests(50);
+    try {
+      for (const q of ['', '?withAttachments=1']) {
+        const res = await GET(new Request(`http://localhost/api/export${q}`));
+        expect(res.status).toBe(503);
+        expect(((await res.json()) as { error: { code: string } }).error.code).toBe('error.ledgerBusy');
+      }
+    } finally {
+      restore();
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
+  });
+
+  test('a refused ledger another connection is writing: the export is busy, not a copy of a half-written file', async () => {
+    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const holder = new Database(live());
+    holder.exec('BEGIN EXCLUSIVE');
+    holder.exec("UPDATE db_metadata SET app_version = 'held'");
+    const restore = _setProbeBusyTimeoutForTests(50);
+    try {
+      await expect(exportPackBytes()).rejects.toBeInstanceOf(LedgerBusyError);
+      await expect(exportDbBytes()).rejects.toBeInstanceOf(LedgerBusyError);
+    } finally {
+      restore();
+      holder.exec('ROLLBACK');
+      holder.close();
+    }
+  });
+
+  test('a refused WAL ledger in a folder nothing can write to is still exported as it is', async () => {
+    await tooNewWalLedgerAsLive();
+    // Without its -shm, as a server that stopped would leave it, in a folder
+    // the server can't write to: no connection to it can make one.
+    await fs.rm(`${live()}-shm`);
+    const before = await fs.readFile(live());
+    const walBefore = await fs.readFile(`${live()}-wal`);
+    await fs.chmod(dir, 0o555);
+    let bytes: Uint8Array;
+    try {
+      await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+      bytes = (await exportPackBytes()).bytes;
+    } finally {
+      await fs.chmod(dir, 0o755);
+    }
+    expect((await fs.readFile(live())).equals(before)).toBe(true);
+    expect((await fs.readFile(`${live()}-wal`)).equals(walBefore)).toBe(true);
+    const parsed = await parsePack(bytes!);
+    expect(parsed.manifest.pack_format_version).toBe('2');
+    const x = await extractPack(parsed, path.join(dir, 'ro-export'));
+    const db = new Database(x.dbPath);
     try {
       expect(db.prepare('SELECT v FROM only_in_wal').all()).toEqual([{ v: 'newest' }]);
     } finally {

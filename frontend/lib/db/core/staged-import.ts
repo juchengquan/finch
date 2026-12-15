@@ -12,7 +12,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';
-import { probe, admit, isIsoVersion } from './version-probe';
+import { probe, admit, isIsoVersion, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
 import { importRefusal, ImportRefusedError } from './refusal';
 import { migrate, SCHEMA_VERSION } from './schema';
 import { computeChecksum } from './checksum';
@@ -55,7 +55,9 @@ async function looksLikeSqlite(file: string): Promise<boolean> {
  * refuses, an Error with the reason otherwise) when one fails. In order:
  *   - a SQLite header (an empty file goes on, for the probe to call it no ledger)
  *   - probe(import) and admit, against the manifest's claim when there is one
- *   - app_name, and the recorded checksum, before any change to the file
+ *   - app_name, and the recorded checksum, before any change to the file;
+ *     then the checksum is cleared, so the live ledger never carries one that
+ *     a later edit makes stale (an as-is copy of it would be refused forever)
  *   - the upgrade (`migrate`), then the canonical tables, foreign keys, and the audit
  * Then it seals the file (`sealStagedFile`), so the main file alone holds
  * every row and the caller can copy it.
@@ -68,7 +70,7 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
   const admission = admit(found, manifest);
   if ('refuse' in admission) throw importRefusal(admission);
 
-  const driver = await openDb(file);
+  const driver = await openDb(file, { readonly: false, busyTimeoutMs: PROBE_BUSY_TIMEOUT_MS });
   let sealed = false;
   try {
     const exec = execFor(driver);
@@ -82,6 +84,8 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     }
 
     applyPragmaBootstrap(driver);
+    // Verified; it vouched for the file as exported, not for the ledger it becomes.
+    if (exported?.checksum) await exec('UPDATE db_metadata SET checksum = NULL WHERE id = 1');
     await migrate(exec, { fresh: false });
 
     const meta = await readMetadata(exec);
