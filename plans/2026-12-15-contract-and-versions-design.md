@@ -132,9 +132,16 @@ floor(file) = file.contract_version != NULL ? file.min_reader_version     // a c
 ```
 
 Every file in existence today has no `contract_version` and a `schema_version`
-at or below `FROZEN_VERSION`, so every checking build reads every existing file.
-That includes iOS files with interledger rows, which the web keeps showing with
-the #872 locks.
+at or below `FROZEN_VERSION`, so **every checking build admits every existing
+file**. That includes iOS files with interledger rows, which the web keeps
+showing with the #872 locks.
+
+Admitting a file isn't the same as opening it. One group of existing files
+can't be opened today by any build: web ledgers that still have the per-ledger
+`counterparties` table (§3.2, "The bug item 4 fixes"). The claim that every
+checking build **opens** every existing file depends on that fix, which ships
+in step 3 on both engines: iOS frozen-step edit 4 and the web's move of
+`applySchema` after the frozen list.
 
 ### 1.5 The kept-copy `"unknown"` manifest
 
@@ -280,7 +287,7 @@ App Intents process, or another web request.
 |---|---|---|
 | iOS launch, `FinchStore.bootstrap` (`FinchStore.swift:163-187`) | opens, runs `Migrations.runAll` | first. `.live` |
 | iOS import, `FinchStore.stage` (`FinchStore+ImportExport.swift:59-79`), which serves file import, Backups restore, kept-copy restore and Force import | parse → extract → open+migrate | manifest pre-check after `Pack.parse`; `probe(.import)` after `Pack.extract`, before `runAll` |
-| web open, `open()` (`server.ts:68-100`) | `applyPragmaBootstrap` → … → `migrate` | first, before `applyPragmaBootstrap` (whose `journal_mode = WAL` writes the header). `.live` |
+| web open, `open()` (`server.ts:68-100`) | `applyPragmaBootstrap` → … → `applySchema` → `migrate` | first, before `applyPragmaBootstrap` (whose `journal_mode = WAL` writes the header). `.live`. From step 3, `applySchema` also moves after the frozen `migrate` (§3.2, round-9 fix) |
 | web import, bare `.sqlite3` and `.finch`, and `/api/restore-backup` (all via `validateImportBytes`, `server.ts:323-376`) | `applySchema` → maybe `migrate` → version compare (:353) → checksum (:366-371) | **`probe(.import)` → admit → checksum → staged migration → audit → verdict → snapshot → swap**. The checksum is verified on the file as exported, before any migration. Step `B`'s new columns change `SELECT *`, so a checksum taken after migration rejects every healthy file from before `B` (**measured by the review**, §12.5). The live file is then swapped to the **staged, already migrated** copy, following §2.2.1. |
 | web `importPackBytesLocked` (`server.ts:440`) | `parsePack` | manifest pre-check right after `parsePack` |
 
@@ -914,10 +921,56 @@ Steps 1–4 are shared code, with fixtures in the era corpus:
    `B`, `runAll` instead fills `grdb_migrations` per the option the owner
    chooses (§2.6.1), runs the lowered recovery if `probe` reported it
    (§2.6.2), then runs the contract runner (§5.4).
+4. **From step 3, `2026-07-23-counterparties-global` sets
+   `legacy_alter_table = ON` around its rename**
+   (`Migrations.swift:63-86`), as `widenEntryKind` already does around its
+   own rename (`Migrations.swift:437, 454`). Unlike `widenEntryKind`, which
+   forces it OFF afterwards, it reads the prior value first and restores it
+   (§5.4's rule).
+   This fixes an existing bug (round 9, below).
+   - The GRDB identifier doesn't change. Files that already passed the step
+     are recorded as applied and never run it again, so this edit can't
+     touch them.
+   - It ships in step 3 together with the web fix, so both engines open these
+     files from the same release.
 
-**Web:** `migrate()` runs the frozen `MIGRATIONS` only when `contract_version`
-is NULL. It then stamps `MAX(…, FROZEN_VERSION)` once (from step 3), then runs
-the contract runner.
+   Items 1–4 are the **only** edits the frozen iOS bodies ever get.
+
+**The bug item 4 fixes (round 9).** A web ledger that still has the per-ledger
+`counterparties` table (created before 2026-07-20, and not opened by a web
+build between 07-23 and 08-12) can't be opened today, on either engine:
+- **iOS** (importing it, as a web-made file it has no `grdb_migrations`):
+  1. `baseline-2026-06-14` runs `Schema.apply`, today's DDL, which creates the
+     two `pending_kind` triggers on `entries`. The column they name doesn't
+     exist yet; it arrives with `2026-08-12-pending-kind`, later in the list.
+  2. `2026-07-23-counterparties-global` then renames `counterparties_new`
+     with `legacy_alter_table` OFF.
+  3. The rename re-parses every trigger, and fails with `error in trigger
+     tr_entry_pending_kind_insert: no such column: NEW.pending_kind`.
+- **Web:** the same sequence, with `applySchema` (`server.ts:86`) in the first
+  role and the frozen `2026-07-23` entry (`schema.ts:728-749`, rename at `:744`,
+  under the `legacy_alter_table = OFF` pinned by `driver.ts:123`) in the
+  second. It fails on every launch.
+
+**Web:** from step 3, on an existing file, `open()` runs
+probe → admit → **frozen `MIGRATIONS`** → **`applySchema`** → stamp-once, and
+`validateImportBytes` does the same on the staged copy.
+- **`applySchema` moves after the frozen list instead of before it.** The
+  frozen entries then run against the file's own shape, as they did when they
+  were written, so no trigger names a column that doesn't exist yet when the
+  2026-07-23 rename re-parses. This is the web half of the round-9 fix.
+- **Why it moves rather than being removed in step 3.** Until step `B` exists,
+  `applySchema` is the only thing that creates objects added to the schema
+  without a migration (the "baseline shipped several shape changes without a
+  version bump" note at `schema.ts:809-812`). Run after the frozen list,
+  every column those objects name exists. Step 5 then removes it on existing
+  files, and `B`'s convergence (§6.2, step 4) takes over.
+- **Fresh files are unchanged:** `isFresh` (`server.ts:71`) → `exec(SCHEMA)` →
+  seed → S2 (§4.4). A fresh file never runs the frozen list.
+
+`migrate()` runs the frozen `MIGRATIONS` only when `contract_version` is NULL.
+It then stamps `MAX(…, FROZEN_VERSION)` once (from step 3), then runs the
+contract runner.
 
 **Review-backlog skip (noted, accepted).** The iOS-only `2026-11-02-review-backlog`
 (`Migrations+ReviewBacklog.swift`) runs only through the frozen list. A file
@@ -1156,9 +1209,10 @@ The web imports the generated module inside `frontend/`, for three reasons:
 
 ### 4.4 The fresh path, per engine
 
-- **Web:** `isFresh` (`server.ts:71`) → `exec(SCHEMA)` → seed → S2. From step 5,
-  `applySchema` no longer runs on existing files (`server.ts:86, 339`). Step `B`'s
-  convergence (§6.2, step 4) takes over the one job it did.
+- **Web:** `isFresh` (`server.ts:71`) → `exec(SCHEMA)` → seed → S2. On an
+  existing file, `applySchema` (`server.ts:86, 339`) **moves to after the frozen
+  list in step 3** (§3.2, the round-9 fix), and **from step 5 no longer runs at
+  all**. Step `B`'s convergence (§6.2, step 4) takes over the one job it did.
 - **iOS:** `probe` says `Fresh` → `Schema.apply` → S2. The frozen list is not
   built, because `contract_version` is set by S2. Before step 5, a fresh file
   still runs the frozen list, which is harmless while `schema.sql` equals
@@ -1593,7 +1647,10 @@ these four: `goals`, `subscriptions`, `transaction_splits`, `transaction_tags`,
 migration and carried forward by it could still hold some of them. They are
 **not** on the list yet. If the era corpus or a real backup has one, it is
 added here by name with its objects, as open question 10 says, rather than by
-widening the rule.
+widening the rule. Round 9 measured against the old builds themselves that no
+ledger today's finch accepts can hold them: the cutover never converted a real
+file, and `probe` refuses pre-double-entry files by shape. So they stay off
+the list.
 
 They are left over from before the double-entry cutover, or are GRDB's
 bookkeeping. Nothing reads them, and nothing removes them.
@@ -1637,7 +1694,9 @@ These must be equal. A column added in step 1 counts 0 before.
      purchase.
    - **Damaged variants:**
      - no `pending_kind` triggers;
-     - a per-ledger `counterparties`;
+     - a per-ledger `counterparties`: a **2026-06-14-era web file with
+       per-ledger merchants**, opened as a live file and imported on both
+       engines. It fails today (§3.2, round-9 bug) and must open after step 3;
      - no `opening_balance_base`;
      - leftover legacy `transactions` tables;
      - a hot rollback journal (§2.1.1);
@@ -2189,6 +2248,27 @@ can *write* that kind, with parity tests. From `B` on:
     warning?** Examples are display currency, tab order and backup frequency
     (§7.2). *Recommend:* yes. Losing them in an import is a small real loss,
     and counting them costs at most a warning about a changed setting.
+17. *(R9, for the owner)* **Do you have a web ledger, or web backups, from
+    before 23 July 2026?** If a web ledger was created before 20 July 2026 and
+    no web build opened it between 23 July and 12 August, it still has the
+    old, per-ledger merchant list. Such ledgers can't be opened today, by
+    either app (§3.2).
+    - **What you'd see today:**
+      - **On the web**, with such a ledger as the live file, the page never
+        loads its data, on every launch. The server's error says *"error in
+        trigger tr_entry_pending_kind_insert: no such column:
+        NEW.pending_kind"*. Nothing in the file is lost: the failed step
+        rolls back. But the file isn't opened.
+      - **Importing such a backup**, on the web or on iOS, fails with an
+        upgrade error. The current ledger is left as it was.
+    - **What you'll see after step 3:** the ledger opens. On iOS, the backup
+      imports. Both apps upgrade it the same way, and the merchant list
+      becomes the shared one.
+
+    *Recommend:* tell us whether any such ledger or backup exists, and where.
+    If one does, a copy of it joins the real-backup run (§6.7, item 2), so the
+    fix is tested on your actual file before step 3 ships. Either way, the fix
+    ships in step 3 on both engines.
 
 ---
 
@@ -2204,6 +2284,13 @@ In order. Each merges before the next unless noted.
      for pre-double-entry files; and `admit` (§2.1), on every path in §2.2.
    - **The web's checksum moves before any migration; web imports swap in the
      staged, migrated copy.**
+   - **The round-9 fix, on both engines in this one release:** the web runs
+     `applySchema` after the frozen `MIGRATIONS` instead of before, on open and
+     on import; iOS's `2026-07-23-counterparties-global` sets
+     `legacy_alter_table = ON` around its rename, with the prior value restored
+     (§3.2, edit 4). Fixture: a 2026-06-14-era web file with per-ledger
+     merchants, opened live and imported on both engines; it must fail before
+     the fix and open after it (§6.7). See open question 17.
    - Refused-live states and the cap exemption (§2.3); refused imports and
      `.noLedger` (§2.4).
    - S3 never-lower; **the frozen iOS list's stamp-once (§3.2.1)**; S6; S7.
@@ -2655,3 +2742,13 @@ Nearly clean. Step 0, `lowered_pending` and the deviation from
 |---|---|---|
 | 1 | §5.1.1's pre-step re-derive fails on 6 of 9 web eras (`no such column: pending_kind`) and hides `B` from damaged inputs | The re-derive no longer runs at the starting version. `B` and later steps run on the raw post-frozen state `R`, with their dumps, shape and count checks. A re-derived copy `D` is taken at that point and used only for check 3. The separate un-derived drift copy is dropped. §11's step-4 issue is updated to match. |
 | optional | The known extras name tables, not objects | §6.5 and `contract/known-extras.json` now name the 12 indexes and 7 triggers from history, so an unlisted object on a legacy table is reported and dropped. Pre-double-entry tables beyond the four are noted, to be added by name if a real file has them. |
+
+### Round 9
+
+Both round-8 fixes are confirmed. The 12 older legacy tables stay off the
+known-extras list: measured against old builds, no ledger today's finch accepts
+can hold them. §6.5 records why.
+
+| # | finding | resolution |
+|---|---|---|
+| 1 | An existing bug: web ledgers with per-ledger `counterparties` fail to open (`no such column: NEW.pending_kind`), on the web and when iOS imports them | Web, in step 3: on an existing file, `applySchema` moves **after** the frozen list. It isn't removed outright, because until `B` exists it is the only thing that creates objects added without a migration. Step 5 removes it, as planned. Fresh files are unchanged (§3.2, §4.4, §2.2). iOS, also in step 3: a fourth permitted frozen-step edit, `legacy_alter_table = ON` around the `counterparties-global` rename with the prior value restored; the GRDB id is unchanged (§3.2). A 2026-06-14-era per-ledger-merchants fixture joins step 3's tests and the §6.7 corpus. §1.4 now separates *admits* from *opens*, naming the fix it depends on. New owner question 17. |
