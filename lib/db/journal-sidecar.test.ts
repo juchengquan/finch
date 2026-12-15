@@ -9,6 +9,7 @@ import {
   exportPackBytes,
   importDbBytes,
   importPackBytes,
+  restoreBackup,
   _resetServerDbForTests,
 } from './core/server';
 
@@ -53,4 +54,17 @@ test('a pack import removes it too', async () => {
   await fs.writeFile(journal(), 'a rollback journal from some other file');
   await importPackBytes(bytes);
   expect(existsSync(journal())).toBe(false);
+});
+
+test('a restore removes it too, and the restored ledger opens with only committed rows', async () => {
+  await getServerDb();
+  const { bytes } = await exportPackBytes();
+  const name = 'finch-2026-12-01T00-00-00Z.finch.bak';
+  await fs.writeFile(path.join(dir, name), bytes);
+  await fs.writeFile(journal(), 'a rollback journal from some other file');
+  await restoreBackup(name);
+  expect(existsSync(journal())).toBe(false);
+  const db = await getServerDb();
+  const [check] = await db.exec('PRAGMA integrity_check');
+  expect(Object.values(check)[0]).toBe('ok');
 });

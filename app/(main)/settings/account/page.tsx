@@ -11,6 +11,7 @@ import { ThemeToggle } from '@/components/theme-toggle';
 import { Switch } from '@/components/ui/switch';
 import { usePrivacy } from '@/lib/use-privacy';
 import { useTranslations } from 'next-intl';
+import type { ErrorWithI18n } from '@/lib/i18n-error';
 import { useAppLocale, SUPPORTED_LOCALES, type Locale } from '@/components/i18n-provider';
 import { useBackup, type BackupEntry, type ImportResult, type DbMetadataView } from '@/components/sqlite-backup-provider';
 import { useFinanceStore } from '@/lib/store';
@@ -91,6 +92,14 @@ export default function AccountSettingsPage() {
   const tSettings = useTranslations('settings.account');
   const tBackup = useTranslations('settings.account.backup');
   const tCommon = useTranslations('common');
+  const tRoot = useTranslations();
+  // A refusal from the server (a backup finch can't import, a ledger it
+  // won't open) carries a message key; anything else shows its own text.
+  const reasonOf = (err: unknown, fallback: string): string => {
+    const coded = err as Partial<ErrorWithI18n> | undefined;
+    if (coded?.code && tRoot.has(coded.code)) return tRoot(coded.code, coded.params);
+    return err instanceof Error ? err.message : fallback;
+  };
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<{ file: File; metadata: DbMetadataView } | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
@@ -150,7 +159,7 @@ export default function AccountSettingsPage() {
       // dropped on swap and the store needs to re-hydrate from the new file.
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tBackup('importDialog.importFailure'));
+      toast.error(reasonOf(err, tBackup('importDialog.importFailure')));
     } finally {
       setBusy(false);
     }
@@ -167,7 +176,7 @@ export default function AccountSettingsPage() {
       setRestoreTarget(null);
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tBackup('restore.failure'));
+      toast.error(reasonOf(err, tBackup('restore.failure')));
     } finally {
       setBusy(false);
     }
@@ -179,7 +188,7 @@ export default function AccountSettingsPage() {
       const r = await backup.backupNow();
       toast.success(tBackup('backupNow.success'), { description: r.path.split(/[\\/]/).pop() });
     } catch (err) {
-      toast.error(err instanceof Error ? err.message : tBackup('backupNowToast.failure'));
+      toast.error(reasonOf(err, tBackup('backupNowToast.failure')));
     } finally {
       setBusy(false);
     }
@@ -397,6 +406,7 @@ export default function AccountSettingsPage() {
                 {backup.backups.map((b) => (
                   <SelectItem key={b.name} value={b.name}>
                     {fmtDate(b.createdAt)} · {fmtBytes(b.size)}
+                    {b.kept ? ` · ${tBackup('restore.kept')}` : ''}
                   </SelectItem>
                 ))}
               </SelectContent>

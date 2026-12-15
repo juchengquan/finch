@@ -23,7 +23,9 @@ export function apiFetch(path: string, init: RequestInit = {}): Promise<Response
 
 export async function fetchState(): Promise<ProjectedState> {
   const res = await apiFetch('state', { cache: 'no-store' });
-  if (!res.ok) throw new Error(`GET /api/state ${res.status}`);
+  // Keeps the server's code: a ledger finch refused (409) carries the message
+  // StoreHydration shows.
+  if (!res.ok) throw await responseError(res, `GET /api/state ${res.status}`);
   return (await res.json()) as ProjectedState;
 }
 
@@ -65,7 +67,7 @@ export async function responseError(res: Response, fallback: string): Promise<Er
 
 export async function fetchDbInfo(): Promise<DbInfoResponse> {
   const res = await apiFetch('db-info', { cache: 'no-store' });
-  if (!res.ok) throw new Error(`GET /api/db-info ${res.status}`);
+  if (!res.ok) throw await responseError(res, `GET /api/db-info ${res.status}`);
   return (await res.json()) as DbInfoResponse;
 }
 

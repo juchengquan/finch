@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { withDb } from '@/lib/db/core/server';
 import { readMetadata, rowCounts } from '@/lib/db/domain/_app/metadata';
-import { errorMessage } from '@/lib/api-error';
+import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 
 // Returns the db_metadata row (provenance + version + row counts) so the UI can
 // show "schema vX · Y transactions · last exported on Z" without downloading
@@ -17,6 +17,8 @@ export async function GET() {
     }
     return NextResponse.json({ ...meta, rowCounts: counts });
   } catch (err) {
+    const unavailable = ledgerUnavailableResponse(err);
+    if (unavailable) return unavailable;
     console.error('GET /api/export/metadata failed', err);
     return errorMessage('Could not read metadata', 500);
   }

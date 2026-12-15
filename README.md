@@ -70,6 +70,12 @@ Amounts are stored in the active ledger's base currency. Use `useMoney()` to dis
 
 `lib/db/` is layered (`core/` → `domain/` → `mutate.ts`) with one folder per first-class domain. See `frontend/db-architecture.md` for the full layout, the layer rules (enforced by ESLint), and a worked example for adding a new action.
 
+### Ledger versions: never run an older build on a newer ledger
+
+Every ledger records the oldest finch that can read it. Before the server opens its ledger, and before any import or restore, it checks that version and refuses a ledger it can't read correctly, without writing to it (`lib/db/core/version-probe.ts`; `plans/2026-12-15-contract-and-versions-design.md` §2). A refused live ledger isn't shown; it can still be exported as it is, and an import or restore replaces it only after keeping a copy, `finch-<stamp>.kept.finch.bak`, which backup retention never deletes. `/api/db-info`'s `readsUpTo` says which versions this build reads.
+
+**Builds from before these checks can't refuse anything.** Don't deploy or run a build older than the newest one that has opened the ledger: an old build opens a newer ledger, can lower its recorded version, and can restore an old backup over newer data (design §2.6).
+
 ## Remote access via Tailscale Serve
 
 To expose the app at `https://your-hostname.ts.net/finch`:
