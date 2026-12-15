@@ -80,14 +80,16 @@ async function open(): Promise<ServerDb> {
   // system" on a categories table that predates the equity `system` marker.
   if (!isFresh) await assertCarryForwardable(exec, full);
 
-  // applySchema's CREATE TABLE/INDEX IF NOT EXISTS statements are idempotent —
-  // they pick up any tables/indexes added since the file was last opened. Then
-  // migrate replays the ordered schema changes the version stamp says are due.
-  await applySchema(exec);
   if (isFresh) {
+    await applySchema(exec);
     await seedDatabase(exec);
     await migrate(exec, { fresh: true });
   } else {
+    // migrate replays the ordered schema changes the version stamp says are due,
+    // and only then applies the canonical SCHEMA (its CREATE … IF NOT EXISTS
+    // statements pick up objects added since the file was last opened). Never
+    // the SCHEMA first: see migrate().
+    //
     // PR-C-FOLLOWUPS NOTE: the pre-DE safety-net snapshot
     // (`VACUUM INTO ${full}.pre-de.bak` when needsCutoverSnapshot) was removed
     // alongside the 2026-06-14 MIGRATIONS cutover entry. The project is
@@ -333,11 +335,8 @@ export async function validateImportBytes(bytes: Uint8Array): Promise<ImportVali
     applyPragmaBootstrap(probe);
     const exec = execFor(probe);
 
-    // applySchema is a no-op on tables that already exist; this lets us read
-    // db_metadata even on pre-bootstrap files so the validator can still
-    // produce a useful error.
-    await applySchema(exec);
-
+    // No SCHEMA ahead of the migrations (see migrate()): a file without a
+    // metadata row is migrated, which applies the SCHEMA after the frozen list.
     const { readMetadata } = await import('../queries/metadata');
     let meta = await readMetadata(exec);
     if (!meta) {
