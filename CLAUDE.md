@@ -22,9 +22,7 @@ Two **independent front-ends** implement that model:
 
 Both apps work on **one ledger**: a `.finch` backup from either must open in the
 other. So the web's `lib/db/` (schema + engine), `scripts/export-fixtures.ts` (writes
-the iOS parity fixtures in-tree), `messages/` (34 iOS zh-Hans strings still come from
-it, until the one-time translation copy in #861) and their tests stay **shared with
-iOS**: a change
+the iOS parity fixtures in-tree) and their tests stay **shared with iOS**: a change
 there that iOS must follow lands on both engines in the same commit, and nothing
 changes the database shape outside the contract process in
 `plans/2026-12-14-web-resumes-contract-first.md` (tracked in #861). Until the web
@@ -125,8 +123,8 @@ not a provider — `useCurrency()` derives it from `useLedger()` + the store.)
 
 ## Working in one half of the repo
 
-The two front-ends are parity-coupled at the COMMIT level (fixtures, schema pin,
-translation source), so they live in one tree on one branch — components are
+The two front-ends are parity-coupled at the COMMIT level (fixtures, schema pin),
+so they live in one tree on one branch — components are
 namespaced by DIRECTORY, deliberately not by branch or repo. Whether to move `ios/`
 into its own repo is decided about a month after the web resumes, from measured
 numbers (`plans/2026-12-14-web-resumes-contract-first.md`, which supersedes the
@@ -140,7 +138,7 @@ git log --oneline -- ios/                  # one half's history
 ```
 
 Don't use sparse-checkout in the shared main checkout while ci-local runs there —
-fixture export and the i18n pipeline need both halves present.
+fixture export and the fixture check need both halves present.
 
 ## Conventions
 
@@ -173,8 +171,6 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
   - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures
   - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
     `ios/FinchCore/Sources/FinchCore/Storage/Schema.swift`
-  - `frontend/messages/{en,zh-CN}.json` and the iOS catalog (`Localizable.xcstrings`, rebuilt
-    by `build-xcstrings.ts`), until the one-time translation copy
 - **Heavy areas:** `ios/FinchCore/Sources/FinchCore/Storage/`, `frontend/lib/db/core/schema.ts`,
   `frontend/lib/db/core/entries-schema.ts`,
   backup import/export (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`, `Pack.swift`,
