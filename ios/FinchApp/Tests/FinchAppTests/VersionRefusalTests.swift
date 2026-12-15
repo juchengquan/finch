@@ -354,6 +354,25 @@ final class VersionRefusalTests: XCTestCase {
         XCTAssertNil(AppGroup.readWidgetStaleMark(at: mark))
     }
 
+    /// The version check admits a file before the upgrade runs; an upgrade that then
+    /// fails opens nothing, so an earlier launch's mark stays (`liveFileRefusal`'s
+    /// note: the mark follows the open, not the refusal being cleared).
+    func test_aLaunchWhoseUpgradeFailsLeavesTheMark() throws {
+        // `MigrationFailedTests`' file: `accounts` is a view, so the upgrade throws.
+        let q = try DatabaseQueue(path: live.path)
+        try q.write {
+            try $0.execute(sql: "CREATE TABLE notes (body TEXT)")
+            try $0.execute(sql: "CREATE VIEW accounts AS SELECT 1 AS id")
+        }
+        try q.close()
+        let (store, mark) = try storeMarkingWidget()
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: mark)
+        store.bootstrap()
+        XCTAssertNil(store.dbQueue, "the upgrade failed")
+        XCTAssertNil(store.liveFileRefusal, "it was admitted")
+        XCTAssertNotNil(AppGroup.readWidgetStaleMark(at: mark))
+    }
+
     /// Busy is not a refusal (§2.1.1): the launch neither marks the widget nor
     /// clears a mark, and the retry that opens the ledger clears it.
     func test_aBusyLaunchLeavesTheMark_andTheRetryThatOpensClearsIt() throws {
