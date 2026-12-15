@@ -42,6 +42,7 @@ import {
 } from '@/components/ui/dialog';
 import { useEditTransaction } from '@/components/edit-transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
+import { txnDetailText } from '@/lib/txn-detail-text';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { r2 } from '@/lib/round';
 import { localToday } from '@/lib/local-today';
@@ -473,6 +474,7 @@ export function TransactionDetail({
   const { activeId } = useLedger();
   const t = useTranslations('txnDetail');
   const tCommon = useTranslations('common');
+  const tLink = useTranslations('rowLink');
   const allTxns = useFinanceStore((s) => s.transactions);
   const tx = allTxns.find((tx2) => tx2.id === txId);
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
@@ -523,7 +525,7 @@ export function TransactionDetail({
   const when = new Date(`${tx.date}T${tx.time ?? '00:00'}`);
   const whenStr = `${when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const acctLabel = acct.name;
-  const linkLabel = rowLinkLabel(tx);
+  const text = txnDetailText(tx, rowLinkLabel(tx), t, tLink);
 
   const remove = () => {
     deleteTransaction(tx.id);
@@ -551,10 +553,10 @@ export function TransactionDetail({
       <div className="px-6 pb-7 text-center">
         <CatBar color={cat.color} className="mx-auto mb-4 block h-1 w-10" />
         <div className="text-muted-foreground font-serif text-[22px] italic">
-          {isRefund ? t('heroLabels.refundFrom') : tx.amount > 0 ? t('heroLabels.received') : t('heroLabels.spent')}
+          {text.label}
         </div>
         <div className="mt-1 font-serif text-[34px] leading-none -tracking-[0.8px]">{tx.merchant}</div>
-        {linkLabel && <div className="text-muted-foreground mt-2 text-xs">{linkLabel}</div>}
+        {text.sublabel && <div className="text-muted-foreground mt-2 text-xs">{text.sublabel}</div>}
         <div className="mt-[18px] font-serif text-[56px] font-normal -tracking-[2px]">
           {fmt(Math.abs(tx.amount))}
         </div>
@@ -687,7 +689,9 @@ export function TransactionDetail({
       <div className="bg-card border-border rounded-[14px] border px-4 py-1">
         <div className="border-border flex items-center justify-between py-2 text-[13px]">
           <span className="text-muted-foreground">{t('rows.category')}</span>
-          {splits.length ? (
+          {text.category != null ? (
+            <span>{text.category}</span>
+          ) : splits.length ? (
             <span className="text-muted-foreground text-[12px] italic">{t('rows.splitSummary', { count: splits.length })}</span>
           ) : (
             <Select
