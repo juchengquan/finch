@@ -178,6 +178,12 @@ final class MigrationFailedTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: URL(fileURLWithPath: copy + "-shm")), shm)
     }
 
+    /// A rollback journal whose header is zeroed: SQLite doesn't take it for a hot
+    /// journal, so opening the restored file leaves it where it is, and only the swap
+    /// can be what removes it. (One with a header SQLite would try to play back, and
+    /// delete itself, hiding whether the swap did.)
+    private static let staleJournal = Data(repeating: 0, count: 512)
+
     /// A `-journal` is a sidecar too (version-checks design §2.2.2): the copy takes
     /// it, so a file a crash left mid-write can still be rolled back, and the swap
     /// removes it from beside the live file, where SQLite could take it for a hot
@@ -185,7 +191,7 @@ final class MigrationFailedTests: XCTestCase {
     func test_theCopyTakesTheFilesJournal_andTheSwapLeavesNoneBesideTheLiveFile() async throws {
         let store = try storeAfterAFailedUpgrade()
         let live = store.liveDBURL
-        let journal = Data("journal bytes".utf8)
+        let journal = Self.staleJournal
         try journal.write(to: URL(fileURLWithPath: live.path + "-journal"))
 
         try await store.loadPack(from: try sampleBackup())
@@ -203,7 +209,7 @@ final class MigrationFailedTests: XCTestCase {
         Self.removeDatabase(at: store.liveDBURL)
         store.bootstrap()
         XCTAssertNotNil(store.dbQueue)
-        try Data("a journal from some other file".utf8).write(to: URL(fileURLWithPath: store.liveDBURL.path + "-journal"))
+        try Self.staleJournal.write(to: URL(fileURLWithPath: store.liveDBURL.path + "-journal"))
 
         try await store.loadPack(from: try sampleBackup())
 
