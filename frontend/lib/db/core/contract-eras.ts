@@ -24,7 +24,7 @@ import * as path from 'node:path';
 import { applyPragmaBootstrap, execFor, openDb, runOnce, allOnce, type SqliteDriver } from './driver';
 import { migrate } from './schema';
 import { contractDump, rederive, sha256 } from './contract-dump';
-import { applyContractPragmas, fingerprint, HARNESS_INSTANCE_ID, HARNESS_NOW, shapeCheck, type ShapeSource } from './contract-shape';
+import { applyContractPragmas, buildShape, fingerprint, HARNESS_INSTANCE_ID, HARNESS_NOW, shapeCheck, type Fingerprint, type ShapeSource } from './contract-shape';
 import { runContractSteps } from './contract-runner';
 import { CONTRACT_KNOWN_EXTRAS, CONTRACT_SOURCE, shapeAt } from './contract';
 import { FROZEN_VERSION } from './contract.generated';
@@ -162,6 +162,9 @@ export async function runEraHarness(postFrozen: string, src: ShapeSource = CONTR
       });
     };
 
+    // shapeAt(v) of the steps being run: the process-wide cache for the contract's own
+    // steps, a fresh build for any other list (the harness's own tests).
+    const expectedShape = (v: string): Promise<Fingerprint> => (src === CONTRACT_SOURCE ? shapeAt(v) : buildShape(src, v));
     const rDb = await openDb(R);
     let finalDump: string;
     try {
@@ -175,12 +178,12 @@ export async function runEraHarness(postFrozen: string, src: ShapeSource = CONTR
         try {
           applyContractPragmas(dDb);
           await runContractSteps(dDb, steps, { ...ctx, upTo: step.version });
-          const dShape = shapeCheck(fingerprint(dDb), await shapeAt(step.version), CONTRACT_KNOWN_EXTRAS);
+          const dShape = shapeCheck(fingerprint(dDb), await expectedShape(step.version), CONTRACT_KNOWN_EXTRAS);
           for (const d of dShape.differences) problems.push(`${step.version}: D: ${d}`);
         } finally {
           dDb.close();
         }
-        const rShape = shapeCheck(fingerprint(rDb), await shapeAt(step.version), CONTRACT_KNOWN_EXTRAS);
+        const rShape = shapeCheck(fingerprint(rDb), await expectedShape(step.version), CONTRACT_KNOWN_EXTRAS);
         for (const d of rShape.differences) problems.push(`${step.version}: R: ${d}`);
         finalDump = await record(step.version, rDb);
         await recoveryIsNoOp(step.version);

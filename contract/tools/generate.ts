@@ -9,6 +9,9 @@
 //   bun contract/tools/generate.ts           write both files
 //   bun contract/tools/generate.ts --check   fail if either differs (CI: the
 //                                            `guards` job, and ci-local.sh)
+//   … --validate [--root DIR]                only read and check a contract folder
+//                                            (default contract/), print its shape
+//                                            hashes; writes nothing (for tests)
 //
 // The step list is built from contract/steps/ directly, and the shape hashes
 // (CONTRACT_SHAPE_SHA256, check 5) by running the web's contract runner on an
@@ -165,7 +168,12 @@ export async function readContract(root = CONTRACT): Promise<Contract> {
   const src = { baselineDdl: baselineSql, steps, paired: PAIRED_STEPS };
   const shapeSha256: Record<string, string> = {};
   for (const v of [versions.frozen_version, ...steps.map((s) => s.version)]) {
-    shapeSha256[v] = fingerprintSha256(await buildShape(src, v));
+    try {
+      shapeSha256[v] = fingerprintSha256(await buildShape(src, v));
+    } catch (e) {
+      // The first step must also give db_metadata the columns its stamp writes (S1).
+      fail(`building shapeAt(${v}) on an empty baseline failed: ${(e as Error).message}`);
+    }
   }
   // Check 4: fresh equals upgraded.
   const fresh = await fingerprintOfDdl(schemaSql);
@@ -318,16 +326,23 @@ export const KNOWN_EXTRAS = {
 }
 
 async function main(): Promise<number> {
-  const check = process.argv.includes('--check');
+  const args = process.argv.slice(2);
+  const check = args.includes('--check');
+  const rootAt = args.indexOf('--root');
+  const root = rootAt >= 0 ? path.resolve(args[rootAt + 1]) : CONTRACT;
   let contract: Contract;
   try {
-    contract = await readContract();
+    contract = await readContract(root);
   } catch (e) {
     if (e instanceof ContractError) {
       console.error(`generate: ${e.message}`);
       return 1;
     }
     throw e;
+  }
+  if (args.includes('--validate')) {
+    console.log(JSON.stringify(contract.shapeSha256));
+    return 0;
   }
   const outputs: [string, string][] = [
     [SWIFT_OUT, renderSwift(contract)],

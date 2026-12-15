@@ -131,7 +131,11 @@ public enum ContractEras {
             for step in steps.sorted(by: { $0.version < $1.version }) {
                 try ContractRunner.run(on: r, steps: steps, now: now, instanceId: ContractShape.harnessInstanceId,
                                        appVersion: "contract-harness", paired: paired, upTo: step.version)
-                let expected = try ContractShape.shapeAt(step.version)
+                // shapeAt(v) of the steps being run: cached for the contract's own steps,
+                // built fresh for any other list (the harness's own tests).
+                let expected = steps == ContractSteps.all
+                    ? try ContractShape.shapeAt(step.version)
+                    : try ContractShape.build(upTo: step.version, steps: steps, paired: paired)
                 do {
                     let d = try DatabaseQueue(path: dURL.path)
                     defer { try? d.close() }

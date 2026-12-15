@@ -55,4 +55,52 @@ final class ContractErasTests: XCTestCase {
             }
         }
     }
+
+    // The harness itself, on hand-made steps (the contract has none yet), as the web's
+    // contract-eras.test.ts does.
+    private let v1 = "2027-01-10T00:00:00Z"
+    private let v2 = "2027-02-01T00:00:00Z"
+    /// A first step must give db_metadata the columns the stamp writes, as `B` will.
+    private let meta = "ALTER TABLE db_metadata ADD COLUMN contract_version TEXT; ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT;"
+    private func sqlStep(_ v: String, _ sql: String) -> ContractStep {
+        ContractStep(version: v, minReaderVersion: v, foreignKeysOff: false, legacyAlterTable: false, summary: "test", body: .sql(sql))
+    }
+    private func eraR(_ kind: String) -> URL { ContractFixtures.eras.appendingPathComponent("web-2026-10-19.\(kind).sqlite3") }
+
+    func testHarnessPassesStepsThatKeepTheRules() throws {
+        let r = try ContractEras.runHarness(postFrozen: eraR("ios-post-frozen"), steps: [
+            sqlStep(v1, "\(meta) ALTER TABLE budgets ADD COLUMN contract_test TEXT;"),
+            sqlStep(v2, "CREATE INDEX idx_contract_test ON budgets(contract_test)"),
+        ], paired: [:])
+        XCTAssertEqual(r.problems, [])
+        XCTAssertEqual(Set(r.versions.keys), [Schema.frozenVersion, v1, v2])
+        XCTAssertNotEqual(r.versions[v1]?.dump, r.versions[Schema.frozenVersion]?.dump)
+    }
+
+    func testHarnessFailsAStepThatLeavesDrift() throws {
+        let r = try ContractEras.runHarness(postFrozen: eraR("ios-post-frozen"), steps: [
+            sqlStep(v1, "\(meta) UPDATE accounts SET current_balance = current_balance + 1;"),
+        ], paired: [:])
+        XCTAssertEqual(r.problems, ["\(v1): re-deriving D changed it (a step left drift a recovery would correct)"])
+    }
+
+    func testHarnessFailsAStepWhoseShapeDependsOnTheData() throws {
+        let meta = self.meta
+        let branchy: ContractPairedStep = { db, _, _ in
+            try db.execute(sql: meta)
+            if try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM entries") ?? 0 > 0 {
+                try db.execute(sql: "CREATE INDEX idx_contract_test ON tags(name)")
+            }
+        }
+        let step = ContractStep(version: v1, minReaderVersion: v1, foreignKeysOff: false, legacyAlterTable: false,
+                                summary: "test", body: .paired)
+        let r = try ContractEras.runHarness(postFrozen: eraR("ios-post-frozen"), steps: [step], paired: [v1: branchy])
+        XCTAssertEqual(r.problems.sorted(), ["\(v1): D: unknown index idx_contract_test", "\(v1): R: unknown index idx_contract_test"])
+    }
+
+    func testBeforeTheBaselineUpgradeTheWebPostFrozenStateIsNotYetAtTheBaselineShape() throws {
+        let r = try ContractEras.runHarness(postFrozen: eraR("web-post-frozen"), steps: [sqlStep(v1, meta)], paired: [:])
+        XCTAssertTrue(r.problems.contains("\(v1): R: missing column entries.group_id"), "\(r.problems)")
+    }
 }
+

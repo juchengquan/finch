@@ -21,7 +21,9 @@ import {
   withTempDir,
 } from './contract-eras';
 import { openDb } from './driver';
-import { CONTRACT_STEPS, FROZEN_VERSION } from './contract.generated';
+import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION } from './contract.generated';
+import type { ContractStep, PairedStep } from './contract-runner';
+import type { ShapeSource } from './contract-shape';
 import { HARNESS_INSTANCE_ID, HARNESS_NOW } from './contract-shape';
 import { WEB_ERAS } from '../../../scripts/make-contract-eras';
 import * as path from 'node:path';
@@ -90,3 +92,50 @@ function firstDifference(want: string, got: string): string {
   }
   return 'no line differs';
 }
+
+// The harness itself, on hand-made steps: the contract has none yet, so without these the
+// per-step half of runEraHarness would never run. FinchCore's ContractErasTests run the
+// same cases.
+describe('the per-step harness, on hand-made steps', () => {
+  const V1 = '2027-01-10T00:00:00Z';
+  const V2 = '2027-02-01T00:00:00Z';
+  /** A first step must give db_metadata the columns the stamp writes, as `B` will. */
+  const META = 'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT; ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT;';
+  const sqlStep = (version: string, sql: string): ContractStep => ({
+    version, minReaderVersion: version, kind: 'sql', foreignKeysOff: false, legacyAlterTable: false, summary: 'test', sql,
+  });
+  const src = (steps: ContractStep[], paired: ShapeSource['paired'] = {}): ShapeSource => ({ baselineDdl: BASELINE_DDL, steps, paired });
+  const iosR = () => postFrozenFile('web-2026-10-19', 'ios-post-frozen');
+
+  test('steps that keep the rules pass, with a hash per step', async () => {
+    const r = await runEraHarness(iosR(), src([
+      sqlStep(V1, `${META} ALTER TABLE budgets ADD COLUMN contract_test TEXT;`),
+      sqlStep(V2, 'CREATE INDEX idx_contract_test ON budgets(contract_test)'),
+    ]));
+    expect(r.problems).toEqual([]);
+    expect(Object.keys(r.versions)).toEqual([FROZEN_VERSION, V1, V2]);
+    expect(r.versions[V1].dump).not.toBe(r.versions[FROZEN_VERSION].dump);
+    expect(r.finalDump).toContain('FP I ');
+  });
+
+  test('a step that leaves drift a recovery would correct fails check 3', async () => {
+    const r = await runEraHarness(iosR(), src([sqlStep(V1, `${META} UPDATE accounts SET current_balance = current_balance + 1;`)]));
+    expect(r.problems).toEqual([`${V1}: re-deriving D changed it (a step left drift a recovery would correct)`]);
+  });
+
+  test('a step whose shape depends on the data fails check 1, on R and on D', async () => {
+    const branchy: PairedStep = async (exec) => {
+      await exec(META);
+      const [{ n }] = await exec('SELECT COUNT(*) AS n FROM entries');
+      if (Number(n) > 0) await exec('CREATE INDEX idx_contract_test ON tags(name)');
+    };
+    const step = { ...sqlStep(V1, ''), kind: 'paired' as const, sql: undefined };
+    const r = await runEraHarness(iosR(), src([step], { [V1]: branchy }));
+    expect(r.problems.sort()).toEqual([`${V1}: D: unknown index idx_contract_test`, `${V1}: R: unknown index idx_contract_test`]);
+  });
+
+  test("before the baseline upgrade, the web's post-frozen state is not yet at the baseline shape", async () => {
+    const r = await runEraHarness(postFrozenFile('web-2026-10-19', 'web-post-frozen'), src([sqlStep(V1, META)]));
+    expect(r.problems).toContain(`${V1}: R: missing column entries.group_id`);
+  });
+});
