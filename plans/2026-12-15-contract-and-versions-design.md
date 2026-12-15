@@ -212,7 +212,8 @@ probe(path, purpose: .live | .import) -> Probe
   c != NULL and m == NULL, or m != NULL and c == NULL      -> Malformed(.inconsistent)
   c != NULL and m > c                                      -> Malformed(.inconsistent)
   -> File(schema: s, contract: c, floor: c != NULL ? m : s,
-          lowered: c != NULL and s < c)                   // an older build wrote this file (§2.6)
+          freshVisit: c != NULL and s < c,                 // an older build wrote this file since (§2.6)
+          lowered:    freshVisit or meta.lowered_pending == 1)   // …or a recovery from one isn't finished
 
 admit(probe, manifest?) -> Admit | Refuse(reason)
   Fresh                 -> Admit
@@ -597,8 +598,32 @@ the same lowered recovery below.
 
 #### 2.6.2 What the new build does when the ledger comes back (`lowered`)
 
-`probe` reports `lowered` (`schema_version < contract_version`). The ledger is
-admitted on its floor as usual. Then, in this order:
+`probe` reports `lowered`: either a **fresh visit** (`schema_version <
+contract_version`, an old build has lowered the mirror since a new build last
+handled the file), or an **unfinished recovery** (`lowered_pending = 1`, a
+column of `db_metadata` added by step `B`, §6.2 step 1). The ledger is admitted
+on its floor as usual. Then, in this order:
+
+0. **Acknowledge a fresh visit, once.** Only when `freshVisit` is true, and
+   only when this build knows the shape (`contract_version ≤ SCHEMA_VERSION`;
+   otherwise see "the skip case" below), in one transaction:
+   - **end the timeline** (§7.1): the current `instance_id` goes into
+     `lineage` at the sentinel `2^53`, and a new `instance_id` starts at
+     `change_count = 0`, because the old build's edits weren't counted;
+   - **restore the mirror**: `schema_version = contract_version`;
+   - set **`lowered_pending = 1`**.
+
+   After this, `freshVisit` is false, so no later launch ends the timeline
+   again for the same visit. A *new* visit by an old build lowers the mirror
+   again, which makes `freshVisit` true again, and that visit gets its own
+   ending. This is why the marker is a flag beside a restored mirror rather
+   than a column holding the `schema_version` seen: every old build writes the
+   same `2026-10-19T00:00:00Z`, so a second visit would look like the first.
+
+   A later import is OK only if the pack holds the ended timeline at the
+   sentinel, which means it was made from this file after the visit.
+   Otherwise it warns, without a count. Nothing unknown spreads to other files
+   (§7.1).
 
 1. **Re-converge to the shape at the file's own `contract_version`**, inside
    one runner-style transaction (FK off before BEGIN, prior pragmas restored).
@@ -633,11 +658,18 @@ admitted on its floor as usual. Then, in this order:
    intermediate shape, not only on the newest one, which §4.2's fresh-equals-
    upgraded check already covers.
 
-   **If `contract_version` is above this build's `SCHEMA_VERSION`** (a newer
-   build left a floor this build meets, as in Example 1b), this build can't
-   construct the shape. It **skips step 1**. It runs steps 2–3, does not
-   restore the mirror, and leaves `lowered` set for a build that knows the
-   shape. There are no waiting steps, so there is no hold.
+   **The skip case: `contract_version` is above this build's
+   `SCHEMA_VERSION`.** A newer build left a floor this build meets (as in
+   Example 1b), so this build can't construct the shape. It **writes nothing
+   and holds the ledger** as in §2.3: not shown, exportable as-is,
+   replaceable after a copy is kept, with the message for a too-new ledger
+   (*"…Update finch to open it."*). It runs no step of this recovery: no
+   acknowledgement, no re-converge, no re-derive, no audit write, no timeline
+   ending. A brought-back trigger stays in the file but can't fire, because
+   nothing writes the file. Every launch finds the same state and holds again
+   without writing. The first build that knows the shape does the whole
+   recovery, step 0 included, exactly once. This replaces round 5's version,
+   which re-derived and re-ended the timeline on every launch.
 
    Then, against `shapeAt(contract_version)`:
    - Compute `shapeCheck` against `fingerprint(shapeAt(contract_version))`.
@@ -739,30 +771,27 @@ admitted on its floor as usual. Then, in this order:
 
      **A held ledger stays held on every launch** until the user chooses
      "Upgrade anyway", or replaces it, or an update fixes the cause. Each
-     launch re-runs steps 1–4 and finds the same new problems, because
-     nothing recorded them.
+     launch sees `lowered_pending = 1`, re-runs steps 1–4 (never step 0) and
+     finds the same new problems, because nothing recorded them.
 
      **The one exception to §2.3's "never written".** A held ledger has
-     already had steps 1–2 written to it (the re-converge and re-derive), and
-     step 6 if it wasn't already ended. Those writes only remove objects the
-     current schema doesn't define and recompute derived values, and they run
-     before the hold is decided. Nothing else writes a held ledger: no
-     `last_audit`, no user write, no ambient write, no step.
-6. **End the timeline** (§7.1). The old build's edits weren't counted, so:
-   - the current `instance_id` is recorded in `lineage` at the sentinel
-     `2^53`;
-   - a new `instance_id` starts at `change_count = 0`.
-
-   A later import is OK only if the pack holds that ended timeline at the
-   sentinel, which means it was made from this file after the visit. Otherwise
-   it warns, without a count. Nothing unknown spreads to other files (§7.1).
-
-   This step runs whether or not step 1 ran. Ending a timeline twice (when a
-   build that skipped step 1 leaves `lowered` set for a newer one) is harmless:
-   a file always holds all of its own current timeline, so recording it at the
-   sentinel is true. The only effect is that packs made before the second end
-   warn instead of saying OK, which is the safe direction.
-7. **The user is told.** This is a product decision: open question 12.
+     already had step 0 written to it once, and steps 1–2 (the re-converge and
+     re-derive) on each launch. Those writes only end the timeline, restore
+     the mirror, remove objects the file's own shape doesn't define and
+     recompute derived values, and they run before the hold is decided.
+     Nothing else writes a held ledger: no `last_audit`, no user write, no
+     ambient write, no step. A ledger held in **the skip case** isn't written
+     at all.
+   - **`lowered_pending` returns to 0** when the recovery finishes without a
+     hold: after the waiting steps run, when none are waiting, or after
+     "Upgrade anyway". It is set back to 0 in the same transaction as the last
+     write of the recovery.
+6. *(Ending the timeline moved to step 0 in round 6, so it runs once per
+   visit.)*
+7. **The user is told** once, when `lowered_pending` returns to 0 after a
+   fresh visit (Q12 cases a–b); a held ledger shows the held screen instead
+   (Q12 case c, and case d for the skip case). What it says is a product
+   decision: open question 12.
 
 #### 2.6.3 A lowered file arriving as an import
 
@@ -781,8 +810,15 @@ through the import. So on **both engines, an import whose staged copy probes as
    any problem left is shown exactly as any audit failure is, with Force import
    on iOS.
 
-If `contract_version` is above this build's `SCHEMA_VERSION`, step 1 is
-skipped, as in §2.6.2, and the staged copy keeps `lowered` for a newer build.
+The staged copy then gets `schema_version = contract_version` and
+`lowered_pending = 0`, in the same write that renews its `instance_id`
+(§7.1). It goes live fully recovered.
+
+**The skip case on import:** if the pack's `contract_version` is above this
+build's `SCHEMA_VERSION`, this build can't recover it, so **the import is
+refused** before any step, like a too-new pack (§2.4): *"This backup was saved
+by a newer version of finch. Update finch to import it."* (the existing step-3
+copy). Nothing changes, and the staged copy is deleted.
 - **No hold and no notice.** The user is choosing to replace the ledger, and
   the audit gate already asks. The import's audit doesn't compare with an old
   `last_audit`: the gate shows every problem, old or new.
@@ -939,19 +975,35 @@ on the same data folder.
    everything ≤ B, then `ensureMetadataRow` writes **`2026-10-19` / B / B**.
    The owner sees the ledger normally and edits it.
 2. The owner redeploys the new web. `probe`: floor B ≤ B+n → admit;
-   `lowered` = (2026-10-19 < B) = **true**.
-3. The lowered recovery (§2.6.2) runs:
-   - re-convergence drops anything the old web's `applySchema` resurrected;
-   - the balances are recomputed;
+   `freshVisit` = (2026-10-19 < B) = **true**, so `lowered`.
+3. Step 0, in one transaction: the timeline is ended (its `instance_id` goes
+   into `lineage` at `2^53`, and a new one starts at 0), the mirror is restored
+   to B, and `lowered_pending = 1`.
+4. The lowered recovery (§2.6.2) runs:
+   - re-convergence against `shapeAt(B)` drops anything the old web's
+     `applySchema` resurrected;
+   - balances, FTS and `pending_kind` are re-derived;
    - the audit runs.
-4. If the audit finds no new problems (§2.6.2, step 4), the runner runs the
+5. If the audit finds no new problems (§2.6.2, step 4), the runner runs the
    steps above `contract_version` B, which are only the genuinely new ones.
    **Step `B` is not re-run.** Keyed off `schema_version`, as in round 1, it
-   would have been: that was the blocker. The mirror is restored. If there are
-   new problems and steps are waiting, the ledger is held (§2.6.2, step 5).
-5. The timeline is ended: its `instance_id` goes into `lineage` at the
-   `2^53` sentinel, and a new one starts at 0 (§2.6.2, step 6).
-6. The notice is shown (open question 12).
+   would have been: that was the blocker. `lowered_pending` returns to 0, and
+   the notice is shown (open question 12).
+6. If there are new problems and steps are waiting, the ledger is held
+   (§2.6.2, step 5). Each later launch sees `lowered_pending = 1` and
+   `freshVisit` false, so it repeats steps 4–5 but **never** step 3: the
+   timeline is ended exactly once for this visit.
+
+**Example 4b, the skip case.** The live web file is at B+2 / B+2 / B+1. A
+build at B+2 wrote it, declaring `min_reader = B+1` as in Example 1b. A
+pre-step-3 web build is started on it and lowers it to `2026-10-19` / B+2 /
+B+1. Then a web build at **B+1** is deployed.
+1. `probe`: floor B+1 ≤ B+1 → admit; `freshVisit` is true, but
+   `contract_version` B+2 is above this build's B+1, so this build can't
+   construct `shapeAt(B+2)`.
+2. It writes nothing and holds the ledger with the too-new message (Q12 case
+   d). Every launch does the same, and writes nothing.
+3. The owner deploys B+2. It does steps 0–5 once, from the untouched file.
 
 **Walked again with a waiting step (round 5).** Suppose the redeployed web is
 at `B+1`, and step `B+1` adds `entries.foo` and `idx_entry_foo ON entries(foo)`.
@@ -1029,8 +1081,19 @@ backup are gone (§2.6).
 
 ### 4.2 Generation and the hash check
 
-`contract/tools/generate.ts` runs with bun from the repo root and uses only
-`node:fs` and `node:crypto`. It writes two files:
+`contract/tools/generate.ts` runs with bun from the repo root. To emit the
+schema text and step list it needs only `node:fs` and `node:crypto`. To emit
+`CONTRACT_SHAPE_SHA256` (check 5) it also imports `bun:sqlite`, the web's
+contract runner (`frontend/lib/db/core/contract-runner.ts`) and the TypeScript
+paired steps (`frontend/lib/db/contract-steps/`).
+
+**The generator builds the step list from `contract/steps/` directly**
+(`step.json`, `up.sql`, and the paired step's TypeScript module by its key) and
+passes that list to the runner. It never imports `contract.generated.ts`, the
+file it is writing, so a stale or half-written output can't feed its own
+regeneration.
+
+It writes two files:
 - **`ios/FinchCore/Sources/FinchCore/Storage/Schema+Generated.swift`:**
   - the constants of §1.3, plus `Schema.ddl` and `Schema.ddlSHA256`;
   - `BaselineSchema.ddl` and `BaselineSchema.sha256`;
@@ -1051,10 +1114,22 @@ Checks:
 5. **Every intermediate shape.** The generator emits
    `CONTRACT_SHAPE_SHA256[v]` for every step version `v`. It computes them by
    building `shapeAt(v)` (§2.6.2) through the web's runner in an in-memory
-   database under bun, so it imports `frontend/lib/db/core/contract-runner.ts`
-   and the paired steps. Each engine's test builds `shapeAt(v)` with its own
-   code and compares. `--check` fails when a step changes and the constants
-   aren't regenerated.
+   database under bun, using the step list it built from `contract/steps/`.
+   Each engine's test builds `shapeAt(v)` with its own code and compares.
+   `--check` fails when a step changes and the constants aren't regenerated.
+   This check covers empty builds only; real files are covered by §5.1.1.
+
+**After split day,** `contract/` can't regenerate on its own. Check 5 imports
+the web's runner and paired steps from `frontend/`, which `finch-ios`'s copy of
+`contract/` won't have. So:
+- the generator runs only in `finch`;
+- the sync script carries the generated `Schema+Generated.swift` to
+  `finch-ios` along with `contract/`;
+- `finch-ios` runs only the hash tests (checks 2 and 5's comparison), never
+  the generator. Its CI fails on a manifest mismatch, as the decision doc
+  already says.
+
+The split-day plan should record this.
 
 ### 4.3 How the web reads `contract/` under Next 16
 
@@ -1105,6 +1180,36 @@ contract/steps/20270110T000000Z/
 
 Pragma needs are **declared**. Today the web infers them by running a regex over
 the step's source (`turnsForeignKeysOff`, `schema.ts:900-901`).
+
+### 5.1.1 The rule every step follows: its resulting shape depends only on its version
+
+**After step `v` runs, a file's shape is `shapeAt(v)`, whatever its data and
+whatever shape it started from** (within the extras §6.5 allows). This holds
+for SQL and paired steps alike. A step may branch on data or on the starting
+shape, as `B` does, but every branch must end at the same shape.
+
+This is what lets the lowered recovery (§2.6.2, step 1) trust `shapeAt(v)`,
+built in memory on empty tables, as the shape of a real file at `v`.
+`CONTRACT_SHAPE_SHA256` (§4.2, check 5) can't prove it: that check only shows
+the two engines agree on the *empty* build. A paired step that took one branch
+on empty tables and another on real ones would pass it.
+
+**Enforced by the era corpus, after every step** (§6.7). For every era file,
+on both engines, and after **each** step `v` (not only after the last):
+1. `fingerprint(file)` must equal `fingerprint(shapeAt(v))`, with §6.5's
+   extras allowed. This is the §6.5 check, applied at every step instead of
+   only after `B`. Equivalently, §2.6.2's re-converge against `shapeAt(v)`
+   must be a no-op on the file;
+2. on a copy of the file, **the re-derive statements** (§2.6.2, step 2:
+   balances, FTS, `pending_kind`) must run without error. Their dump must be
+   byte-equal across the engines (§5.3). This covers the live recovery
+   (§2.6.2), which re-derives before the waiting steps at the file's own
+   version, and the import recovery (§2.6.3), at every version a lowered pack
+   can carry;
+3. on a copy, §2.6.2 steps 1–2 together must leave the dump unchanged. A file
+   that hasn't been visited has nothing to recover.
+
+A step that fails any of these at any era doesn't merge.
 
 ### 5.2 Plain SQL steps
 
@@ -1162,9 +1267,9 @@ frozen list never changes: only adding an era makes a new one.
 **What is dumped: the shared data only.**
 - every table in `CANONICAL_TABLES` (`queries/metadata.ts:47`), plus
   `entries_fts` read through its own table (`SELECT id, description, notes`);
-- from `db_metadata`, **only** `contract_version`, `schema_version` and
-  `min_reader_version`, and from step 6 on `instance_id`, `change_count`,
-  `lineage`, `history_unknown` and `last_audit`.
+- from `db_metadata`, **only** `contract_version`, `schema_version`,
+  `min_reader_version`, `lowered_pending` and `last_audit`, and from step 6 on
+  `instance_id`, `change_count`, `lineage` and `history_unknown`.
 
 Never dumped: `db_metadata.app_version`, `created_at`, `updated_at`,
 `exported_*`, `row_counts`, `checksum`; `grdb_migrations`; legacy tables;
@@ -1287,8 +1392,9 @@ today's iOS shape:
   `scheduled_templates.start_time` columns;
 - `'interledger'` in both CHECKs;
 - all six `entries` triggers;
-- `db_metadata.contract_version`, `db_metadata.min_reader_version` and
-  `db_metadata.last_audit` (§2.6.2, step 4).
+- `db_metadata.contract_version`, `db_metadata.min_reader_version`,
+  `db_metadata.last_audit` (§2.6.2, step 4) and `db_metadata.lowered_pending`
+  (§2.6.2, step 0).
 
 It then proves the result and stamps B / B / B. It runs only on files where
 `contract_version` is NULL, which is every file in existence today.
@@ -1310,6 +1416,7 @@ Everything below runs inside the runner's transaction (§5.4). The step declares
     ALTER TABLE db_metadata         ADD COLUMN contract_version TEXT;
     ALTER TABLE db_metadata         ADD COLUMN min_reader_version TEXT;
     ALTER TABLE db_metadata         ADD COLUMN last_audit TEXT;       -- written after the step's own audit
+    ALTER TABLE db_metadata         ADD COLUMN lowered_pending INTEGER NOT NULL DEFAULT 0;
 
 2.  -- entries, if checkList(entries, kind) lacks 'interledger' (§6.4)
     <baseline CREATE TABLE entries, with only the table name changed to entries_new>;
@@ -1412,7 +1519,12 @@ Every operation is gated on the file, never on its version.
 - per index and trigger: its normalised SQL;
 - whether `entries_fts` exists. Its `entries_fts_*` shadow tables are ignored.
 
-The rule is that every baseline object must be present and equal. Extra objects
+**This check runs after every contract step, not only after `B`** (§5.1.1):
+after step `v`, the comparison is with `fingerprint(shapeAt(v))`, and the era
+corpus enforces it on both engines. For `B` itself, `shapeAt(B)` is the
+baseline.
+
+The rule is that every object of the expected shape must be present and equal. Extra objects
 (`grdb_migrations`, the legacy `transactions` family) and extra columns are
 allowed **outside `entries` and `categories`**, but only nullable or defaulted
 columns, such as `accounts.opening_balance_base … NOT NULL DEFAULT 0`
@@ -1534,7 +1646,7 @@ before step 6 can't be known, so the file's **own next import** warns, once.
 Its exports carry an ordinary `vec` and poison nothing. A fresh file gets the
 same, but with `history_unknown = 0`.
 
-**Ending a timeline** happens on a lowered return (§2.6.2, step 6):
+**Ending a timeline** happens once per old-build visit (§2.6.2, step 0):
 `lineage[instance_id] = 2^53`, then a new `instance_id` with
 `change_count = 0`. The old build's edits sit inside the ended timeline, and
 only a pack made from this file *after* the return holds that timeline at the
@@ -1921,8 +2033,13 @@ can *write* that kind, with parity tests. From `B` on:
       *"An older version of finch changed this ledger, and finch found N new
       problems. Upgrade anyway (finch keeps a copy first), restore a backup, or
       export a copy to keep it."*
+    - **(d) The ledger was last upgraded by a finch newer than this one** (rare:
+      it needs three versions in play). This finch can't check it, because it
+      doesn't know the newer layout. *Recommend:* show the same "Update finch
+      to open it" screen as for a too-new ledger (question 1), change nothing,
+      and leave the check to the newer finch.
 
-    In all three cases, an import of a pack made before the return asks before
+    In cases (a)–(c), an import of a pack made before the return asks before
     overwriting, because changes made in the older version weren't counted.
 
     Alternatives the owner may prefer:
@@ -2047,7 +2164,14 @@ In order. Each merges before the next unless noted.
      **Their freshness check runs only post-merge on macOS** (and in
      `ci-local.sh`), since PR checks are ubuntu-only (§5.3).
    - `shapeAt(v)` on both engines, and `CONTRACT_SHAPE_SHA256[v]` with its
-     tests (§4.2, check 5).
+     tests (§4.2, check 5). The generator builds its step list from
+     `contract/steps/` and never reads its own output.
+   - **The per-step shape harness (§5.1.1)**: for every era file, after every
+     step, the fingerprint equals `shapeAt(v)` with extras allowed, the
+     re-derive SQL runs and dumps byte-equal, and recovery is a no-op. It
+     ships here with no steps to run yet, so step 5 only adds `B`.
+   - A note in the split-day plan: the generator runs only in `finch`, and
+     `Schema+Generated.swift` is synced (§4.2).
    - Depends on 2 merged.
 4. **Web read support (part of step 5; in parallel with 3).** §8.2 items 1-5,
    with every listed site given a fixture. Divergences found go into a report
@@ -2057,6 +2181,13 @@ In order. Each merges before the next unless noted.
    - The era corpus through the whole open path on both engines, with
      byte-equal dumps from each engine's post-frozen state (§5.3, §6.7), plus
      owner-supplied real backups.
+   - **`B` passes the per-step shape harness (§5.1.1)** on every era: after
+     `B`, each file matches `shapeAt(B)`, the re-derive SQL runs, and the
+     recovery is a no-op. Every later step's issue carries the same
+     requirement.
+   - `lowered_pending` and step 0 (§2.6.2); the skip-case hold, and refusal on
+     import (§2.6.3); fixtures for a second visit after a held recovery
+     (ended twice, once per visit) and for Example 4b.
    - The device timing (open question 14).
    - Remove `applySchema` on existing files.
    - The frozen-list gate keyed on `contract_version`.
@@ -2102,7 +2233,7 @@ In order. Each merges before the next unless noted.
    - The verdict (§7.4) with examples A–I′ as tests on both engines; the
      two-phase import on every path; `instance_id` renewed on the staged copy.
    - `history_unknown` on existing files; ending the timeline at the sentinel
-     on a lowered return (§2.6.2, step 6); no lineage cap.
+     once per old-build visit (§2.6.2, step 0); no lineage cap.
    - Examples A–K and the 400-round-trip case (§7.4) as tests on both
      engines.
    - Whether to build the host-stamp mitigation for shared timelines (§7.1),
@@ -2409,3 +2540,16 @@ older finding was missed in rounds 3–4.
 
 Q12, Q13 and Q15 are unchanged. Finding 1 changes when the recovery succeeds,
 not what the user sees.
+
+### Round 6
+
+No blocker. Both round-5 findings are fixed, and the crash-point table is
+correct row by row. Two findings came out of the `shapeAt` fix.
+
+| # | finding | resolution |
+|---|---|---|
+| 1 | The in-memory `shapeAt(v)` can differ from real upgraded files when a paired step branches on data or shape | A new rule (§5.1.1): a step's resulting shape depends only on its version. It is enforced by the era corpus after **every** step on both engines: the fingerprint equals `shapeAt(v)` with extras allowed, the re-derive SQL runs and dumps byte-equal, and recovery is a no-op. §6.5 now applies after every step. The harness ships in step 4, `B` must pass it in step 5, and every later step's issue carries it (§11). |
+| 2 | The skip case reran steps 2, 3 and 6 on every launch, added a sentinel entry each time, and left a brought-back trigger live | The skip case now holds the ledger and writes nothing, until a build that knows the shape does the whole recovery once. On import it refuses, with the existing too-new message. "Already ended" is tested by a new step 0: on a fresh visit (`schema_version < contract_version`) it ends the timeline, restores the mirror and sets `db_metadata.lowered_pending = 1`, once. Later launches see only `lowered_pending` and never end the timeline again. A new visit lowers the mirror again and gets its own ending. A `lowered_handled = <schema_version seen>` marker can't tell a second visit from the first, because every old build writes the same `2026-10-19`. Example 4 is rewritten, and Example 4b is added. **Q12 gains case (d)**, because the skip case now shows the too-new screen. |
+| note | §4.2's dependency claim | Corrected: check 5 imports `bun:sqlite`, the web runner and the paired steps. |
+| note | The generator's step list | Built from `contract/steps/` directly, never from `contract.generated.ts`. |
+| note | Split day | `contract/` can't regenerate in `finch-ios`. The generator runs only in `finch`, `Schema+Generated.swift` is synced, and `finch-ios` runs only the hash tests (§4.2). |
