@@ -1555,26 +1555,6 @@
         }
       }
     },
-    "An older version of finch opened this ledger. finch found %lld problems: see Settings › Database.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "旧版本的 finch 打开过这个账本。finch 发现了 %lld 个问题：请到 设置 › 数据库 查看。"
-          }
-        }
-      }
-    },
-    "An older version of finch opened this ledger. finch found 1 problem: see Settings › Database.": {
-      "localizations": {
-        "zh-Hans": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "旧版本的 finch 打开过这个账本。finch 发现了 1 个问题：请到 设置 › 数据库 查看。"
-          }
-        }
-      }
-    },
     "An older version of finch opened this ledger. finch has checked it and found no problems.": {
       "localizations": {
         "zh-Hans": {

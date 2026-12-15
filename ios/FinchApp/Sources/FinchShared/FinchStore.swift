@@ -392,8 +392,9 @@ public final class FinchStore: ObservableObject {
     /// off-main concurrently with the projection is safe.
     func runAuditInBackground() {
         guard let q = dbQueue else { return }
+        let steps = contractSteps
         Task.detached(priority: .utility) {
-            let problems = (try? Audit.run(on: q)) ?? []
+            let problems = (try? Audit.run(on: q, steps: steps)) ?? []
             // Every full audit is recorded, from the whole list (contract design §2.6.2
             // step 4): a later recovery tells the problems an older finch brought from
             // these. A held ledger has no dbQueue, so it never gets here.

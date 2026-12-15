@@ -125,6 +125,20 @@ final class LoweredLedgerTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: live), before)
     }
 
+    /// Finding 2a: the notice points to Settings › About › Database, and the list there shows the
+    /// table an older finch left behind, in plain words.
+    func test_aBroughtBackTable_isInTheSettingsList_afterTheNotice() async throws {
+        try visited(lastAudit: []) { try $0.execute(sql: "CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')") }
+        let store = FinchStore()
+        store.bootstrap()
+        XCTAssertEqual(store.ledgerNotice,
+                       "An older version of finch opened this ledger. finch found 1 problem: see Settings › About › Database.")
+        store.runAuditInBackground()
+        for _ in 0..<100 where store.auditProblems.isEmpty { try await Task.sleep(nanoseconds: 20_000_000) }
+        XCTAssertEqual(store.auditProblems, [Audit.AuditProblem(code: .broughtBackTable, detail: "goals: 1 row")])
+        XCTAssertEqual(RestoreWording.auditProblemTitle(.broughtBackTable), "Data an older finch left behind")
+    }
+
     func test_theLaunchAuditIsRecorded() async throws {
         let store = FinchStore()
         store.bootstrap()

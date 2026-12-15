@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, runOnce, type SqliteDriver } from './driver';
-import { upgradeLedger, buildVersion, contractSource } from './upgrade';
+import { upgradeLedger, buildVersion, contractSource, nowIsoSeconds } from './upgrade';
 import { recordAudit, upgradeAnyway as upgradeHeldLedger } from './lowered-recovery';
 import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
@@ -1066,7 +1066,7 @@ export function upgradeAnyway(): Promise<{ keptPath: string }> {
       applyPragmaBootstrap(driver);
       const done = await upgradeHeldLedger(driver, {
         source: contractSource(),
-        now: new Date().toISOString(),
+        now: nowIsoSeconds(),
         instanceId: randomUUID(),
         appVersion: await readAppVersion(),
       });

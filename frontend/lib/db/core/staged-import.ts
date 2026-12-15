@@ -14,7 +14,7 @@ import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';
 import { probe, admit, isIsoVersion, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
 import { importRefusal, ImportRefusedError } from './refusal';
-import { upgradeLedger, buildVersion } from './upgrade';
+import { upgradeLedger, buildVersion, nowIsoSeconds } from './upgrade';
 import { finishImport } from './lowered-recovery';
 import { computeChecksum } from './checksum';
 import { readMetadata } from '../queries/metadata';
@@ -93,8 +93,8 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     applyPragmaBootstrap(driver);
     // Verified; it vouched for the file as exported, not for the ledger it becomes.
     if (exported?.checksum) await exec('UPDATE db_metadata SET checksum = NULL WHERE id = 1');
-    const now = new Date().toISOString();
-    const upgraded = await upgradeLedger(driver, { purpose: 'import', now });
+    const now = nowIsoSeconds();
+    await upgradeLedger(driver, { purpose: 'import', now });
 
     const meta = await readMetadata(exec);
     if (!meta) throw new Error('Could not read database metadata.');
@@ -109,9 +109,9 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     // DE §3.3: the postings must be double-entry sound, on the file that will
     // go live. The checksum proves the bytes; the audit proves the books.
     const { auditLedger } = await import('./entries');
-    // The import's one audit (§2.6.3): the books, plus any table an older finch
+    // The import's one audit (§2.6.3): the books, and any table an older finch
     // brought back with data. It gates the import and becomes the copy's last_audit.
-    const problems = [...(await auditLedger(exec)), ...upgraded.importProblems];
+    const problems = await auditLedger(exec);
     if (problems.length > 0) {
       const top = problems
         .slice(0, 5)

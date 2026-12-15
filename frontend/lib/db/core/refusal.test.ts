@@ -60,9 +60,9 @@ test("the held ledger's message is open question 12 (c), worded as the owner cho
     'An older version of finch opened this ledger. finch has checked it and found no problems.',
   );
   expect(at(en, 'ledgerNotice.olderVersionProblems')).toBe(
-    'An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Database.',
+    'An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Account.',
   );
-  for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld']) {
+  for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld', 'settings.account.backup.audit.broughtBackTable']) {
     expect(typeof at(zh, key)).toBe('string');
   }
 });

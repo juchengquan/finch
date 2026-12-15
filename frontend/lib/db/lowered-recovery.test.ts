@@ -30,6 +30,7 @@ import { openDb } from './core/driver';
 import { BASELINE_VERSION, FROZEN_VERSION } from './core/contract.generated';
 import { parsePack, extractPack } from './core/pack';
 import { loweredVisitDump, LOWERED_VISIT_DUMP } from './core/contract-eras';
+import { lastAuditJson, recoverLiveLedger } from './core/lowered-recovery';
 
 const B = BASELINE_VERSION!;
 const NEXT = '2027-01-01T00:00:00Z';
@@ -174,7 +175,37 @@ describe('a live ledger an older build opened, with nothing waiting', () => {
     expect(await takeLedgerNotice()).toEqual({ kind: 'olderVersionChecked', problems: 1 });
     await closeLive();
     expect(onFile((db) => db.prepare('SELECT COUNT(*) AS n FROM goals').get())).toEqual({ n: 1 });
-    expect(JSON.parse(meta().a!).keys).toEqual(['brought-back-table:goals (1 rows)']);
+    expect(JSON.parse(meta().a!).keys).toEqual(['brought-back-table:goals: 1 row']);
+  });
+
+  test("the table is in the regular audit too, so Settings lists it and its record stays (finding 2a)", async () => {
+    await visited((db) => db.exec("CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')"), { lastAudit: [] });
+    await getServerDb();
+    const audit = await getCachedAudit();
+    expect(audit.problems).toContainEqual({ code: 'brought-back-table', detail: 'goals: 1 row' });
+    await closeLive();
+    // The launch audit recorded it again: it is still on record.
+    expect(JSON.parse(meta().a!).keys).toEqual(['brought-back-table:goals: 1 row']);
+  });
+
+  test('a second visit, now with a step waiting, does not hold over the table already on record (finding 2b)', async () => {
+    await visited((db) => db.exec("CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')"), { lastAudit: [] });
+    await getServerDb();
+    await getCachedAudit(); // the launch audit after the first recovery
+    await closeLive();
+    onFile((db) => db.exec(`UPDATE db_metadata SET schema_version = '${FROZEN_VERSION}'`)); // the older build again
+    _setContractSourceForTests(WITH_WAITING);
+    await getServerDb();
+    await closeLive();
+    expect(meta()).toMatchObject({ c: NEXT, p: 0 });
+  });
+
+  test('last_audit.at is whole seconds, as FinchCore writes it (finding 4)', async () => {
+    await getServerDb();
+    await getCachedAudit();
+    await closeLive();
+    expect(JSON.parse(meta().a!).at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
+    expect(JSON.parse(lastAuditJson('2027-01-01T00:00:00.123Z', B, [])).at).toBe('2027-01-01T00:00:00Z');
   });
 
   test('the known extras stay: the legacy transactions table and the index named on the list', async () => {
@@ -288,6 +319,25 @@ describe('with a step waiting (§2.6.2 step 5)', () => {
 
 describe('the skip case: last upgraded by a finch newer than this one (Example 4b, Q12 d)', () => {
   const TOO_NEW = '2999-01-01T00:00:00Z';
+
+  test("recoverLiveLedger's own guard: tooNew, and the file's bytes unchanged (finding 3)", async () => {
+    await getServerDb();
+    await closeLive();
+    onFile((db) => {
+      db.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?').run(FROZEN_VERSION, TOO_NEW, B);
+      db.exec('CREATE TRIGGER tr_post_balance_old AFTER INSERT ON postings BEGIN SELECT 1; END');
+    });
+    const bytes = await fs.readFile(live());
+    const db = await openDb(live());
+    try {
+      const outcome = await recoverLiveLedger(db, { now: '2027-01-01T00:00:00Z', instanceId: 'i', appVersion: 'test' });
+      expect(outcome).toEqual({ kind: 'tooNew', contractVersion: TOO_NEW });
+    } finally {
+      db.close();
+    }
+    expect((await fs.readFile(live())).equals(bytes)).toBe(true);
+  });
+
   /** A ledger stamped by a newer finch with a floor this build meets, then visited. */
   async function newerThenVisited(): Promise<Buffer> {
     await getServerDb();

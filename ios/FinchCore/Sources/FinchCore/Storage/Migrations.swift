@@ -492,12 +492,7 @@ END
     public struct OpenResult: Equatable, Sendable {
         /// The live ledger's recovery: `.none` unless an older finch had opened it.
         public var recovery: LoweredRecovery.Live = .none
-        /// An import's recovery found these (tables an older build brought back with
-        /// data): its audit gate shows them with the rest.
-        public var importProblems: [LoweredRecovery.Problem] = []
-        public init(recovery: LoweredRecovery.Live = .none, importProblems: [LoweredRecovery.Problem] = []) {
-            self.recovery = recovery; self.importProblems = importProblems
-        }
+        public init(recovery: LoweredRecovery.Live = .none) { self.recovery = recovery }
     }
 
     /// Bring an admitted ledger up to this build (design §3.2, §4.4, §5.4, §2.6), the same
@@ -531,7 +526,7 @@ END
         var result = OpenResult()
         switch purpose {
         case .import:
-            result.importProblems = try LoweredRecovery.recoverImported(dbQueue, steps: steps, now: now)
+            try LoweredRecovery.recoverImported(dbQueue, steps: steps, now: now)
         case .live:
             result.recovery = try LoweredRecovery.recoverLive(dbQueue, steps: steps, now: now)
             switch result.recovery {

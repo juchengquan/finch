@@ -1468,7 +1468,8 @@
           "loading": "Checking…",
           "clean": "No problems found",
           "problems": "{count, plural, one {# problem} other {# problems}}",
-          "more": "+ {count} more"
+          "more": "+ {count} more",
+          "broughtBackTable": "Data an older finch left behind"
         },
         "exportDb": {
           "label": "Export a copy",
@@ -1644,7 +1645,7 @@
     "action": "Open Settings › Account",
     "upgradeAnyway": "Upgrade anyway",
     "olderVersionClean": "An older version of finch opened this ledger. finch has checked it and found no problems.",
-    "olderVersionProblems": "An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Database."
+    "olderVersionProblems": "An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Account."
   },
   "error": {
     "syncFailed": "Couldn't save that change",

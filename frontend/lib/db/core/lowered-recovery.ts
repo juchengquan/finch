@@ -30,12 +30,9 @@ import { fromMetadata } from './version-probe';
 import { CONTRACT_SOURCE, shapeAt, shapeObjectsAt } from './contract';
 import { auditLedger, type AuditProblem } from './entries';
 
-/** One problem as the recovery counts it: the audit's, or a table an older build brought back. */
-export interface RecoveryProblem {
-  code: AuditProblem['code'] | 'brought-back-table';
-  entryId?: string;
-  detail: string;
-}
+/** One problem as the recovery counts it: the full audit's, which includes the
+ *  tables an older build brought back (brought-back.ts). */
+export type RecoveryProblem = AuditProblem;
 
 /** `code + ":" + (entryId ?? detail)` (§2.6.2 step 4). */
 export const problemKey = (p: RecoveryProblem): string => `${p.code}:${p.entryId ?? p.detail}`;
@@ -175,13 +172,10 @@ export async function reconverge(db: SqliteDriver, v: string, src: ShapeSource =
   });
 }
 
-/** The brought-back tables that hold data, as problems (§2.6.2 step 1). */
-export const broughtBackProblems = (r: Reconverged): RecoveryProblem[] =>
-  r.broughtBack.filter((t) => t.rows > 0).map((t) => ({ code: 'brought-back-table', detail: `${t.name} (${t.rows} rows)` }));
-
-/** The full audit (never the 50 the web's display keeps) plus what the re-converge found. */
-async function fullAudit(db: SqliteDriver, extra: RecoveryProblem[]): Promise<RecoveryProblem[]> {
-  return [...(await auditLedger(execFor(db))), ...extra];
+/** The full audit, never the 50 the web's display keeps. It lists the tables an
+ *  older build brought back with rows (brought-back.ts), so they go on record. */
+async function fullAudit(db: SqliteDriver): Promise<RecoveryProblem[]> {
+  return auditLedger(execFor(db));
 }
 
 /** The keys recorded at the last full audit, or null when the ledger has none on record. */
@@ -196,10 +190,11 @@ export function readLastAuditKeys(db: SqliteDriver): string[] | null {
   }
 }
 
-/** `last_audit` as canonical JSON (§2.6.2 step 4, §5.3). */
+/** `last_audit` as canonical JSON (§2.6.2 step 4, §5.3). `at` in whole seconds,
+ *  as FinchCore writes it. */
 export function lastAuditJson(now: string, contractVersion: string, problems: RecoveryProblem[]): string {
   const keys = [...new Set(problems.map(problemKey))].sort();
-  return canonicalJson({ at: now, contract_version: contractVersion, keys });
+  return canonicalJson({ at: now.replace(/\.\d+Z$/, 'Z'), contract_version: contractVersion, keys });
 }
 
 /** Record an audit as the ledger's last one. A ledger without the column (from
@@ -262,10 +257,10 @@ export async function recoverLiveLedger(db: SqliteDriver, o: RecoveryOptions): P
     }
   }
   // 1–2. Re-converge, then re-derive.
-  const converged = await reconverge(db, cv, src);
+  await reconverge(db, cv, src);
   await rederive(db, o.now);
   // 3–4. The full audit, against the one on record.
-  const problems = await fullAudit(db, broughtBackProblems(converged));
+  const problems = await fullAudit(db);
   const onRecord = readLastAuditKeys(db);
   const newProblems = onRecord === null ? [] : problems.filter((p) => !onRecord.includes(problemKey(p)));
   // 5. Hold only on new problems with a step waiting.
@@ -286,25 +281,24 @@ export async function upgradeAnyway(db: SqliteDriver, o: RecoveryOptions): Promi
   const state = loweredState(db);
   if (!state.lowered || state.contract === null) throw new Error('This ledger is not waiting for an upgrade.');
   const exec = execFor(db);
-  const converged = await reconverge(db, state.contract, src);
+  await reconverge(db, state.contract, src);
   await rederive(db, o.now);
-  const problems = await fullAudit(db, broughtBackProblems(converged));
+  const problems = await fullAudit(db);
   await recordAudit(exec, o.now, problems);
   const applied = await runContractSteps(db, src.steps, runCtx(src, o));
   await finish(exec, o.now, problems);
   return { problemCount: problems.length, applied };
 }
 
-/** §2.6.3 steps 1: the staged copy of a lowered import is re-converged and
- *  re-derived before its waiting steps. Returns the problems it found (tables
- *  brought back with data), which the import's audit gate shows like any other.
- *  The skip case is the caller's: such an import is refused before this runs. */
-export async function recoverImported(db: SqliteDriver, now: string, src: ShapeSource = CONTRACT_SOURCE): Promise<RecoveryProblem[]> {
+/** §2.6.3 step 1: the staged copy of a lowered import is re-converged and
+ *  re-derived before its waiting steps. A table an older build brought back
+ *  is kept, and the import's audit lists it like any other problem. The skip
+ *  case is the caller's: such an import is refused before this runs. */
+export async function recoverImported(db: SqliteDriver, now: string, src: ShapeSource = CONTRACT_SOURCE): Promise<void> {
   const state = loweredState(db);
-  if (!state.lowered || state.contract === null) return [];
-  const converged = await reconverge(db, state.contract, src);
+  if (!state.lowered || state.contract === null) return;
+  await reconverge(db, state.contract, src);
   await rederive(db, now);
-  return broughtBackProblems(converged);
 }
 
 /** The staged copy's last write before the swap (§2.6.2 step 4, §2.6.3): its

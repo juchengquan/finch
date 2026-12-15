@@ -96,10 +96,9 @@ extension FinchStore {
         // 3. open staged DB + migrate: the import variant, which recovers a pack an
         //    older finch made from a ledger it lowered (contract design §2.6.3).
         let stagedQueue: DatabaseQueue
-        let opened: Migrations.OpenResult
         do {
             stagedQueue = try DatabaseQueue(path: extracted.dbPath.path)
-            opened = try Migrations.runAll(on: stagedQueue, purpose: .import)
+            try Migrations.runAll(on: stagedQueue, purpose: .import)
         } catch let tooNew as LoweredRecovery.ImportTooNew {
             // Last upgraded by a finch newer than this one: this build can't recover it.
             throw ImportRefused(refusal: .needsNewerApp(floor: tooNew.contractVersion))
@@ -110,7 +109,7 @@ extension FinchStore {
         // 4. audit. The gate itself is the caller's: a rejected pack is kept. The
         //    copy records it (§2.6.2 step 4), Force import or not, with its mirror
         //    restored and lowered_pending back to 0, so it goes live recovered.
-        let problems = try Audit.run(on: stagedQueue) + opened.importProblems.map(\.auditProblem)
+        let problems = try Audit.run(on: stagedQueue)
         try LoweredRecovery.finish(stagedQueue, now: Migrations.nowISO(),
                                    problems: problems.map(LoweredRecovery.Problem.init))
         try? stagedQueue.close()

@@ -106,8 +106,8 @@ enum RestoreWording {
     static func olderVersionChecked(problems: Int) -> String {
         switch problems {
         case 0: return String(localized: "An older version of finch opened this ledger. finch has checked it and found no problems.")
-        case 1: return String(localized: "An older version of finch opened this ledger. finch found 1 problem: see Settings › Database.")
-        default: return String(localized: "An older version of finch opened this ledger. finch found \(problems) problems: see Settings › Database.")
+        case 1: return String(localized: "An older version of finch opened this ledger. finch found 1 problem: see Settings › About › Database.")
+        default: return String(localized: "An older version of finch opened this ledger. finch found \(problems) problems: see Settings › About › Database.")
         }
     }
 
@@ -116,6 +116,12 @@ enum RestoreWording {
         newProblems == 1
             ? String(localized: "An older version of finch changed this ledger, and finch found 1 new problem. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.")
             : String(localized: "An older version of finch changed this ledger, and finch found \(newProblems) new problems. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.")
+    }
+
+    /// An audit problem's title in the Settings list: its code, as the web names it, except
+    /// the one kind that isn't about the books, which says what it is.
+    static func auditProblemTitle(_ code: Audit.Code) -> String {
+        code == .broughtBackTable ? String(localized: "Data an older finch left behind") : code.rawValue
     }
 
     /// The title over the one-time notice.

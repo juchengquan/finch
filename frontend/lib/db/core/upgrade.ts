@@ -19,10 +19,9 @@ import { execFor, type SqliteDriver } from './driver';
 import { applySchema, migrate } from './schema';
 import { seedDatabase } from './seed';
 import { runContractSteps, type RunContext } from './contract-runner';
-import { CONTRACT_SOURCE } from './contract';
+import { CONTRACT_SOURCE, contractSource, buildVersion, _setContractSourceForTests } from './contract';
 import { SCHEMA_VERSION } from './contract.generated';
-import type { ShapeSource } from './contract-shape';
-import { recoverImported, recoverLiveLedger, type LiveRecovery, type RecoveryProblem } from './lowered-recovery';
+import { recoverImported, recoverLiveLedger, type LiveRecovery } from './lowered-recovery';
 
 function appVersion(): string {
   try {
@@ -34,23 +33,9 @@ function appVersion(): string {
   }
 }
 
-let sourceOverride: ShapeSource | null = null;
-
-/** Test-only: run with another step list (a step waiting above the ledger's
- *  version, say), on every path that upgrades: open, import, Upgrade anyway.
- *  null puts the contract's back. */
-export function _setContractSourceForTests(src: ShapeSource | null): void {
-  sourceOverride = src;
-}
-
-/** The steps this build runs: the contract's, unless a test said otherwise. */
-export const contractSource = (): ShapeSource => sourceOverride ?? CONTRACT_SOURCE;
-
-/** This build's SCHEMA_VERSION: the newest step it runs, and the newest floor it reads. */
-export const buildVersion = (): string => {
-  const steps = contractSource().steps;
-  return steps.length ? steps[steps.length - 1].version : SCHEMA_VERSION;
-};
+// The step list this build runs lives in contract.ts (with its test seam), so
+// the audit can read it too; re-exported for the paths that upgrade.
+export { contractSource, buildVersion, _setContractSourceForTests };
 
 export interface UpgradeOptions {
   /** A brand-new file: created from the contract's DDL and seeded. */
@@ -69,9 +54,6 @@ export interface UpgradeResult {
   applied: string[];
   /** For the live ledger: what the recovery did (`none` when it wasn't lowered). */
   recovery: LiveRecovery;
-  /** For an import: what its recovery found (tables brought back with data),
-   *  for the import's audit gate. */
-  importProblems: RecoveryProblem[];
 }
 
 export async function upgradeLedger(db: SqliteDriver, opts: UpgradeOptions = {}): Promise<UpgradeResult> {
@@ -81,11 +63,11 @@ export async function upgradeLedger(db: SqliteDriver, opts: UpgradeOptions = {})
     await applySchema(exec);
     await seedDatabase(exec);
     await migrate(exec, { fresh: true });
-    return { applied: [], recovery: none, importProblems: [] };
+    return { applied: [], recovery: none };
   }
   await migrate(exec, { fresh: false });
   const src = opts.source ?? contractSource();
-  const now = opts.now ?? new Date().toISOString();
+  const now = opts.now ?? nowIsoSeconds();
   const ctx: RunContext = {
     now,
     instanceId: randomUUID(),
@@ -94,8 +76,8 @@ export async function upgradeLedger(db: SqliteDriver, opts: UpgradeOptions = {})
     contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
   };
   if (opts.purpose === 'import') {
-    const importProblems = await recoverImported(db, now, src);
-    return { applied: await runContractSteps(db, src.steps, ctx), recovery: none, importProblems };
+    await recoverImported(db, now, src);
+    return { applied: await runContractSteps(db, src.steps, ctx), recovery: none };
   }
   const recovery = await recoverLiveLedger(db, {
     source: src,
@@ -104,7 +86,12 @@ export async function upgradeLedger(db: SqliteDriver, opts: UpgradeOptions = {})
     instanceId: ctx.instanceId,
     appVersion: ctx.appVersion,
   });
-  if (recovery.kind === 'recovered') return { applied: recovery.applied, recovery, importProblems: [] };
-  if (recovery.kind !== 'none') return { applied: [], recovery, importProblems: [] };
-  return { applied: await runContractSteps(db, src.steps, ctx), recovery, importProblems: [] };
+  if (recovery.kind === 'recovered') return { applied: recovery.applied, recovery };
+  if (recovery.kind !== 'none') return { applied: [], recovery };
+  return { applied: await runContractSteps(db, src.steps, ctx), recovery };
+}
+
+/** Now, as ISO-8601 UTC in whole seconds, as FinchCore's `Migrations.nowISO`. */
+export function nowIsoSeconds(): string {
+  return new Date().toISOString().replace(/\.\d+Z$/, 'Z');
 }

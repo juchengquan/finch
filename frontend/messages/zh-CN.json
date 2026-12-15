@@ -1469,7 +1469,8 @@
           "loading": "检查中…",
           "clean": "未发现问题",
           "problems": "{count} 个问题",
-          "more": "另有 {count} 个"
+          "more": "另有 {count} 个",
+          "broughtBackTable": "旧版本 finch 留下的数据"
         },
         "exportDb": {
           "label": "导出副本",
@@ -1645,7 +1646,7 @@
     "action": "打开“设置 › 账户”",
     "upgradeAnyway": "仍然升级",
     "olderVersionClean": "旧版本的 finch 打开过这个账本。finch 已检查过，没有发现问题。",
-    "olderVersionProblems": "旧版本的 finch 打开过这个账本。finch 发现了 {count} 个问题：请到“设置 › 数据库”查看。"
+    "olderVersionProblems": "旧版本的 finch 打开过这个账本。finch 发现了 {count} 个问题：请到“设置 › 账户”查看。"
   },
   "error": {
     "syncFailed": "无法保存此更改",

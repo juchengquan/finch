@@ -137,7 +137,35 @@ final class LoweredRecoveryTests: XCTestCase {
         let q = try visited(lastAudit: []) { try $0.execute(sql: "CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')") }
         XCTAssertEqual(try Migrations.runAll(on: q).recovery, .recovered(problemCount: 1, applied: []))
         XCTAssertEqual(try q.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM goals") }, 1)
-        XCTAssertEqual(try q.read { try LoweredRecovery.lastAuditKeys($0) }, ["brought-back-table:goals (1 rows)"])
+        XCTAssertEqual(try q.read { try LoweredRecovery.lastAuditKeys($0) }, ["brought-back-table:goals: 1 row"])
+    }
+
+    /// Finding 2a: the table is in the regular audit too, so Settings lists it, and the launch
+    /// audit's record keeps it.
+    func test_theBroughtBackTableIsInTheRegularAudit_andStaysOnRecord() throws {
+        let q = try visited(lastAudit: []) { try $0.execute(sql: "CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')") }
+        try Migrations.runAll(on: q)
+        let problems = try Audit.run(on: q)
+        XCTAssertEqual(problems, [Audit.AuditProblem(code: .broughtBackTable, detail: "goals: 1 row")])
+        // What FinchStore.runAuditInBackground records after first paint.
+        try q.write { try LoweredRecovery.recordAudit($0, now: Migrations.nowISO(), problems: problems.map(LoweredRecovery.Problem.init)) }
+        XCTAssertEqual(try q.read { try LoweredRecovery.lastAuditKeys($0) }, ["brought-back-table:goals: 1 row"])
+        // A ledger-scoped audit is about the books only.
+        XCTAssertEqual(try Audit.run(on: q, ledgerId: "l1"), [])
+    }
+
+    /// Finding 2b: a second visit, now with a step waiting, doesn't hold over the table already on
+    /// record.
+    func test_aSecondVisitWithAStepWaiting_doesNotHoldOverTheTableOnRecord() throws {
+        let q = try visited(lastAudit: []) { try $0.execute(sql: "CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')") }
+        try Migrations.runAll(on: q)
+        let problems = try Audit.run(on: q)
+        try q.write { try LoweredRecovery.recordAudit($0, now: Migrations.nowISO(), problems: problems.map(LoweredRecovery.Problem.init)) }
+        try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = ?", arguments: [Schema.frozenVersion]) }
+        guard case .recovered(let count, let applied) = try Migrations.runAll(on: q, steps: withWaiting).recovery
+        else { return XCTFail("held over a problem already on record") }
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(applied, [next])
     }
 
     // MARK: - A step waiting
@@ -219,7 +247,6 @@ final class LoweredRecoveryTests: XCTestCase {
         let q = try visited(Self.oldBuildDamage)
         let result = try Migrations.runAll(on: q, purpose: .import, steps: withWaiting)
         XCTAssertEqual(result.recovery, LoweredRecovery.Live.none, "an import never holds")
-        XCTAssertEqual(result.importProblems, [])
         try LoweredRecovery.finish(q, now: Migrations.nowISO(), problems: [])
         XCTAssertEqual(try rows(q), before)
         let m = try meta(q)
@@ -228,9 +255,10 @@ final class LoweredRecoveryTests: XCTestCase {
         XCTAssertEqual(try names(q, ["tr_post_balance_old", "idx_old_build", "idx_waiting_test"]), ["idx_waiting_test"])
     }
 
-    func test_aLoweredImportWithABroughtBackTable_reportsItForTheAuditGate() throws {
+    func test_aLoweredImportWithABroughtBackTable_isInTheImportsAudit() throws {
         let q = try visited { try $0.execute(sql: "CREATE TABLE goals (id TEXT); INSERT INTO goals VALUES ('g1')") }
-        XCTAssertEqual(try Migrations.runAll(on: q, purpose: .import).importProblems.map(\.key), ["brought-back-table:goals (1 rows)"])
+        try Migrations.runAll(on: q, purpose: .import)
+        XCTAssertEqual(try Audit.run(on: q).map(\.code), [.broughtBackTable])
     }
 
     // MARK: - Cross-engine

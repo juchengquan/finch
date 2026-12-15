@@ -167,8 +167,6 @@
   "An earlier version converted a currency it had no exchange rate for at 1:1, and saved that 1 as the currency's rate. New entries no longer use these, but they still show as the currency's rate. Rates you typed or fetched are never listed here.",
   "An older version of finch changed this ledger, and finch found %lld new problems. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.",
   "An older version of finch changed this ledger, and finch found 1 new problem. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.",
-  "An older version of finch opened this ledger. finch found %lld problems: see Settings › Database.",
-  "An older version of finch opened this ledger. finch found 1 problem: see Settings › Database.",
   "An older version of finch opened this ledger. finch has checked it and found no problems.",
   "Analytics",
   "Any",

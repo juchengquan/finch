@@ -310,7 +310,11 @@ export default function AccountSettingsPage() {
               <ul className="mt-2 ml-4 list-disc text-muted-foreground">
                 {backup.audit.problems.slice(0, 5).map((p, i) => (
                   <li key={i}>
-                    <span className="font-mono">{p.code}</span>
+                    {p.code === 'brought-back-table' ? (
+                      <span>{tBackup('audit.broughtBackTable')}</span>
+                    ) : (
+                      <span className="font-mono">{p.code}</span>
+                    )}
                     {p.entryId ? <span> · entry {p.entryId}</span> : null}
                     {p.detail ? <span> · {p.detail}</span> : null}
                   </li>

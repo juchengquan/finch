@@ -31,10 +31,6 @@ public enum LoweredRecovery {
             self.code = code; self.entryId = entryId; self.detail = detail
         }
         public init(_ p: Audit.AuditProblem) { self.init(code: p.code.rawValue, entryId: p.entryId, detail: p.detail) }
-        /// As an audit problem, for the screens that list them (an import's gate).
-        public var auditProblem: Audit.AuditProblem {
-            Audit.AuditProblem(code: Audit.Code(rawValue: code) ?? .broughtBackTable, entryId: entryId, detail: detail)
-        }
     }
 
     public enum Live: Equatable, Sendable {
@@ -174,16 +170,11 @@ public enum LoweredRecovery {
         }
     }
 
-    /// The brought-back tables that hold data, as problems.
-    public static func broughtBackProblems(_ r: Reconverged) -> [Problem] {
-        r.broughtBack.filter { $0.value > 0 }.sorted { $0.key < $1.key }
-            .map { Problem(code: "brought-back-table", detail: "\($0.key) (\($0.value) rows)") }
-    }
-
     // MARK: - Steps 3–4: the audit, and the one on record
 
-    private static func fullAudit(_ queue: DatabaseQueue, extra: [Problem]) throws -> [Problem] {
-        try Audit.run(on: queue).map(Problem.init) + extra
+    /// The full audit, which lists the tables an older build brought back with rows.
+    private static func fullAudit(_ queue: DatabaseQueue, steps: [ContractStep]) throws -> [Problem] {
+        try Audit.run(on: queue, steps: steps).map(Problem.init)
     }
 
     /// The keys recorded at the last full audit, or nil when the ledger has none on record.
@@ -240,10 +231,10 @@ public enum LoweredRecovery {
             }
         }
         // 1–2.
-        let converged = try reconverge(queue, to: cv, steps: steps, paired: paired)
+        _ = try reconverge(queue, to: cv, steps: steps, paired: paired)
         try queue.writeWithoutTransaction { try ContractDump.rederive($0, now: now) }
         // 3–4.
-        let problems = try fullAudit(queue, extra: broughtBackProblems(converged))
+        let problems = try fullAudit(queue, steps: steps)
         let onRecord = try queue.read { try lastAuditKeys($0) }
         let newProblems = onRecord.map { keys in problems.filter { !keys.contains($0.key) } } ?? []
         // 5. Hold only on new problems with a step waiting.
@@ -265,9 +256,9 @@ public enum LoweredRecovery {
                                      now: String) throws -> (problemCount: Int, applied: [String]) {
         let st = try queue.read { try state($0) }
         guard st.lowered, let cv = st.contract else { return (0, []) }
-        let converged = try reconverge(queue, to: cv, steps: steps, paired: paired)
+        _ = try reconverge(queue, to: cv, steps: steps, paired: paired)
         try queue.writeWithoutTransaction { try ContractDump.rederive($0, now: now) }
-        let problems = try fullAudit(queue, extra: broughtBackProblems(converged))
+        let problems = try fullAudit(queue, steps: steps)
         try queue.write { try recordAudit($0, now: now, problems: problems) }
         let applied = try ContractRunner.run(on: queue, steps: steps, now: now, instanceId: UUID().uuidString, paired: paired)
         try finish(queue, now: now, problems: problems)
@@ -275,16 +266,15 @@ public enum LoweredRecovery {
     }
 
     /// §2.6.3 step 1 on an import's staged copy: re-converge and re-derive before its waiting
-    /// steps. Returns the problems found (tables brought back with data), which the import's
-    /// audit gate shows like any other. Throws `ImportTooNew` for the skip case, before writing.
+    /// steps. A table an older build brought back is kept; the import's audit lists it like any
+    /// other problem. Throws `ImportTooNew` for the skip case, before writing.
     public static func recoverImported(_ queue: DatabaseQueue, steps: [ContractStep] = ContractSteps.all,
                                        paired: [String: ContractPairedStep] = ContractPairedSteps.registry,
-                                       now: String) throws -> [Problem] {
+                                       now: String) throws {
         let st = try queue.read { try state($0) }
-        guard st.lowered, let cv = st.contract else { return [] }
+        guard st.lowered, let cv = st.contract else { return }
         if cv > (steps.last?.version ?? Schema.version) { throw ImportTooNew(contractVersion: cv) }
-        let converged = try reconverge(queue, to: cv, steps: steps, paired: paired)
+        _ = try reconverge(queue, to: cv, steps: steps, paired: paired)
         try queue.writeWithoutTransaction { try ContractDump.rederive($0, now: now) }
-        return broughtBackProblems(converged)
     }
 }
