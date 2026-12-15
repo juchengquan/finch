@@ -37,7 +37,7 @@ final class NotificationsStayQuietUITests: XCTestCase {
     }
 
     func testNoFinchBannerAfterAWriteUnderDisableNotifications() throws {
-        try requireABannerWithoutTheFlag()
+        requireABannerWithoutTheFlag()
 
         app.launchArguments = ["-resetStore", "YES", "-disableNotifications", "YES",
                                "-uikitActivity", "YES", "-routeTo", "account:credit"]
@@ -80,21 +80,19 @@ final class NotificationsStayQuietUITests: XCTestCase {
 
     /// The precondition: on this simulator, at this hour, finch's alerts DO come down.
     /// Launch without the flag (allowing notifications if asked) and with quiet hours
-    /// off, so the launch planner schedules the over-budget alerts; go home; require a
-    /// finch banner; then wait for the banners to go, so none is still up when the
-    /// flagged half starts looking.
-    private func requireABannerWithoutTheFlag() throws {
+    /// off, so the launch planner schedules the over-budget alerts, and require a finch
+    /// banner. In the FOREGROUND: without the flag `willPresent` shows them there, and
+    /// the planner only starts once permission is granted, so going home on a timer
+    /// could leave before iOS had the alerts on a fresh simulator. Then wait for the
+    /// banners to go, so none is still up when the flagged half starts looking.
+    private func requireABannerWithoutTheFlag() {
         app.launchArguments = ["-resetStore", "YES", "-uikitActivity", "YES"]
                               + quietHours(from: 0, to: 0)
         app.launch()
         let allow = springboard.alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 5) { allow.tap() }
         XCTAssertTrue(app.wait(for: .runningForeground, timeout: 30), "app did not reach foreground")
-        // Long enough for the planner, which waits for the transactions to load, to
-        // hand its alerts over; short of their 3 s trigger.
-        Thread.sleep(forTimeInterval: 2)
-        XCUIDevice.shared.press(.home)
-        guard waitUntil(timeout: 15, { finchBanner.exists }) else {
+        guard waitUntil(timeout: 20, { finchBanner.exists }) else {
             keepScreen(named: "no finch banner without the flag")
             XCTFail("precondition not met: no finch banner came down even WITHOUT "
                     + "-disableNotifications, so this simulator would hide a banner the flag let "
