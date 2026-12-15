@@ -47,6 +47,55 @@ final class WidgetStaleMarkTests: XCTestCase {
         XCTAssertEqual(json?.keys.sorted(), ["note"])
     }
 
+    // MARK: - What a widget reads
+
+    private var snapshotURL: URL { url.deletingLastPathComponent().appendingPathComponent("widget_snapshot.json") }
+
+    private func writeSnapshot() throws {
+        let snap = WidgetSnapshot(
+            netWorth: 100, currency: "USD", budgetUsedPct: 50, weeklySpent: 20, generatedAt: "t",
+            accounts: [AccountSnapshotItem(id: "a1", name: "Checking", balance: 1240, currency: "USD")],
+            budgets: [BudgetSnapshotItem(id: "b1", name: "Food", usedPct: 75)])
+        try JSONEncoder().encode(snap).write(to: snapshotURL)
+    }
+
+    private func read() -> WidgetReading { AppGroup.readWidget(snapshotAt: snapshotURL, staleAt: url) }
+
+    func test_figuresAndTheirMarkAreReadTogether() throws {
+        try writeSnapshot()
+        let mark = WidgetStaleMark(note: "Open finch to update")
+        AppGroup.setWidgetStaleMark(mark, at: url)
+        let reading = read()
+        XCTAssertEqual(reading.snapshot?.netWorth, 100)
+        XCTAssertEqual(reading.stale, mark)
+    }
+
+    func test_unmarkedFiguresAreCurrent() throws {
+        try writeSnapshot()
+        XCTAssertNotNil(read().snapshot)
+        XCTAssertNil(read().stale)
+    }
+
+    /// No snapshot yet: there are no figures to show as old, so no note either.
+    func test_aMarkWithNoFiguresChangesNothing() {
+        AppGroup.setWidgetStaleMark(WidgetStaleMark(note: "Open finch to update"), at: url)
+        XCTAssertNil(read().snapshot)
+        XCTAssertNil(read().stale)
+    }
+
+    /// The account and budget widgets show an item from the snapshot. With none to
+    /// show ("Pick an account"), there are no figures to mark.
+    func test_aWidgetWithNoItemToShowGetsNoNote() throws {
+        try writeSnapshot()
+        let mark = WidgetStaleMark(note: "Open finch to update")
+        AppGroup.setWidgetStaleMark(mark, at: url)
+        let reading = read()
+        let none: AccountSnapshotItem? = nil
+        XCTAssertNil(reading.stale(for: none))
+        XCTAssertEqual(reading.stale(for: reading.snapshot?.accounts?.first), mark)
+        XCTAssertEqual(reading.stale(for: reading.snapshot?.budgets?.first), mark)
+    }
+
     /// A mark the widget can't decode still says the figures are out of date.
     func test_anUnreadableMarkStillMarksTheFiguresStale() throws {
         try Data("not json".utf8).write(to: url)

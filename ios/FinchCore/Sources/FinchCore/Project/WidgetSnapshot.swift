@@ -79,6 +79,26 @@ public struct WidgetStaleMark: Codable, Equatable, Sendable {
     public static let fallbackNote = "Open finch to update"
 }
 
+/// What a widget reads from the App Group: the app's last figures and, when the app
+/// marked them out of date, the mark. A mark only applies to figures a widget shows.
+public struct WidgetReading: Equatable, Sendable {
+    public let snapshot: WidgetSnapshot?
+    /// The mark, or nil. Always nil with no snapshot: there are no figures to show as
+    /// old, so the widget looks as it does before the app first writes one.
+    public let stale: WidgetStaleMark?
+
+    public init(snapshot: WidgetSnapshot?, mark: WidgetStaleMark?) {
+        self.snapshot = snapshot
+        self.stale = snapshot == nil ? nil : mark
+    }
+
+    /// The mark for a widget showing `item` from the snapshot (an account, a budget):
+    /// nil when it has none to show and says "Pick an account" instead.
+    public func stale<Item>(for item: Item?) -> WidgetStaleMark? {
+        item == nil ? nil : stale
+    }
+}
+
 /// The shared App Group container (Phase 6.5 setup) — the cross-process scratch
 /// space the Share Extension, Widget, and Watch use. Falls back to Application
 /// Support when the App Group isn't available (e.g. an unsigned simulator build
@@ -97,9 +117,15 @@ public enum AppGroup {
     }
 
     /// Decode the current widget snapshot (nil when none written yet).
-    public static func readWidgetSnapshot() -> WidgetSnapshot? {
-        guard let data = try? Data(contentsOf: widgetSnapshotURL) else { return nil }
+    public static func readWidgetSnapshot(at url: URL = widgetSnapshotURL) -> WidgetSnapshot? {
+        guard let data = try? Data(contentsOf: url) else { return nil }
         return try? JSONDecoder().decode(WidgetSnapshot.self, from: data)
+    }
+
+    /// The snapshot and its out-of-date mark, as a widget shows them (`WidgetReading`).
+    public static func readWidget(snapshotAt snapshotURL: URL = widgetSnapshotURL,
+                                  staleAt staleURL: URL = widgetStaleURL) -> WidgetReading {
+        WidgetReading(snapshot: readWidgetSnapshot(at: snapshotURL), mark: readWidgetStaleMark(at: staleURL))
     }
 
     /// Where the app marks the widget snapshot out of date (`WidgetStaleMark`).

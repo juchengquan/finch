@@ -13,13 +13,6 @@ struct FinchEntry: TimelineEntry {
     var stale: WidgetStaleMark?
 }
 
-/// The figures the app last wrote, and whether it marked them out of date. A mark
-/// with no snapshot changes nothing: there are no figures to show as old.
-private func readSnapshot() -> (WidgetSnapshot?, WidgetStaleMark?) {
-    let snap = AppGroup.readWidgetSnapshot()
-    return (snap, snap == nil ? nil : AppGroup.readWidgetStaleMark())
-}
-
 /// How out-of-date figures look: dimmed, beside the app's note (#898).
 extension View {
     func dimmed(_ stale: WidgetStaleMark?) -> some View { opacity(stale == nil ? 1 : 0.4) }
@@ -48,8 +41,8 @@ struct FinchProvider: TimelineProvider {
     }
 
     private func entry() -> FinchEntry {
-        let (snap, stale) = readSnapshot()
-        return FinchEntry(date: Date(), snapshot: snap, stale: stale)
+        let reading = AppGroup.readWidget()
+        return FinchEntry(date: Date(), snapshot: reading.snapshot, stale: reading.stale)
     }
 }
 
@@ -173,9 +166,9 @@ struct AccountProvider: AppIntentTimelineProvider {
         Timeline(entries: [entry(configuration)], policy: .after(Date().addingTimeInterval(3600)))
     }
     private func entry(_ c: SelectAccountIntent) -> AccountEntry {
-        let (snap, stale) = readSnapshot()
+        let reading = AppGroup.readWidget(), snap = reading.snapshot
         let item = snap?.accounts?.first { $0.id == c.account?.id } ?? snap?.accounts?.first
-        return AccountEntry(date: Date(), item: item, masked: snap?.masked == true, stale: item == nil ? nil : stale)
+        return AccountEntry(date: Date(), item: item, masked: snap?.masked == true, stale: reading.stale(for: item))
     }
 }
 
@@ -240,9 +233,9 @@ struct BudgetProvider: AppIntentTimelineProvider {
         Timeline(entries: [entry(configuration)], policy: .after(Date().addingTimeInterval(3600)))
     }
     private func entry(_ c: SelectBudgetIntent) -> BudgetEntry {
-        let (snap, stale) = readSnapshot()
+        let reading = AppGroup.readWidget(), snap = reading.snapshot
         let item = snap?.budgets?.first { $0.id == c.budget?.id } ?? snap?.budgets?.first
-        return BudgetEntry(date: Date(), item: item, stale: item == nil ? nil : stale)
+        return BudgetEntry(date: Date(), item: item, stale: reading.stale(for: item))
     }
 }
 
