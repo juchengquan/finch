@@ -37,7 +37,7 @@ import { evaluateCondition } from '@/lib/rules/engine';
 import type { Condition } from '@/lib/rules/types';
 import { generateInsights, type Insight } from '@/lib/insights';
 import en from '@/messages/en.json';
-import { stageIosRowsScenario, stageInterledgerHalf } from '@/lib/db/core/ios-shaped';
+import { stageIosRowsScenario, stageMalformedInterledgerHalves } from '@/lib/db/core/ios-shaped';
 import { transactionsCsv } from '@/lib/db/queries/export';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import type { ScheduledTemplate } from '@/lib/store';
@@ -343,19 +343,11 @@ const RECIPES: {
   { code: 'balance-drift', corrupt: async (x) => {            // cached balance ≠ derived
     await x("UPDATE accounts SET current_balance = 123 WHERE id = 'a1'");
   } },
-  // #885: two malformed interledger halves beside a well-formed pair and a grid
-  // purchase. Only the malformed two are flagged.
+  // #885: malformed interledger halves, one per clause of the shape rule
+  // (see stageMalformedInterledgerHalves), beside a well-formed pair and a grid
+  // purchase. Only the malformed ones are flagged.
   { code: 'kind-shape', name: 'kind-shape-interledger', db: iosRowsDb, corrupt: async (x) => {
-    // An ordinary category leg where the interledger equity leg belongs.
-    await stageInterledgerHalf(x, {
-      id: 'il-bad-plain', ledgerId: 'l1', date: '2026-05-06', time: '10:00', description: 'Travel · Travel Card',
-      linkId: 'link-2', legs: [{ accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 5 }],
-    });
-    // Two account legs and no equity leg: a transfer wearing the wrong kind.
-    await stageInterledgerHalf(x, {
-      id: 'il-bad-accounts', ledgerId: 'l1', date: '2026-05-07', time: '10:00', description: 'Travel · Travel Card',
-      linkId: 'link-3', legs: [{ accountId: 'a1', amount: -7 }, { accountId: 'a2', amount: 7 }],
-    });
+    await stageMalformedInterledgerHalves(x);
   } },
 ];
 

@@ -12,7 +12,7 @@
 // and the CHECKs relaxed just while staging, as iOS's widened schema allows.
 
 import type { Exec } from './repo';
-import { postSimple, recomputeAccountFromPostings } from './entries';
+import { postSimple, recomputeAccountFromPostings, ensureSystemCategories } from './entries';
 
 /** Add iOS's `entries.group_id` and `entries.interledger_link_id`, if missing. */
 export async function addIosColumns(exec: Exec): Promise<void> {
@@ -92,6 +92,43 @@ export async function stageGroup(exec: Exec, groupId: string, entryIds: string[]
     `UPDATE entries SET group_id = ? WHERE id IN (${entryIds.map(() => '?').join(',')})`,
     [groupId, ...entryIds],
   );
+}
+
+/** Interledger halves that break iOS's shape rule (`Audit.swift`), one per
+ *  clause, so each clause has a row that only it catches. Ledger `l1` of the
+ *  scenario below. Returns the ids, which the audit must flag.
+ *
+ *  | id               | acct | plain | eqInter | eqOpen+eqAdj | clause      |
+ *  |------------------|------|-------|---------|--------------|-------------|
+ *  | il-bad-accounts  | 2    | 0     | 0       | 0            | acct != 1   |
+ *  | il-bad-plain     | 1    | 1     | 0       | 0            | plain > 0   |
+ *  | il-bad-fx        | 1    | 0     | 0       | 0            | eqInter != 1 (the leg is FX) |
+ *  | il-bad-two-il    | 1    | 0     | 2       | 0            | eqInter != 1 |
+ *  | il-bad-opening   | 1    | 0     | 1       | 1            | eqOpen+eqAdj > 0 |
+ *
+ *  il-bad-plain and il-bad-accounts also have eqInter = 0; il-bad-fx,
+ *  il-bad-two-il and il-bad-opening fail one clause each. */
+export async function stageMalformedInterledgerHalves(exec: Exec): Promise<string[]> {
+  const sys = await ensureSystemCategories(exec, 'l1');
+  const half = (id: string, date: string, legs: StagedLeg[]) => stageInterledgerHalf(exec, {
+    id, ledgerId: 'l1', date, time: '10:00', description: 'Travel · Travel Card', linkId: `link-${id}`, legs,
+  });
+  // An ordinary category leg where the interledger equity leg belongs.
+  await half('il-bad-plain', '2026-05-06', [{ accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 5 }]);
+  // Two account legs and no equity leg: a transfer wearing the wrong kind.
+  await half('il-bad-accounts', '2026-05-07', [{ accountId: 'a1', amount: -7 }, { accountId: 'a2', amount: 7 }]);
+  // The right shape against the wrong equity category (FX, which no other
+  // clause counts).
+  await half('il-bad-fx', '2026-05-08', [{ accountId: 'a1', amount: -6 }, { categoryId: sys.fx, amount: 6 }]);
+  // Two interledger equity legs.
+  await half('il-bad-two-il', '2026-05-09', [
+    { accountId: 'a1', amount: -8 }, { categoryId: 'il-cat-l1', amount: 4 }, { categoryId: 'il-cat-l1', amount: 4 },
+  ]);
+  // One interledger equity leg, plus an opening-balance leg.
+  await half('il-bad-opening', '2026-05-10', [
+    { accountId: 'a1', amount: -9 }, { categoryId: 'il-cat-l1', amount: 4 }, { categoryId: sys.opening, amount: 5 },
+  ]);
+  return ['il-bad-accounts', 'il-bad-fx', 'il-bad-opening', 'il-bad-plain', 'il-bad-two-il'];
 }
 
 /** Ids in the scenario below. */

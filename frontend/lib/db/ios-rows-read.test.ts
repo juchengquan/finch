@@ -7,7 +7,7 @@
 
 import { test, expect, describe } from 'bun:test';
 import { freshDb, seededDb } from './core/test-utils';
-import { stageIosRowsScenario, stageInterledgerHalf, IOS_ROWS } from './core/ios-shaped';
+import { stageIosRowsScenario, stageMalformedInterledgerHalves, IOS_ROWS } from './core/ios-shaped';
 import { projectState } from './state';
 import { listTransactions } from './queries/transactions';
 import { listTransfers } from './queries/transfers';
@@ -110,16 +110,17 @@ describe('the audit', () => {
     expect(await auditLedger(await iosDb())).toEqual([]);
   });
 
-  test('flags a malformed interledger half, as iOS does', async () => {
+  test('flags a malformed interledger half, as iOS does: one row per clause', async () => {
     const exec = await iosDb();
-    // An ordinary category leg where the interledger equity leg belongs.
-    await stageInterledgerHalf(exec, {
-      id: 'il-bad', ledgerId: 'l1', date: '2026-05-06', description: 'Travel · Travel Card', linkId: 'link-2',
-      legs: [{ accountId: 'a1', amount: -5 }, { categoryId: 'c1', amount: 5 }],
-    });
-    expect(await auditLedger(exec, 'l1')).toEqual([{
-      code: 'kind-shape', entryId: 'il-bad',
-      detail: 'kind=interledger but shape is acct=1 plain=1 eq=[0,0,0]',
-    }]);
+    const bad = await stageMalformedInterledgerHalves(exec);
+    const problems = await auditLedger(exec, 'l1');
+    expect(problems.map((p) => [p.code, p.entryId, p.detail]).sort()).toEqual([
+      ['kind-shape', 'il-bad-accounts', 'kind=interledger but shape is acct=2 plain=0 eq=[0,0,0]'],
+      ['kind-shape', 'il-bad-fx', 'kind=interledger but shape is acct=1 plain=0 eq=[0,0,1]'],
+      ['kind-shape', 'il-bad-opening', 'kind=interledger but shape is acct=1 plain=0 eq=[1,0,0]'],
+      ['kind-shape', 'il-bad-plain', 'kind=interledger but shape is acct=1 plain=1 eq=[0,0,0]'],
+      ['kind-shape', 'il-bad-two-il', 'kind=interledger but shape is acct=1 plain=0 eq=[0,0,0]'],
+    ]);
+    expect(bad).toEqual(problems.map((p) => String(p.entryId)).sort());
   });
 });

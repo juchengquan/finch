@@ -196,6 +196,12 @@ export const CASES: SelectorCase[] = [
     input: { tx: IOS_ROWS[2], condition: { field: 'kind', op: 'in', value: ['expense', 'income', 'transfer', 'refund', 'adjustment'] } } },
   { name: 'interledger-not-transfer', selector: 'evaluateCondition',
     input: { tx: IOS_ROWS[2], condition: { not: { field: 'kind', op: 'is', value: 'transfer' } } } },
+  // A stored condition naming 'interledger' (the builder can't) matches it the
+  // same way for `is` and `in`.
+  { name: 'interledger-is-interledger', selector: 'evaluateCondition',
+    input: { tx: IOS_ROWS[2], condition: { field: 'kind', op: 'is', value: 'interledger' } } },
+  { name: 'interledger-in-interledger', selector: 'evaluateCondition',
+    input: { tx: IOS_ROWS[2], condition: { field: 'kind', op: 'in', value: ['interledger'] } } },
   { name: 'grid-row-is-expense', selector: 'evaluateCondition',
     input: { tx: IOS_ROWS[5], condition: { field: 'kind', op: 'is', value: 'expense' } } },
 
