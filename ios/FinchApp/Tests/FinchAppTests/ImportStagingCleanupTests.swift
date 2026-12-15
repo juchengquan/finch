@@ -15,8 +15,11 @@ final class ImportStagingCleanupTests: XCTestCase {
             forResource: name, withExtension: "finch", subdirectory: "Fixtures/roundtrip")))
     }
 
+    /// This run's staging folders. Not the whole root: the test host's own launch
+    /// removes earlier runs' folders in the background, while these tests run.
     private func staged() -> Set<String> {
-        Set((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
+        Set(((try? FileManager.default.contentsOfDirectory(atPath: root.path)) ?? [])
+            .filter { $0.hasPrefix(FinchStore.stagingRun + "-") })
     }
 
     /// A folder `name` in the staging root with a file in it, as an earlier run left one.
@@ -97,6 +100,24 @@ final class ImportStagingCleanupTests: XCTestCase {
 
         XCTAssertTrue(FileManager.default.fileExists(atPath: other.path))
         XCTAssertTrue(FileManager.default.fileExists(atPath: FileManager.default.temporaryDirectory.path))
+    }
+
+    /// A database straight in the temporary folder: its folder is the temporary folder
+    /// itself, which holds the tests' live database (`finch-tests/`).
+    func test_aSwapFromTheTemporaryFolderItselfRemovesNothing() async throws {
+        let store = FinchStore()
+        try await store.loadPack(from: try fixture("sample"))
+        let tmp = FileManager.default.temporaryDirectory
+        XCTAssertTrue(FinchStore.dataDirectory.standardizedFileURL.path
+            .hasPrefix(tmp.standardizedFileURL.path), "the live test database is in the temporary folder")
+
+        XCTAssertThrowsError(try store.swapInAndProject(
+            stagedDB: tmp.appendingPathComponent("no-such-\(UUID().uuidString).sqlite3"),
+            stagedAttachments: nil, problems: []))
+
+        XCTAssertTrue(FileManager.default.fileExists(atPath: tmp.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: FinchStore.dataDirectory.path))
+        XCTAssertTrue(FileManager.default.fileExists(atPath: store.liveDBURL.path))
     }
 
     // MARK: - At launch
