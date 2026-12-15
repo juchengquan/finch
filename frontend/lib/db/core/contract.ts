@@ -6,7 +6,7 @@
 // the frozen list (which runs only while contract_version is NULL, §3.2).
 
 import { BASELINE_DDL, CONTRACT_STEPS, KNOWN_EXTRAS } from './contract.generated';
-import { buildShape, type Fingerprint, type KnownExtras, type ShapeSource } from './contract-shape';
+import { buildShape, buildShapeObjects, type Fingerprint, type KnownExtras, type ShapeObject, type ShapeSource } from './contract-shape';
 import { PAIRED_STEPS } from '../contract-steps';
 
 export const CONTRACT_KNOWN_EXTRAS: KnownExtras = KNOWN_EXTRAS;
@@ -28,4 +28,16 @@ export function shapeAt(v: string): Promise<Fingerprint> {
     shapes.set(v, shape);
   }
   return shape;
+}
+
+const shapeObjects = new Map<string, Promise<ShapeObject[]>>();
+
+/** Every object of shapeAt(v) with its CREATE statement, cached like shapeAt. */
+export function shapeObjectsAt(v: string): Promise<ShapeObject[]> {
+  let objs = shapeObjects.get(v);
+  if (!objs) {
+    objs = buildShapeObjects(CONTRACT_SOURCE, v);
+    shapeObjects.set(v, objs);
+  }
+  return objs;
 }

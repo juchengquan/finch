@@ -29,6 +29,20 @@ export async function fetchState(): Promise<ProjectedState> {
   return (await res.json()) as ProjectedState;
 }
 
+/** The one-time notice after finch recovered a ledger an older finch had opened
+ *  (Q12 a, b): the number of problems its check found. Null when there is none. */
+export async function fetchLedgerNotice(): Promise<{ problems: number } | null> {
+  const res = await apiFetch('ledger-notice', { cache: 'no-store' });
+  if (!res.ok) return null;
+  return ((await res.json()) as { notice: { problems: number } | null }).notice;
+}
+
+/** "Upgrade anyway" on a ledger finch is holding (Q12 c). Throws the server's error. */
+export async function upgradeAnyway(): Promise<void> {
+  const res = await apiFetch('upgrade-anyway', { method: 'POST' });
+  if (!res.ok) throw await responseError(res, `POST /api/upgrade-anyway ${res.status}`);
+}
+
 export async function mutate(action: string, args?: Record<string, unknown>): Promise<ProjectedState> {
   return (await mutateWithOutcome(action, args)).state;
 }

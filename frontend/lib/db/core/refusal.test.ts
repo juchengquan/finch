@@ -8,6 +8,8 @@ import {
   liveRefusal,
   importRefusal,
   type RefusalCode,
+  LOWERED_HELD_CODE,
+  loweredHeldEnglish,
 } from './refusal';
 import type { Probe } from './version-probe';
 
@@ -38,6 +40,30 @@ test('messages/en.json carries the same sentences, and zh-CN translates each', a
   for (const code of codes) {
     expect(at(en, code)).toBe(REFUSAL_ENGLISH[code]);
     expect(at(zh, code)).toContain('其中的内容未作任何更改。');
+  }
+});
+
+test("the held ledger's message is open question 12 (c), worded as the owner chose, in both languages", async () => {
+  const en = await messages('en');
+  const zh = await messages('zh-CN');
+  expect(at(en, LOWERED_HELD_CODE)).toBe(
+    'An older version of finch changed this ledger, and finch found {count, plural, one {# new problem} other {# new problems}}. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.',
+  );
+  expect(loweredHeldEnglish(2)).toBe(
+    'An older version of finch changed this ledger, and finch found 2 new problems. Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.',
+  );
+  expect(loweredHeldEnglish(1)).toContain('found 1 new problem.');
+  expect(String(at(zh, LOWERED_HELD_CODE))).toContain('{count}');
+  expect(String(at(en, LOWERED_HELD_CODE))).not.toMatch(/delete/i);
+  // Q12 (a), (b): the one-time notices.
+  expect(at(en, 'ledgerNotice.olderVersionClean')).toBe(
+    'An older version of finch opened this ledger. finch has checked it and found no problems.',
+  );
+  expect(at(en, 'ledgerNotice.olderVersionProblems')).toBe(
+    'An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Database.',
+  );
+  for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld']) {
+    expect(typeof at(zh, key)).toBe('string');
   }
 });
 

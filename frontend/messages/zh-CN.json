@@ -1642,7 +1642,10 @@
   },
   "ledgerNotice": {
     "hint": "你仍可以在“设置 › 账户”中导出它的副本、从备份恢复或导入文件。替换之前，finch 会先保留此账本的一份副本。",
-    "action": "打开“设置 › 账户”"
+    "action": "打开“设置 › 账户”",
+    "upgradeAnyway": "仍然升级",
+    "olderVersionClean": "旧版本的 finch 打开过这个账本。finch 已检查过，没有发现问题。",
+    "olderVersionProblems": "旧版本的 finch 打开过这个账本。finch 发现了 {count} 个问题：请到“设置 › 数据库”查看。"
   },
   "error": {
     "syncFailed": "无法保存此更改",
@@ -1741,7 +1744,11 @@
       "needsNewerApp": "此账本由更新版本的 finch 保存。请更新 finch 后再打开。其中的内容未作任何更改。",
       "unreadable": "finch 无法安全读取此账本，因此没有打开它。其中的内容未作任何更改。",
       "predatesDoubleEntry": "此账本来自早期版本的 finch，当前版本无法打开。其中的内容未作任何更改。",
-      "interruptedImport": "此账本的一次导入被中断，finch 无法确定哪些票据属于它，因此没有打开它。其中的内容未作任何更改。"
+      "interruptedImport": "此账本的一次导入被中断，finch 无法确定哪些票据属于它，因此没有打开它。其中的内容未作任何更改。",
+      "loweredHeld": "旧版本的 finch 修改过这个账本，finch 发现了 {count} 个新问题。你可以仍然升级（finch 会先保留一份副本）、恢复备份，或导出一份副本保存。"
+    },
+    "upgradeAnyway": {
+      "notHeld": "这个账本没有在等待升级。其中的内容未作任何更改。"
     },
     "ledgerBusy": "finch 正在处理此账本，请稍后再试。其中的内容未作任何更改。",
     "importRefused": {
