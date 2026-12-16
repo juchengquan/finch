@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { minorUnits, MINOR_UNIT_EXCEPTIONS } from './currency';
+import { halfMinorUnit, minorUnits, MINOR_UNIT_EXCEPTIONS } from './currency';
 import { fmtNative } from './data';
 
 describe('ISO 4217 minor units', () => {
@@ -27,6 +27,15 @@ describe('ISO 4217 minor units', () => {
       expect(digits === 0 || digits === 3).toBe(true);
       expect(code).toMatch(/^[A-Z]{3}$/);
     }
+  });
+});
+
+describe('halfMinorUnit', () => {
+  test('is half the smallest unit, and exactly 0.005 for two-decimal codes', () => {
+    expect(halfMinorUnit('JPY')).toBe(0.5);
+    expect(halfMinorUnit('USD')).toBe(0.005);
+    expect(halfMinorUnit('ZZZ')).toBe(0.005);
+    expect(halfMinorUnit('BHD')).toBe(0.0005);
   });
 });
 

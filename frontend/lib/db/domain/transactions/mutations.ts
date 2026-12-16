@@ -28,6 +28,7 @@ import {
 } from '../../core/entries';
 import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
 import { r2 } from '@/lib/round';
+import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
@@ -159,7 +160,7 @@ export const handlers = {
     const doPostAdjustment = args.postAdjustment === true;
 
     if (doPostAdjustment) {
-      const [acct] = await exec('SELECT ledger_id FROM accounts WHERE id = ?', [accountId]);
+      const [acct] = await exec('SELECT ledger_id, currency FROM accounts WHERE id = ?', [accountId]);
       if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
       const [sum] = await exec(
         `SELECT COALESCE(SUM(p.amount), 0) AS s
@@ -171,7 +172,10 @@ export const handlers = {
       );
       const cleared = r2(Number(sum.s));
       const delta = r2(statementBalance - cleared);
-      if (Math.abs(delta) >= 0.005) {
+      // The gap is in the account's currency, so it counts once it reaches half
+      // that currency's smallest unit (#758): a yen account carrying a sub-yen
+      // remainder from a converted purchase is not off its statement.
+      if (Math.abs(delta) >= halfMinorUnit(String(acct.currency))) {
         const adjResult = await postAdjustment(exec, {
           ledgerId: String(acct.ledger_id),
           accountId,
@@ -408,9 +412,16 @@ export const handlers = {
           if (splits.length === 1) {
             throw new I18nError('error.split.minTwo', {}, 'Splits require at least two rows');
           }
-          // Validate that splits sum matches the account leg magnitude.
+          // Validate that splits sum matches the account leg magnitude, to half
+          // the ledger base's smallest unit per split (#758) — the splits and
+          // the total are base amounts.
           const splitTotal = splits.reduce((acc, sp) => acc + Math.abs(sp.amount), 0);
-          if (splitTotal > 0 && Math.abs(splitTotal - totalBase) > 0.005 * splits.length) {
+          const [ledger] = await exec(
+            'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',
+            [entryId],
+          );
+          const tolerance = halfMinorUnit(String(ledger?.base_currency ?? 'USD'));
+          if (splitTotal > 0 && Math.abs(splitTotal - totalBase) > tolerance * splits.length) {
             throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
           }
           // Compute base ratio: if amounts in native currency, scale to base.

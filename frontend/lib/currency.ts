@@ -17,3 +17,12 @@ export const MINOR_UNIT_EXCEPTIONS: Record<string, number> = {
 export function minorUnits(currency: string): number {
   return MINOR_UNIT_EXCEPTIONS[currency] ?? 2;
 }
+
+/** Half the currency's smallest unit — 0.5 for JPY, 0.005 for USD, 0.0005 for
+ *  BHD: the most two figures in that currency can differ by and still be the
+ *  same amount once each is rounded to it. Mirror of FinchCore's
+ *  `Currencies.halfMinorUnit(for:)`; dividing by an exact power of ten gives
+ *  the same double on both sides, and 0.005 exactly for two-decimal codes. */
+export function halfMinorUnit(currency: string): number {
+  return 0.5 / 10 ** minorUnits(currency);
+}
