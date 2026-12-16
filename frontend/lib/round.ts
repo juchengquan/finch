@@ -8,3 +8,9 @@ export function r2(n: number): number {
   const v = Math.round(Math.abs(n) * 100) / 100;
   return n < 0 && v !== 0 ? -v : v;
 }
+
+/** Half the step `r2` rounds to. A figure the engine rounded with `r2` (every
+ *  converted amount) can be off by this much whatever its currency, so a
+ *  tolerance over converted figures never goes below it. Mirror of FinchCore's
+ *  `Entries.r2Tolerance`. */
+export const R2_TOLERANCE = 0.005;

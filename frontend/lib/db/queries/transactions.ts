@@ -21,7 +21,8 @@ import type {
   NewTxRow,
   TransactionPatch,
 } from '@/lib/db/domain/transactions/types';
-import { r2 } from '@/lib/round';
+import { r2, R2_TOLERANCE } from '@/lib/round';
+import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
@@ -369,26 +370,34 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     const [l] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [input.ledgerId]);
     const base = String(l?.base_currency ?? 'USD');
     let totalBase = 0;
+    let converted = false;
     for (const s of shares) {
       const [a] = await exec('SELECT currency FROM accounts WHERE id = ?', [s.accountId]);
       if (!a) throw new I18nError('error.notFound.account', {}, 'Account not found');
+      if (String(a.currency) !== base) converted = true;
       totalBase += (await convertToBase(exec, s.amount, String(a.currency), base, input.date)).amountBase;
     }
     // With no single account there is no account currency to default to, so an
     // omitted `currency` means the amount is already in the ledger base. The Add
     // sheet sends `currency` explicitly for a split.
-    const statedBase = (await convertToBase(exec, input.amount, input.currency ?? base, base, input.date)).amountBase;
-    // convertToBase rounds to 2dp, so totalBase and statedBase are each a sum of
-    // independently-rounded cents — a flat 0.005 demands EXACT cent equality across
-    // N+1 roundings (N shares + the stated total), which a valid split can miss by a
-    // cent (e.g. 10.01 + 19.59 EUR @ 1.087 rounds to 10.88 + 21.29 = 32.17, but the
-    // combined 29.60 EUR rounds to 32.18 — one cent apart, both correct). Scale the
-    // tolerance by the number of independent roundings involved.
-    if (Math.abs(totalBase - statedBase) >= 0.005 * (shares.length + 1)) {
+    const statedCurrency = input.currency ?? base;
+    if (statedCurrency !== base) converted = true;
+    const statedBase = (await convertToBase(exec, input.amount, statedCurrency, base, input.date)).amountBase;
+    // totalBase and statedBase are N+1 figures (N shares + the stated total), each
+    // allowed half the base currency's smallest unit (#758). A converted figure was
+    // rounded to the cent by convertToBase, so it can be a cent out however fine the
+    // currency (e.g. 10.01 + 19.59 EUR @ 1.087 rounds to 10.88 + 21.29 = 32.17, but
+    // the combined 29.60 EUR rounds to 32.18 — one cent apart, both correct): once
+    // anything was converted, a figure's allowance is never under half a cent.
+    const perFigure = converted
+      ? Math.max(halfMinorUnit(base), R2_TOLERANCE)
+      : halfMinorUnit(base);
+    if (Math.abs(totalBase - statedBase) >= perFigure * (shares.length + 1)) {
+      const digits = minorUnits(base);
       throw new I18nError(
         'error.split.accountsMismatch',
-        { total: totalBase.toFixed(2), amount: statedBase.toFixed(2) },
-        `The account amounts add up to ${totalBase.toFixed(2)}, not ${statedBase.toFixed(2)}`,
+        { total: totalBase.toFixed(digits), amount: statedBase.toFixed(digits) },
+        `The account amounts add up to ${totalBase.toFixed(digits)}, not ${statedBase.toFixed(digits)}`,
       );
     }
     const { entryId } = await postEntry(exec, {

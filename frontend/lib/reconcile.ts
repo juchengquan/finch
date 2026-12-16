@@ -7,6 +7,7 @@
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { r2 } from '@/lib/round';
+import { halfMinorUnit } from '@/lib/currency';
 
 export interface ReconcileState {
   /** Cleared (opening + ticked-confirmed) balance in account currency. */
@@ -19,7 +20,9 @@ export interface ReconcileState {
   clearedCount: number;
   /** Uncleared confirmed rows touching this account (the ticking work). */
   unclearedCount: number;
-  /** True when |difference| < 0.005 (penny tolerance, dodges float noise). */
+  /** True when |difference| is under half the account currency's smallest unit
+   *  (0.005 for dollars, 0.5 for yen) — the same line reconcileAccount draws
+   *  before it posts an adjustment (#758). */
   balanced: boolean;
 }
 
@@ -72,6 +75,6 @@ export function reconcileState(
     difference,
     clearedCount,
     unclearedCount,
-    balanced: Math.abs(difference) < 0.005,
+    balanced: Math.abs(difference) < halfMinorUnit(account.currency),
   };
 }
