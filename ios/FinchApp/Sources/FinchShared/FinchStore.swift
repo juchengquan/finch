@@ -158,6 +158,10 @@ public final class FinchStore: ObservableObject {
         /// The kept copy this pack was made from, if any: forcing it in spares it
         /// from the cap like a restore does (`UnopenedCopies.keep`).
         var sparingKeptCopy: String? = nil
+        /// What the pack holds (design §7.4): Force import's confirmation judges it
+        /// against the live ledger as it is then, and one confirmation covers both
+        /// warnings (`forceImportOverwriteVerdict`).
+        var packVec: LedgerTimeline.Vec = [:]
     }
     /// Published: the About screens offer Force import only while a pack is held.
     @Published var pendingRejected: PendingRejected?
