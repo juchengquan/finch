@@ -48,3 +48,15 @@ has the four columns, and is stamped (S2) with a new `instance_id` and
 - `history_unknown`: 1 only on a file that existed before this step. Read only
   when this file is the live side of an import's verdict; never copied, and
   never read from a pack.
+
+## Known limitation: two files on one timeline
+
+Decided on #887: documented, not mitigated (no host stamp). If a data folder is
+duplicated outside finch, two files carry the same `instance_id` and can
+diverge. That happens with an OS-level restore of a device backup (an iCloud or
+Finder backup of the iPhone, a Time Machine restore on the Mac), a copied
+`FINCH_DB_DIR`, a restored VM or container snapshot, or a second web server on
+a copy of the data. The verdict then compares their counts as one history and
+can say OK where edits would be lost. A lowered return on one of the copies
+widens it: it records the shared timeline at the sentinel, which claims all of
+it (design §7.1).

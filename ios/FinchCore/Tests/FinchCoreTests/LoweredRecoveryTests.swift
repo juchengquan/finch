@@ -53,6 +53,25 @@ final class LoweredRecoveryTests: XCTestCase {
         return q
     }
 
+    /// §2.6.2 step 0 with the timeline (§7.1): an older build's edits weren't counted, so
+    /// the return ends the timeline at the sentinel, once per visit; a later launch doesn't
+    /// end it again, and a second visit gets its own ending.
+    func test_aVisit_endsTheTimelineOnce_andASecondVisitEndsItAgain() throws {
+        let q = try visited()
+        let first = try XCTUnwrap(try meta(q)["instance_id"] as String?)
+        try Migrations.runAll(on: q)
+        guard case .state(let t1) = try q.read({ try LedgerTimeline.read($0) }) else { return XCTFail("no timeline") }
+        XCTAssertEqual(t1.lineage, [first: LedgerTimeline.sentinel])
+        XCTAssertNotEqual(t1.instanceId, first)
+        XCTAssertEqual(t1.changeCount, 0)
+        try Migrations.runAll(on: q)
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) }, .state(t1), "the next launch ends nothing")
+        try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = ?", arguments: [Schema.frozenVersion]) }
+        try Migrations.runAll(on: q)
+        guard case .state(let t2) = try q.read({ try LedgerTimeline.read($0) }) else { return XCTFail("no timeline") }
+        XCTAssertEqual(t2.lineage, [first: LedgerTimeline.sentinel, t1.instanceId: LedgerTimeline.sentinel])
+    }
+
     /// What an older build's DDL and code can leave behind (§2.6, §12.10).
     private static func oldBuildDamage(_ db: Database) throws {
         try db.execute(sql: """

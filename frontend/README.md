@@ -74,6 +74,8 @@ Amounts are stored in the active ledger's base currency. Use `useMoney()` to dis
 
 Every ledger records the oldest finch that can read it. Before the server opens its ledger, and before any import or restore, it checks that version and refuses a ledger it can't read correctly, without writing to it (`lib/db/core/version-probe.ts`; `plans/2026-12-15-contract-and-versions-design.md` §2). A refused live ledger isn't shown; it can still be exported as it is, and an import or restore replaces it only after keeping a copy, `finch-<stamp>.kept.finch.bak`, which backup retention never deletes. `/api/db-info`'s `readsUpTo` says which versions this build reads.
 
+An import or restore that would lose changes the file doesn't have asks first: the server answers `409 error.importOverwrite.*` and changes nothing until the same request comes back with `confirmOverwrite` (design §7). Only the user's own changes count: `/api/mutate` accepts `origin: 'ambient'` only for `generateDueScheduled`, which the page load sends.
+
 **Builds from before these checks can't refuse anything.** Don't deploy or run a build older than the newest one that has opened the ledger: an old build opens a newer ledger, can lower its recorded version, and can restore an old backup over newer data (design §2.6).
 
 A new ledger is created from the shared schema, `contract/schema.sql`. An existing one is upgraded only by contract steps (`contract/steps/`): the first, the baseline upgrade, gives a web ledger the layout an iOS ledger already has. To see what the upgrade does to a backup before trusting it, run it on a copy: `bun scripts/upgrade-copy.ts <backup>` prints the row counts before and after, the checks, and the time it took. It never writes to the file you give it.

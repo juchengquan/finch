@@ -121,6 +121,29 @@ async function visited(damage: (db: Database) => void = () => {}, opts: { lastAu
   return before;
 }
 
+const timeline = () =>
+  onFile((db) => db.prepare('SELECT instance_id AS i, change_count AS n, lineage AS l FROM db_metadata').get() as { i: string; n: number; l: string });
+
+describe("the timeline after an older build's visit (§2.6.2 step 0, §7.1)", () => {
+  test('is ended once per visit: not again at the next launch, and again at a second visit', async () => {
+    await visited();
+    const first = timeline().i;
+    await getServerDb();
+    await closeLive();
+    const t1 = timeline();
+    expect(JSON.parse(t1.l)).toEqual({ [first]: 2 ** 53 });
+    expect(t1.i).not.toBe(first);
+    expect(Number(t1.n)).toBe(0);
+    await getServerDb();
+    await closeLive();
+    expect(timeline()).toEqual(t1);
+    onFile((db) => db.exec(`UPDATE db_metadata SET schema_version = '${FROZEN_VERSION}'`));
+    await getServerDb();
+    await closeLive();
+    expect(JSON.parse(timeline().l)).toEqual({ [first]: 2 ** 53, [t1.i]: 2 ** 53 });
+  });
+});
+
 /** What an older web build's DDL and code can leave behind (§2.6, §12.10). */
 const OLD_BUILD_DAMAGE = (db: Database) => {
   // A trigger a later step renamed, brought back: it would count every posting twice.
