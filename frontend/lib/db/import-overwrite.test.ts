@@ -144,6 +144,39 @@ describe('a pack that lacks changes the ledger has', () => {
   });
 });
 
+describe('the routes', () => {
+  test('/api/import answers 409 with the code and count, and imports once confirmOverwrite=true is sent', async () => {
+    await getServerDb();
+    const { bytes } = await exportPackBytes();
+    await edit(2);
+    const { POST } = await import('@/app/api/import/route');
+    const send = (confirm: boolean) => {
+      const form = new FormData();
+      form.append('file', new File([Buffer.from(bytes)], 'backup.finch'));
+      if (confirm) form.append('confirmOverwrite', 'true');
+      return POST(new Request('http://localhost/api/import', { method: 'POST', body: form }));
+    };
+    const refused = await send(false);
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: unknown }).error).toMatchObject({ code: 'error.importOverwrite.changes', params: { count: 2 } });
+    expect((await send(true)).status).toBe(200);
+  });
+
+  test('/api/restore-backup answers 409, and restores once confirmOverwrite: true is sent', async () => {
+    await getServerDb();
+    const { path: p } = await autoBackup({ force: true });
+    await edit(1);
+    const { POST } = await import('@/app/api/restore-backup/route');
+    const send = (body: Record<string, unknown>) =>
+      POST(new Request('http://localhost/api/restore-backup', { method: 'POST', body: JSON.stringify(body) }));
+    const refused = await send({ name: path.basename(p) });
+    expect(refused.status).toBe(409);
+    expect(((await refused.json()) as { error: unknown }).error).toMatchObject({ code: 'error.importOverwrite.changes', params: { count: 1 } });
+    expect((await send({ name: path.basename(p), confirmOverwrite: 'yes' })).status).toBe(409);
+    expect((await send({ name: path.basename(p), confirmOverwrite: true })).status).toBe(200);
+  });
+});
+
 describe('no warning', () => {
   test('a ledger with no changes takes any import (Examples A, F)', async () => {
     await getServerDb();
