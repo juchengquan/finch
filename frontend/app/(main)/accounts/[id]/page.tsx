@@ -48,6 +48,7 @@ import { AccountForecast } from '@/components/account-forecast';
 import { ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
+import { isLockedTx } from '@/lib/locked-tx';
 
 export default function AccountDetailPage() {
   const { catById } = useLookups();
@@ -579,12 +580,16 @@ export default function AccountDetailPage() {
                     >
                       <Check size={14} strokeWidth={2} />
                     </Button>
-                    <Button
-                      size="icon" variant="ghost" className="size-8" aria-label={t('pending.voidAria', { merchant: tx.merchant })}
-                      onClick={() => { cancelPending(tx.id); toast(t('pending.voidedToast', { merchant: tx.merchant })); }}
-                    >
-                      <X size={14} />
-                    </Button>
+                    {/* Voiding deletes the row, which the server refuses on one
+                      * made on iPhone or Mac (#918). */}
+                    {!isLockedTx(tx) && (
+                      <Button
+                        size="icon" variant="ghost" className="size-8" aria-label={t('pending.voidAria', { merchant: tx.merchant })}
+                        onClick={() => { cancelPending(tx.id); toast(t('pending.voidedToast', { merchant: tx.merchant })); }}
+                      >
+                        <X size={14} />
+                      </Button>
+                    )}
                   </div>
                 </div>
               );
