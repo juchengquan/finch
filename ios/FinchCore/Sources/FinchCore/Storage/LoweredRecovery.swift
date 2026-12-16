@@ -8,7 +8,8 @@ import GRDB
 /// A ledger is `lowered` when an older build has re-stamped its `schema_version` below its
 /// `contract_version` (a fresh visit), or when a recovery from one isn't finished
 /// (`db_metadata.lowered_pending = 1`). For the live ledger, `Migrations.runAll` runs:
-///   0. a fresh visit is acknowledged once: the mirror restored, `lowered_pending` set;
+///   0. a fresh visit is acknowledged once: the timeline ended (§7.1), the mirror restored,
+///      `lowered_pending` set;
 ///   1. re-converge to `shapeAt(contract_version)`: triggers and indexes the shape doesn't
 ///      have are dropped (known extras aside), ones whose SQL differs are made again, what's
 ///      missing is made, and no table is ever dropped (one with rows is a
@@ -218,15 +219,17 @@ public enum LoweredRecovery {
     /// §2.6.2 for the live ledger, before first paint. `steps` is what this build runs.
     public static func recoverLive(_ queue: DatabaseQueue, steps: [ContractStep] = ContractSteps.all,
                                    paired: [String: ContractPairedStep] = ContractPairedSteps.registry,
-                                   now: String) throws -> Live {
+                                   now: String, instanceId: String = UUID().uuidString.lowercased()) throws -> Live {
         let buildVersion = steps.last?.version ?? Schema.version
         let st = try queue.read { try state($0) }
         guard st.lowered, let cv = st.contract else { return .none }
         // The skip case: this build can't build that shape. Write nothing.
         if cv > buildVersion { return .tooNew(contractVersion: cv) }
-        // 0. Acknowledge a fresh visit, once.
+        // 0. Acknowledge a fresh visit, once. The older build's edits weren't counted, so the
+        //    timeline ends (§7.1): only a pack made from this file after its return holds it.
         if st.freshVisit {
             try queue.write {
+                try Timeline.end($0, newInstanceId: instanceId)
                 try $0.execute(sql: "UPDATE db_metadata SET schema_version = contract_version, lowered_pending = 1 WHERE id = 1")
             }
         }
@@ -241,7 +244,7 @@ public enum LoweredRecovery {
         if steps.contains(where: { $0.version > cv }) && !newProblems.isEmpty {
             return .held(newProblems: newProblems, problemCount: problems.count)
         }
-        let applied = try ContractRunner.run(on: queue, steps: steps, now: now, instanceId: UUID().uuidString, paired: paired)
+        let applied = try ContractRunner.run(on: queue, steps: steps, now: now, instanceId: instanceId, paired: paired)
         try finish(queue, now: now, problems: problems)
         return .recovered(problemCount: problems.count, applied: applied)
     }

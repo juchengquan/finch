@@ -5,8 +5,8 @@
 // A ledger is `lowered` when an older build has re-stamped its schema_version
 // below its contract_version (a fresh visit), or when a recovery from one isn't
 // finished (db_metadata.lowered_pending = 1). For a live ledger:
-//   0. a fresh visit is acknowledged once: the mirror is restored and
-//      lowered_pending set (ending the timeline waits for step 6's columns);
+//   0. a fresh visit is acknowledged once: the timeline is ended (§7.1), the
+//      mirror restored and lowered_pending set;
 //   1. re-converge to shapeAt(contract_version): drop triggers and indexes the
 //      shape doesn't have (known extras aside), recreate the ones whose SQL
 //      differs, create what's missing, never drop a table (a non-empty one the
@@ -29,6 +29,7 @@ import { canonicalJson, rederive } from './contract-dump';
 import { fromMetadata } from './version-probe';
 import { CONTRACT_SOURCE, shapeAt, shapeObjectsAt } from './contract';
 import { auditLedger, type AuditProblem } from './entries';
+import { endTimeline } from './timeline';
 
 /** One problem as the recovery counts it: the full audit's, which includes the
  *  tables an older build brought back (brought-back.ts). */
@@ -245,10 +246,13 @@ export async function recoverLiveLedger(db: SqliteDriver, o: RecoveryOptions): P
   const exec = execFor(db);
 
   // 0. Acknowledge a fresh visit, once: from here on freshVisit is false, so a
-  //    later launch never repeats it; a new visit lowers the mirror again.
+  //    later launch never repeats it; a new visit lowers the mirror again. The
+  //    older build's edits weren't counted, so the timeline ends (§7.1): only a
+  //    pack made from this file after its return holds it.
   if (state.freshVisit) {
     await exec('BEGIN IMMEDIATE');
     try {
+      await endTimeline(exec, o.instanceId);
       await exec('UPDATE db_metadata SET schema_version = contract_version, lowered_pending = 1 WHERE id = 1');
       await exec('COMMIT');
     } catch (e) {

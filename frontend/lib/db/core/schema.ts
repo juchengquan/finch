@@ -14,6 +14,7 @@ import { repairQuarterlyStartDays } from './repair-quarterly-start-day';
 import { nowIso } from '../domain/_shared/clock';
 import { SCHEMA_VERSION, FROZEN_VERSION, MIN_READER_VERSION, CONTRACT_SCHEMA_DDL, BASELINE_DDL } from './contract.generated';
 import { readContractVersion } from './contract-runner';
+import { randomUUID } from 'node:crypto';
 
 // Receipt attachments for the double-entry entries layer (PR B). Same
 // pointer-only design as transaction_attachments (RECEIPT_PHOTOS_PLAN §2),
@@ -498,18 +499,22 @@ async function ensureMetadataRow(exec: ExecFn, schemaVersion: string): Promise<v
 const RAISE_SCHEMA_VERSION = `UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), ?) WHERE id = 1`;
 
 /** S2 (design §3.1): a brand-new ledger is stamped with this build's versions,
- *  all three. Its `contract_version` keeps the frozen list off it for good. */
+ *  all three. Its `contract_version` keeps the frozen list off it for good. It
+ *  starts its own timeline (§7.1): a new instance_id, nothing counted, and no
+ *  history to warn about. */
 async function stampFresh(exec: ExecFn): Promise<void> {
   const now = nowIso();
   await exec(
-    `INSERT INTO db_metadata (id, app_name, schema_version, contract_version, min_reader_version, app_version, created_at, updated_at)
-     VALUES (1, ?, ?, ?, ?, ?, ?, ?)
+    `INSERT INTO db_metadata (id, app_name, schema_version, contract_version, min_reader_version, app_version, created_at, updated_at,
+                              instance_id, change_count, lineage, history_unknown)
+     VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, 0, '{}', 0)
      ON CONFLICT(id) DO UPDATE SET
        schema_version     = MAX(COALESCE(schema_version, ''), excluded.schema_version),
        contract_version   = MAX(COALESCE(contract_version, ''), excluded.contract_version),
        min_reader_version = MAX(COALESCE(min_reader_version, ''), excluded.min_reader_version),
+       instance_id        = CASE WHEN instance_id = '' THEN excluded.instance_id ELSE instance_id END,
        app_version = excluded.app_version, updated_at = excluded.updated_at`,
-    [APP_NAME, SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION, appVersion(), now, now],
+    [APP_NAME, SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION, appVersion(), now, now, randomUUID()],
   );
 }
 

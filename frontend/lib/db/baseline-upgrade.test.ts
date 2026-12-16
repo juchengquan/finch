@@ -246,6 +246,12 @@ describe('every era through the whole open path', () => {
       } finally {
         r.close();
       }
+      // The open path starts the ledger on a timeline of its own (§7.1); the
+      // harness's dump has its fixed id there.
+      const id = String((allOnce(c, 'SELECT instance_id AS i FROM db_metadata')[0] as { i: string }).i);
+      expect(id).toMatch(/^[0-9a-f-]{36}$/i);
+      expect(id).not.toBe(HARNESS_INSTANCE_ID);
+      c.prepare('UPDATE db_metadata SET instance_id = ?').run(HARNESS_INSTANCE_ID);
       if (contractDump(c) !== (await fs.readFile(afterDumpFile(era, 'web-post-frozen'), 'utf8'))) {
         throw new Error(`${era}: the open path's result differs from ${era}.web-post-frozen.after.dump`);
       }

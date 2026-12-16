@@ -102,13 +102,13 @@ final class LoweredRecoveryTests: XCTestCase {
         XCTAssertEqual(try rows(q), before, "every row as it was, the stale ones re-derived")
         XCTAssertEqual(try names(q, ["tr_post_balance_old", "idx_old_build"]), [])
         try q.read { db in
-            XCTAssertEqual(ContractShape.check(try ContractShape.fingerprint(db), against: try ContractShape.shapeAt(b)).differences, [])
+            XCTAssertEqual(ContractShape.check(try ContractShape.fingerprint(db), against: try ContractShape.shapeAt(Schema.version)).differences, [])
         }
         let m = try meta(q)
-        XCTAssertEqual([m["schema_version"], m["contract_version"]] as [String?], [b, b])
+        XCTAssertEqual([m["schema_version"], m["contract_version"]] as [String?], [Schema.version, Schema.version])
         XCTAssertEqual(m["lowered_pending"] as Int?, 0)
         let record = try XCTUnwrap(try JSONSerialization.jsonObject(with: Data((m["last_audit"] as String).utf8)) as? [String: Any])
-        XCTAssertEqual(record["contract_version"] as? String, b)
+        XCTAssertEqual(record["contract_version"] as? String, Schema.version)
         XCTAssertEqual(record["keys"] as? [String], [])
         // A second launch has nothing to recover.
         XCTAssertEqual(try Migrations.runAll(on: q).recovery, LoweredRecovery.Live.none)
@@ -192,7 +192,7 @@ final class LoweredRecoveryTests: XCTestCase {
             XCTAssertEqual(newProblems.map(\.key), ["unsealed:e1"])
             XCTAssertEqual(count, 1)
             let m = try meta(q)
-            XCTAssertEqual([m["schema_version"], m["contract_version"]] as [String?], [b, b])
+            XCTAssertEqual([m["schema_version"], m["contract_version"]] as [String?], [Schema.version, Schema.version])
             XCTAssertEqual(m["lowered_pending"] as Int?, 1)
             XCTAssertEqual(try q.read { try LoweredRecovery.lastAuditKeys($0) }, [], "a hold records nothing")
             XCTAssertEqual(try names(q, ["tr_post_balance_old", "idx_old_build", "idx_waiting_test"]), [])
@@ -217,7 +217,7 @@ final class LoweredRecoveryTests: XCTestCase {
         guard case .held = try Migrations.runAll(on: q, steps: withWaiting).recovery else { return XCTFail("not held") }
         try q.write { try $0.execute(sql: "UPDATE db_metadata SET schema_version = ?", arguments: [Schema.frozenVersion]) }
         guard case .held = try Migrations.runAll(on: q, steps: withWaiting).recovery else { return XCTFail("not held") }
-        XCTAssertEqual(try meta(q)["schema_version"], b)
+        XCTAssertEqual(try meta(q)["schema_version"], Schema.version)
     }
 
     // MARK: - The skip case (Example 4b, Q12 d)
@@ -275,7 +275,9 @@ final class LoweredRecoveryTests: XCTestCase {
         try ContractRunner.run(on: q, now: ContractShape.harnessNow, instanceId: ContractShape.harnessInstanceId,
                                appVersion: "contract-harness", upTo: b)
         try q.writeWithoutTransaction { try $0.execute(sql: try ContractFixtures.text("fixtures/lowered/visit.sql")) }
-        guard case .recovered = try LoweredRecovery.recoverLive(q, now: ContractShape.harnessNow) else { return XCTFail("not recovered") }
+        guard case .recovered = try LoweredRecovery.recoverLive(q, now: ContractShape.harnessNow,
+                                                                instanceId: ContractShape.harnessInstanceId)
+        else { return XCTFail("not recovered") }
         let want = try ContractFixtures.text("fixtures/lowered/visit.after.dump")
         XCTAssertTrue(try q.read { try ContractDump.dump($0) } == want, "the recovery differs from the web's visit.after.dump")
     }
