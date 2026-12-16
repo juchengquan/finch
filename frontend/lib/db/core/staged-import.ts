@@ -62,9 +62,9 @@ export interface StagedImport {
 
 /**
  * Check and upgrade the staged file in place. Returns its metadata and what it
- * holds (StagedImport) when every
- * check passes; throws (an ImportRefusedError for what the version probe
- * refuses, an Error with the reason otherwise) when one fails. In order:
+ * holds (StagedImport) when every check passes; throws (an ImportRefusedError
+ * for what the version probe refuses, an Error with the reason otherwise) when
+ * one fails. In order:
  *   - a SQLite header (an empty file goes on, for the probe to call it no ledger)
  *   - probe(import) and admit, against the manifest's claim when there is one
  *   - app_name, and the recorded checksum, before any change to the file;
