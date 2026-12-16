@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { openDb, execFor, type SqliteDriver } from './driver';
+import { openDb, execFor, allOnce, type SqliteDriver } from './driver';
 import type { Exec } from './repo';
 import {
   SENTINEL,
@@ -57,7 +57,7 @@ async function file(kind: 'new' | 'existing' | 'bare'): Promise<SqliteDriver> {
 /** A copy of a file's row: an export (the pack's database is the live file's clone). */
 async function copyOf(src: SqliteDriver): Promise<SqliteDriver> {
   const db = await file('new');
-  const row = src.prepare('SELECT instance_id, change_count, lineage, history_unknown FROM db_metadata').get() as Record<string, unknown>;
+  const row = allOnce(src, 'SELECT instance_id, change_count, lineage, history_unknown FROM db_metadata')[0];
   db.prepare('UPDATE db_metadata SET instance_id = ?, change_count = ?, lineage = ?, history_unknown = ?').run(
     row.instance_id as string, row.change_count as number, row.lineage as string, row.history_unknown as number,
   );
@@ -188,7 +188,7 @@ describe('ending and renewing a timeline', () => {
     await endTimeline(exec, 'next');
     const after = await readTimeline(exec);
     expect(after).toEqual({ instanceId: 'next', changeCount: 0, lineage: { [before.instanceId]: SENTINEL }, historyUnknown: false });
-    expect(db.prepare('SELECT lineage FROM db_metadata').get()).toEqual({ lineage: `{"${before.instanceId}":9007199254740992}` });
+    expect(allOnce(db, 'SELECT lineage FROM db_metadata')[0]).toEqual({ lineage: `{"${before.instanceId}":9007199254740992}` });
   });
 
   test('an ended timeline stays at the sentinel when it was already there (no lowering)', async () => {
@@ -205,6 +205,6 @@ describe('ending and renewing a timeline', () => {
     const exec = execFor(db);
     await startImportedTimeline(exec, 'fresh-id', { b: 2, a: 1 });
     expect(await readTimeline(exec)).toEqual({ instanceId: 'fresh-id', changeCount: 0, lineage: { a: 1, b: 2 }, historyUnknown: false });
-    expect(db.prepare('SELECT lineage FROM db_metadata').get()).toEqual({ lineage: '{"a":1,"b":2}' });
+    expect(allOnce(db, 'SELECT lineage FROM db_metadata')[0]).toEqual({ lineage: '{"a":1,"b":2}' });
   });
 });

@@ -4,12 +4,18 @@
 // by action name.
 //
 // Wire contract:
-//   applyMutation(exec, action, args): Promise<MutationOutcome>
+//   applyMutation(exec, action, args, { origin }): Promise<MutationOutcome>
 // The outcome carries how many locked rows a bulk action skipped (#864).
+//
+// The origin (plans/2026-12-15-contract-and-versions-design.md §7.2) says who
+// asked: the user (the default), or the app itself ('ambient'), which only
+// AMBIENT_CAPABLE actions may be. A user action that changed rows adds one to
+// the ledger's change_count, which the overwrite warning reads.
 
 import type { Exec } from './core/repo';
 import type { Args, ActionName } from './domain/_args';
 import { I18nError } from '@/lib/i18n-error';
+import { countingUserChange } from './core/timeline';
 import {
   assertEntryUnlocked,
   assertLedgerDeletable,
@@ -67,10 +73,21 @@ const LOCK_GUARDS: Partial<Record<ActionName, (exec: Exec, args: Record<string, 
   changeLedgerBase: (exec, args) => assertLedgerRebaseable(exec, String(args.ledgerId)),
 };
 
+/** Who asked for an action: the user, or the app on its own (§7.2). */
+export type Origin = 'user' | 'ambient';
+
+/** The actions the app runs on its own, which may say so. The web has no rate
+ *  updater, so only the page-load generator is here. Anything else marked
+ *  ambient is refused: a client can't hide a user's change from the warning. */
+export const AMBIENT_CAPABLE: readonly ActionName[] = ['generateDueScheduled'];
+
+export const isAmbientCapable = (action: string): boolean => (AMBIENT_CAPABLE as readonly string[]).includes(action);
+
 export async function applyMutation(
   exec: Exec,
   action: string,
   args: Record<string, unknown>,
+  opts: { origin?: Origin } = {},
 ): Promise<MutationOutcome> {
   // Own keys only: `{"action":"constructor"}` used to find Object.prototype's
   // constructor and "succeed".
@@ -78,8 +95,15 @@ export async function applyMutation(
   if (!handler) {
     throw new I18nError('error.unknownAction', { action }, `Unknown action "${action}"`);
   }
+  const origin = opts.origin ?? 'user';
+  if (origin === 'ambient' && !isAmbientCapable(action)) {
+    throw new Error(`"${action}" is a user action and can't be marked ambient`);
+  }
   const guard = LOCK_GUARDS[action as ActionName];
   if (guard) await guard(exec, args);
-  const outcome = await handler(exec, args as never);
+  // The handler alone is measured: not the guard (it only reads), and not the
+  // rollover and updated_at stamp withWrite runs after it.
+  const run = (): Promise<void | MutationOutcome> => handler(exec, args as never);
+  const outcome = origin === 'user' ? await countingUserChange(exec, run) : await run();
   return { skippedLocked: outcome?.skippedLocked ?? 0 };
 }

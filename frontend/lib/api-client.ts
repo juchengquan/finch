@@ -7,6 +7,7 @@ import type { DbInfoResponse } from '@/app/api/db-info/route';
 import { BASE_PATH } from '@/lib/base-path';
 import { API_REQUEST_HEADER } from '@/lib/api-guard';
 import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
+import { mutateBody, type MutateOptions } from '@/lib/mutate-body';
 
 function api(path: string) {
   return `${BASE_PATH}/api/${path}`;
@@ -43,19 +44,20 @@ export async function upgradeAnyway(): Promise<void> {
   if (!res.ok) throw await responseError(res, `POST /api/upgrade-anyway ${res.status}`);
 }
 
-export async function mutate(action: string, args?: Record<string, unknown>): Promise<ProjectedState> {
-  return (await mutateWithOutcome(action, args)).state;
+export async function mutate(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<ProjectedState> {
+  return (await mutateWithOutcome(action, args, opts)).state;
 }
 
 /** `mutate`, plus how many locked rows the server skipped. */
 export async function mutateWithOutcome(
   action: string,
   args?: Record<string, unknown>,
+  opts?: MutateOptions,
 ): Promise<{ state: ProjectedState; skippedLocked: number }> {
   const res = await apiFetch('mutate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action, args }),
+    body: mutateBody(action, args, opts),
   });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);

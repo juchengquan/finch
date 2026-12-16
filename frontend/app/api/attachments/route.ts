@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import { withWrite } from '@/lib/db/core/server';
+import { countingUserChange } from '@/lib/db/core/timeline';
 import {
   insertAttachment,
   countAttachmentsForTransaction,
@@ -79,7 +80,9 @@ export async function POST(req: Request) {
     // Validation ladder #3: the rest needs DB access (does the txn exist?
     // are we under the per-tx cap?). Bundle with the insert in withWrite so
     // a failure here triggers ROLLBACK and the file write below never runs.
-    const state = await withWrite(async (exec) => {
+    // Adding a receipt is the user's change, counted for the overwrite warning
+    // like any action (design §7.2); it doesn't go through applyMutation.
+    const state = await withWrite((exec) => countingUserChange(exec, async () => {
       // Resolve the client's transactionId (account-posting id or entry id)
       // to the owning entry + ledger. The legacy `transactions` table is gone;
       // resolveAttachmentTarget looks up postings → entries (§4.2).
@@ -137,7 +140,7 @@ export async function POST(req: Request) {
         await unlink(absPath).catch(() => {});
         throw err;
       }
-    });
+    }));
 
     return NextResponse.json(state);
   } catch (err) {
