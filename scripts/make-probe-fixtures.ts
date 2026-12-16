@@ -2,15 +2,23 @@
 // both engines classify (plans/2026-12-15-contract-and-versions-design.md
 // §2.1, §11 item 2).
 //
-// Each file is today's web SCHEMA with its db_metadata row set to one case:
-// a file at FROZEN_VERSION, one past it, a lowered one, one from before
+// Each file is the contract's baseline (contract/baseline.sql: the shape every
+// ledger had before the baseline upgrade) with its db_metadata row set to one
+// case: a file at FROZEN_VERSION, one too new for any build (TOO_NEW), a
+// lowered one, one from before
 // double-entry, a malformed version, an inconsistent contract file, a file
 // with no metadata row, and a hot journal (a write killed mid-transaction,
 // with its pages spilled into the main file). Two packs: one whose database
 // is empty, and a format "2" pack whose manifest names a newer reader.
 //
 // What each one must classify as is NOT written here: it is the hand-kept
-// `expected.json` beside them, which both engines' tests compare against.
+// `expected.json` beside them, which both engines' tests compare against. Its
+// answers hold for every reader from FROZEN_VERSION up to TOO_NEW, so they
+// stay true as contract steps raise SCHEMA_VERSION.
+//
+// Rerunning rewrites every file, including the hot journal (random). The
+// baseline upgrade regenerated only the three that are too new (too-new,
+// newer-admitting-floor, format-2.finch) and kept the rest as committed.
 //
 // Not part of export-fixtures.ts: these aren't parity output, and the hot
 // journal can't be reproduced byte for byte (its header carries a random
@@ -22,14 +30,18 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Database } from 'bun:sqlite';
-import { SCHEMA, FROZEN_VERSION } from '@/lib/db/core/schema';
+import { FROZEN_VERSION } from '@/lib/db/core/schema';
+import { BASELINE_DDL } from '@/lib/db/core/contract.generated';
 import { buildPack } from '@/lib/db/core/pack';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 export const PROBE_FIXTURES = path.join(REPO_ROOT, 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
 
-/** One second past FROZEN_VERSION: the smallest version this build can't read. */
+/** One second past FROZEN_VERSION: a version for the malformed and lowered cases,
+ *  whose answers don't depend on the reader. */
 const FROZEN_PLUS_ONE = '2026-10-19T00:00:01Z';
+/** A version no build reads: what "saved by a newer finch" means in these fixtures. */
+const TOO_NEW = '2999-01-01T00:00:00Z';
 const PINNED = '2026-12-15T00:00:00Z';
 
 interface Meta {
@@ -40,13 +52,13 @@ interface Meta {
   noRow?: boolean;
 }
 
-/** Today's SCHEMA in a small file (512-byte pages), with its metadata row. */
+/** The baseline in a small file (512-byte pages), with its metadata row. */
 function writeLedger(file: string, meta: Meta, shape?: (db: Database) => void): void {
   const db = new Database(file);
   try {
     db.exec('PRAGMA page_size = 512');
     db.exec('PRAGMA journal_mode = DELETE');
-    db.exec(SCHEMA);
+    db.exec(BASELINE_DDL);
     shape?.(db);
     if (meta.contract) {
       db.exec('ALTER TABLE db_metadata ADD COLUMN contract_version TEXT');
@@ -128,15 +140,15 @@ async function main(): Promise<void> {
   }
 
   writeLedger(at('frozen.sqlite3'), {});
-  writeLedger(at('frozen-plus-one.sqlite3'), {
-    schema: FROZEN_PLUS_ONE,
-    contract: { contract: FROZEN_PLUS_ONE, minReader: FROZEN_PLUS_ONE },
+  writeLedger(at('too-new.sqlite3'), {
+    schema: TOO_NEW,
+    contract: { contract: TOO_NEW, minReader: TOO_NEW },
   });
   // Stamped by a newer finch whose step declared a floor this build meets
   // (design §3.3, Example 1b): above this build, and still admitted.
   writeLedger(at('newer-admitting-floor.sqlite3'), {
-    schema: FROZEN_PLUS_ONE,
-    contract: { contract: FROZEN_PLUS_ONE, minReader: FROZEN_VERSION },
+    schema: TOO_NEW,
+    contract: { contract: TOO_NEW, minReader: FROZEN_VERSION },
   });
   // An older build wrote it after a newer one: the mirror is back at
   // FROZEN_VERSION, but the floor (min_reader_version) still admits it.
@@ -187,7 +199,7 @@ async function main(): Promise<void> {
   const two = await buildPack({
     dbBytes: new Uint8Array(await fs.readFile(at('frozen.sqlite3'))),
     attachmentFiles: [],
-    meta: { ...meta, minReaderVersion: FROZEN_PLUS_ONE, packFormatVersion: '2' },
+    meta: { ...meta, minReaderVersion: TOO_NEW, packFormatVersion: '2' },
     entryDate,
   });
   await fs.writeFile(at('format-2.finch'), two.bytes);

@@ -3,8 +3,7 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, runOnce, type SqliteDriver } from './driver';
-import { applySchema, migrate } from './schema';
-import { seedDatabase } from './seed';
+import { upgradeLedger } from './upgrade';
 import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
@@ -171,17 +170,16 @@ async function open(): Promise<ServerDb> {
   const driver = await openDb(full);
   applyPragmaBootstrap(driver);
   const exec = execFor(driver);
-
-  if (isFresh) {
-    await applySchema(exec);
-    await seedDatabase(exec);
-    await migrate(exec, { fresh: true });
-  } else {
-    // migrate replays the ordered schema changes the version stamp says are due,
-    // and only then applies the canonical SCHEMA (its CREATE … IF NOT EXISTS
-    // statements pick up objects added since the file was last opened). Never
-    // the SCHEMA first: see migrate().
-    await migrate(exec, { fresh: false });
+  try {
+    // A new ledger comes from the contract's DDL; an existing one through the
+    // frozen list (only before any contract step) and then the contract steps.
+    // The canonical SCHEMA never runs on an existing file (design §4.4).
+    await upgradeLedger(driver, { fresh: isFresh });
+  } catch (err) {
+    // A failed step rolled back and left the file at its last completed step;
+    // the connection goes, and the next call tries again.
+    driver.close();
+    throw err;
   }
 
   return { exec, driver, file: full };

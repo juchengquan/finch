@@ -1,47 +1,16 @@
-// The web keeps its own canonical SCHEMA until the baseline upgrade, when it
-// starts building from the contract (plans/2026-12-15-contract-and-versions-design.md
-// §4.1, §11 item 3). Until then this guard holds the two to the same shape:
-// a fresh web file and a fresh contract file may differ ONLY by what iOS has
-// and the web doesn't write yet. Any other drift in schema.ts or
-// entries-schema.ts fails here.
+// The web creates a new ledger from the contract's DDL, the same text FinchCore
+// uses (plans/2026-12-15-contract-and-versions-design.md §4.4, §11 item 5: "the
+// web builds from the contract"). Before the baseline upgrade the web kept its
+// own SCHEMA under an allowlist; that copy is gone, so this guard now holds the
+// web's fresh ledger to the contract exactly, and keeps the drift cases that
+// prove the fingerprint sees what a column's pragma rows don't.
 import { describe, expect, test } from 'bun:test';
 import { SCHEMA } from './schema';
-import { CONTRACT_SCHEMA_DDL } from './contract.generated';
-import { fingerprintLines, fingerprintOfDdl } from './contract-shape';
-import { hexUtf8 } from './contract-sql';
-
-/** What the contract has that the web's SCHEMA doesn't, and nothing else. */
-const ALLOWLIST = [
-  { kind: 'column', table: 'entries', column: 'group_id' },
-  { kind: 'column', table: 'entries', column: 'interledger_link_id' },
-  { kind: 'column', table: 'scheduled_templates', column: 'start_time' },
-  { kind: 'check', table: 'entries', column: 'kind' },
-  { kind: 'check', table: 'categories', column: 'system' },
-] as const;
-
-type Allowed = (typeof ALLOWLIST)[number];
-
-const S = (s: string) => 'S' + hexUtf8(s);
-
-/** Whether one differing fingerprint line is the allowed difference `a`. */
-function covers(a: Allowed, line: string): boolean {
-  if (a.kind === 'column') return line.startsWith(`C ${S(a.table)} ${S(a.column)} `);
-  // A CHECK on that column: the widened list on one side, the narrow one on the other.
-  return line.startsWith(`K ${S(a.table)} ${S(`CHECK(${a.column} IN(`)}`);
-}
-
-async function difference(): Promise<{ webOnly: string[]; contractOnly: string[] }> {
-  const web = new Set(fingerprintLines(await fingerprintOfDdl(SCHEMA)));
-  const contract = new Set(fingerprintLines(await fingerprintOfDdl(CONTRACT_SCHEMA_DDL)));
-  return {
-    webOnly: [...web].filter((l) => !contract.has(l)),
-    contractOnly: [...contract].filter((l) => !web.has(l)),
-  };
-}
-
-function unexplained(lines: string[]): string[] {
-  return lines.filter((l) => !ALLOWLIST.some((a) => covers(a, l)));
-}
+import { CONTRACT_SCHEMA_DDL, SCHEMA_VERSION } from './contract.generated';
+import { fingerprintLines, fingerprintOfDdl, fingerprintSha256, fingerprint } from './contract-shape';
+import { shapeAt } from './contract';
+import { openDb, applyPragmaBootstrap } from './driver';
+import { upgradeLedger } from './upgrade';
 
 const decode = (line: string) =>
   line
@@ -49,25 +18,26 @@ const decode = (line: string) =>
     .map((f) => (/^S[0-9a-f]*$/.test(f) ? JSON.stringify(Buffer.from(f.slice(1), 'hex').toString('utf8')) : f))
     .join(' ');
 
-describe("the web's SCHEMA against contract/schema.sql", () => {
-  test('differs only by the three iOS-only columns and the two widened CHECKs', async () => {
-    const { webOnly, contractOnly } = await difference();
-    expect(unexplained(webOnly).map(decode)).toEqual([]);
-    expect(unexplained(contractOnly).map(decode)).toEqual([]);
+describe("a new web ledger is the contract's", () => {
+  test("the web's SCHEMA is contract/schema.sql, byte for byte", () => {
+    expect(SCHEMA).toBe(CONTRACT_SCHEMA_DDL);
   });
 
-  test('every allowlisted difference is still a difference (the list holds nothing stale)', async () => {
-    const { webOnly, contractOnly } = await difference();
-    for (const a of ALLOWLIST) {
-      expect(`${a.table}.${a.column}: ${contractOnly.some((l) => covers(a, l))}`).toBe(`${a.table}.${a.column}: true`);
-      if (a.kind === 'check') {
-        expect(`${a.table}.${a.column} (web): ${webOnly.some((l) => covers(a, l))}`).toBe(`${a.table}.${a.column} (web): true`);
-      }
+  test('a new ledger the web makes has shapeAt(SCHEMA_VERSION), and is stamped at it', async () => {
+    const db = await openDb(':memory:');
+    try {
+      applyPragmaBootstrap(db);
+      await upgradeLedger(db, { fresh: true });
+      expect(fingerprintSha256(fingerprint(db))).toBe(fingerprintSha256(await shapeAt(SCHEMA_VERSION)));
+      const [row] = db.prepare('SELECT schema_version, contract_version, min_reader_version FROM db_metadata').all();
+      expect(row).toMatchObject({ schema_version: SCHEMA_VERSION, contract_version: SCHEMA_VERSION });
+    } finally {
+      db.close();
     }
   });
 
   // What a column's pragma rows don't show (review round 1 of #913): each drift is one
-  // edit of the web's SCHEMA that must surface as exactly these unexplained lines.
+  // edit of the DDL that must surface as exactly these lines.
   const drifts: [string, string, string, string[]][] = [
     ['a dropped COLLATE', '  name              TEXT NOT NULL COLLATE NOCASE,\n', '  name              TEXT NOT NULL,\n',
       ['web: C "counterparties" "name" "TEXT" I1 N I0 I0 "BINARY"', 'contract: C "counterparties" "name" "TEXT" I1 N I0 I0 "NOCASE"']],
@@ -85,18 +55,18 @@ describe("the web's SCHEMA against contract/schema.sql", () => {
     const web = new Set(fingerprintLines(await fingerprintOfDdl(drifted)));
     const contract = new Set(fingerprintLines(await fingerprintOfDdl(CONTRACT_SCHEMA_DDL)));
     const got = [
-      ...unexplained([...web].filter((l) => !contract.has(l))).map((l) => 'web: ' + decode(l)),
-      ...unexplained([...contract].filter((l) => !web.has(l))).map((l) => 'contract: ' + decode(l)),
+      ...[...web].filter((l) => !contract.has(l)).map((l) => 'web: ' + decode(l)),
+      ...[...contract].filter((l) => !web.has(l)).map((l) => 'contract: ' + decode(l)),
     ];
     expect(got.sort()).toEqual([...want].sort());
   });
 
-  test('the guard catches drift outside the allowlist', async () => {
+  test('the guard catches any other drift', async () => {
     const drifted = SCHEMA.replace('  tagline       TEXT,\n', '  tagline       TEXT NOT NULL DEFAULT \'\',\n');
     expect(drifted).not.toBe(SCHEMA);
     const web = new Set(fingerprintLines(await fingerprintOfDdl(drifted)));
     const contract = new Set(fingerprintLines(await fingerprintOfDdl(CONTRACT_SCHEMA_DDL)));
-    expect(unexplained([...web].filter((l) => !contract.has(l))).map(decode)).toEqual([
+    expect([...web].filter((l) => !contract.has(l)).map(decode)).toEqual([
       'C "ledgers" "tagline" "TEXT" I1 "\'\'" I0 I0 "BINARY"',
     ]);
   });

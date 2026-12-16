@@ -3,7 +3,7 @@ import { Database } from 'bun:sqlite';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { migrate, FROZEN_VERSION, SCHEMA_VERSION } from './core/schema';
+import { migrate, FROZEN_VERSION, SCHEMA_VERSION, MIN_READER_VERSION } from './core/schema';
 import { freshDb } from './core/test-utils';
 import { getServerDb, withWrite, exportPackBytes, _resetServerDbForTests } from './core/server';
 import { parsePack, extractPack } from './core/pack';
@@ -21,10 +21,13 @@ const NEWER = '2027-02-01T00:00:00Z';
 const versions = async (exec: Exec) =>
   (await exec('SELECT * FROM db_metadata WHERE id = 1'))[0] as Record<string, unknown>;
 
-/** The two columns step B adds, so a test can stand in for a contract file. */
-async function addContractColumns(exec: Exec): Promise<void> {
-  await exec('ALTER TABLE db_metadata ADD COLUMN contract_version TEXT');
-  await exec('ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT');
+/** Make a fresh ledger stand in for one from before the contract: no
+ *  contract_version or floor, and the given schema_version. Its shape is the
+ *  contract's, which no frozen step due on it minds. */
+async function preContract(exec: Exec, schemaVersion: string): Promise<void> {
+  await exec('UPDATE db_metadata SET contract_version = NULL, min_reader_version = NULL, schema_version = ? WHERE id = 1', [
+    schemaVersion,
+  ]);
 }
 
 describe('migrate never lowers a version (S3)', () => {
@@ -39,7 +42,6 @@ describe('migrate never lowers a version (S3)', () => {
   test('and leaves contract_version and min_reader_version alone', async () => {
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
-    await addContractColumns(exec);
     await exec(
       'UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1',
       [NEWER, NEWER, FROZEN_VERSION],
@@ -49,9 +51,10 @@ describe('migrate never lowers a version (S3)', () => {
     expect([v.schema_version, v.contract_version, v.min_reader_version]).toEqual([NEWER, NEWER, FROZEN_VERSION]);
   });
 
-  test('it still records which app last opened the file', async () => {
+  test('the frozen list still records which app last opened a file from before the contract', async () => {
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
+    await preContract(exec, FROZEN_VERSION);
     await exec("UPDATE db_metadata SET app_version = 'old', updated_at = 'old' WHERE id = 1");
     await migrate(exec, { fresh: false });
     const v = await versions(exec);
@@ -64,7 +67,7 @@ describe('the frozen list stamps FROZEN_VERSION once', () => {
   test('a file below it is raised to it', async () => {
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
-    await exec("UPDATE db_metadata SET schema_version = '2026-08-12T01:00:00Z' WHERE id = 1");
+    await preContract(exec, '2026-08-12T01:00:00Z');
     await migrate(exec, { fresh: false });
     expect((await versions(exec)).schema_version).toBe(FROZEN_VERSION);
   });
@@ -74,7 +77,7 @@ describe('the frozen list stamps FROZEN_VERSION once', () => {
     // end stamp; a list that stops short of it shows which one ran.
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
-    await exec("UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z' WHERE id = 1");
+    await preContract(exec, '2000-01-01T00:00:00Z');
     await migrate(exec, { fresh: false }, { '2000-01-02T00:00:00Z': ['CREATE TABLE step_one (id TEXT)'] });
     expect((await versions(exec)).schema_version).toBe(FROZEN_VERSION);
   });
@@ -89,10 +92,41 @@ describe('the frozen list stamps FROZEN_VERSION once', () => {
     expect(v.app_name).toBe('finch');
   });
 
-  test('a fresh file is stamped at this build\'s version (S2)', async () => {
+  test('a fresh file is stamped at this build\'s versions, all three (S2)', async () => {
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
-    expect((await versions(exec)).schema_version).toBe(SCHEMA_VERSION);
+    const v = await versions(exec);
+    expect([v.schema_version, v.contract_version, v.min_reader_version]).toEqual([SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION]);
+  });
+});
+
+describe('the frozen list runs only before any contract step (§3.2 item 3)', () => {
+  test('a file with a contract_version never goes through it, however low its schema_version', async () => {
+    const { exec } = await freshDb();
+    await migrate(exec, { fresh: true });
+    // An older build re-stamped the mirror (§2.6): nothing new decides from it.
+    await exec("UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z' WHERE id = 1");
+    await migrate(exec, { fresh: false }, { '2000-01-02T00:00:00Z': ['CREATE TABLE step_one (id TEXT)'] });
+    expect(await exec("SELECT 1 FROM sqlite_master WHERE name = 'step_one'")).toEqual([]);
+    expect((await versions(exec)).schema_version).toBe('2000-01-01T00:00:00Z');
+  });
+
+  test('the same file without a contract_version does', async () => {
+    const { exec } = await freshDb();
+    await migrate(exec, { fresh: true });
+    await preContract(exec, '2000-01-01T00:00:00Z');
+    await migrate(exec, { fresh: false }, { '2000-01-02T00:00:00Z': ['CREATE TABLE step_one (id TEXT)'] });
+    expect(await exec("SELECT 1 FROM sqlite_master WHERE name = 'step_one'")).toHaveLength(1);
+  });
+
+  test('a file from before db_metadata gets the table and its row from the baseline, at FROZEN_VERSION', async () => {
+    const { exec } = await freshDb();
+    await exec('DROP TABLE db_metadata');
+    await migrate(exec, { fresh: false }, {});
+    const v = await versions(exec);
+    expect([v.schema_version, v.app_name]).toEqual([FROZEN_VERSION, 'finch']);
+    // The baseline's table: the contract's columns are the baseline upgrade's to add.
+    expect('contract_version' in v).toBe(false);
   });
 });
 
@@ -156,12 +190,8 @@ describe('an export copies the versions from the database (S6, S7)', () => {
 
   test('a file above this build, with an admitting floor: written and exported, nothing is lowered', async () => {
     await liveLedgerStamped(
-      [
-        'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT',
-        'ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT',
-        'UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1',
-      ],
-      [[], [], [NEWER, NEWER, FROZEN_VERSION]],
+      ['UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1'],
+      [[NEWER, NEWER, FROZEN_VERSION]],
     );
     await withWrite(async (exec) => {
       await exec("UPDATE app_state SET value = value WHERE key = 'none'");
@@ -178,46 +208,41 @@ describe('an export copies the versions from the database (S6, S7)', () => {
       .toEqual([NEWER, NEWER, FROZEN_VERSION]);
   });
 
-  test('a file from before the contract: its schema_version, no floor, format "1"', async () => {
+  test('a new ledger exports its contract version and floor, as format "2" (§1.6: old builds refuse it)', async () => {
     await getServerDb();
-    const { manifest } = await exported();
-    expect(manifest.schema_version).toBe(FROZEN_VERSION);
-    expect('min_reader_version' in manifest).toBe(false);
-    expect(manifest.pack_format_version).toBe('1');
+    const { manifest, inside } = await exported();
+    expect(manifest.schema_version).toBe(SCHEMA_VERSION);
+    expect(manifest.min_reader_version).toBe(MIN_READER_VERSION);
+    expect(manifest.pack_format_version).toBe('2');
+    expect([inside.schema_version, inside.contract_version, inside.min_reader_version])
+      .toEqual([SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION]);
   });
 
-  test('the manifest copies the file, not the app: a file at an older version says so', async () => {
-    // Stamped below FROZEN_VERSION after it was opened, as a restore of an old
-    // backup into the open connection would leave it.
+  test('the manifest copies the file, not the app: a file with a lower floor says so', async () => {
     await getServerDb();
     await withWrite(async (exec) => {
-      await exec("UPDATE db_metadata SET schema_version = '2026-08-12T01:00:00Z' WHERE id = 1");
+      await exec('UPDATE db_metadata SET min_reader_version = ? WHERE id = 1', [FROZEN_VERSION]);
     });
     const { manifest } = await exported();
-    expect(manifest.schema_version).toBe('2026-08-12T01:00:00Z');
+    expect(manifest.min_reader_version).toBe(FROZEN_VERSION);
+    expect(manifest.pack_format_version).toBe('1');
   });
 
   test('a lowered file (an older build put the mirror back) exports its contract version', async () => {
     await liveLedgerStamped(
-      [
-        'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT',
-        'ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT',
-        'UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1',
-      ],
-      [[], [], [FROZEN_VERSION, NEWER, FROZEN_VERSION]],
+      ['UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1'],
+      [[FROZEN_VERSION, SCHEMA_VERSION, MIN_READER_VERSION]],
     );
     const { manifest } = await exported();
-    expect(manifest.schema_version).toBe(NEWER);
-    expect(manifest.min_reader_version).toBe(FROZEN_VERSION);
+    expect(manifest.schema_version).toBe(SCHEMA_VERSION);
+    expect(manifest.min_reader_version).toBe(MIN_READER_VERSION);
   });
 
   test('a file whose floor is above FROZEN_VERSION exports as format "2", with its versions', async () => {
-    // This build reads up to FROZEN_VERSION, so it refuses such a live file
-    // (below); the versions an export copies are read from the database the
-    // same way whichever build exports it.
+    // The versions an export copies are read from the database the same way
+    // whichever build exports it.
     const { exec } = await freshDb();
     await migrate(exec, { fresh: true });
-    await addContractColumns(exec);
     await exec('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1', [
       NEWER,
       NEWER,
@@ -232,12 +257,8 @@ describe('an export copies the versions from the database (S6, S7)', () => {
 
   test('a live file whose floor is above this build is refused, and exported as it is: format "2", no claims', async () => {
     await liveLedgerStamped(
-      [
-        'ALTER TABLE db_metadata ADD COLUMN contract_version TEXT',
-        'ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT',
-        'UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1',
-      ],
-      [[], [], [NEWER, NEWER, NEWER]],
+      ['UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1'],
+      [[NEWER, NEWER, NEWER]],
     );
     const { manifest, inside } = await exported();
     expect(manifest.pack_format_version).toBe('2');

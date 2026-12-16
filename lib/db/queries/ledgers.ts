@@ -13,7 +13,6 @@ import { r2 } from '@/lib/round';
 import { convertToBase } from './rates';
 import { rebuildEntry, auditLedger, ensureSystemCategories, recomputeAccountFromPostings } from '../core/entries';
 import { I18nError } from '@/lib/i18n-error';
-import { hasGroupId } from '../core/locked-entries';
 import { LEDGER_ERROR_CODES } from '@/lib/db/domain/ledgers/errors';
 import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/lib/db/domain/ledgers/types';
 
@@ -23,16 +22,14 @@ import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/lib/db/domain/led
  *  of ledgers); each subselect uses the existing per-table ledger_id index.
  *
  *  `txns` counts a purchase split across cards once: iOS stores it as one entry
- *  per card, tied by `group_id`. Web-made files don't have the column until the
- *  baseline upgrade, so probe, as the #872 locks do. */
+ *  per card, tied by `group_id`. */
 export async function listLedgers(exec: Exec): Promise<LedgerRow[]> {
-  const txnKey = (await hasGroupId(exec)) ? 'COALESCE(e.group_id, e.id)' : 'e.id';
   const rows = await exec(
     `SELECT l.id, l.name, l.base_currency AS base, l.is_default AS isDefault,
             l.color, l.tagline,
             (SELECT COUNT(*) FROM accounts a
               WHERE a.ledger_id = l.id AND a.is_active = 1) AS accounts,
-            (SELECT COUNT(DISTINCT ${txnKey}) FROM entries e
+            (SELECT COUNT(DISTINCT COALESCE(e.group_id, e.id)) FROM entries e
               WHERE e.ledger_id = l.id AND e.kind != 'opening') AS txns
        FROM ledgers l
       ORDER BY l.is_default DESC, l.name`,

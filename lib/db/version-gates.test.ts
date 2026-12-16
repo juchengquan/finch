@@ -24,7 +24,8 @@ import {
 import { seededDb } from './core/test-utils';
 import { buildPack, parsePack, extractPack } from './core/pack';
 import { probe, admit, type Probe } from './core/version-probe';
-import { migrate } from './core/schema';
+import { migrate, SCHEMA_VERSION } from './core/schema';
+import { ContractStepError } from './core/contract-runner';
 import { openDb, execFor } from './core/driver';
 import { computeChecksum } from './core/checksum';
 import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/refusal';
@@ -36,6 +37,7 @@ import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/
 // fixtures (shared with FinchCore) are run through each path.
 
 const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+const ERAS = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/eras');
 
 interface Expected {
   databases: Record<string, { probe: Probe; admit: ReturnType<typeof admit> }>;
@@ -82,7 +84,7 @@ const fixtureBytes = async (name: string) => new Uint8Array(await fs.readFile(pa
  *  live file: copied, with its -wal and -shm, while its writer still holds the row. */
 async function tooNewWalLedgerAsLive(): Promise<void> {
   const src = path.join(dir, `walsrc-${Math.random().toString(36).slice(2)}.sqlite3`);
-  await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+  await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
   const writer = new Database(src);
   writer.exec('PRAGMA journal_mode = WAL');
   writer.exec('PRAGMA wal_autocheckpoint = 0');
@@ -167,7 +169,10 @@ describe('open: a live file is probed before anything writes to it', () => {
     });
   }
 
-  for (const [name] of admittedFixtures) {
+  // The hot journal's file is a toy, not a ledger: db_metadata and one table of
+  // rows. The probe's recovery open admits it; the baseline upgrade then
+  // refuses the table it doesn't know, and rolls back (design §6.5, §6.8).
+  for (const [name] of admittedFixtures.filter(([n]) => n !== 'hot-journal.sqlite3')) {
     test(`${name}: admitted, and opens`, async () => {
       await fixtureAsLive(name);
       const db = await getServerDb();
@@ -175,6 +180,25 @@ describe('open: a live file is probed before anything writes to it', () => {
       expect(row?.app_name).toBe('finch');
     });
   }
+
+  test('hot-journal.sqlite3: admitted (its journal rolled back), then the upgrade refuses its unknown table and changes nothing', async () => {
+    await fixtureAsLive('hot-journal.sqlite3');
+    const err = await getServerDb().then(
+      () => null,
+      (e: unknown) => e,
+    );
+    expect(err).toBeInstanceOf(ContractStepError);
+    expect(String((err as Error).message)).toContain('unknown table committed_rows');
+    const db = new Database(live(), { readonly: true });
+    try {
+      // Only the committed rows: the crash's are gone, and the failed step left nothing.
+      expect(db.prepare("SELECT COUNT(*) AS n FROM committed_rows WHERE v LIKE 'committed-%' AND v NOT LIKE '%-twice'").get()).toEqual({ n: 2000 });
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'entries'").all()).toEqual([]);
+      expect(db.prepare('SELECT schema_version FROM db_metadata').get()).toEqual({ schema_version: '2026-10-19T00:00:00Z' });
+    } finally {
+      db.close();
+    }
+  });
 
   test('a too-new WAL ledger with rows only in its -wal: refused, main file and -wal unchanged', async () => {
     await tooNewWalLedgerAsLive();
@@ -191,7 +215,7 @@ describe('open: a live file is probed before anything writes to it', () => {
 
   test('a too-new WAL ledger with no sidecars: refused, and its main file unchanged (SQLite may add an empty -wal and a -shm)', async () => {
     const src = path.join(dir, 'walsrc.sqlite3');
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
     const w = new Database(src);
     w.exec('PRAGMA journal_mode = WAL');
     w.exec('PRAGMA wal_checkpoint(TRUNCATE)');
@@ -205,7 +229,7 @@ describe('open: a live file is probed before anything writes to it', () => {
   });
 
   test('a refusal is remembered: nothing reopens the file until it is replaced', async () => {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     // The file changes underneath; the server still holds the refusal.
     await fs.copyFile(path.join(FIXTURES, 'frozen.sqlite3'), live());
@@ -213,7 +237,7 @@ describe('open: a live file is probed before anything writes to it', () => {
   });
 
   test('every read and write on a refused ledger is refused, and none writes to it', async () => {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     const before = await liveSnapshot();
     await expect(readState()).rejects.toBeInstanceOf(LedgerRefusedError);
     await expect(withWrite(async () => {})).rejects.toBeInstanceOf(LedgerRefusedError);
@@ -321,7 +345,7 @@ describe('import: refused files leave the live ledger as it was', () => {
   test('a restore of a backup this build can\'t read is refused the same way', async () => {
     await getServerDb();
     const name = 'finch-2026-12-01T00-00-00Z.sqlite3.bak';
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), path.join(dir, name));
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), path.join(dir, name));
     const before = await liveSnapshot();
     const err = await restoreBackup(name).then(
       () => null,
@@ -335,19 +359,16 @@ describe('import: refused files leave the live ledger as it was', () => {
 
 describe('the staged copy', () => {
   test('the checksum is checked on the file as exported, before any upgrade', async () => {
-    // An export whose upgrade changes what the checksum covers: a canonical
-    // table it lacks is created by the upgrade (as step B's new columns will
-    // change SELECT *, design §2.2). Its stamped checksum is right for the
-    // file as exported; taken after the upgrade it would refuse a healthy file.
+    // A web export from before the contract (the 2026-10-19 era), with the
+    // checksum its export stamped: the baseline upgrade adds entries.group_id
+    // and entries.interledger_link_id, which changes SELECT * (design §2.2).
+    // Taken after the upgrade, the checksum would refuse this healthy file.
     await getServerDb();
-    const { bytes } = await exportDbBytes();
     const file = path.join(dir, 'exported.sqlite3');
-    await fs.writeFile(file, bytes);
+    await fs.copyFile(path.join(ERAS, 'web-2026-10-19.sqlite3'), file);
     const db = await openDb(file);
     try {
       const exec = execFor(db);
-      expect(await exec('SELECT COUNT(*) AS n FROM entry_attachments')).toEqual([{ n: 0 }]);
-      await exec('DROP TABLE entry_attachments');
       await exec('UPDATE db_metadata SET checksum = ? WHERE id = 1', [await computeChecksum(exec)]);
       db.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     } finally {
@@ -356,7 +377,8 @@ describe('the staged copy', () => {
     const result = await importDbBytes(new Uint8Array(await fs.readFile(file)));
     expect(result.ok).toBe(true);
     const live = await getServerDb();
-    expect(await live.exec("SELECT name FROM sqlite_master WHERE name = 'entry_attachments'")).toHaveLength(1);
+    expect((await live.exec('PRAGMA table_info(entries)')).map((c) => c.name)).toContain('group_id');
+    expect(await live.exec('SELECT contract_version FROM db_metadata')).toEqual([{ contract_version: SCHEMA_VERSION }]);
   });
 
   test('an import whose rows are only in the staged -wal goes live with every row', async () => {
@@ -405,7 +427,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
   const RECEIPT = { rel: 'attachments/e-1/att-1.jpg', bytes: Buffer.from('a receipt of the refused ledger') };
 
   async function refusedLiveWithReceipt(): Promise<Buffer> {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     const abs = path.join(dir, ...RECEIPT.rel.split('/'));
     await fs.mkdir(path.dirname(abs), { recursive: true });
     await fs.writeFile(abs, RECEIPT.bytes);
@@ -431,7 +453,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
     const out = path.join(dir, 'kept-extracted');
     const extracted = await extractPack(parsed, out);
     expect(await probe(extracted.dbPath, 'import')).toEqual(
-      expected.databases['frozen-plus-one.sqlite3'].probe,
+      expected.databases['too-new.sqlite3'].probe,
     );
     // The same rows as the file it was kept from.
     const orig = path.join(dir, 'orig.sqlite3');
@@ -485,7 +507,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
     // A too-new web ledger whose server stopped before a checkpoint: its newest
     // rows are only in the -wal. Copied while the writer still holds them.
     const src = path.join(dir, 'src.sqlite3');
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
     const writer = new Database(src);
     writer.exec('PRAGMA journal_mode = WAL');
     writer.exec('PRAGMA wal_autocheckpoint = 0');
@@ -522,8 +544,6 @@ describe('a refused live ledger is kept before it is replaced', () => {
     _resetServerDbForTests();
     await new Promise((r) => setTimeout(r, 20));
     const w = new Database(live());
-    w.exec('ALTER TABLE db_metadata ADD COLUMN contract_version TEXT');
-    w.exec('ALTER TABLE db_metadata ADD COLUMN min_reader_version TEXT');
     // A checksum that doesn't match the rows, as a ledger imported before
     // this change carries one.
     w.prepare('UPDATE db_metadata SET checksum = ?, schema_version = ?, contract_version = ?, min_reader_version = ? WHERE id = 1')
@@ -568,7 +588,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
 
   test('a refused import keeps nothing and changes nothing', async () => {
     const original = await refusedLiveWithReceipt();
-    await expect(importDbBytes(await fixtureBytes('frozen-plus-one.sqlite3'))).rejects.toBeInstanceOf(
+    await expect(importDbBytes(await fixtureBytes('too-new.sqlite3'))).rejects.toBeInstanceOf(
       ImportRefusedError,
     );
     expect(await listBackups()).toEqual([]);
@@ -580,7 +600,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
     await importDbBytes(await ledgerBytes('A'));
     // The ledger is now admitted; make it refused again and replace it once more.
     _resetServerDbForTests();
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await importDbBytes(await ledgerBytes('B'));
     const kept = (await listBackups()).filter((b) => b.kept);
     expect(kept.length).toBe(2);
@@ -590,7 +610,7 @@ describe('a refused live ledger is kept before it is replaced', () => {
 
 describe('export of a refused ledger is as-is', () => {
   test('a pack: format 2, no version claims, the database as it is, and the live file untouched', async () => {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     const before = await liveSnapshot();
     const { bytes, filename } = await exportPackBytes();
@@ -600,13 +620,13 @@ describe('export of a refused ledger is as-is', () => {
     expect(parsed.manifest.schema_version).toBe('unknown');
     expect(parsed.manifest.min_reader_version).toBeUndefined();
     const extracted = await extractPack(parsed, path.join(dir, 'x'));
-    expect(await probe(extracted.dbPath, 'import')).toEqual(expected.databases['frozen-plus-one.sqlite3'].probe);
+    expect(await probe(extracted.dbPath, 'import')).toEqual(expected.databases['too-new.sqlite3'].probe);
     expect(await liveSnapshot()).toEqual(before);
   });
 
   test('a WAL ledger with no sidecars, and one with rows only in its -wal: the main file is never written', async () => {
     const src = path.join(dir, 'src.sqlite3');
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
     const writer = new Database(src);
     writer.exec('PRAGMA journal_mode = WAL');
     writer.exec('PRAGMA wal_autocheckpoint = 0');
@@ -647,7 +667,7 @@ describe('export of a refused ledger is as-is', () => {
   });
 
   test('a refused ledger another connection is writing: the export is busy, not a copy of a half-written file', async () => {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     const holder = new Database(live());
     holder.exec('BEGIN EXCLUSIVE');
@@ -723,7 +743,7 @@ describe('export of a refused ledger is as-is', () => {
 
   test("a ledger SQLite can't open in a folder that IS writable is not copied: the error stands", async () => {
     // Not a read-only folder, so no lock-free copy of its files is made.
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     const { cantReadInPlace } = await import('./core/as-is-copy');
     expect(await cantReadInPlace({ code: 'SQLITE_CANTOPEN', errno: 14 }, live())).toBe(false);
@@ -738,13 +758,13 @@ describe('export of a refused ledger is as-is', () => {
   });
 
   test('a bare database: the file as it is, unstamped', async () => {
-    await fixtureAsLive('frozen-plus-one.sqlite3');
+    await fixtureAsLive('too-new.sqlite3');
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     const before = await liveSnapshot();
     const { bytes } = await exportDbBytes();
     const out = path.join(dir, 'out.sqlite3');
     await fs.writeFile(out, bytes);
-    expect(await probe(out, 'import')).toEqual(expected.databases['frozen-plus-one.sqlite3'].probe);
+    expect(await probe(out, 'import')).toEqual(expected.databases['too-new.sqlite3'].probe);
     const db = new Database(out, { readonly: true });
     try {
       expect(db.prepare('SELECT exported_at, checksum FROM db_metadata').get()).toEqual({

@@ -76,6 +76,8 @@ Every ledger records the oldest finch that can read it. Before the server opens 
 
 **Builds from before these checks can't refuse anything.** Don't deploy or run a build older than the newest one that has opened the ledger: an old build opens a newer ledger, can lower its recorded version, and can restore an old backup over newer data (design §2.6).
 
+A new ledger is created from the shared schema, `contract/schema.sql`. An existing one is upgraded only by contract steps (`contract/steps/`): the first, the baseline upgrade, gives a web ledger the layout an iOS ledger already has. To see what the upgrade does to a backup before trusting it, run it on a copy: `bun scripts/upgrade-copy.ts <backup>` prints the row counts before and after, the checks, and the time it took. It never writes to the file you give it.
+
 ## Remote access via Tailscale Serve
 
 To expose the app at `https://your-hostname.ts.net/finch`:

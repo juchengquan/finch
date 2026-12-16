@@ -137,8 +137,7 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
   );
 
   // 4. iOS's links: the grid purchase a row belongs to (`group_id`) and the
-  //    cross-ledger transfer it is half of (`interledger_link_id`). Web-made
-  //    files don't have the columns until the baseline upgrade, so probe.
+  //    cross-ledger transfer it is half of (`interledger_link_id`).
   const links = await iosLinksByEntry(exec, uniq);
 
   // Build category map: entryId → plain category legs (sorted by sort_order).
@@ -252,20 +251,15 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
 }
 
 /** `group_id` / `interledger_link_id` per entry, for the entries that have
- *  either set. Empty on a file without the columns (every web-made file before
- *  the baseline upgrade). Probed per call: an import swaps the file underneath. */
+ *  either set. Every ledger has both columns from the baseline upgrade on. */
 async function iosLinksByEntry(
   exec: Exec,
   entryIds: string[],
 ): Promise<Map<string, { groupId: string | null; interledgerLinkId: string | null }>> {
   const out = new Map<string, { groupId: string | null; interledgerLinkId: string | null }>();
-  const cols = new Set((await exec('PRAGMA table_info(entries)', [])).map((c) => String(c.name)));
-  const group = cols.has('group_id') ? 'group_id' : 'NULL';
-  const link = cols.has('interledger_link_id') ? 'interledger_link_id' : 'NULL';
-  if (group === 'NULL' && link === 'NULL') return out;
   const rows = await selectInChunks(exec, entryIds, (ph) =>
-    `SELECT id, ${group} AS group_id, ${link} AS link_id FROM entries
-      WHERE id IN (${ph}) AND (${group} IS NOT NULL OR ${link} IS NOT NULL)`,
+    `SELECT id, group_id, interledger_link_id AS link_id FROM entries
+      WHERE id IN (${ph}) AND (group_id IS NOT NULL OR interledger_link_id IS NOT NULL)`,
   );
   for (const r of rows) {
     out.set(String(r.id), {

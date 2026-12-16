@@ -137,7 +137,13 @@ export async function runEraHarness(postFrozen: string, src: ShapeSource = CONTR
   return withTempDir(async (dir) => {
     const problems: string[] = [];
     const versions: Record<string, VersionHashes> = {};
-    const ctx = { now: HARNESS_NOW, instanceId: HARNESS_INSTANCE_ID, appVersion: 'contract-harness', paired: src.paired };
+    const ctx = {
+      now: HARNESS_NOW,
+      instanceId: HARNESS_INSTANCE_ID,
+      appVersion: 'contract-harness',
+      paired: src.paired,
+      contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
+    };
     const R = path.join(dir, 'R.sqlite3');
     const D = path.join(dir, 'D.sqlite3');
     await fs.copyFile(postFrozen, R);
@@ -220,6 +226,32 @@ export async function readManifest(): Promise<Manifest> {
 
 export const MANIFEST_COMMENT =
   'Written by frontend/scripts/write-contract-fixtures.ts. For each era and post-frozen state, per version (FROZEN_VERSION = before any contract step): the sha256 of the §5.3 dump after the step, and after the re-derive (plans/2026-12-15-contract-and-versions-design.md §5.1.1). Both apps recompute and compare.';
+
+/** A paired step's own fixture (contract/steps/<folder>/fixture/before.sql) and the
+ *  dump both halves must give after it (fixture/after.dump, §5.1, §5.3). */
+export const stepFixtureFile = (version: string, name: 'before.sql' | 'after.dump') =>
+  path.join(CONTRACT_DIR, 'steps', version.replace(/[-:]/g, ''), 'fixture', name);
+
+/** Run the steps up to and including `version` on the step's before.sql, in memory,
+ *  with the harness's fixed now and instance id, and dump the result. */
+export async function stepFixtureDump(version: string, src: ShapeSource = CONTRACT_SOURCE): Promise<string> {
+  const db = await openDb(':memory:');
+  try {
+    db.exec(await fs.readFile(stepFixtureFile(version, 'before.sql'), 'utf8'));
+    applyContractPragmas(db);
+    await runContractSteps(db, src.steps, {
+      now: HARNESS_NOW,
+      instanceId: HARNESS_INSTANCE_ID,
+      appVersion: 'contract-harness',
+      paired: src.paired,
+      contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
+      upTo: version,
+    });
+    return contractDump(db);
+  } finally {
+    db.close();
+  }
+}
 
 /** The dump-vector database (contract/fixtures/dump-vector.sql), dumped. */
 export async function dumpVector(): Promise<string> {

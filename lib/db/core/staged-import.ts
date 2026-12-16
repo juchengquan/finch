@@ -14,7 +14,8 @@ import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';
 import { probe, admit, isIsoVersion, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
 import { importRefusal, ImportRefusedError } from './refusal';
-import { migrate, SCHEMA_VERSION } from './schema';
+import { SCHEMA_VERSION } from './schema';
+import { upgradeLedger } from './upgrade';
 import { computeChecksum } from './checksum';
 import { readMetadata } from '../queries/metadata';
 import type { DbMetadata } from '@/lib/db/domain/_app/metadata.types';
@@ -58,7 +59,8 @@ async function looksLikeSqlite(file: string): Promise<boolean> {
  *   - app_name, and the recorded checksum, before any change to the file;
  *     then the checksum is cleared, so the live ledger never carries one that
  *     a later edit makes stale (an as-is copy of it would be refused forever)
- *   - the upgrade (`migrate`), then the canonical tables, foreign keys, and the audit
+ *   - the upgrade (`upgradeLedger`: the frozen list before any contract step, then
+ *     the contract steps), then the canonical tables, foreign keys, and the audit
  * Then it seals the file (`sealStagedFile`), so the main file alone holds
  * every row and the caller can copy it.
  */
@@ -86,7 +88,7 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     applyPragmaBootstrap(driver);
     // Verified; it vouched for the file as exported, not for the ledger it becomes.
     if (exported?.checksum) await exec('UPDATE db_metadata SET checksum = NULL WHERE id = 1');
-    await migrate(exec, { fresh: false });
+    await upgradeLedger(driver);
 
     const meta = await readMetadata(exec);
     if (!meta) throw new Error('Could not read database metadata.');
