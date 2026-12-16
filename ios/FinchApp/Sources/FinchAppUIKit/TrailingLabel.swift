@@ -38,7 +38,7 @@ enum TrailingLabel {
                         font: UIFont = .preferredFont(forTextStyle: .body),
                         color: UIColor = .label,
                         accessibilityLabel: String? = nil) {
-        if let existing = cell.viewWithTag(tag) as? UILabel {
+        if let existing = installed(on: cell) {
             configure(existing, text: text, font: font, color: color,
                       accessibilityLabel: accessibilityLabel)
             return   // leave the accessory — and the view — untouched
@@ -63,7 +63,16 @@ enum TrailingLabel {
     /// True when this cell already carries a trailing label, so the caller knows not
     /// to wipe `cell.accessories`.
     static func isInstalled(on cell: UICollectionViewListCell) -> Bool {
-        cell.viewWithTag(tag) is UILabel
+        installed(on: cell) != nil
+    }
+
+    /// The label among the cell's CURRENT accessories — not `viewWithTag`, which also
+    /// finds a label just cleared from them (see `ToggleAccessory.installed`).
+    private static func installed(on cell: UICollectionViewListCell) -> UILabel? {
+        cell.accessories.lazy.compactMap { accessory -> UILabel? in
+            guard case .customView(let view) = accessory.accessoryType, view.tag == tag else { return nil }
+            return view as? UILabel
+        }.first
     }
 }
 #endif
