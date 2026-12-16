@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited } from './test-utils';
-import { migrate, SCHEMA_VERSION } from './schema';
+import { migrate, FROZEN_VERSION } from './schema';
 import { legacyMonthStepOccurrences, repairQuarterlyStartDays } from './repair-quarterly-start-day';
 import { listScheduled } from '@/lib/db/queries/scheduled';
 import { occurrencesUpTo } from '@/lib/recurrence';
@@ -76,7 +76,7 @@ test('migrate runs it on a database stamped before it', async () => {
   await migrate(exec, { fresh: false });
   expect((await row(exec)).start).toBe('2026-06-01');
   const [m] = await exec('SELECT schema_version FROM db_metadata WHERE id = 1');
-  expect(String(m.schema_version)).toBe(SCHEMA_VERSION);
+  expect(String(m.schema_version)).toBe(FROZEN_VERSION); // the frozen list's one stamp
 });
 
 test('running it again changes nothing', async () => {

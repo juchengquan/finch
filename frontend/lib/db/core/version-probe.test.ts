@@ -18,7 +18,9 @@ const FIXTURES = path.join(
 );
 
 interface Expected {
-  readerVersion: string;
+  /** Every answer holds for a reader from `readersFrom` up to, not including, `readersBelow`. */
+  readersFrom: string;
+  readersBelow: string;
   databases: Record<string, { probe: Probe; admit: unknown }>;
   packs: Record<string, {
     packFormatVersion: string;
@@ -56,9 +58,10 @@ test('every fixture has an answer in expected.json, and every answer a fixture',
   expect(Object.keys(expected.packs).sort()).toEqual(files.filter((f) => f.endsWith('.finch')).sort());
 });
 
-test('the fixtures are read by a build at FROZEN_VERSION', () => {
-  expect(expected.readerVersion).toBe(SCHEMA_VERSION);
-  expect(FROZEN_VERSION).toBe(SCHEMA_VERSION);
+test("the fixtures' answers hold for this build: it reads from FROZEN_VERSION and below the too-new version", () => {
+  expect(expected.readersFrom).toBe(FROZEN_VERSION);
+  expect(SCHEMA_VERSION >= expected.readersFrom).toBe(true);
+  expect(SCHEMA_VERSION < expected.readersBelow).toBe(true);
 });
 
 describe('each fixture database', () => {
@@ -272,18 +275,20 @@ describe('admit', () => {
 
   test('admits a floor at or below the reader version, refuses one above', () => {
     expect(admit(file(FROZEN_VERSION))).toEqual({ admit: true });
-    expect(admit(file('2026-10-19T00:00:01Z'))).toEqual({
+    expect(admit(file(SCHEMA_VERSION))).toEqual({ admit: true });
+    expect(admit(file('2026-10-19T00:00:01Z'), null, FROZEN_VERSION)).toEqual({
       refuse: 'needsNewerApp', floor: '2026-10-19T00:00:01Z',
     });
     expect(admit(file('2026-10-19T00:00:01Z'), null, '2026-10-19T00:00:01Z')).toEqual({ admit: true });
+    expect(admit(file('2999-01-01T00:00:00Z'))).toEqual({ refuse: 'needsNewerApp', floor: '2999-01-01T00:00:00Z' });
   });
 
   test('the stricter of the database and the manifest wins', () => {
-    expect(admit(file(FROZEN_VERSION), { min_reader_version: '2027-01-10T00:00:00Z' })).toEqual({
-      refuse: 'needsNewerApp', floor: '2027-01-10T00:00:00Z',
+    expect(admit(file(FROZEN_VERSION), { min_reader_version: '2999-01-01T00:00:00Z' })).toEqual({
+      refuse: 'needsNewerApp', floor: '2999-01-01T00:00:00Z',
     });
-    expect(admit(file('2027-01-10T00:00:00Z'), { min_reader_version: FROZEN_VERSION })).toEqual({
-      refuse: 'needsNewerApp', floor: '2027-01-10T00:00:00Z',
+    expect(admit(file('2999-01-01T00:00:00Z'), { min_reader_version: FROZEN_VERSION })).toEqual({
+      refuse: 'needsNewerApp', floor: '2999-01-01T00:00:00Z',
     });
   });
 

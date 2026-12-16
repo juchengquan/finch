@@ -261,6 +261,7 @@ export interface ShapeSource {
   baselineDdl: string;
   steps: readonly ContractStep[];
   paired: Readonly<Record<string, PairedStep>>;
+  knownExtras: KnownExtras;
 }
 
 /** The fixed values every shape build and harness run uses (§5.3). */
@@ -287,6 +288,7 @@ export async function buildShape(src: ShapeSource, upTo: string): Promise<Finger
       instanceId: HARNESS_INSTANCE_ID,
       appVersion: 'contract',
       paired: src.paired,
+      contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
       upTo,
     });
     return fingerprint(db);

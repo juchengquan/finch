@@ -7,9 +7,9 @@
 //     tied by `interledger_link_id`;
 //   - a purchase split across cards (a grid purchase): one ordinary entry per
 //     card, tied by `group_id`.
-// Web-made files don't have the two columns, and the web's CHECKs don't admit
-// `'interledger'` (entries.kind, categories.system), so the columns are added
-// and the CHECKs relaxed just while staging, as iOS's widened schema allows.
+// Every ledger has the two columns and the widened CHECKs from the baseline
+// upgrade on; the helpers still add the columns when missing and relax the
+// CHECKs while staging, so they also work on a ledger from before it.
 
 import type { Exec } from './repo';
 import { postSimple, recomputeAccountFromPostings, ensureSystemCategories } from './entries';

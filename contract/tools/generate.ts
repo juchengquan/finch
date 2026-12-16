@@ -170,7 +170,7 @@ export async function readContract(root = CONTRACT): Promise<Contract> {
 
   // Check 5: every intermediate shape, the baseline's included (keyed by
   // FROZEN_VERSION: no step is at or below it, so shapeAt(FROZEN) is the baseline).
-  const src = { baselineDdl: baselineSql, steps, paired: PAIRED_STEPS };
+  const src = { baselineDdl: baselineSql, steps, paired: PAIRED_STEPS, knownExtras };
   const shapeSha256: Record<string, string> = {};
   for (const v of [versions.frozen_version, ...steps.map((s) => s.version)]) {
     try {

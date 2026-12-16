@@ -354,7 +354,7 @@ describe('the marker is settled before anything else', () => {
 });
 
 describe('a refused WAL ledger whose newest rows are only in its -wal', () => {
-  /** frozen-plus-one (too new) in WAL mode, a table only in its -wal, as the
+  /** too-new (too new) in WAL mode, a table only in its -wal, as the
    *  live ledger; the server has refused it, so nothing ever checkpointed it. */
   async function refusedWalLive(): Promise<void> {
     await getServerDb();
@@ -362,7 +362,7 @@ describe('a refused WAL ledger whose newest rows are only in its -wal', () => {
     _resetServerDbForTests();
     for (const sfx of ['', '-wal', '-shm']) await fs.rm(live + sfx, { force: true });
     const src = path.join(dir, 'walsrc.sqlite3');
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), src);
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), src);
     const w = new Database(src);
     w.exec('PRAGMA journal_mode = WAL');
     w.exec('PRAGMA wal_autocheckpoint = 0');
@@ -432,7 +432,7 @@ describe('a refused WAL ledger whose newest rows are only in its -wal', () => {
     _resetServerDbForTests();
     const live = path.join(dir, 'finch.sqlite3');
     for (const sfx of ['', '-wal', '-shm']) await fs.rm(live + sfx, { force: true });
-    await fs.copyFile(path.join(FIXTURES, 'frozen-plus-one.sqlite3'), live);
+    await fs.copyFile(path.join(FIXTURES, 'too-new.sqlite3'), live);
     // A valid -wal of some other file, with the same page size.
     const other = path.join(dir, 'other.sqlite3');
     const o = new Database(other);

@@ -5,7 +5,8 @@
 //   contract/fixtures/eras/<era>.web-post-frozen.sqlite3
 //                                                     R from the web's frozen list;
 //   contract/fixtures/eras/<era>.<post-frozen>.after.dump
-//   contract/fixtures/eras/manifest.json              the per-step harness hashes.
+//   contract/fixtures/eras/manifest.json              the per-step harness hashes;
+//   contract/steps/<step>/fixture/after.dump          each paired step's own fixture, run.
 // The harness runs on both post-frozen states, so the iOS ones must be current
 // first (cd ios && swift run contract-eras).
 //
@@ -25,9 +26,12 @@ import {
   POST_FROZEN,
   postFrozenFile,
   runEraHarness,
+  stepFixtureDump,
+  stepFixtureFile,
   withTempDir,
   type Manifest,
 } from '@/lib/db/core/contract-eras';
+import { CONTRACT_STEPS } from '@/lib/db/core/contract.generated';
 import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/lib/db/core/contract-shape';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
@@ -63,6 +67,11 @@ async function main(): Promise<void> {
   }
   await fs.writeFile(MANIFEST_FILE, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`write-contract-fixtures: wrote ${rel(MANIFEST_FILE)}`);
+  for (const step of CONTRACT_STEPS.filter((st) => st.kind === 'paired')) {
+    const out = stepFixtureFile(step.version, 'after.dump');
+    await fs.writeFile(out, await stepFixtureDump(step.version));
+    console.log(`write-contract-fixtures: wrote ${rel(out)}`);
+  }
 }
 
 if (import.meta.main) {

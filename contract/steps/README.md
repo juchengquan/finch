@@ -26,4 +26,8 @@ values (the keys are `CONTRACT_COUNT_KEYS` in `frontend/lib/db/core/contract-sha
 
 Every step must pass the per-step harness on every era (design §5.1.1): after
 it, each era's shape is `shapeAt(version)`, every count it doesn't declare is
-unchanged, the re-derive runs, and a recovery changes nothing. There are no steps yet; the first is the baseline upgrade `B`.
+unchanged, the re-derive runs, and a recovery changes nothing. A paired step's
+`fixture/before.sql` is run by both halves too, and must give its
+`fixture/after.dump` (written by `frontend/scripts/write-contract-fixtures.ts`).
+
+The first step is the baseline upgrade B, `20261216T000000Z/`.

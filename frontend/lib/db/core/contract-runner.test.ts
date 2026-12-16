@@ -1,10 +1,11 @@
 // The contract runner (plans/2026-12-15-contract-and-versions-design.md §5.4),
-// on hand-made steps: there is no real step until the baseline upgrade.
+// on hand-made steps. The real steps (the baseline upgrade first) are proved on
+// the era corpus (contract-eras.test.ts) and in baseline-upgrade.test.ts.
 // FinchCore's ContractRunnerTests run the same cases.
 import { describe, expect, test } from 'bun:test';
 import { openDb, allOnce, type SqliteDriver } from './driver';
 import { ContractStepError, runContractSteps, type ContractStep, type PairedStep } from './contract-runner';
-import { CONTRACT_STEPS } from './contract.generated';
+import { BASELINE_VERSION, CONTRACT_STEPS, SCHEMA_VERSION } from './contract.generated';
 
 const NOW = '2027-01-01T00:00:00Z';
 
@@ -52,9 +53,9 @@ const V1 = '2027-01-10T00:00:00Z';
 const V2 = '2027-02-01T00:00:00Z';
 
 describe('the contract runner', () => {
-  test('ships with no steps: a ledger is left exactly as it was', async () => {
-    expect(CONTRACT_STEPS).toEqual([]);
-    const db = await ledger();
+  test('ships with the baseline upgrade first; a ledger already at the newest step is left exactly as it was', async () => {
+    expect(CONTRACT_STEPS[0].version).toBe(BASELINE_VERSION!);
+    const db = await ledger(SCHEMA_VERSION);
     const before = JSON.stringify(meta(db));
     expect(await run(db, [...CONTRACT_STEPS])).toEqual([]);
     expect(JSON.stringify(meta(db))).toBe(before);
@@ -158,7 +159,8 @@ describe('the contract runner', () => {
       }) as PairedStep,
     };
     await run(db, [step(V1, '', { kind: 'paired', sql: undefined })], paired);
-    expect(seen).toEqual({ now: NOW, instanceId: 'i' });
+    expect(seen).toMatchObject({ now: NOW, instanceId: 'i', contract: null });
+    expect((seen as { db?: unknown } | null)?.db).toBe(db);
     expect(tables(db)).toContain('a');
     const missing = await run(db, [step(V2, '', { kind: 'paired', sql: undefined })]).catch((e) => e);
     expect(missing).toBeInstanceOf(ContractStepError);
