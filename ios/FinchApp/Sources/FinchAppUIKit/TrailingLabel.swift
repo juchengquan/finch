@@ -11,8 +11,8 @@ import UIKit
 ///     cell.accessories = [.customView(configuration: .init(customView: rate, …))]
 ///     ToggleAccessory.install(on: cell, …)
 ///
-/// That assignment removes the previously-installed switch from the hierarchy, so
-/// `ToggleAccessory`'s `viewWithTag` lookup misses and it builds a NEW `UISwitch` —
+/// That assignment drops the installed switch from `cell.accessories`, so
+/// `ToggleAccessory` doesn't find it and builds a NEW `UISwitch` —
 /// which is exactly the pattern `ToggleAccessory`'s header documents as destroying
 /// iOS 26's glass treatment and swallowing taps. Both screens had it, and on
 /// Currencies it fired on every snapshot: `applySnapshot()` reconfigures every
