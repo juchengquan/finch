@@ -167,12 +167,21 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
   - `ios/FinchCore/Tests/ParityTests/Fixtures` and `ios/FinchApp/Tests/FinchAppTests/Fixtures`
     via `cd frontend && bun scripts/export-fixtures.ts`
   - the Xcode projects via `xcodegen generate --spec project.yml,project-mac.yml` (git-ignored)
+  - `ios/FinchCore/Sources/FinchCore/Storage/Schema+Generated.swift` and
+    `frontend/lib/db/core/contract.generated.ts` via `bun contract/tools/generate.ts` (from
+    `contract/`; never hand-edited, `--check` fails on drift)
+  - the era fixtures under `contract/fixtures/eras/` via `cd ios && swift run contract-eras`, then
+    `cd frontend && bun scripts/write-contract-fixtures.ts` (see `contract/README.md`)
 - **Must change together:**
-  - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures
+  - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures (and the era fixtures when
+    either app's frozen migrations change)
+  - `contract/` (schema, steps) and both generated copies, plus the era fixtures'
+    `manifest.json` whenever a step is added or changed
   - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
-    `ios/FinchCore/Sources/FinchCore/Storage/Schema.swift`
-- **Heavy areas:** `ios/FinchCore/Sources/FinchCore/Storage/`, `frontend/lib/db/core/schema.ts`,
-  `frontend/lib/db/core/entries-schema.ts`,
+    `contract/schema.sql` (`frontend/lib/db/core/contract-ddl-guard.test.ts` allows only its
+    `ALLOWLIST` of iOS-only differences)
+- **Heavy areas:** `contract/`, `ios/FinchCore/Sources/FinchCore/Storage/`,
+  `frontend/lib/db/core/schema.ts`, `frontend/lib/db/core/entries-schema.ts`,
   backup import/export (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`, `Pack.swift`,
   `FinchStore+ImportExport.swift`)
 - **Hard rules:**
