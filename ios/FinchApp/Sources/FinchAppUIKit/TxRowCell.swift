@@ -123,8 +123,9 @@ enum TxRowCell {
     /// Give a column-mode row `txRowColumnBackground`, re-resolved on every state change.
     ///
     /// Automatic background updates go off: left on, UIKit runs its own state update on
-    /// the configuration set here and could put the highlight straight back. The
-    /// handler is then the only thing that resolves the background.
+    /// the configuration set here and puts the highlight straight back (measured — the
+    /// wiring test fails without this line). The handler is then the only thing that
+    /// resolves the background.
     ///
     /// The cell registration that calls this also dequeues the feed's picker, chips and
     /// bars, so it must call `resetColumnBackground` on every cell first — a reused cell
