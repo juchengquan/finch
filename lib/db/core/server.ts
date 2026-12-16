@@ -1,9 +1,11 @@
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, runOnce, type SqliteDriver } from './driver';
-import { upgradeLedger } from './upgrade';
+import { upgradeLedger, buildVersion, contractSource, nowIsoSeconds } from './upgrade';
+import { recordAudit, upgradeAnyway as upgradeHeldLedger } from './lowered-recovery';
 import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
@@ -30,6 +32,7 @@ import {
 import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
+import { I18nError } from '@/lib/i18n-error';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -83,6 +86,15 @@ interface ProcessDb {
    *  observed). */
   swap: Promise<void> | null;
   writeChain: Promise<unknown>;
+  /** What to tell the user once, after finch recovered a ledger an older finch had
+   *  opened (design §2.6.2 step 7, Q12 a and b). Taken by GET /api/ledger-notice. */
+  notice?: LedgerNotice | null;
+}
+
+/** Q12 (a) when `problems` is 0, else (b). */
+export interface LedgerNotice {
+  kind: 'olderVersionChecked';
+  problems: number;
 }
 const PROCESS_DB = Symbol.for('finch.db.process');
 const proc: ProcessDb = ((globalThis as Record<symbol, unknown>)[PROCESS_DB] ??= {
@@ -163,8 +175,15 @@ async function open(): Promise<ServerDb> {
   // journal_mode = WAL writes the header): can this build read it correctly?
   // A file it can't is refused and left exactly as it is (design §2.2, §2.3).
   const found = await probe(full, 'live', { busyTimeoutMs: probeBusyTimeoutMs });
-  const admission = admit(found);
+  const admission = admit(found, undefined, buildVersion());
   if ('refuse' in admission) throw liveRefusal(found, admission);
+  // An older finch opened a ledger last upgraded by a finch newer than this one
+  // (the skip case, design §2.6.2): this build can't check it. It is held as a
+  // ledger that needs a newer finch, before anything opens it, so nothing in it
+  // changes, and the newer finch recovers it (Q12 d).
+  if (found.kind === 'file' && found.lowered && found.contract !== null && found.contract > buildVersion()) {
+    throw new LedgerRefusedError('needsNewerApp', found, found.contract);
+  }
   const isFresh = found.kind === 'fresh';
 
   const driver = await openDb(full);
@@ -172,9 +191,17 @@ async function open(): Promise<ServerDb> {
   const exec = execFor(driver);
   try {
     // A new ledger comes from the contract's DDL; an existing one through the
-    // frozen list (only before any contract step) and then the contract steps.
-    // The canonical SCHEMA never runs on an existing file (design §4.4).
-    await upgradeLedger(driver, { fresh: isFresh });
+    // frozen list (only before any contract step), the recovery when an older
+    // finch has opened it, and then the contract steps. The canonical SCHEMA
+    // never runs on an existing file (design §4.4).
+    const { recovery } = await upgradeLedger(driver, { fresh: isFresh });
+    if (recovery.kind === 'held' || recovery.kind === 'tooNew') {
+      // Held (§2.6.2 step 5): protected, exportable, replaceable, not shown.
+      throw recovery.kind === 'held'
+        ? new LedgerRefusedError('loweredHeld', found, undefined, { count: recovery.newProblems.length })
+        : new LedgerRefusedError('needsNewerApp', found, recovery.contractVersion);
+    }
+    if (recovery.kind === 'recovered') proc.notice = { kind: 'olderVersionChecked', problems: recovery.problemCount };
   } catch (err) {
     // A failed step rolled back and left the file at its last completed step;
     // the connection goes, and the next call tries again.
@@ -272,6 +299,10 @@ export async function getCachedAudit(): Promise<import('./entries').DbAudit> {
     if (_auditCache) return _auditCache;
     const { auditLedger } = await import('./entries');
     const problems = await auditLedger(exec);
+    // Every full audit is recorded, from the whole list (design §2.6.2 step 4):
+    // a later recovery tells the problems an older finch brought from these.
+    // A held ledger never gets here: getServerDb refuses it.
+    await recordAudit(exec, new Date(_auditClock()).toISOString(), problems);
     _auditCache = {
       problems: problems.slice(0, AUDIT_MAX_PROBLEMS),
       problemCount: problems.length,
@@ -1009,6 +1040,55 @@ async function keepAsIsCopyLocked(refusal: LedgerRefusedError): Promise<string> 
     if (!(err instanceof SimulatedCrash)) await fs.rm(partial, { force: true }).catch(() => {});
     throw err;
   }
+}
+
+// ---------------------------------------------------------------------------
+// After an older finch opened the ledger (design §2.6.2)
+// ---------------------------------------------------------------------------
+
+/** "Upgrade anyway" on a ledger held because an older finch changed it and the
+ *  check found new problems with an upgrade waiting (§2.6.2 step 5, Q12 c):
+ *  keep a `.kept.` copy of it as it is first (retention never deletes one),
+ *  then record the current problems, run the waiting steps and finish the
+ *  recovery. Refused unless the live ledger is held for that reason. Returns
+ *  the kept copy's path. A step that fails leaves the ledger at its last
+ *  completed step, with the copy kept; the next open shows the failure. */
+export function upgradeAnyway(): Promise<{ keptPath: string }> {
+  return serialize(async () => {
+    const refusal = await liveRefusalLocked();
+    if (refusal?.reason !== 'loweredHeld') {
+      throw new I18nError('error.upgradeAnyway.notHeld', {}, "This ledger isn't waiting for an upgrade. Nothing in it has been changed.");
+    }
+    const keptPath = await keepAsIsCopyLocked(refusal);
+    const { full } = dbFile();
+    const driver = await openDb(full);
+    try {
+      applyPragmaBootstrap(driver);
+      const done = await upgradeHeldLedger(driver, {
+        source: contractSource(),
+        now: nowIsoSeconds(),
+        instanceId: randomUUID(),
+        appVersion: await readAppVersion(),
+      });
+      driver.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+      proc.notice = { kind: 'olderVersionChecked', problems: done.problemCount };
+    } finally {
+      driver.close();
+      // The refusal described the file as it was; the next open sees it as it is now.
+      proc.db = null;
+    }
+    return { keptPath };
+  });
+}
+
+/** The notice to show once, if finch has just recovered a ledger an older finch
+ *  had opened (Q12 a, b); null otherwise. Taking it clears it. */
+export function takeLedgerNotice(): Promise<LedgerNotice | null> {
+  return serialize(async () => {
+    const notice = proc.notice ?? null;
+    proc.notice = null;
+    return notice;
+  });
 }
 
 /** The temporary name a kept copy is written under before it is named. */

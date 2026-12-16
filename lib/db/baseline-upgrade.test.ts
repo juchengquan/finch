@@ -212,8 +212,9 @@ describe('every era through the whole open path', () => {
 
   const live = () => path.join(dir, 'finch.sqlite3');
 
-  /** The live ledger, checked and dumped through a copy (nothing writes the live file). */
-  async function checkedLive(era: string): Promise<void> {
+  /** The live ledger, checked and dumped through a copy (nothing writes the live file).
+   *  An import records its audit (§2.6.2 step 4): checked, then set aside for the dump. */
+  async function checkedLive(era: string, imported = false): Promise<void> {
     const conn = await getServerDb();
     conn.driver.exec('PRAGMA wal_checkpoint(TRUNCATE)');
     const db = new Database(live(), { readonly: true });
@@ -229,6 +230,13 @@ describe('every era through the whole open path', () => {
     conn.driver.prepare('VACUUM INTO ?').run(copy);
     const c = await openDb(copy);
     try {
+      const lastAudit = (allOnce(c, 'SELECT last_audit AS a FROM db_metadata')[0] as { a: string | null }).a;
+      if (imported) {
+        expect(JSON.parse(lastAudit!)).toMatchObject({ contract_version: SCHEMA_VERSION, keys: [] });
+        c.exec('UPDATE db_metadata SET last_audit = NULL');
+      } else {
+        expect(lastAudit).toBeNull();
+      }
       expect(shapeCheck(fingerprint(c), await shapeAt(B), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
       // No count changed from the web's post-frozen state, the full-text index aside.
       const r = await openDb(postFrozenFile(era, 'web-post-frozen'), { readonly: true, busyTimeoutMs: 1000 });
@@ -255,7 +263,7 @@ describe('every era through the whole open path', () => {
     test(`${era}: imported`, async () => {
       await getServerDb(); // a new ledger, replaced by the import
       await importDbBytes(new Uint8Array(await fs.readFile(eraFile(era))));
-      await checkedLive(era);
+      await checkedLive(era, true);
     });
   }
 });

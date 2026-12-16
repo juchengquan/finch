@@ -36,25 +36,42 @@ export const REFUSAL_ENGLISH = {
 
 export type RefusalCode = keyof typeof REFUSAL_ENGLISH;
 
+/** The one refusal that doesn't say nothing changed, because something did: a
+ *  ledger held after an older finch changed it has had the recovery's
+ *  re-converge and re-derive written to it (design §2.6.2 step 5). Open
+ *  question 12 (c), as the owner chose it; messages/en.json has it with a plural. */
+export const LOWERED_HELD_CODE = 'error.ledgerRefused.loweredHeld';
+export const loweredHeldEnglish = (count: number): string =>
+  `An older version of finch changed this ledger, and finch found ${count} new problem${count === 1 ? '' : 's'}. ` +
+  'Upgrade anyway (finch keeps a copy first), restore a backup, or export a copy to keep it.';
+
 /** The live ledger can't be read safely by this build, so it isn't opened.
  *  Cached by getServerDb until an import or restore replaces the file. */
 export class LedgerRefusedError extends I18nError {
   readonly status = 409;
   /** `interruptedImport`: a swap a crash interrupted left receipts finch
-   *  can't assign (swap-marker.ts, AmbiguousSwapError). */
-  readonly reason: Exclude<RefusalReason, 'noLedger' | 'busy'> | 'interruptedImport';
+   *  can't assign (swap-marker.ts, AmbiguousSwapError). `loweredHeld`: an
+   *  older finch changed the ledger, and the check found problems that weren't
+   *  on record, with an upgrade waiting (design §2.6.2 step 5, Q12 c). */
+  readonly reason: Exclude<RefusalReason, 'noLedger' | 'busy'> | 'interruptedImport' | 'loweredHeld';
   /** What the probe found: an as-is export picks its pack format from it. */
   readonly probe: Probe;
-  constructor(reason: LedgerRefusedError['reason'], probe: Probe, floor?: string) {
-    const code: RefusalCode =
+  constructor(reason: LedgerRefusedError['reason'], probe: Probe, floor?: string, params: Record<string, number> = {}) {
+    const code: RefusalCode | typeof LOWERED_HELD_CODE =
       reason === 'needsNewerApp'
         ? 'error.ledgerRefused.needsNewerApp'
         : reason === 'predatesDoubleEntry'
           ? 'error.ledgerRefused.predatesDoubleEntry'
           : reason === 'interruptedImport'
             ? 'error.ledgerRefused.interruptedImport'
-            : 'error.ledgerRefused.unreadable';
-    super(code, floor ? { floor } : {}, REFUSAL_ENGLISH[code]);
+            : reason === 'loweredHeld'
+              ? LOWERED_HELD_CODE
+              : 'error.ledgerRefused.unreadable';
+    super(
+      code,
+      { ...(floor ? { floor } : {}), ...params },
+      code === LOWERED_HELD_CODE ? loweredHeldEnglish(Number(params.count ?? 0)) : REFUSAL_ENGLISH[code],
+    );
     this.name = 'LedgerRefusedError';
     this.reason = reason;
     this.probe = probe;

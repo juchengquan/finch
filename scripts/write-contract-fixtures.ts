@@ -6,7 +6,8 @@
 //                                                     R from the web's frozen list;
 //   contract/fixtures/eras/<era>.<post-frozen>.after.dump
 //   contract/fixtures/eras/manifest.json              the per-step harness hashes;
-//   contract/steps/<step>/fixture/after.dump          each paired step's own fixture, run.
+//   contract/steps/<step>/fixture/after.dump          each paired step's own fixture, run;
+//   contract/fixtures/lowered/visit.after.dump        the lowered recovery's cross-engine fixture.
 // The harness runs on both post-frozen states, so the iOS ones must be current
 // first (cd ios && swift run contract-eras).
 //
@@ -26,6 +27,8 @@ import {
   POST_FROZEN,
   postFrozenFile,
   runEraHarness,
+  loweredVisitDump,
+  LOWERED_VISIT_DUMP,
   stepFixtureDump,
   stepFixtureFile,
   withTempDir,
@@ -67,6 +70,8 @@ async function main(): Promise<void> {
   }
   await fs.writeFile(MANIFEST_FILE, JSON.stringify(manifest, null, 2) + '\n');
   console.log(`write-contract-fixtures: wrote ${rel(MANIFEST_FILE)}`);
+  await fs.writeFile(LOWERED_VISIT_DUMP, await loweredVisitDump());
+  console.log(`write-contract-fixtures: wrote ${rel(LOWERED_VISIT_DUMP)}`);
   for (const step of CONTRACT_STEPS.filter((st) => st.kind === 'paired')) {
     const out = stepFixtureFile(step.version, 'after.dump');
     await fs.writeFile(out, await stepFixtureDump(step.version));
