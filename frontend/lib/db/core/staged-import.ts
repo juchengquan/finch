@@ -17,6 +17,8 @@ import { importRefusal, ImportRefusedError } from './refusal';
 import { upgradeLedger, buildVersion, nowIsoSeconds } from './upgrade';
 import { finishImport } from './lowered-recovery';
 import { computeChecksum } from './checksum';
+import { randomUUID } from 'node:crypto';
+import { readTimeline, vecOf, type Vec } from './timeline';
 import { readMetadata } from '../queries/metadata';
 import type { DbMetadata } from '@/lib/db/domain/_app/metadata.types';
 
@@ -50,8 +52,17 @@ async function looksLikeSqlite(file: string): Promise<boolean> {
   }
 }
 
+export interface StagedImport {
+  metadata: DbMetadata;
+  /** vec() of the staged copy after its upgrade (design §7.4): what the pack
+   *  holds, for the overwrite verdict. Read before the copy's own timeline is
+   *  renewed. */
+  packVec: Vec;
+}
+
 /**
- * Check and upgrade the staged file in place. Returns its metadata when every
+ * Check and upgrade the staged file in place. Returns its metadata and what it
+ * holds (StagedImport) when every
  * check passes; throws (an ImportRefusedError for what the version probe
  * refuses, an Error with the reason otherwise) when one fails. In order:
  *   - a SQLite header (an empty file goes on, for the probe to call it no ledger)
@@ -61,10 +72,12 @@ async function looksLikeSqlite(file: string): Promise<boolean> {
  *     a later edit makes stale (an as-is copy of it would be refused forever)
  *   - the upgrade (`upgradeLedger`: the frozen list before any contract step, then
  *     the contract steps), then the canonical tables, foreign keys, and the audit
- * Then it seals the file (`sealStagedFile`), so the main file alone holds
- * every row and the caller can copy it.
+ * Then it reads what the pack holds (its vec, for the overwrite verdict),
+ * gives the copy a new timeline holding it, and seals the file
+ * (`sealStagedFile`), so the main file alone holds every row and the caller
+ * can copy it.
  */
-export async function validateStagedFile(file: string, manifest?: Manifest): Promise<DbMetadata> {
+export async function validateStagedFile(file: string, manifest?: Manifest): Promise<StagedImport> {
   const { size } = await fs.stat(file);
   if (size > 0 && !(await looksLikeSqlite(file))) throw new Error("This doesn't look like a SQLite file.");
 
@@ -122,10 +135,14 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
       );
     }
 
-    await finishImport(driver, now, problems);
+    // What the pack holds, read after every step; then the copy gets a timeline of
+    // its own holding it (design §7.1). Renewing it now, before the verdict, is the
+    // same as after: a refused import deletes the staged copy.
+    const packVec = vecOf(await readTimeline(exec));
+    await finishImport(driver, now, problems, { instanceId: randomUUID(), packVec });
     sealed = true;
     await sealStagedFile(file, [driver]);
-    return meta;
+    return { metadata: meta, packVec };
   } finally {
     if (!sealed) driver.close();
   }

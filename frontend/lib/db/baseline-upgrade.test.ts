@@ -234,6 +234,10 @@ describe('every era through the whole open path', () => {
       if (imported) {
         expect(JSON.parse(lastAudit!)).toMatchObject({ contract_version: SCHEMA_VERSION, keys: [] });
         c.exec('UPDATE db_metadata SET last_audit = NULL');
+        // An import starts a timeline of its own, with nothing to warn about (§7.1);
+        // the harness's dump is the era's own, which the timeline step marked.
+        expect((allOnce(c, 'SELECT history_unknown AS h, lineage AS l FROM db_metadata')[0] as { h: number; l: string })).toEqual({ h: 0, l: '{}' });
+        c.exec('UPDATE db_metadata SET history_unknown = 1');
       } else {
         expect(lastAudit).toBeNull();
       }

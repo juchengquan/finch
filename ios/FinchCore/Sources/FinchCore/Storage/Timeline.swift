@@ -104,8 +104,15 @@ public enum Timeline {
         return missing == 0 ? .ok : .warn(count: missing)                      // 7
     }
 
-    /// One user change on this timeline (§7.2). The caller decides that it was one.
+    private static func hasTimeline(_ db: Database) throws -> Bool {
+        try db.columns(in: "db_metadata").contains { $0.name == "change_count" }
+    }
+
+    /// One user change on this timeline (§7.2). The caller decides that it was one. A ledger
+    /// without the columns (only a file no finch writes: a newer one would have run this
+    /// build's steps) has nowhere to count it, and its imports always warn.
     public static func noteUserChange(_ db: Database) throws {
+        guard try hasTimeline(db) else { return }
         try db.execute(sql: "UPDATE db_metadata SET change_count = change_count + 1 WHERE id = 1")
     }
 
@@ -138,8 +145,10 @@ public enum Timeline {
         }
     }
 
-    /// An import's staged copy, before the swap (§7.1): a new timeline, holding the pack's.
+    /// An import's staged copy, before the swap (§7.1): a new timeline, holding the pack's. A
+    /// copy without the columns has no timeline to renew (see `noteUserChange`).
     public static func startImported(_ db: Database, newInstanceId: String, packVec: Vec) throws {
+        guard try hasTimeline(db) else { return }
         try write(db, instanceId: newInstanceId, changeCount: 0, lineage: packVec, historyUnknown: false)
     }
 }

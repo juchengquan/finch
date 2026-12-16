@@ -91,8 +91,14 @@ export function verdict(live: Timeline | null | 'unopened' | 'unreadable', pack:
   return missing === 0 ? { kind: 'ok' } : { kind: 'warn', count: missing }; // 7
 }
 
-/** One user change on this timeline (§7.2). The caller decides that it was one. */
+const hasTimeline = async (exec: Exec): Promise<boolean> =>
+  (await exec(`SELECT 1 FROM pragma_table_info('db_metadata') WHERE name = 'change_count'`)).length > 0;
+
+/** One user change on this timeline (§7.2). The caller decides that it was one. A
+ *  ledger without the columns (only a file no finch writes: a newer one would have
+ *  run this build's steps) has nowhere to count it, and its imports always warn. */
 export async function noteUserChange(exec: Exec): Promise<void> {
+  if (!(await hasTimeline(exec))) return;
   await exec('UPDATE db_metadata SET change_count = change_count + 1 WHERE id = 1');
 }
 
@@ -136,7 +142,9 @@ export async function endTimeline(exec: Exec, newInstanceId: string): Promise<vo
   if (t === 'unreadable') await exec('UPDATE db_metadata SET history_unknown = 1 WHERE id = 1');
 }
 
-/** An import's staged copy, before the swap (§7.1): a new timeline, holding the pack's. */
+/** An import's staged copy, before the swap (§7.1): a new timeline, holding the
+ *  pack's. A copy without the columns has no timeline to renew (see noteUserChange). */
 export async function startImportedTimeline(exec: Exec, newInstanceId: string, packVec: Vec): Promise<void> {
+  if (!(await hasTimeline(exec))) return;
   await write(exec, { instanceId: newInstanceId, changeCount: 0, lineage: packVec }, false);
 }

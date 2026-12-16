@@ -29,7 +29,7 @@ import { canonicalJson, rederive } from './contract-dump';
 import { fromMetadata } from './version-probe';
 import { CONTRACT_SOURCE, shapeAt, shapeObjectsAt } from './contract';
 import { auditLedger, type AuditProblem } from './entries';
-import { endTimeline } from './timeline';
+import { endTimeline, startImportedTimeline, type Vec } from './timeline';
 
 /** One problem as the recovery counts it: the full audit's, which includes the
  *  tables an older build brought back (brought-back.ts). */
@@ -218,11 +218,18 @@ const runCtx = (src: ShapeSource, o: RecoveryOptions): RunContext => ({
 });
 
 /** The last write of a recovery: the audit on record, the mirror back at
- *  contract_version, and lowered_pending back to 0, in one statement. */
-async function finish(exec: Exec, now: string, problems: RecoveryProblem[]): Promise<void> {
+ *  contract_version, and lowered_pending back to 0, in one statement. An
+ *  import's staged copy also starts its new timeline here (§2.6.3, §7.1). */
+async function finish(
+  exec: Exec,
+  now: string,
+  problems: RecoveryProblem[],
+  renew?: { instanceId: string; packVec: Vec },
+): Promise<void> {
   await exec('BEGIN IMMEDIATE');
   try {
     await recordAudit(exec, now, problems);
+    if (renew) await startImportedTimeline(exec, renew.instanceId, renew.packVec);
     await exec(
       `UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), contract_version), lowered_pending = 0
         WHERE id = 1 AND contract_version IS NOT NULL`,
@@ -306,7 +313,13 @@ export async function recoverImported(db: SqliteDriver, now: string, src: ShapeS
 }
 
 /** The staged copy's last write before the swap (§2.6.2 step 4, §2.6.3): its
- *  audit on record, the mirror restored, lowered_pending 0. Every import does it. */
-export async function finishImport(db: SqliteDriver, now: string, problems: RecoveryProblem[]): Promise<void> {
-  await finish(execFor(db), now, problems);
+ *  audit on record, the mirror restored, lowered_pending 0, and its new
+ *  timeline holding the pack's (§7.1). Every import does it. */
+export async function finishImport(
+  db: SqliteDriver,
+  now: string,
+  problems: RecoveryProblem[],
+  renew: { instanceId: string; packVec: Vec },
+): Promise<void> {
+  await finish(execFor(db), now, problems, renew);
 }

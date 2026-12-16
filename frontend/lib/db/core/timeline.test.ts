@@ -179,6 +179,17 @@ describe('reading a timeline', () => {
   });
 });
 
+describe('a ledger without the columns', () => {
+  test('counts nothing and renews nothing, without failing the write', async () => {
+    const db = await file('bare');
+    const exec = execFor(db);
+    await noteUserChange(exec);
+    await startImportedTimeline(exec, 'x', { a: 1 });
+    await endTimeline(exec, 'y');
+    expect(await readTimeline(exec)).toBeNull();
+  });
+});
+
 describe('ending and renewing a timeline', () => {
   test('ending (§2.6.2 step 0) records the old timeline at the sentinel and starts a new one at 0', async () => {
     const db = await file('new');

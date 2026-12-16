@@ -149,6 +149,16 @@ final class TimelineTests: XCTestCase {
         XCTAssertEqual(Timeline.vec(.none), [:])
     }
 
+    func test_aLedgerWithoutTheColumns_countsAndRenewsNothing_withoutFailingTheWrite() throws {
+        let q = try file("bare")
+        try q.write { db in
+            try Timeline.noteUserChange(db)
+            try Timeline.startImported(db, newInstanceId: "x", packVec: ["a": 1])
+            try Timeline.end(db, newInstanceId: "y")
+        }
+        XCTAssertEqual(try q.read { try Timeline.read($0) }, Timeline.Read.none)
+    }
+
     func test_aLineageThatIsNotAnObjectOfWholeCounts_isUnreadable() throws {
         for bad in ["nope", "[]", #"{"a":-1}"#, #"{"a":1.5}"#, #"{"a":"1"}"#, #"{"a":true}"#, #"{"a":9007199254740994}"#] {
             let q = try file("new")
