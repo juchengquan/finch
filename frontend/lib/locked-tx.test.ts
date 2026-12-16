@@ -4,7 +4,7 @@
 
 import { test, expect } from 'bun:test';
 import { freshDb, seededDb } from './db/core/test-utils';
-import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
+import { stageIosRowsScenario, stageInterledgerHalf, IOS_ROWS } from './db/core/ios-shaped';
 import { postSimple, postTransfer } from './db/core/entries';
 import { projectState } from './db/state';
 import { isEntryLocked } from './db/core/locked-entries';
@@ -37,6 +37,29 @@ test('agrees with the server on every row of an iOS-shaped file', async () => {
   const locked = rows.filter((r) => r.server).map((r) => r.entryId).sort();
   expect(locked).toEqual([...Object.values(IOS_ROWS.halves), ...IOS_ROWS.grid].sort());
   expect(rows.some((r) => !r.server)).toBe(true);
+});
+
+// A half is locked by its kind, not by its link: one with no link id, and one
+// whose partner is gone, are both still locked on the server, so the page must
+// not offer what it would refuse.
+test('agrees with the server on a half with no link and a half whose partner is gone', async () => {
+  const { exec } = await freshDb();
+  await stageIosRowsScenario(exec);
+  const legs = [{ accountId: 'a1', amount: -10 }, { categoryId: 'il-cat-l1', amount: 10 }];
+  await stageInterledgerHalf(exec, {
+    id: 'il-unlinked', ledgerId: 'l1', date: '2026-05-07', time: '09:00', description: 'Travel · Travel Card',
+    linkId: null, legs,
+  });
+  await stageInterledgerHalf(exec, {
+    id: 'il-orphan', ledgerId: 'l1', date: '2026-05-08', time: '09:00', description: 'Travel · Travel Card',
+    linkId: 'link-partner-gone', legs,
+  });
+  const rows = await verdicts(exec);
+  for (const id of ['il-unlinked', 'il-orphan']) {
+    const r = rows.find((x) => x.entryId === id)!;
+    expect(r).toBeDefined();
+    expect({ id, client: r.client, server: r.server }).toEqual({ id, client: true, server: true });
+  }
 });
 
 test('agrees with the server on a web-made file, where nothing is locked', async () => {
