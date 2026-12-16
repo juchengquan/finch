@@ -105,9 +105,12 @@ extension FinchStore {
 
     /// The overwrite verdict (design §7.4) for a pack holding `packVec`, against the live
     /// ledger now. A ledger this build refused or holds was never opened: a copy of it is
-    /// kept on replace, so it is OK (rule 1). One whose timeline can't be read warns.
+    /// kept on replace (`atomicSwap`), so it is OK (rule 1). Only that: a ledger that isn't
+    /// open for another reason (a failed swap whose reopen failed too) gets no kept copy,
+    /// so it warns without a count, as one whose timeline can't be read does.
     func overwriteVerdict(packVec: LedgerTimeline.Vec) -> LedgerTimeline.Verdict {
-        guard !liveFileUnopened, let q = dbQueue else { return LedgerTimeline.verdict(live: .unopened, pack: packVec) }
+        if liveFileUnopened { return LedgerTimeline.verdict(live: .unopened, pack: packVec) }
+        guard let q = dbQueue else { return LedgerTimeline.verdict(live: .read(.unreadable), pack: packVec) }
         let live = (try? q.read { try LedgerTimeline.read($0) }) ?? .unreadable
         return LedgerTimeline.verdict(live: .read(live), pack: packVec)
     }
