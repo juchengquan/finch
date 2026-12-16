@@ -587,7 +587,27 @@ const SEED_SQL: string[] = [
   `INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('a4','personal','Seoul','cash','KRW',0,3,1,1,${N},${N})`,
   // VND, unrated until a rate dated after its transfer appears — the both-amounts transfer below.
   `INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('a5','personal','Hanoi','cash','VND',0,4,1,1,${N},${N})`,
+  // A yen ledger (0 decimals) and a dinar ledger (3), for the minor-unit
+  // tolerances (#758). Their system categories are seeded for the same reason
+  // as personal's: minted ones would carry random ids.
+  ...minorUnitLedgerSeed('yen', 'JPY', 'y', [['y1', 'JPY'], ['y2', 'JPY']]),
+  ...minorUnitLedgerSeed('dinar', 'BHD', 'd', [['d1', 'BHD'], ['d2', 'BHD'], ['du1', 'USD'], ['du2', 'USD']]),
 ];
+
+function minorUnitLedgerSeed(id: string, base: string, p: string, accounts: [string, string][]): string[] {
+  const cat = (cid: string, name: string, kind: string, order: number, system: string | null) =>
+    `INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,system,created_at,updated_at) VALUES ('${cid}','${id}',NULL,'${name}','${kind}',${order},${system ? `'${system}'` : 'NULL'},${N},${N})`;
+  return [
+    `INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES ('${id}','${id}','${base}',0,${N},${N})`,
+    cat(`${p}-sys-open`, 'Opening balance', 'equity', 9000, 'opening'),
+    cat(`${p}-sys-adj`, 'Balance adjustment', 'equity', 9001, 'adjustment'),
+    cat(`${p}-sys-fx`, 'FX gain/loss', 'equity', 9002, 'fx'),
+    cat(`${p}-food`, 'Food', 'expense', 0, null),
+    cat(`${p}-fun`, 'Fun', 'expense', 1, null),
+    ...accounts.map(([aid, ccy], i) =>
+      `INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('${aid}','${id}','${aid}','cash','${ccy}',0,${i},1,1,${N},${N})`),
+  ];
+}
 
 /** A deterministic write-action sequence over the seeded fixed ids. Every entity
  *  it creates is either arg-id-honoring (counterparty/tag/budget/group/scheduled/
@@ -787,6 +807,32 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   // the fx leg made each one read as a split).
   { action: 'updateTransaction', args: { id: '$postingOf:Seoul market', patch: { category: 'fun' } } },
   { action: 'bulkRecategorize', args: { ids: ['$postingOf:Seoul'], categoryId: 'fun' } },
+
+  // --- Minor-unit tolerances (#758): each check allows half the smallest unit of
+  // the currency its amounts are in. Every step here turns the other way under
+  // the old flat 0.005, so both engines are compared on the new line.
+  // Yen ledger: half a yen per figure.
+  { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'y1', amount: -1000, merchant: 'Ramen', categoryId: 'y-food', date: '2026-06-01', skipRules: true } },
+  // 1.1 off over two splits: past half a yen × 2 — refused under both rules.
+  { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'y-food', amount: -600 }, { categoryId: 'y-fun', amount: -398.9 }] }, expectError: 'error.split.sumMismatch' },
+  // 0.4 off: accepted (a flat 0.005 refused it).
+  { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'y-food', amount: -600 }, { categoryId: 'y-fun', amount: -399.6 }] } },
+  { action: 'addTransaction', args: { ledgerId: 'yen', accounts: [{ accountId: 'y1', amount: -600 }, { accountId: 'y2', amount: -400.4 }], currency: 'JPY', amount: -1000, merchant: 'Izakaya', categoryId: 'y-fun', date: '2026-06-02', skipRules: true } },
+  // A sub-yen cleared balance reconciled to a whole-yen statement: no adjustment
+  // (a flat 0.005 posted one of 0.30).
+  { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'y2', amount: -1000.3, merchant: 'Konbini', categoryId: 'y-food', date: '2026-06-03', skipRules: true, cleared: true } },
+  { action: 'reconcileAccount', args: { accountId: 'y2', statementBalance: -1000, statementDate: '2026-06-30', postAdjustment: true } },
+  // Dinar ledger: half a fils per figure.
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'd1', amount: -10, merchant: 'Souq', categoryId: 'd-food', date: '2026-06-01', skipRules: true } },
+  // Two fils off: refused (a flat 0.005 accepted it).
+  { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'd-food', amount: -6.002 }, { categoryId: 'd-fun', amount: -4 }] }, expectError: 'error.split.sumMismatch' },
+  { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'd-food', amount: -6.0008 }, { categoryId: 'd-fun', amount: -4 }] } },
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -6.002 }, { accountId: 'd2', amount: -4 }], currency: 'BHD', amount: -10, merchant: 'Bazaar', categoryId: 'd-fun', date: '2026-06-02', skipRules: true }, expectError: 'error.split.accountsMismatch' },
+  // Dollar shares in the dinar ledger: each is rounded to the cent on conversion
+  // ($10.00 → 3.77, $19.01 → 7.17 = 10.94; $29.01 → 10.95), so a converted
+  // figure keeps the cent and this is accepted.
+  { action: 'setExchangeRate', args: { date: '2026-06-01', currency: 'BHD', rate: 2.65 } },
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'du1', amount: -10 }, { accountId: 'du2', amount: -19.01 }], currency: 'USD', amount: -29.01, merchant: 'Duty free', categoryId: 'd-fun', date: '2026-06-03', skipRules: true } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the
