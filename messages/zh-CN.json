@@ -1211,6 +1211,7 @@
   },
   "txnDetail": {
     "notFound": "未找到该交易",
+    "lockedNote": "这笔记录是在 iPhone 或 Mac 上的 finch 中创建的，请在那里修改。",
     "heroLabels": {
       "refundFrom": "退款来自",
       "received": "你收到来自",

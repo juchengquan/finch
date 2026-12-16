@@ -8,11 +8,18 @@ import { createTranslator } from 'use-intl';
 import en from '@/messages/en.json';
 import zhCN from '@/messages/zh-CN.json';
 import { freshDb } from './db/core/test-utils';
-import { stageIosRowsScenario, stageInterledgerHalf, IOS_ROWS } from './db/core/ios-shaped';
-import { postSimple } from './db/core/entries';
+import { stageIosRowsScenario, stageInterledgerHalf, stageGroup, IOS_ROWS } from './db/core/ios-shaped';
+import { postSimple, postEntry } from './db/core/entries';
 import { projectState } from './db/state';
 import { rowLinker, rowLinkText } from './row-link';
 import { txnDetailText, type TxnDetailText } from './txn-detail-text';
+import type { Tx } from '@/lib/store';
+
+/** The row's category name, as the page's category list gives it. */
+const categoryNamer = (categories: { id: string; name: string }[]) => {
+  const byId = new Map(categories.map((c) => [c.id, c.name]));
+  return (tx: Tx) => (tx.category != null ? byId.get(tx.category) ?? null : null);
+};
 
 const translators = (locale: string, messages: Record<string, unknown>) => ({
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
@@ -33,11 +40,12 @@ async function textsByEntry(locale: string, messages: Record<string, unknown>) {
     id: 'e-refund', ledgerId: 'l1', accountId: 'a1', amount: 5, date: '2026-05-06', time: '10:00',
     description: 'Coffee', kind: 'refund', categoryId: 'c1', refundedEntryId: IOS_ROWS.plain, skipRules: true,
   });
-  const { transactions, ledgers } = await projectState(exec);
+  const { transactions, ledgers, categories } = await projectState(exec);
   const link = rowLinker(transactions, ledgers);
+  const name = categoryNamer(categories);
   const t = translators(locale, messages);
   return new Map<string, TxnDetailText>(
-    transactions.map((tx) => [tx.entryId!, txnDetailText(tx, rowLinkText(link(tx), t.link), t.detail, t.link)]),
+    transactions.map((tx) => [tx.entryId!, txnDetailText(tx, rowLinkText(link(tx), t.link), name(tx), t.detail, t.link)]),
   );
 }
 
@@ -73,7 +81,7 @@ describe('half of a transfer between ledgers', () => {
     const { transactions, ledgers } = await projectState(exec);
     const alone = transactions.filter((tx) => tx.entryId !== IOS_ROWS.halves.in);
     const out = alone.find((tx) => tx.entryId === IOS_ROWS.halves.out)!;
-    expect(txnDetailText(out, rowLinkText(rowLinker(alone, ledgers)(out), t.link), t.detail, t.link))
+    expect(txnDetailText(out, rowLinkText(rowLinker(alone, ledgers)(out), t.link), null, t.detail, t.link))
       .toEqual({ label: 'Between ledgers', sublabel: null, category: 'Between ledgers' });
   });
 
@@ -89,7 +97,7 @@ describe('half of a transfer between ledgers', () => {
     const half = transactions.find((tx) => tx.entryId === 'il-unlinked')!;
     expect(half.kind).toBe('interledger');
     expect(rowLinker(transactions, ledgers)(half)).toBeNull();
-    expect(txnDetailText(half, null, t.detail, t.link))
+    expect(txnDetailText(half, null, null, t.detail, t.link))
       .toEqual({ label: 'Between ledgers', sublabel: null, category: 'Between ledgers' });
   });
 });
@@ -105,10 +113,43 @@ describe('every other row reads as before', () => {
     expect(zh.get('e-income')!.label).toBe('你收到来自');
   });
 
-  test('a row of a split purchase still says so under its name', async () => {
+});
+
+// A split purchase (one entry per card, tied by group_id) is made only on
+// iPhone or Mac, and the server refuses to change its category (#918), so its
+// category line is the category's name, not a picker.
+describe('a row of a split purchase', () => {
+  test('says so under its name, and names its category as text', async () => {
     const texts = await textsByEntry('en', en);
-    for (const id of IOS_ROWS.grid) {
-      expect(texts.get(id)).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: null });
-    }
+    expect(texts.get('g-a')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: 'Food' });
+    expect(texts.get('g-b')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: 'Transport' });
+  });
+
+  test('with no category says Uncategorized, in either language', async () => {
+    const t = translators('en', en);
+    const { exec } = await freshDb();
+    await stageIosRowsScenario(exec);
+    const { transactions } = await projectState(exec);
+    const card = { ...transactions.find((tx) => tx.entryId === 'g-a')!, category: null };
+    expect(txnDetailText(card, null, null, t.detail, t.link).category).toBe('Uncategorized');
+    const zh = translators('zh-CN', zhCN);
+    expect(txnDetailText(card, null, null, zh.detail, zh.link).category).toBe(zhCN.txnDetail.rows.uncategorized);
+  });
+
+  test('across several categories says how many, as an unlocked split row does', async () => {
+    const { exec } = await freshDb();
+    await stageIosRowsScenario(exec);
+    await postEntry(exec, {
+      id: 'g-c', ledgerId: 'l1', date: '2026-05-04', time: '12:02', description: 'Market', kind: 'expense',
+      legs: [{ accountId: 'a1', amount: -30 }, { categoryId: 'c1', amountBase: 20 }, { categoryId: 'c2', amountBase: 10 }],
+      counterpartyId: null, skipRules: true,
+    });
+    await stageGroup(exec, IOS_ROWS.group, [...IOS_ROWS.grid, 'g-c']);
+    const { transactions, categories } = await projectState(exec);
+    const card = transactions.find((tx) => tx.entryId === 'g-c')!;
+    expect(card.splits).toHaveLength(2);
+    const t = translators('en', en);
+    expect(txnDetailText(card, null, categoryNamer(categories)(card), t.detail, t.link).category)
+      .toBe('Split across 2 categories');
   });
 });

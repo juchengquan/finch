@@ -10,6 +10,7 @@ import { useMoney } from '@/components/use-money';
 import { useMerchantPicker, type MerchantResolution } from '@/components/merchant-picker-dialog';
 import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
 import { cn } from '@/lib/utils';
+import { isLockedTx } from '@/lib/locked-tx';
 
 import type { Tx } from '@/lib/store';
 
@@ -157,14 +158,18 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
             <Check size={12} strokeWidth={2} />
             {t(`confirm.${confirmLabelKey(match, resolution)}`)}
           </button>
-          <button
-            type="button"
-            aria-label={t('cancelAria')}
-            onClick={handleCancel}
-            className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-[16px] border"
-          >
-            <X size={12} />
-          </button>
+          {/* Voiding deletes the row, which the server refuses on one made on
+            * iPhone or Mac (#918); confirming it still works. */}
+          {!isLockedTx(tx) && (
+            <button
+              type="button"
+              aria-label={t('cancelAria')}
+              onClick={handleCancel}
+              className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-[16px] border"
+            >
+              <X size={12} />
+            </button>
+          )}
         </div>
       )}
     </div>
