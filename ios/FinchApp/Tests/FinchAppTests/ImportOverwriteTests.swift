@@ -138,6 +138,29 @@ final class ImportOverwriteTests: XCTestCase {
         }
     }
 
+    /// A ledger that isn't open for another reason (a failed swap whose reopen failed too)
+    /// is not one this build refused or holds: no copy of it would be kept on replace, so
+    /// the import must ask, without a count, never go ahead as rule 1.
+    func test_noOpenDatabase_thatWasNotRefused_warnsWithoutACount() async throws {
+        let store = try await sampleLive()
+        store.dbQueue = nil
+        XCTAssertFalse(store.liveFileUnopened)
+        let s = try await store.stageImport(from: try fixture("sample"))
+        XCTAssertEqual(s.verdict, .warn(count: nil))
+        store.discardImport(s)
+    }
+
+    /// A ledger this build refused or holds is replaced without asking: a copy is kept (rule 1).
+    func test_aRefusedLedger_isReplacedWithoutAsking() async throws {
+        let store = try await sampleLive()
+        try userChange(store)
+        store.liveFileUnopened = true
+        let s = try await store.stageImport(from: try fixture("sample"))
+        XCTAssertEqual(s.verdict, .ok)
+        store.discardImport(s)
+        store.liveFileUnopened = false
+    }
+
     func test_theWarningsWords() {
         XCTAssertEqual(RestoreWording.overwriteMessage(count: 4), "You'll lose 4 changes made since this backup.")
         XCTAssertEqual(RestoreWording.overwriteMessage(count: nil),
