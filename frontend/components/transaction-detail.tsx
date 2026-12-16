@@ -43,6 +43,7 @@ import {
 import { useEditTransaction } from '@/components/edit-transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { txnDetailText } from '@/lib/txn-detail-text';
+import { txnDetailActions } from '@/lib/txn-detail-actions';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { r2 } from '@/lib/round';
 import { localToday } from '@/lib/local-today';
@@ -525,7 +526,6 @@ export function TransactionDetail({
   const when = new Date(`${tx.date}T${tx.time ?? '00:00'}`);
   const whenStr = `${when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
   const acctLabel = acct.name;
-  const text = txnDetailText(tx, rowLinkLabel(tx), t, tLink);
 
   const remove = () => {
     deleteTransaction(tx.id);
@@ -536,14 +536,16 @@ export function TransactionDetail({
 
   const splits = tx.splits ?? [];
   const categoryNameById = new Map(categoryOptions.map((c) => [c.id, c.name]));
+  const text = txnDetailText(
+    tx, rowLinkLabel(tx), tx.category != null ? categoryNameById.get(tx.category) ?? null : null, t, tLink,
+  );
+  // What this row offers: a row made on iPhone or Mac offers no Split, Edit,
+  // Delete or "To refund", and says where to change it (#918).
+  const actions = txnDetailActions(tx);
+  const anyAction = actions.split || actions.refund || actions.toRefund || actions.edit || actions.delete;
 
-  // Refund wiring. Only confirmed, non-transfer expenses can be refunded; a row
-  // that is itself a refund links back to its original via refundedTransactionId.
+  // A row that is itself a refund links back to its original via refundedTransactionId.
   const isRefund = tx.kind === 'refund';
-  const isRefundable = !tx.pending && !tx.transferGroupId && (tx.kind === 'expense' || (tx.kind == null && tx.amount < 0));
-  // An income can be reclassified as a refund of a prior expense; transfers and
-  // already-typed non-income rows can't.
-  const isConvertibleToRefund = !tx.transferGroupId && (tx.kind === 'income' || (tx.kind == null && tx.amount > 0));
   const refunds = allTxns.filter((t) => t.refundedTransactionId === tx.id && t.kind === 'refund');
   const refundTotalBase = refunds.reduce((s, r) => s + Math.abs(r.amount), 0);
   const refundedOriginal = tx.refundedTransactionId ? allTxns.find((t) => t.id === tx.refundedTransactionId) : undefined;
@@ -565,56 +567,61 @@ export function TransactionDetail({
         </div>
       </div>
 
-      <div className="flex gap-2 pb-[22px]">
-        <SplitEditorDialog tx={tx} categoryOptions={categoryOptions}>
-          <button
+      <div className="flex flex-col gap-3 pb-[22px]">
+        {anyAction && <div className="flex gap-2">
+          {actions.split && <SplitEditorDialog tx={tx} categoryOptions={categoryOptions}>
+            <button
+              type="button"
+              className={cn(
+                'flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border',
+                splits.length ? 'border-primary text-primary' : 'border-border text-foreground',
+              )}
+            >
+              <Split size={18} />
+              <span className="text-[10px] font-medium">{splits.length ? t('actions.splitCount', { count: splits.length }) : t('actions.split')}</span>
+            </button>
+          </SplitEditorDialog>}
+          {actions.refund && (
+            <button
+              type="button"
+              onClick={() => setRefundOpen(true)}
+              className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
+            >
+              <Sync size={18} />
+              <span className="text-[10px] font-medium">{t('actions.refund')}</span>
+            </button>
+          )}
+          {actions.toRefund && (
+            <button
+              type="button"
+              onClick={() => setConvertOpen(true)}
+              className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
+            >
+              <Sync size={18} />
+              <span className="text-[10px] font-medium">{t('actions.toRefund')}</span>
+            </button>
+          )}
+          {actions.edit && <button
             type="button"
-            className={cn(
-              'flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border',
-              splits.length ? 'border-primary text-primary' : 'border-border text-foreground',
-            )}
-          >
-            <Split size={18} />
-            <span className="text-[10px] font-medium">{splits.length ? t('actions.splitCount', { count: splits.length }) : t('actions.split')}</span>
-          </button>
-        </SplitEditorDialog>
-        {isRefundable && (
-          <button
-            type="button"
-            onClick={() => setRefundOpen(true)}
+            onClick={() => openEditTransaction(tx.id)}
             className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
+            aria-label={t('actions.editAria')}
           >
-            <Sync size={18} />
-            <span className="text-[10px] font-medium">{t('actions.refund')}</span>
-          </button>
-        )}
-        {isConvertibleToRefund && (
-          <button
+            <Pencil size={18} />
+            <span className="text-[10px] font-medium">{t('actions.edit')}</span>
+          </button>}
+          {actions.delete && <button
             type="button"
-            onClick={() => setConvertOpen(true)}
-            className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
+            onClick={() => setConfirmDeleteOpen(true)}
+            className="border-border text-destructive hover:border-destructive flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
           >
-            <Sync size={18} />
-            <span className="text-[10px] font-medium">{t('actions.toRefund')}</span>
-          </button>
+            <X size={18} />
+            <span className="text-[10px] font-medium">{t('actions.delete')}</span>
+          </button>}
+        </div>}
+        {actions.lockedNote && (
+          <p className="text-muted-foreground text-center text-[12px]">{t('lockedNote')}</p>
         )}
-        <button
-          type="button"
-          onClick={() => openEditTransaction(tx.id)}
-          className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
-          aria-label={t('actions.editAria')}
-        >
-          <Pencil size={18} />
-          <span className="text-[10px] font-medium">{t('actions.edit')}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setConfirmDeleteOpen(true)}
-          className="border-border text-destructive hover:border-destructive flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
-        >
-          <X size={18} />
-          <span className="text-[10px] font-medium">{t('actions.delete')}</span>
-        </button>
       </div>
 
       {tx.currency && tx.currency !== base && tx.nativeAmount != null && (() => {
