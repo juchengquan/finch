@@ -21,7 +21,7 @@ import type {
   NewTxRow,
   TransactionPatch,
 } from '@/lib/db/domain/transactions/types';
-import { r2, R2_TOLERANCE } from '@/lib/round';
+import { r2, roundTo, R2_TOLERANCE } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
 
@@ -393,11 +393,14 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       ? Math.max(halfMinorUnit(base), R2_TOLERANCE)
       : halfMinorUnit(base);
     if (Math.abs(totalBase - statedBase) >= perFigure * (shares.length + 1)) {
+      // Rounded with the engine's rule first, so both engines print the same digits.
       const digits = minorUnits(base);
+      const total = roundTo(totalBase, digits).toFixed(digits);
+      const stated = roundTo(statedBase, digits).toFixed(digits);
       throw new I18nError(
         'error.split.accountsMismatch',
-        { total: totalBase.toFixed(digits), amount: statedBase.toFixed(digits) },
-        `The account amounts add up to ${totalBase.toFixed(digits)}, not ${statedBase.toFixed(digits)}`,
+        { total, amount: stated },
+        `The account amounts add up to ${total}, not ${stated}`,
       );
     }
     const { entryId } = await postEntry(exec, {

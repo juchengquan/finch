@@ -809,30 +809,43 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   { action: 'bulkRecategorize', args: { ids: ['$postingOf:Seoul'], categoryId: 'fun' } },
 
   // --- Minor-unit tolerances (#758): each check allows half the smallest unit of
-  // the currency its amounts are in. Every step here turns the other way under
-  // the old flat 0.005, so both engines are compared on the new line.
+  // the currency its amounts are in, so both engines are compared on that line.
+  // Five steps flip against the old flat 0.005 (marked FLIPS); four are refused
+  // or accepted under both rules and pin an edge of the new one (marked BOTH);
+  // the other four are setup.
   // Yen ledger: half a yen per figure.
+  // Setup.
   { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'y1', amount: -1000, merchant: 'Ramen', categoryId: 'y-food', date: '2026-06-01', skipRules: true } },
-  // 1.1 off over two splits: past half a yen × 2 — refused under both rules.
+  // BOTH: 1.1 off over two splits is past half a yen × 2 — refused under both rules.
   { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'y-food', amount: -600 }, { categoryId: 'y-fun', amount: -398.9 }] }, expectError: 'error.split.sumMismatch' },
-  // 0.4 off: accepted (a flat 0.005 refused it).
+  // FLIPS: 0.4 off is accepted (a flat 0.005 refused it).
   { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'y-food', amount: -600 }, { categoryId: 'y-fun', amount: -399.6 }] } },
+  // FLIPS: an accounts split 0.4 off is accepted (a flat 0.005 refused it).
   { action: 'addTransaction', args: { ledgerId: 'yen', accounts: [{ accountId: 'y1', amount: -600 }, { accountId: 'y2', amount: -400.4 }], currency: 'JPY', amount: -1000, merchant: 'Izakaya', categoryId: 'y-fun', date: '2026-06-02', skipRules: true } },
-  // A sub-yen cleared balance reconciled to a whole-yen statement: no adjustment
-  // (a flat 0.005 posted one of 0.30).
+  // Setup, then FLIPS: a sub-yen cleared balance reconciled to a whole-yen
+  // statement posts no adjustment (a flat 0.005 posted one of 0.30).
   { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'y2', amount: -1000.3, merchant: 'Konbini', categoryId: 'y-food', date: '2026-06-03', skipRules: true, cleared: true } },
   { action: 'reconcileAccount', args: { accountId: 'y2', statementBalance: -1000, statementDate: '2026-06-30', postAdjustment: true } },
   // Dinar ledger: half a fils per figure.
+  // Setup.
   { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'd1', amount: -10, merchant: 'Souq', categoryId: 'd-food', date: '2026-06-01', skipRules: true } },
-  // Two fils off: refused (a flat 0.005 accepted it).
+  // FLIPS: two fils off is refused (a flat 0.005 accepted it).
   { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'd-food', amount: -6.002 }, { categoryId: 'd-fun', amount: -4 }] }, expectError: 'error.split.sumMismatch' },
+  // BOTH: 0.0008 off, inside half a fils × 2 — accepted under both rules.
   { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'd-food', amount: -6.0008 }, { categoryId: 'd-fun', amount: -4 }] } },
+  // FLIPS: an accounts split two fils off is refused (a flat 0.005 accepted it).
   { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -6.002 }, { accountId: 'd2', amount: -4 }], currency: 'BHD', amount: -10, merchant: 'Bazaar', categoryId: 'd-fun', date: '2026-06-02', skipRules: true }, expectError: 'error.split.accountsMismatch' },
-  // Dollar shares in the dinar ledger: each is rounded to the cent on conversion
-  // ($10.00 → 3.77, $19.01 → 7.17 = 10.94; $29.01 → 10.95), so a converted
-  // figure keeps the cent and this is accepted.
+  // Setup: a dinar rate, for the converted figures below.
   { action: 'setExchangeRate', args: { date: '2026-06-01', currency: 'BHD', rate: 2.65 } },
+  // BOTH: dollar shares in the dinar ledger. Each is rounded to the cent on
+  // conversion ($10.00 → 3.77, $19.01 → 7.17 = 10.94; $29.01 → 10.95), so a
+  // converted figure keeps the cent — accepted, as under the old rule; half a
+  // fils per figure would refuse it.
   { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'du1', amount: -10 }, { accountId: 'du2', amount: -19.01 }], currency: 'USD', amount: -29.01, merchant: 'Duty free', categoryId: 'd-fun', date: '2026-06-03', skipRules: true } },
+  // BOTH: dinar shares with a dollar total. Only the stated $29.01 is converted
+  // (→ 10.95); the shares make 10.945, half a cent off. The converted total alone
+  // earns the cent — accepted, as under the old rule; half a fils would refuse it.
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -3.77 }, { accountId: 'd2', amount: -7.175 }], currency: 'USD', amount: -29.01, merchant: 'Gold souq', categoryId: 'd-fun', date: '2026-06-04', skipRules: true } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the

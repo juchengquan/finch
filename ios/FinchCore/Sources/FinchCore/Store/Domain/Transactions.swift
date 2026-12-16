@@ -357,8 +357,10 @@ public enum Transactions {
                 ? max(Currencies.halfMinorUnit(for: base), Entries.r2Tolerance)
                 : Currencies.halfMinorUnit(for: base)
             guard abs(totalBase - statedBase) < perFigure * Double(shares.count + 1) else {
+                // Rounded with the engine's rule first, so both engines print the same digits.
                 let digits = Currencies.minorUnits(for: base)
-                let total = String(format: "%.\(digits)f", totalBase), stated = String(format: "%.\(digits)f", statedBase)
+                let total = String(format: "%.\(digits)f", Entries.roundTo(totalBase, digits))
+                let stated = String(format: "%.\(digits)f", Entries.roundTo(statedBase, digits))
                 throw I18nError("error.split.accountsMismatch", ["total": total, "amount": stated],
                                 "The account amounts add up to \(total), not \(stated)")
             }

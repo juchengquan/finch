@@ -1020,6 +1020,28 @@
         "date": "2026-06-03",
         "skipRules": true
       }
+    },
+    {
+      "action": "addTransaction",
+      "args": {
+        "ledgerId": "dinar",
+        "accounts": [
+          {
+            "accountId": "d1",
+            "amount": -3.77
+          },
+          {
+            "accountId": "d2",
+            "amount": -7.175
+          }
+        ],
+        "currency": "USD",
+        "amount": -29.01,
+        "merchant": "Gold souq",
+        "categoryId": "d-fun",
+        "date": "2026-06-04",
+        "skipRules": true
+      }
     }
   ],
   "expected": {
@@ -2504,6 +2526,63 @@
             "sort_order": 1
           }
         ]
+      },
+      {
+        "ledger_id": "dinar",
+        "date": "2026-06-04",
+        "time": null,
+        "description": "Gold souq",
+        "kind": "expense",
+        "status": "confirmed",
+        "counterparty_id": null,
+        "refunded_entry_id": null,
+        "source_template_id": null,
+        "occurrence_date": null,
+        "notes": null,
+        "applied_rule_ids": null,
+        "reviewed": false,
+        "sealed": 1,
+        "postings": [
+          {
+            "account_id": "d1",
+            "category_id": null,
+            "amount": "-3.770000",
+            "currency": "BHD",
+            "amount_base": "-3.770000",
+            "exchange_rate": "1.000000",
+            "orig_amount": null,
+            "orig_currency": null,
+            "memo": null,
+            "cleared": false,
+            "sort_order": 0
+          },
+          {
+            "account_id": "d2",
+            "category_id": null,
+            "amount": "-7.180000",
+            "currency": "BHD",
+            "amount_base": "-7.180000",
+            "exchange_rate": "1.000000",
+            "orig_amount": null,
+            "orig_currency": null,
+            "memo": null,
+            "cleared": false,
+            "sort_order": 1
+          },
+          {
+            "account_id": null,
+            "category_id": "d-fun",
+            "amount": "10.950000",
+            "currency": "BHD",
+            "amount_base": "10.950000",
+            "exchange_rate": "1.000000",
+            "orig_amount": null,
+            "orig_currency": null,
+            "memo": null,
+            "cleared": false,
+            "sort_order": 2
+          }
+        ]
       }
     ],
     "ledgers": [
@@ -2618,7 +2697,7 @@
         "name": "d1",
         "type": "cash",
         "currency": "BHD",
-        "current_balance": "-10.000000",
+        "current_balance": "-13.770000",
         "sort_order": 0,
         "include_in_net_worth": 1,
         "is_active": 1,
@@ -2632,7 +2711,7 @@
         "name": "d2",
         "type": "cash",
         "currency": "BHD",
-        "current_balance": "0.000000",
+        "current_balance": "-7.180000",
         "sort_order": 1,
         "include_in_net_worth": 1,
         "is_active": 1,
