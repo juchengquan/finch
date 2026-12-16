@@ -31,6 +31,15 @@ export interface BackupEntry {
   kept: boolean;
 }
 
+/** The overwrite warning's answer (design §7.4): replace the ledger anyway. */
+export interface OverwriteOptions {
+  confirmOverwrite?: boolean;
+}
+
+/** The codes of the server's overwrite warning: the import would lose changes. */
+export const isOverwriteWarning = (err: unknown): boolean =>
+  String((err as { code?: unknown } | null)?.code ?? '').startsWith('error.importOverwrite.');
+
 export interface ImportResult {
   ok: true;
   metadata: DbMetadataView;
@@ -44,10 +53,12 @@ interface BackupContextValue {
   backups: BackupEntry[];
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
-  importFile: (file: File) => Promise<ImportResult>;
+  /** `confirmOverwrite` once the user has seen the overwrite warning (a 409,
+   *  error.importOverwrite.*) and chosen to replace the ledger anyway. */
+  importFile: (file: File, opts?: OverwriteOptions) => Promise<ImportResult>;
   backupNow: () => Promise<{ path: string }>;
   refreshBackups: () => Promise<void>;
-  restore: (name: string) => Promise<ImportResult>;
+  restore: (name: string, opts?: OverwriteOptions) => Promise<ImportResult>;
   refreshMetadata: () => Promise<void>;
 }
 
@@ -154,9 +165,10 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   }, []);
 
   const importFile = useCallback(
-    async (file: File): Promise<ImportResult> => {
+    async (file: File, opts?: OverwriteOptions): Promise<ImportResult> => {
       const form = new FormData();
       form.append('file', file);
+      if (opts?.confirmOverwrite) form.append('confirmOverwrite', 'true');
       const res = await apiFetch(`import`, { method: 'POST', body: form });
       if (!res.ok) throw await responseError(res, `Import failed (${res.status})`);
       const data = (await res.json()) as ImportResult;
@@ -179,11 +191,11 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   }, [refreshBackups]);
 
   const restore = useCallback(
-    async (name: string): Promise<ImportResult> => {
+    async (name: string, opts?: OverwriteOptions): Promise<ImportResult> => {
       const res = await apiFetch(`restore-backup`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ name }),
+        body: JSON.stringify(opts?.confirmOverwrite ? { name, confirmOverwrite: true } : { name }),
       });
       if (!res.ok) throw await responseError(res, `Restore failed (${res.status})`);
       const data = (await res.json()) as ImportResult;
