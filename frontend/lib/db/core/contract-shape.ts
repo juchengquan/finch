@@ -297,6 +297,46 @@ export async function buildShape(src: ShapeSource, upTo: string): Promise<Finger
   }
 }
 
+/** One object of a shape, with the statement that creates it, as SQLite stored it. */
+export interface ShapeObject {
+  type: 'table' | 'index' | 'trigger' | 'view';
+  name: string;
+  table: string;
+  sql: string;
+}
+
+/**
+ * `buildShape`, plus every object's own CREATE statement (§2.6.2 step 1: a
+ * re-converge creates what the shape has and the file lacks from these). The
+ * shadow tables of a virtual table, `sqlite_%` objects and automatic indexes
+ * (no SQL) are left out: creating their owner creates them.
+ */
+export async function buildShapeObjects(src: ShapeSource, upTo: string): Promise<ShapeObject[]> {
+  const db = await openDb(':memory:');
+  try {
+    applyContractPragmas(db);
+    db.exec(src.baselineDdl);
+    await runContractSteps(db, src.steps, {
+      now: HARNESS_NOW,
+      instanceId: HARNESS_INSTANCE_ID,
+      appVersion: 'contract',
+      paired: src.paired,
+      contract: { baselineDdl: src.baselineDdl, knownExtras: src.knownExtras },
+      upTo,
+    });
+    const rows = allOnce(
+      db,
+      `SELECT type, name, tbl_name, sql FROM sqlite_master WHERE name NOT LIKE 'sqlite\\_%' ESCAPE '\\' AND sql IS NOT NULL`,
+    ) as Row[];
+    const virtuals = rows.filter((r) => r.type === 'table' && /^CREATE VIRTUAL TABLE/i.test(str(r.sql))).map((r) => str(r.name));
+    return rows
+      .filter((r) => !virtuals.some((v) => str(r.name).startsWith(v + '_')))
+      .map((r) => ({ type: str(r.type) as ShapeObject['type'], name: str(r.name), table: str(r.tbl_name), sql: str(r.sql) }));
+  } finally {
+    db.close();
+  }
+}
+
 /** A fresh database from one DDL text, fingerprinted. */
 export async function fingerprintOfDdl(ddl: string): Promise<Fingerprint> {
   const db = await openDb(':memory:');

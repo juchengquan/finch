@@ -18,7 +18,8 @@
 //
 // Rerunning rewrites every file, including the hot journal (random). The
 // baseline upgrade regenerated only the three that are too new (too-new,
-// newer-admitting-floor, format-2.finch) and kept the rest as committed.
+// newer-admitting-floor, format-2.finch), then the two lowered ones (at B),
+// and kept the rest as committed.
 //
 // Not part of export-fixtures.ts: these aren't parity output, and the hot
 // journal can't be reproduced byte for byte (its header carries a random
@@ -31,7 +32,7 @@ import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Database } from 'bun:sqlite';
 import { FROZEN_VERSION } from '@/lib/db/core/schema';
-import { BASELINE_DDL } from '@/lib/db/core/contract.generated';
+import { BASELINE_DDL, BASELINE_VERSION } from '@/lib/db/core/contract.generated';
 import { buildPack } from '@/lib/db/core/pack';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
@@ -151,15 +152,18 @@ async function main(): Promise<void> {
     contract: { contract: TOO_NEW, minReader: FROZEN_VERSION },
   });
   // An older build wrote it after a newer one: the mirror is back at
-  // FROZEN_VERSION, but the floor (min_reader_version) still admits it.
+  // FROZEN_VERSION, but the floor (min_reader_version) still admits it. At the
+  // baseline upgrade B, a real step, so a recovery has a real shape to restore:
+  // the file is that shape (the baseline plus B's four columns).
   writeLedger(at('lowered.sqlite3'), {
     schema: FROZEN_VERSION,
-    contract: { contract: FROZEN_PLUS_ONE, minReader: FROZEN_VERSION },
+    contract: { contract: BASELINE_VERSION!, minReader: FROZEN_VERSION },
   });
-  // A recovery from a lowered visit that hasn't finished (§2.6.2).
+  // A recovery from a lowered visit that hasn't finished (§2.6.2): the mirror
+  // already restored, lowered_pending still set.
   writeLedger(at('lowered-pending.sqlite3'), {
-    schema: FROZEN_VERSION,
-    contract: { contract: FROZEN_VERSION, minReader: FROZEN_VERSION, loweredPending: 1 },
+    schema: BASELINE_VERSION!,
+    contract: { contract: BASELINE_VERSION!, minReader: FROZEN_VERSION, loweredPending: 1 },
   });
   // `categories` without the equity `system` marker column.
   writeLedger(at('pre-double-entry.sqlite3'), { schema: '2026-06-12T00:00:00Z' }, (db) => {

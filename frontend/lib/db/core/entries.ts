@@ -856,7 +856,9 @@ export async function resolveEntryRef(exec: Exec, id: string): Promise<EntryRef 
 
 export interface AuditProblem {
   code: 'unsealed' | 'unbalanced' | 'too-few-legs' | 'no-account-leg' | 'currency-mismatch'
-      | 'cross-ledger' | 'base-identity' | 'kind-shape' | 'trial-balance' | 'balance-drift';
+      | 'cross-ledger' | 'base-identity' | 'kind-shape' | 'trial-balance' | 'balance-drift'
+      /** File-wide: a table an older finch brought back, with rows (brought-back.ts). */
+      | 'brought-back-table';
   entryId?: string;
   detail: string;
 }
@@ -978,6 +980,11 @@ export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBa
        ) WHERE ROUND(cached - derived, 2) != 0`, bind)) {
       problems.push({ code: 'balance-drift', detail: `account ${r.id}: cached ${r.cached} vs derived ${r.derived}` });
     }
+  }
+  // File-wide, so only in the unscoped audit: tables an older finch brought back.
+  if (!ledgerId) {
+    const { broughtBackTables } = await import('./brought-back');
+    problems.push(...(await broughtBackTables(exec)));
   }
   return problems;
 }

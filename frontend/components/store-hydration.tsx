@@ -12,7 +12,7 @@ import {
   type LockedSkippedDetail,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
-import { fetchState, mutate } from '@/lib/api-client';
+import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
 import { localToday } from '@/lib/local-today';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 
@@ -31,6 +31,11 @@ import type { ErrorWithI18n } from '@/lib/i18n-error';
 // covers the app, and points to Settings › Account, where the ledger can be
 // exported as it is, or replaced by a backup or an import (finch keeps a copy
 // first). There the notice is a banner, so those controls stay usable.
+//
+// After an older version of finch opened the ledger (design §2.6.2): when finch
+// recovered it, a one-time notice says so; when it holds it (new problems, an
+// upgrade waiting), the notice above also offers "Upgrade anyway", which keeps
+// a copy of the ledger first.
 
 /** The codes of the server's answers for a ledger it won't open. */
 function isLedgerUnavailable(code: string | undefined): code is string {
@@ -38,6 +43,7 @@ function isLedgerUnavailable(code: string | undefined): code is string {
 }
 
 const ACCOUNT_SETTINGS = '/settings/account';
+const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
 export function StoreHydration() {
   const t = useTranslations();
@@ -45,6 +51,9 @@ export function StoreHydration() {
   const [unavailable, setUnavailable] = useState<{ code: string; params: Record<string, string | number> } | null>(
     null,
   );
+  const [upgrading, setUpgrading] = useState(false);
+  // The effect's reload, for the Upgrade anyway button.
+  const syncRef = useRef<(force?: boolean) => void>(() => {});
   // Read through a ref so the effect below runs once, not on every locale change.
   const tRef = useRef(t);
   useEffect(() => {
@@ -55,10 +64,26 @@ export function StoreHydration() {
     let cancelled = false;
     let inFlight = false;
 
+    let noticeAsked = false;
     const loaded = (state: Parameters<typeof applyServerState>[0]) => {
       if (cancelled) return;
       applyServerState(state);
       setUnavailable(null);
+      // Once per load of the ledger: the server gives the notice once.
+      if (noticeAsked) return;
+      noticeAsked = true;
+      void fetchLedgerNotice()
+        .then((notice) => {
+          if (!notice || cancelled) return;
+          const tr = tRef.current;
+          toast.info(
+            notice.problems === 0
+              ? tr('ledgerNotice.olderVersionClean')
+              : tr('ledgerNotice.olderVersionProblems', { count: notice.problems }),
+            { duration: 20000 },
+          );
+        })
+        .catch(() => {});
     };
     // True when the failure is a ledger the server won't open: then the
     // notice says so, instead of a log line.
@@ -94,6 +119,11 @@ export function StoreHydration() {
       .finally(() => {
         inFlight = false;
       });
+
+    syncRef.current = (force = false) => {
+      noticeAsked = false;
+      sync(force);
+    };
 
     const onVisible = () => {
       if (document.visibilityState === 'visible') sync();
@@ -147,6 +177,31 @@ export function StoreHydration() {
   const body = (
     <div className="space-y-2">
       <p className="text-foreground text-sm font-medium">{message}</p>
+      {unavailable.code === HELD_CODE && (
+        <button
+          type="button"
+          disabled={upgrading}
+          onClick={() => {
+            setUpgrading(true);
+            upgradeAnyway()
+              .then(() => syncRef.current(true))
+              .catch((err: unknown) => {
+                const coded = err as Partial<ErrorWithI18n> | undefined;
+                toast.error(
+                  coded?.code && t.has(coded.code)
+                    ? t(coded.code, coded.params)
+                    : err instanceof Error
+                      ? err.message
+                      : String(err),
+                );
+              })
+              .finally(() => setUpgrading(false));
+          }}
+          className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50"
+        >
+          {t('ledgerNotice.upgradeAnyway')}
+        </button>
+      )}
       <p className="text-muted-foreground text-xs">{t('ledgerNotice.hint')}</p>
       {!onAccountSettings && (
         <Link href={ACCOUNT_SETTINGS} className="text-foreground inline-block text-xs font-medium underline">
