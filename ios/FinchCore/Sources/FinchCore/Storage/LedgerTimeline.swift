@@ -13,7 +13,7 @@ import GRDB
 /// `vec(file)` = lineage + `[instance_id: change_count]` when that count isn't 0: what the
 /// file contains. An import is safe exactly when the pack holds at least as much of every
 /// timeline as the live ledger does.
-public enum Timeline {
+public enum LedgerTimeline {
     /// A lineage count meaning "that timeline ended, and this file holds all of it" (§7.1).
     public static let sentinel: Int64 = 1 << 53
 

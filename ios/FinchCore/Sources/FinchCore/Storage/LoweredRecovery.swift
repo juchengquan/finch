@@ -205,8 +205,22 @@ public enum LoweredRecovery {
     /// The last write of a recovery: the audit on record, the mirror back at
     /// `contract_version`, and `lowered_pending` back to 0, in one transaction.
     public static func finish(_ queue: DatabaseQueue, now: String, problems: [Problem]) throws {
+        try finish(queue, now: now, problems: problems, renew: nil)
+    }
+
+    /// The staged copy's last write before the swap (§2.6.2 step 4, §2.6.3): `finish`, and
+    /// the copy's new timeline holding what the pack held (§7.1), in the same transaction.
+    /// Every import does it.
+    public static func finishImport(_ queue: DatabaseQueue, now: String, problems: [Problem],
+                                    instanceId: String, packVec: LedgerTimeline.Vec) throws {
+        try finish(queue, now: now, problems: problems, renew: (instanceId, packVec))
+    }
+
+    private static func finish(_ queue: DatabaseQueue, now: String, problems: [Problem],
+                               renew: (instanceId: String, packVec: LedgerTimeline.Vec)?) throws {
         try queue.write { db in
             try recordAudit(db, now: now, problems: problems)
+            if let renew { try LedgerTimeline.startImported(db, newInstanceId: renew.instanceId, packVec: renew.packVec) }
             try db.execute(sql: """
                 UPDATE db_metadata SET schema_version = MAX(COALESCE(schema_version, ''), contract_version), lowered_pending = 0
                  WHERE id = 1 AND contract_version IS NOT NULL
@@ -229,7 +243,7 @@ public enum LoweredRecovery {
         //    timeline ends (§7.1): only a pack made from this file after its return holds it.
         if st.freshVisit {
             try queue.write {
-                try Timeline.end($0, newInstanceId: instanceId)
+                try LedgerTimeline.end($0, newInstanceId: instanceId)
                 try $0.execute(sql: "UPDATE db_metadata SET schema_version = contract_version, lowered_pending = 1 WHERE id = 1")
             }
         }

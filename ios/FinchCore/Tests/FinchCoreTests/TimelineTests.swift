@@ -43,7 +43,7 @@ final class TimelineTests: XCTestCase {
         return q
     }
 
-    private func label(_ v: Timeline.Verdict) -> String {
+    private func label(_ v: LedgerTimeline.Verdict) -> String {
         switch v {
         case .ok: return "ok"
         case .warn(nil): return "warn"
@@ -65,26 +65,26 @@ final class TimelineTests: XCTestCase {
             case "new", "existing":
                 files[f] = try file(o["op"] as! String)
             case "edit":
-                for _ in 0..<(o["n"] as! Int) { try files[f]!.write { try Timeline.noteUserChange($0) } }
+                for _ in 0..<(o["n"] as! Int) { try files[f]!.write { try LedgerTimeline.noteUserChange($0) } }
             case "export":
                 packs[o["pack"] as! String] = try copy(of: files[f]!)
             case "legacyPack":
                 packs[o["pack"] as! String] = try file("existing")
             case "import":
                 let pack = packs[o["pack"] as! String]!
-                let live = try files[f]!.read { try Timeline.read($0) }
-                let packVec = Timeline.vec(try pack.read { try Timeline.read($0) })
-                let v = label(Timeline.verdict(live: .read(live), pack: packVec))
+                let live = try files[f]!.read { try LedgerTimeline.read($0) }
+                let packVec = LedgerTimeline.vec(try pack.read { try LedgerTimeline.read($0) })
+                let v = label(LedgerTimeline.verdict(live: .read(live), pack: packVec))
                 verdicts.append(v)
                 XCTAssertEqual(v, expected(o["expect"]), "\(name): import \(o["pack"]!) into \(f)")
                 // Confirmed: the staged copy gets a new timeline holding the pack's, and goes live.
                 let staged = try copy(of: pack)
-                try staged.write { try Timeline.startImported($0, newInstanceId: UUID().uuidString, packVec: packVec) }
+                try staged.write { try LedgerTimeline.startImported($0, newInstanceId: UUID().uuidString, packVec: packVec) }
                 files[f] = staged
             case "visit":
-                try files[f]!.write { try Timeline.end($0, newInstanceId: UUID().uuidString) }
+                try files[f]!.write { try LedgerTimeline.end($0, newInstanceId: UUID().uuidString) }
             case "lineageEntries":
-                guard case .state(let t) = try files[f]!.read({ try Timeline.read($0) }) else { return XCTFail("\(name): unreadable") }
+                guard case .state(let t) = try files[f]!.read({ try LedgerTimeline.read($0) }) else { return XCTFail("\(name): unreadable") }
                 XCTAssertEqual(t.lineage.count, o["n"] as? Int, name)
             case "repeat":
                 for _ in 0..<(o["times"] as! Int) {
@@ -113,75 +113,90 @@ final class TimelineTests: XCTestCase {
 
     // MARK: - The rules
 
-    private func state(_ over: (inout Timeline.State) -> Void = { _ in }) -> Timeline.Live {
-        var t = Timeline.State(instanceId: "live", changeCount: 0, lineage: [:], historyUnknown: false)
+    private func state(_ over: (inout LedgerTimeline.State) -> Void = { _ in }) -> LedgerTimeline.Live {
+        var t = LedgerTimeline.State(instanceId: "live", changeCount: 0, lineage: [:], historyUnknown: false)
         over(&t)
         return .read(.state(t))
     }
 
     func test_rule1_aLedgerNeverOpened_isOK() {
-        XCTAssertEqual(Timeline.verdict(live: .unopened, pack: [:]), .ok)
+        XCTAssertEqual(LedgerTimeline.verdict(live: .unopened, pack: [:]), .ok)
     }
     func test_rule2_aLedgerFromBeforeTheStep_warnsWithoutACount() {
-        XCTAssertEqual(Timeline.verdict(live: state { $0.historyUnknown = true }, pack: ["live": 99]), .warn(count: nil))
+        XCTAssertEqual(LedgerTimeline.verdict(live: state { $0.historyUnknown = true }, pack: ["live": 99]), .warn(count: nil))
     }
     func test_rule4_nothingOnTheLedger_isOK() {
-        XCTAssertEqual(Timeline.verdict(live: state(), pack: [:]), .ok)
+        XCTAssertEqual(LedgerTimeline.verdict(live: state(), pack: [:]), .ok)
     }
     func test_rule5_anEndedTimelineThePackDoesNotFullyHold_warns() {
-        XCTAssertEqual(Timeline.verdict(live: state { $0.lineage = ["p1": Timeline.sentinel] }, pack: ["p1": 5]), .warn(count: nil))
-        XCTAssertEqual(Timeline.verdict(live: state { $0.lineage = ["p1": Timeline.sentinel] }, pack: ["p1": Timeline.sentinel]), .ok)
+        XCTAssertEqual(LedgerTimeline.verdict(live: state { $0.lineage = ["p1": LedgerTimeline.sentinel] }, pack: ["p1": 5]), .warn(count: nil))
+        XCTAssertEqual(LedgerTimeline.verdict(live: state { $0.lineage = ["p1": LedgerTimeline.sentinel] }, pack: ["p1": LedgerTimeline.sentinel]), .ok)
     }
     func test_rules6and7_theCountIsWhatThePackLacks() {
-        XCTAssertEqual(Timeline.verdict(live: state { $0.changeCount = 3; $0.lineage = ["a": 2, "b": 5] }, pack: ["a": 1, "b": 9]),
+        XCTAssertEqual(LedgerTimeline.verdict(live: state { $0.changeCount = 3; $0.lineage = ["a": 2, "b": 5] }, pack: ["a": 1, "b": 9]),
                        .warn(count: 4))
     }
     func test_anUnreadableLedger_warnsWithoutACount() {
-        XCTAssertEqual(Timeline.verdict(live: .read(.unreadable), pack: [:]), .warn(count: nil))
-        XCTAssertEqual(Timeline.verdict(live: .read(.none), pack: [:]), .warn(count: nil))
+        XCTAssertEqual(LedgerTimeline.verdict(live: .read(.unreadable), pack: [:]), .warn(count: nil))
+        XCTAssertEqual(LedgerTimeline.verdict(live: .read(.none), pack: [:]), .warn(count: nil))
     }
 
     // MARK: - Reading, ending, renewing
 
     func test_aPackFromBeforeTheStep_holdsNothing() throws {
         let q = try file("bare")
-        XCTAssertEqual(try q.read { try Timeline.read($0) }, .none)
-        XCTAssertEqual(Timeline.vec(.none), [:])
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) }, .none)
+        XCTAssertEqual(LedgerTimeline.vec(.none), [:])
     }
 
     func test_aLedgerWithoutTheColumns_countsAndRenewsNothing_withoutFailingTheWrite() throws {
         let q = try file("bare")
         try q.write { db in
-            try Timeline.noteUserChange(db)
-            try Timeline.startImported(db, newInstanceId: "x", packVec: ["a": 1])
-            try Timeline.end(db, newInstanceId: "y")
+            try LedgerTimeline.noteUserChange(db)
+            try LedgerTimeline.startImported(db, newInstanceId: "x", packVec: ["a": 1])
+            try LedgerTimeline.end(db, newInstanceId: "y")
         }
-        XCTAssertEqual(try q.read { try Timeline.read($0) }, Timeline.Read.none)
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) }, LedgerTimeline.Read.none)
     }
 
     func test_aLineageThatIsNotAnObjectOfWholeCounts_isUnreadable() throws {
         for bad in ["nope", "[]", #"{"a":-1}"#, #"{"a":1.5}"#, #"{"a":"1"}"#, #"{"a":true}"#, #"{"a":9007199254740994}"#] {
             let q = try file("new")
             try q.write { try $0.execute(sql: "UPDATE db_metadata SET lineage = ?", arguments: [bad]) }
-            XCTAssertEqual(try q.read { try Timeline.read($0) }, .unreadable, bad)
+            XCTAssertEqual(try q.read { try LedgerTimeline.read($0) }, .unreadable, bad)
         }
     }
 
     func test_ending_recordsTheOldTimelineAtTheSentinel_andStartsANewOneAtZero() throws {
         let q = try file("new")
-        try q.write { try Timeline.noteUserChange($0) }
-        guard case .state(let before) = try q.read({ try Timeline.read($0) }) else { return XCTFail() }
-        try q.write { try Timeline.end($0, newInstanceId: "next") }
-        XCTAssertEqual(try q.read { try Timeline.read($0) },
-                       .state(.init(instanceId: "next", changeCount: 0, lineage: [before.instanceId: Timeline.sentinel], historyUnknown: false)))
+        try q.write { try LedgerTimeline.noteUserChange($0) }
+        guard case .state(let before) = try q.read({ try LedgerTimeline.read($0) }) else { return XCTFail() }
+        try q.write { try LedgerTimeline.end($0, newInstanceId: "next") }
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) },
+                       .state(.init(instanceId: "next", changeCount: 0, lineage: [before.instanceId: LedgerTimeline.sentinel], historyUnknown: false)))
         XCTAssertEqual(try q.read { try String.fetchOne($0, sql: "SELECT lineage FROM db_metadata") },
                        "{\"\(before.instanceId)\":9007199254740992}")
     }
 
+    /// The staged copy's last write before the swap (§2.6.3, §7.1): its audit on record, the
+    /// mirror restored, and a new timeline holding what the pack held, together.
+    func test_finishImport_recordsTheAudit_andStartsTheCopysOwnTimeline() throws {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { try $0.execute(sql: "UPDATE db_metadata SET history_unknown = 1, change_count = 4") }
+        let packVec = LedgerTimeline.vec(try q.read { try LedgerTimeline.read($0) })
+        let id = try q.read { try String.fetchOne($0, sql: "SELECT instance_id FROM db_metadata")! }
+        XCTAssertEqual(packVec, [id: 4])
+        try LoweredRecovery.finishImport(q, now: "2027-01-01T00:00:00Z", problems: [], instanceId: "staged", packVec: packVec)
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) },
+                       .state(.init(instanceId: "staged", changeCount: 0, lineage: [id: 4], historyUnknown: false)))
+        XCTAssertNotNil(try q.read { try String.fetchOne($0, sql: "SELECT last_audit FROM db_metadata") })
+    }
+
     func test_anImport_givesTheStagedCopyANewTimelineHoldingThePacks() throws {
         let q = try file("existing")
-        try q.write { try Timeline.startImported($0, newInstanceId: "fresh-id", packVec: ["b": 2, "a": 1]) }
-        XCTAssertEqual(try q.read { try Timeline.read($0) },
+        try q.write { try LedgerTimeline.startImported($0, newInstanceId: "fresh-id", packVec: ["b": 2, "a": 1]) }
+        XCTAssertEqual(try q.read { try LedgerTimeline.read($0) },
                        .state(.init(instanceId: "fresh-id", changeCount: 0, lineage: ["a": 1, "b": 2], historyUnknown: false)))
         XCTAssertEqual(try q.read { try String.fetchOne($0, sql: "SELECT lineage FROM db_metadata") }, #"{"a":1,"b":2}"#)
     }

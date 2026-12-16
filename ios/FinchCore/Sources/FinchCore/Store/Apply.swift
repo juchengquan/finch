@@ -53,7 +53,7 @@ public enum Apply {
     static func counting<T>(_ db: Database, _ origin: Origin, _ handler: () throws -> T) throws -> T {
         let before = db.totalChangesCount
         let out = try handler()
-        if origin == .user && db.totalChangesCount > before { try Timeline.noteUserChange(db) }
+        if origin == .user && db.totalChangesCount > before { try LedgerTimeline.noteUserChange(db) }
         return out
     }
 

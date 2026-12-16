@@ -1,7 +1,7 @@
 // The overwrite warning's model (plans/2026-12-15-contract-and-versions-design.md
 // §7): a never-reset count of the user's changes per timeline, and the lineage
 // of how much of every other timeline a ledger contains. FinchCore's
-// Timeline.swift is the same code; contract/fixtures/overwrite-examples.json
+// LedgerTimeline.swift is the same code; contract/fixtures/overwrite-examples.json
 // holds both to the same verdicts.
 //
 // A *timeline* is one live file between two replacements, named by
