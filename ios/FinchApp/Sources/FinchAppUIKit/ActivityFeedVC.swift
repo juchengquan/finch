@@ -908,9 +908,25 @@ extension ActivityFeedVC {
         return rest.isActive || !savedSearches.all(ledgerId: store.activeLedgerId).isEmpty
     }
 
-    private func toggleReviewQueue() {
+    /// Internal, not private, so a test can bring the review bar up the way the chip does.
+    func toggleReviewQueue() {
         filter.status = inReview ? nil : ReviewQueue.status
         applySnapshot()
+    }
+
+    /// What sits at an index path, read from the data source. Internal for tests that
+    /// pick cells by what they ARE — a transaction, the mode picker, the review bar —
+    /// rather than by how they happen to be drawn.
+    enum RowKind: Equatable { case transaction, modePicker, reviewBar, other }
+
+    func rowKind(at ip: IndexPath) -> RowKind? {
+        guard let id = dataSource?.itemIdentifier(for: ip) else { return nil }
+        if txByID[id] != nil { return .transaction }
+        switch id {
+        case Self.modePickerID: return .modePicker
+        case Self.reviewBarID, Self.reviewEmptyID: return .reviewBar
+        default: return .other
+        }
     }
 
     /// The bar ("N to review · Mark all reviewed") and the cleared state share one

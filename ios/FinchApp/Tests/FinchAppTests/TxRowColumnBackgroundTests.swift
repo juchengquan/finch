@@ -1,6 +1,7 @@
 #if os(iOS)
 import XCTest
 import UIKit
+import FinchCore
 @testable import FinchApp
 
 /// The iPad column's transaction-row background: it shows SELECTION and never shows
@@ -91,9 +92,9 @@ final class TxRowColumnBackgroundWiringTests: XCTestCase {
         window = nil
     }
 
-    /// Lay `feed` out in a window and return its visible list cells.
-    private func cells(of feed: ActivityFeedVC) throws -> [UICollectionViewListCell] {
-        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 844))
+    /// Show `feed` in a window and return its collection view, laid out.
+    private func host(_ feed: ActivityFeedVC, height: CGFloat = 844) throws -> UICollectionView {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: height))
         self.window = window
         let nav = UINavigationController(rootViewController: feed)
         window.rootViewController = nav
@@ -101,9 +102,17 @@ final class TxRowColumnBackgroundWiringTests: XCTestCase {
         nav.view.layoutIfNeeded()
         RunLoop.main.run(until: Date().addingTimeInterval(0.4))
         nav.view.layoutIfNeeded()
-        let list = try XCTUnwrap(feed.view.subviews.compactMap { $0 as? UICollectionView }.first,
-                                 "the feed has no collection view")
-        return list.visibleCells.compactMap { $0 as? UICollectionViewListCell }
+        return try XCTUnwrap(feed.view.subviews.compactMap { $0 as? UICollectionView }.first,
+                             "the feed has no collection view")
+    }
+
+    /// The visible cells of one kind, found by what the data source says sits at
+    /// their index path.
+    private func cells(_ kind: ActivityFeedVC.RowKind, in list: UICollectionView,
+                       of feed: ActivityFeedVC) -> [UICollectionViewListCell] {
+        list.indexPathsForVisibleItems
+            .filter { feed.rowKind(at: $0) == kind }
+            .compactMap { list.cellForItem(at: $0) as? UICollectionViewListCell }
     }
 
     private func colour(_ cell: UICollectionViewListCell) throws -> UIColor {
@@ -116,9 +125,9 @@ final class TxRowColumnBackgroundWiringTests: XCTestCase {
     }
 
     func testColumnRowsShowSelectionAndNeverHighlight() throws {
-        let rows = try cells(of: ActivityFeedVC(onSelect: { _ in }))
-            .filter { $0.configurationUpdateHandler != nil }
-        XCTAssertFalse(rows.isEmpty, "no column row carries the selection-only background")
+        let feed = ActivityFeedVC(onSelect: { _ in })
+        let rows = cells(.transaction, in: try host(feed), of: feed)
+        XCTAssertFalse(rows.isEmpty, "the column shows no transaction rows")
 
         for cell in rows {
             let plain = try colour(cell)
@@ -131,20 +140,81 @@ final class TxRowColumnBackgroundWiringTests: XCTestCase {
         }
     }
 
-    /// The pushed feed keeps #702's pinned background: no handler on any row, and a
-    /// highlighted row stays the grouped-cell colour.
+    /// The pushed feed keeps #702's pinned background: every transaction row shows the
+    /// grouped-cell colour, highlighted or not, and none carries the column's handler.
     func testPushedFeedRowsKeepThePinnedBackground() throws {
-        let all = try cells(of: ActivityFeedVC())
-        XCTAssertTrue(all.allSatisfy { $0.configurationUpdateHandler == nil },
-                      "the pushed feed picked up the column's handler")
-        let pinned = all.filter { $0.backgroundConfiguration?.backgroundColor == .secondarySystemGroupedBackground }
-        XCTAssertFalse(pinned.isEmpty, "no pushed-feed row has the pinned background")
-        for cell in pinned {
-            let plain = try colour(cell)
+        let feed = ActivityFeedVC()
+        let rows = cells(.transaction, in: try host(feed), of: feed)
+        XCTAssertFalse(rows.isEmpty, "the pushed feed shows no transaction rows")
+
+        for cell in rows {
+            XCTAssertNil(cell.configurationUpdateHandler, "a pushed-feed row picked up the column's handler")
+            let pinned = UIColor.secondarySystemGroupedBackground.resolvedColor(with: cell.traitCollection)
+            XCTAssertEqual(try colour(cell), pinned, "a pushed-feed row lost the pinned background")
             cell.isHighlighted = true
-            XCTAssertEqual(try colour(cell), plain, "a highlighted pushed-feed row painted the highlight")
+            XCTAssertEqual(try colour(cell), pinned, "a highlighted pushed-feed row painted the highlight")
             cell.isHighlighted = false
         }
+    }
+
+    /// One cell registration serves every row kind, so a cell that was a column
+    /// transaction row comes back as the mode picker or the review bar. Those must not
+    /// keep the row's handler, which would repaint their `.clear()` background as a card.
+    ///
+    /// Reuse is forced: forty more rows, a short window and no prefetching, scrolled to
+    /// the end and back so the top rows are dequeued again from a pool of former
+    /// transaction cells; then the review queue, whose bar is dequeued the same way.
+    func testReusedCellsDropTheColumnBackground() throws {
+        let store = FinchStore.shared
+        let account = try XCTUnwrap(store.accounts.first)
+        for i in 0..<40 {
+            try store.apply(.addTransaction, Args([
+                "ledgerId": .string(store.activeLedgerId), "accountId": .string(account.id),
+                "amount": .double(-Double(i + 1)), "merchant": .string("Reuse \(i)"),
+                "date": .string(store.wallToday)]))
+        }
+
+        let feed = ActivityFeedVC(onSelect: { _ in })
+        let list = try host(feed, height: 400)
+        list.isPrefetchingEnabled = false
+
+        var seen: Set<ActivityFeedVC.RowKind> = []
+        func checkTopRows(_ moment: String) throws {
+            for kind in [ActivityFeedVC.RowKind.modePicker, .reviewBar] {
+                for cell in cells(kind, in: list, of: feed) {
+                    seen.insert(kind)
+                    XCTAssertNil(cell.configurationUpdateHandler,
+                                 "\(kind) kept a transaction row's handler (\(moment))")
+                    var alpha: CGFloat = 0
+                    try colour(cell).getRed(nil, green: nil, blue: nil, alpha: &alpha)
+                    XCTAssertEqual(alpha, 0, "\(kind) is no longer clear (\(moment))")
+                }
+            }
+        }
+        func roundTrip() {
+            let top = -list.adjustedContentInset.top
+            var y = top
+            while y < list.contentSize.height {
+                y += 150
+                list.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                list.layoutIfNeeded()
+            }
+            while y > top {
+                y = max(top, y - 150)
+                list.setContentOffset(CGPoint(x: 0, y: y), animated: false)
+                list.layoutIfNeeded()
+            }
+        }
+
+        try checkTopRows("first layout")
+        roundTrip()
+        try checkTopRows("after scrolling back up")
+        feed.toggleReviewQueue()
+        list.layoutIfNeeded()
+        try checkTopRows("review queue on")
+        roundTrip()
+        try checkTopRows("review queue, after scrolling back up")
+        XCTAssertEqual(seen, [.modePicker, .reviewBar], "the test never saw both kinds it guards")
     }
 }
 #endif
