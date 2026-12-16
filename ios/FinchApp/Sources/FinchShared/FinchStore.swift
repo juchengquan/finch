@@ -423,7 +423,7 @@ public final class FinchStore: ObservableObject {
     /// account, and Food/Transport/Shopping/Income categories — all through the
     /// chokepoint so the system categories + invariants are seeded correctly. Ambient: a new
     /// ledger's starter rows are not the user's changes (design §7.2).
-    private func seedMinimalStarter(_ q: DatabaseQueue) throws {
+    func seedMinimalStarter(_ q: DatabaseQueue) throws {
         try Apply.apply(dbQueue: q, action: "createLedger",
                         args: Args(["id": .string("personal"), "name": .string("Personal"), "base": .string("USD")]), origin: .ambient)
         try Apply.apply(dbQueue: q, action: "setDefaultLedger", args: Args(["id": .string("personal")]), origin: .ambient)
