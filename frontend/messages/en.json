@@ -1210,6 +1210,7 @@
   },
   "txnDetail": {
     "notFound": "Transaction not found",
+    "lockedNote": "Made in finch on iPhone or Mac. Change it there.",
     "heroLabels": {
       "refundFrom": "Refund from",
       "received": "You received from",
