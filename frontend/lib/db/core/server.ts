@@ -18,7 +18,8 @@ import {
   isBusyError,
   PROBE_BUSY_TIMEOUT_MS,
 } from './version-probe';
-import { LedgerRefusedError, LedgerBusyError, liveRefusal } from './refusal';
+import { LedgerRefusedError, LedgerBusyError, ImportOverwriteError, liveRefusal } from './refusal';
+import { readTimeline, verdict } from './timeline';
 import {
   settleSwap,
   swapPaths,
@@ -404,21 +405,36 @@ export interface ImportResult {
   backupPath: string;
 }
 
+export interface ImportOptions {
+  /** The user has seen the overwrite warning and confirmed (design §7.4, §7.5).
+   *  Without it, an import that would lose changes is answered with an
+   *  ImportOverwriteError (409) and nothing is changed. */
+  confirmOverwrite?: boolean;
+}
+
 /**
- * Import the staged file (design §2.2): check and upgrade it where it is
- * (validateStagedFile), keep the ledger it replaces, then swap it in.
- * Assumes the caller holds the write-chain lock, and removes the staging
- * folder itself afterwards, whatever happens.
+ * Import the staged file (design §2.2, §7.5): check and upgrade it where it is
+ * (validateStagedFile), judge it against the live ledger (the overwrite
+ * verdict), keep the ledger it replaces, then swap it in. Assumes the caller
+ * holds the write-chain lock, and removes the staging folder itself
+ * afterwards, whatever happens.
  */
 async function importStagedLocked(
   stagedDb: string,
   stagedAttachments: string | null,
-  manifest?: import('./pack').PackManifest,
+  manifest: import('./pack').PackManifest | undefined,
+  opts: ImportOptions,
 ): Promise<ImportResult> {
-  const metadata = await validateStagedFile(stagedDb, manifest);
+  const { metadata, packVec } = await validateStagedFile(stagedDb, manifest);
+  // A ledger this build refused or holds was never opened: it is kept as it is
+  // (rule 1). Any other is judged by what it holds that the pack lacks.
+  const refusal = await liveRefusalLocked();
+  if (!opts.confirmOverwrite) {
+    const v = verdict(refusal ? 'unopened' : await readTimeline((await getServerDb()).exec), packVec);
+    if (v.kind === 'warn') throw new ImportOverwriteError(v.count);
+  }
   // The snapshot: a ledger this build refused is kept as it is, never opened
   // to be backed up; any other gets the usual forced backup.
-  const refusal = await liveRefusalLocked();
   const backupPath = refusal ? await keepAsIsCopyLocked(refusal) : (await autoBackupLocked({ force: true })).path;
   // The kept copy holds every receipt of an interrupted swap's three folders.
   if (refusal?.reason === 'interruptedImport') await discardAmbiguousSwap(dbFile().dir, dbFile().full);
@@ -429,13 +445,13 @@ async function importStagedLocked(
 }
 
 // Inner import — assumes the caller already holds the write-chain mutex.
-async function importDbBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
+async function importDbBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
   assertUnderCap(bytes);
   const stagingDir = await makeStagingDir();
   try {
     const staged = path.join(stagingDir, STAGED_DB);
     await fs.writeFile(staged, Buffer.from(bytes));
-    return await importStagedLocked(staged, null);
+    return await importStagedLocked(staged, null, undefined, opts);
   } finally {
     await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
   }
@@ -446,15 +462,15 @@ async function importDbBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
  * kept first, and the import is checked and upgraded on a staged copy before
  * the swap; all of it runs under the write-chain mutex.
  */
-export function importDbBytes(bytes: Uint8Array): Promise<ImportResult> {
-  return serialize(() => importDbBytesLocked(bytes));
+export function importDbBytes(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
+  return serialize(() => importDbBytesLocked(bytes, opts));
 }
 
 // Inner pack import — assumes the caller already holds the write-chain mutex.
 // PACK_FORMAT_PLAN §5: parse, refuse early on the manifest's claim, extract to
 // the staging folder (which verifies the DB + every attachment sha256), then
 // the same staged import, swapping in the receipts too.
-async function importPackBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
+async function importPackBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
   assertUnderCap(bytes);
   const { parsePack, extractPack } = await import('./pack');
   const parsed = await parsePack(bytes);
@@ -462,15 +478,15 @@ async function importPackBytesLocked(bytes: Uint8Array): Promise<ImportResult> {
   const stagingDir = await makeStagingDir();
   try {
     const extracted = await extractPack(parsed, stagingDir);
-    return await importStagedLocked(extracted.dbPath, extracted.attachmentsDir, parsed.manifest);
+    return await importStagedLocked(extracted.dbPath, extracted.attachmentsDir, parsed.manifest, opts);
   } finally {
     await fs.rm(stagingDir, { recursive: true, force: true }).catch(() => {});
   }
 }
 
 /** Public entry point for `.finch` pack imports. Mirrors `importDbBytes`. */
-export function importPackBytes(bytes: Uint8Array): Promise<ImportResult> {
-  return serialize(() => importPackBytesLocked(bytes));
+export function importPackBytes(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
+  return serialize(() => importPackBytesLocked(bytes, opts));
 }
 
 /** Copy a folder and fsync every file and folder in the copy. */
@@ -564,7 +580,7 @@ async function swapInStaged(stagedDb: string, stagedAttachments: string | null):
  *  (restores DB + attachments); legacy `.sqlite3.bak` (bare DB) goes through
  *  importDbBytesLocked. Files older than this PR remain restorable, and so
  *  are `.kept.` copies. */
-export function restoreBackup(name: string): Promise<ImportResult> {
+export function restoreBackup(name: string, opts: ImportOptions = {}): Promise<ImportResult> {
   return serialize(async () => {
     const all = await listBackups();
     const entry = all.find((b) => b.name === name);
@@ -572,8 +588,8 @@ export function restoreBackup(name: string): Promise<ImportResult> {
     const bytes = new Uint8Array(await fs.readFile(entry.path));
     const { detectFileKind } = await import('./pack');
     const kind = detectFileKind(bytes.subarray(0, 16));
-    if (kind === 'zip') return importPackBytesLocked(bytes);
-    if (kind === 'sqlite') return importDbBytesLocked(bytes);
+    if (kind === 'zip') return importPackBytesLocked(bytes, opts);
+    if (kind === 'sqlite') return importDbBytesLocked(bytes, opts);
     throw new Error('Unrecognised backup format');
   });
 }

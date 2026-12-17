@@ -1531,7 +1531,12 @@
         "backupNowToast": {
           "failure": "Backup failed"
         },
-        "hint": "Your data lives in a SQLite file on the server and syncs on every change. Importing replaces the live file — a snapshot of the current state is saved automatically before the swap."
+        "hint": "Your data lives in a SQLite file on the server and syncs on every change. Importing replaces the live file — a snapshot of the current state is saved automatically before the swap.",
+        "overwrite": {
+          "title": "Replace your ledger anyway?",
+          "confirm": "Replace anyway",
+          "busy": "Replacing…"
+        }
       }
     }
   },
@@ -1757,6 +1762,10 @@
       "unreadable": "finch can't read the ledger in this file safely, so it hasn't imported it. Your ledger hasn't been replaced. Nothing in it has been changed.",
       "predatesDoubleEntry": "This backup is from an early version of finch that this version can't import. Your ledger hasn't been replaced. Nothing in it has been changed.",
       "busy": "finch is busy with this ledger. Try again in a moment. Your ledger hasn't been replaced. Nothing in it has been changed."
+    },
+    "importOverwrite": {
+      "changes": "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
+      "unknown": "This ledger may have changes this backup doesn't have, and you'd lose them. Your ledger hasn't been replaced yet. Nothing in it has been changed."
     },
     "unknownAction": "Unknown action: {action}"
   }

@@ -7,6 +7,7 @@
     { "input": {"ｚ": 1, "𝄞": 2, "é": 3, "e": 4}, "output": "{\"e\":4,\"é\":3,\"𝄞\":2,\"ｚ\":1}" },
     { "input": {"s": "quote \" backslash \\ tab \t newline \n cr \r bell \u0007 nul \u0000 del \u007f"}, "output": "{\"s\":\"quote \\\" backslash \\\\ tab \\t newline \\n cr \\r bell \\u0007 nul \\u0000 del \u007f\"}" },
     { "input": {"n": -42, "big": 9007199254740991, "zero": 0}, "output": "{\"big\":9007199254740991,\"n\":-42,\"zero\":0}" },
+    { "input": {"p1": 9007199254740992, "d2": 3}, "output": "{\"d2\":3,\"p1\":9007199254740992}" },
     { "input": {"at": "2027-01-01T00:00:00Z", "contract_version": "2027-01-10T00:00:00Z", "keys": ["balance-drift:e1", "orphan-posting:p2"]}, "output": "{\"at\":\"2027-01-01T00:00:00Z\",\"contract_version\":\"2027-01-10T00:00:00Z\",\"keys\":[\"balance-drift:e1\",\"orphan-posting:p2\"]}" },
     { "input": [], "output": "[]" },
     { "input": {}, "output": "{}" },

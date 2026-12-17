@@ -499,6 +499,13 @@ the pack format (§4 of this annex). The cross-app import pipeline:
    step 6) the "Force import" recovery hatch.
 4. **If `.unknown`** — show "Not a valid finch file" error.
 
+Before any swap, both apps judge the staged copy, after its upgrade and audit,
+against the live ledger (the overwrite warning, contract design §7.4, §7.5):
+an import that would lose changes the file doesn't have asks first. The
+database carries what the verdict reads (`db_metadata.instance_id`,
+`change_count`, `lineage`); the manifest carries none of it. A swapped-in copy
+starts a timeline of its own holding the pack's.
+
 The reverse (export) flow:
 
 1. Take the live DB (or `VACUUM INTO` snapshot).

@@ -370,7 +370,18 @@ CREATE TABLE IF NOT EXISTS db_metadata (
   -- in from one already on record (§2.6.2).
   last_audit         TEXT,
   -- 1 while finch is still recovering after an older build opened the file (§2.6.2).
-  lowered_pending    INTEGER NOT NULL DEFAULT 0
+  lowered_pending    INTEGER NOT NULL DEFAULT 0,
+  -- The overwrite warning (§7.1). instance_id names this file's timeline: new
+  -- on a fresh file, on every import or restore, and when a timeline is ended.
+  -- change_count counts the user's changes on this timeline, from 0, never
+  -- reset. lineage is canonical JSON {"<instance_id>": count} holding, for
+  -- other timelines, how many of their changes this file contains (2^53: that
+  -- timeline ended, and this file holds all of it). history_unknown is 1 only
+  -- on a file that existed before these columns: its own next import warns.
+  instance_id        TEXT NOT NULL DEFAULT '',
+  change_count       INTEGER NOT NULL DEFAULT 0,
+  lineage            TEXT NOT NULL DEFAULT '{}',
+  history_unknown    INTEGER NOT NULL DEFAULT 0
 );
 
 -- ===== Double-entry core (DOUBLE_ENTRY_PLAN; PR A #114, canonicalized in PR B) =====

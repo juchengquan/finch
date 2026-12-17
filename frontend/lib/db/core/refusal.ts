@@ -102,6 +102,30 @@ export class ImportRefusedError extends I18nError {
   }
 }
 
+/** The overwrite warning (design §7.4, §7.5): the import would replace changes the
+ *  file doesn't have. `count` is how many, when it can be known; it can't for a
+ *  ledger from before the timeline step, or one an older build opened since.
+ *  Nothing has been backed up, swapped or changed; the client asks, then sends
+ *  the import again with confirmOverwrite. messages/en.json has the same
+ *  sentences, the first with a plural. */
+export const OVERWRITE_CHANGES_CODE = 'error.importOverwrite.changes';
+export const OVERWRITE_UNKNOWN_CODE = 'error.importOverwrite.unknown';
+const NOT_REPLACED = "Your ledger hasn't been replaced yet. Nothing in it has been changed.";
+export const overwriteEnglish = (count: number | null): string =>
+  count === null
+    ? `This ledger may have changes this backup doesn't have, and you'd lose them. ${NOT_REPLACED}`
+    : `You'll lose ${count} change${count === 1 ? '' : 's'} made since this backup. ${NOT_REPLACED}`;
+
+export class ImportOverwriteError extends I18nError {
+  readonly status = 409;
+  readonly count: number | null;
+  constructor(count: number | null) {
+    super(count === null ? OVERWRITE_UNKNOWN_CODE : OVERWRITE_CHANGES_CODE, count === null ? {} : { count }, overwriteEnglish(count));
+    this.name = 'ImportOverwriteError';
+    this.count = count;
+  }
+}
+
 /** The error for a live file `admit` refused. */
 export function liveRefusal(p: Probe, a: Exclude<Admission, { admit: true }>): LedgerRefusedError | LedgerBusyError {
   if (a.refuse === 'busy') return new LedgerBusyError();

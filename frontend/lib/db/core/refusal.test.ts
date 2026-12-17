@@ -10,6 +10,10 @@ import {
   type RefusalCode,
   LOWERED_HELD_CODE,
   loweredHeldEnglish,
+  ImportOverwriteError,
+  OVERWRITE_CHANGES_CODE,
+  OVERWRITE_UNKNOWN_CODE,
+  overwriteEnglish,
 } from './refusal';
 import type { Probe } from './version-probe';
 
@@ -65,6 +69,29 @@ test("the held ledger's message is open question 12 (c), worded as the owner cho
   for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld', 'settings.account.backup.audit.broughtBackTable']) {
     expect(typeof at(zh, key)).toBe('string');
   }
+});
+
+test('the overwrite warning: the same sentences on the server and in en.json, zh-CN for each, and the dialog\'s words', async () => {
+  const en = await messages('en');
+  const zh = await messages('zh-CN');
+  expect(at(en, OVERWRITE_CHANGES_CODE)).toBe(
+    "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
+  );
+  expect(overwriteEnglish(4)).toBe("You'll lose 4 changes made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.");
+  expect(overwriteEnglish(1)).toContain("You'll lose 1 change made since");
+  expect(at(en, OVERWRITE_UNKNOWN_CODE)).toBe(overwriteEnglish(null));
+  expect(String(at(zh, OVERWRITE_CHANGES_CODE))).toContain('{count}');
+  for (const code of [OVERWRITE_CHANGES_CODE, OVERWRITE_UNKNOWN_CODE]) {
+    expect(String(at(zh, code))).toContain('其中的内容未作任何更改。');
+    expect(String(at(en, code))).not.toMatch(/delete/i);
+  }
+  for (const key of ['title', 'confirm', 'busy']) {
+    expect(typeof at(en, `settings.account.backup.overwrite.${key}`)).toBe('string');
+    expect(typeof at(zh, `settings.account.backup.overwrite.${key}`)).toBe('string');
+  }
+  const e = new ImportOverwriteError(3);
+  expect({ status: e.status, code: e.code, params: e.params }).toEqual({ status: 409, code: OVERWRITE_CHANGES_CODE, params: { count: 3 } });
+  expect(new ImportOverwriteError(null).params).toEqual({});
 });
 
 test('the notice and the kept-copy label exist in both languages', async () => {

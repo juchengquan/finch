@@ -7,7 +7,9 @@
 // Imports nothing generated: contract/tools/generate.ts reads this registry.
 import type { PairedStep } from '../core/contract-runner';
 import { step as baselineUpgrade, VERSION as BASELINE_UPGRADE } from './20261216T000000Z';
+import { step as timeline, VERSION as TIMELINE } from './20261217T000000Z';
 
 export const PAIRED_STEPS: Readonly<Record<string, PairedStep>> = {
   [BASELINE_UPGRADE]: baselineUpgrade,
+  [TIMELINE]: timeline,
 };
