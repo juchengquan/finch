@@ -61,9 +61,9 @@ public enum Transfers {
                 // 10.006 would be 10.00 and 10.01). One side given: the other is
                 // that amount, not a ratio-scaled copy, which could round a minor
                 // unit away (3.00 → 0.105 scales to 0.10499999999999998: 0.10
-                // against 0.11). Both sides take the rounded figure, so their base
-                // amounts scale identically and no fx leg appears between two
-                // accounts that cannot have one.
+                // against 0.11). Both sides take the rounded figure, and one base
+                // value (below), so no fx leg appears between two accounts that
+                // cannot have one.
                 if hasFrom && hasTo && !Currencies.sameStoredAmount(newFromNative, newToNative, for: fromCurrency) {
                     throw I18nError("error.transfer.sameCurrencyMismatch", [:], "Same-currency transfer amounts must match")
                 }
@@ -84,7 +84,13 @@ public enum Transfers {
         // preserve: it stays worth what the other side is worth. Scaling it by its
         // own ratio instead left an FX leg ($100 → ₩137,000 edited to ₩140,000
         // booked a $2.19 one).
-        if hasFrom || hasTo, !sameCurrency {
+        if hasFrom || hasTo, sameCurrency {
+            // One amount is worth one value (#928): the in side takes the out
+            // side's. Scaling each side by its own pinned rate kept, or grew, an
+            // fx leg an older transfer was saved with ($10.00 / $10.004 in a dinar
+            // ledger, 3.774 against 3.775, edited to $20 booked 7.548 against 7.55).
+            newToBase = newFromBase
+        } else if hasFrom || hasTo {
             let date = try String.fetchOne(db, sql: "SELECT date FROM entries WHERE id = ?", arguments: [entryId]) ?? ""
             let fromRated = try Entries.hasRateOnOrBefore(db, fromLeg["currency"], base, date)
             let toRated = try Entries.hasRateOnOrBefore(db, toLeg["currency"], base, date)

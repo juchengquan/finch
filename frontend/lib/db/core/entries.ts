@@ -277,8 +277,16 @@ async function categoryMeta(exec: Exec, legs: ResolvedLeg[]): Promise<Map<string
   return out;
 }
 
-/** I7: the kind label must match the postings shape. */
-function validateShape(kind: EntryKind, legs: ResolvedLeg[], meta: Map<string, { kind: string; system: string | null }>): void {
+/** I7: the kind label must match the postings shape. `amountsCarried`: the
+ *  account legs are the stored ones, same accounts and amounts (a rebuild that
+ *  changed no amount), so the same-currency rule, which judges amounts a write
+ *  sets, is not applied to them (#928). */
+function validateShape(
+  kind: EntryKind,
+  legs: ResolvedLeg[],
+  meta: Map<string, { kind: string; system: string | null }>,
+  amountsCarried = false,
+): void {
   const acct = legs.filter((l) => l.accountId != null);
   const cats = legs.filter((l) => l.accountId == null);
   if (legs.length < 2 || acct.length < 1) throw new Error('An entry needs at least two postings including an account leg');
@@ -293,9 +301,13 @@ function validateShape(kind: EntryKind, legs: ResolvedLeg[], meta: Map<string, {
       // Two accounts in the SAME currency must agree to the minor unit, as
       // stored (#928). Otherwise `appendResidue` books the difference as an fx
       // leg between two accounts that cannot have one. The backstop for every
-      // write path, as FinchCore's validateShape is; the legs are already
-      // rounded (resolveLegs), so this compares stored amounts.
-      if (acct[0].currency === acct[1].currency && !sameStoredAmount(acct[0].amount, -acct[1].amount, acct[0].currency)) {
+      // write path that sets amounts, as FinchCore's validateShape is; the legs
+      // are already rounded (resolveLegs), so this compares stored amounts.
+      // Amounts a rebuild only carries through (a date or note edit, a base
+      // change) are not judged: an older transfer saved a cent apart stays as
+      // it is, and is repaired only when someone edits its amounts.
+      if (!amountsCarried && acct[0].currency === acct[1].currency
+        && !sameStoredAmount(acct[0].amount, -acct[1].amount, acct[0].currency)) {
         throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');
       }
       if (equity.some((l) => sysOf(l) !== 'fx')) throw new Error('Only the FX residue may balance a transfer');
@@ -643,6 +655,17 @@ export async function postOpening(exec: Exec, o: {
 
 /** Map a raw postings row back to the ResolvedLeg shape (validation/hashing
  *  over EXISTING legs without a rewrite). */
+/** Whether a rebuild's account legs are the stored ones: the same accounts with
+ *  the same amounts, as a multiset (#928). A carried leg is rounded again by
+ *  resolveLegs, which gives back the same double for an amount already at its
+ *  currency's precision. */
+function sameAccountAmounts(stored: Record<string, unknown>[], legs: ResolvedLeg[]): boolean {
+  const key = (accountId: unknown, amount: number) => `${String(accountId)}\u0000${amount}`;
+  const before = stored.filter((r) => r.account_id != null).map((r) => key(r.account_id, Number(r.amount))).sort();
+  const after = legs.filter((l) => l.accountId != null).map((l) => key(l.accountId, l.amount)).sort();
+  return before.length === after.length && before.every((k, i) => k === after[i]);
+}
+
 function rowToResolved(r: Record<string, unknown>): ResolvedLeg {
   return {
     id: String(r.id),
@@ -816,7 +839,7 @@ export async function rebuildEntry(
         }
       }
       await appendResidue(exec, ledgerId, base, resolved);
-      validateShape(kind, resolved, await categoryMeta(exec, resolved));
+      validateShape(kind, resolved, await categoryMeta(exec, resolved), sameAccountAmounts(oldLegs, resolved));
       await insertPostings(exec, entryId, resolved);
       for (const l of resolved) if (l.accountId != null) touched.add(l.accountId);
       rebuiltLegs = resolved;

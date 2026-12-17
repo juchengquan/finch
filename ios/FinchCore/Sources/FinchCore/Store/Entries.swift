@@ -450,8 +450,12 @@ public enum Entries {
     }
 
     /// The kind label must match the postings shape (web `validateShape`).
+    /// `amountsCarried`: the account legs are the stored ones, same accounts and
+    /// amounts (a rebuild that changed no amount), so the same-currency rule,
+    /// which judges amounts a write sets, is not applied to them (#928).
     private static func validateShape(_ kind: Kind, _ legs: [ResolvedLeg],
-                                      _ meta: [String: (kind: String, system: String?)]) throws {
+                                      _ meta: [String: (kind: String, system: String?)],
+                                      amountsCarried: Bool = false) throws {
         let acct = legs.filter { $0.accountId != nil }
         let cats = legs.filter { $0.accountId == nil }
         if legs.count < 2 || acct.count < 1 {
@@ -489,8 +493,11 @@ public enum Entries {
             // leg, disguising a typo as an exchange-rate difference between two
             // accounts that cannot have one. To the currency's minor unit, as
             // stored (#928): the legs are already rounded (`resolveLegs`), and a
-            // sum taken at the cent let a dinar 1.234 / 1.230 through.
-            if acct[0].currency == acct[1].currency,
+            // sum taken at the cent let a dinar 1.234 / 1.230 through. Amounts a
+            // rebuild only carries through (a date or note edit, a base change)
+            // are not judged: an older transfer saved a cent apart stays as it
+            // is, and is repaired only when someone edits its amounts.
+            if !amountsCarried, acct[0].currency == acct[1].currency,
                !Currencies.sameStoredAmount(acct[0].amount, -acct[1].amount, for: acct[0].currency) {
                 throw I18nError("error.transfer.sameCurrencyMismatch", [:],
                                 "Same-currency transfer amounts must match")
@@ -969,6 +976,19 @@ public enum Entries {
         public init() {}
     }
 
+    /// Whether a rebuild's account legs are the stored ones: the same accounts
+    /// with the same amounts, as a multiset (#928). A carried leg is rounded
+    /// again by `resolveLegs`, which gives back the same double for an amount
+    /// already at its currency's precision. Mirror of the web's `sameAccountAmounts`.
+    private static func sameAccountAmounts(_ stored: [Row], _ legs: [ResolvedLeg]) -> Bool {
+        let byKey: ([(String, Double)]) -> [(String, Double)] = {
+            $0.sorted { $0.0 != $1.0 ? $0.0 < $1.0 : $0.1 < $1.1 }
+        }
+        let before = byKey(stored.compactMap { r in (r["account_id"] as String?).map { ($0, r["amount"] as Double) } })
+        let after = byKey(legs.compactMap { l in l.accountId.map { ($0, l.amount) } })
+        return before.count == after.count && zip(before, after).allSatisfy { $0.0 == $1.0 && $0.1 == $1.1 }
+    }
+
     private static func rowToResolved(_ r: Row) -> ResolvedLeg {
         ResolvedLeg(id: r["id"], accountId: r["account_id"], categoryId: r["category_id"],
                     amount: r["amount"], currency: r["currency"], amountBase: r["amount_base"],
@@ -1060,7 +1080,8 @@ public enum Entries {
                     }
                 }
                 try appendResidue(db, ledgerId, base, &resolved)
-                try validateShape(kind, resolved, try categoryMeta(db, resolved))
+                try validateShape(kind, resolved, try categoryMeta(db, resolved),
+                                  amountsCarried: sameAccountAmounts(oldLegRows, resolved))
                 try insertPostings(db, entryId, resolved)
                 for l in resolved where l.accountId != nil { touched.insert(l.accountId!) }
                 rebuiltLegs = resolved

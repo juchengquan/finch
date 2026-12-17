@@ -8,7 +8,8 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { freshDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
-import { postEntry, postTransfer, rebuildEntry } from '@/lib/db/core/entries';
+import { ensureSystemCategories, postEntry, postTransfer, rebuildEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
+import { roundToMinorUnits } from '@/lib/round';
 
 const N = "datetime('now')";
 
@@ -203,4 +204,78 @@ test('no saved same-currency transfer has unequal stored legs', async () => {
   }
   expect(ids.length).toBeGreaterThan(3);
   expect(await unequalTransfers(exec)).toEqual([]);
+});
+
+// --- older transfers, saved a cent apart before this rule ---
+
+/** A transfer `out` → `into` stored the way the older code could save it: the
+ *  two account legs unequal and an fx leg for the difference. Built by posting
+ *  an equal transfer and rewriting its in leg, since no write path saves this now. */
+async function storedApart(exec: Exec, ledger: string, out: number, into: number) {
+  await transfer(exec, ledger, out);
+  const { id } = await lastTransfer(exec);
+  const [base] = await exec('SELECT base_currency AS c FROM ledgers WHERE id = ?', [ledger]);
+  const ccy = String(base.c);
+  const sys = await ensureSystemCategories(exec, ledger);
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec('UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND amount > 0', [into, into, id]);
+  const fx = roundToMinorUnits(out - into, ccy);
+  await exec(`INSERT INTO postings (id,entry_id,account_id,category_id,amount,currency,amount_base,exchange_rate,sort_order)
+              VALUES (?,?,NULL,?,?,?,?,1,2)`, [`${id}-fx`, id, sys.fx, fx, ccy, fx]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  for (const a of [`${ledger}-1`, `${ledger}-2`]) await recomputeAccountFromPostings(exec, a);
+  return id;
+}
+
+const olderTransfers: [string, number, number][] = [['usd', 10, 10.01], ['dinar', 1.234, 1.23]];
+
+test('an older transfer stored a cent (or a few fils) apart survives a date edit and a note edit, unchanged', async () => {
+  for (const [ledger, out, into] of olderTransfers) {
+    const exec = await db();
+    const id = await storedApart(exec, ledger, out, into);
+    await applyMutation(exec, 'updateTransfer', { id, patch: { date: '2026-05-02' } });
+    await applyMutation(exec, 'updateTransfer', { id, patch: { note: 'rent' } });
+    expect((await lastTransfer(exec)).amounts).toEqual([-out, into]);
+    const [e] = await exec('SELECT date, notes FROM entries WHERE id = ?', [id]);
+    expect([e.date, e.notes]).toEqual(['2026-05-02', 'rent']);
+  }
+});
+
+test("an older transfer stored a cent (or a few fils) apart does not block a change of its ledger's base currency", async () => {
+  for (const [ledger, out, into, newBase, rate] of [['usd', 10, 10.01, 'EUR', 1.1], ['dinar', 1.234, 1.23, 'USD', 0]] as const) {
+    const exec = await db();
+    await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'BHD', rate: 2.65 });
+    if (rate) await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: newBase, rate });
+    await storedApart(exec, ledger, out, into);
+    await applyMutation(exec, 'changeLedgerBase', { ledgerId: ledger, newBase });
+    const [l] = await exec('SELECT base_currency AS c FROM ledgers WHERE id = ?', [ledger]);
+    expect(String(l.c)).toBe(newBase);
+    expect((await lastTransfer(exec)).amounts).toEqual([-out, into]);
+  }
+});
+
+test('editing an amount of an older transfer a cent apart repairs it', async () => {
+  const exec = await db();
+  const id = await storedApart(exec, 'usd', 10, 10.01);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 12 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-12, 12]);
+  expect((await legsOf(exec, id)).length).toBe(2);
+});
+
+test('editing one side of an older same-currency transfer saved with an fx leg gives both sides one value', async () => {
+  // $10.00 / $10.00 in a dinar ledger, valued 3.774 and 3.775 by the older code
+  // (a −0.001 fx leg). Edited to $20, each side scaled by its own pinned rate
+  // gave 7.548 against 7.55: a −0.002 fx leg.
+  const exec = await db();
+  await dollarsInDinarLedger(exec);
+  const { entryId } = await postEntry(exec, {
+    ledgerId: 'dinar', date: '2026-05-01', description: 'Transfer', kind: 'transfer', counterpartyId: null, skipRules: true,
+    legs: [
+      { accountId: 'dinar-usd1', amount: -10, amountBase: -3.774, exchangeRate: 0.3774 },
+      { accountId: 'dinar-usd2', amount: 10, amountBase: 3.775, exchangeRate: 0.3775 },
+    ],
+  });
+  expect((await legsOf(exec, entryId)).length).toBe(3);
+  await applyMutation(exec, 'updateTransfer', { id: entryId, patch: { fromAmount: 20 } });
+  expect((await legsOf(exec, entryId)).map((l) => [l.amount, l.amount_base])).toEqual([[-20, -7.548], [20, 7.548]]);
 });

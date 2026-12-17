@@ -175,8 +175,8 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
       // 10.00 and 10.01). One side given: the other is that amount, not a
       // ratio-scaled copy, which could round a minor unit away (3.00 → 0.105
       // scales to 0.10499999999999998: 0.10 against 0.11). Both sides take the
-      // rounded figure, so their base amounts scale identically and no fx leg
-      // appears between two accounts that cannot have one.
+      // rounded figure, and one base value (below), so no fx leg appears
+      // between two accounts that cannot have one.
       if (hasFrom && hasTo && !sameStoredAmount(newFromNative, newToNative, fromCurrency)) {
         throw new I18nError(TRANSFER_ERROR_CODES.sameCurrencyMismatch, {}, 'Same-currency transfer amounts must match');
       }
@@ -207,7 +207,13 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     // preserve: it stays worth what the other side is worth. Scaling it by its own
     // ratio instead left an FX leg ($100 → ₩137,000 edited to ₩140,000 booked a
     // $2.19 one).
-    if (!sameCurrency) {
+    if (sameCurrency) {
+      // One amount is worth one value (#928): the in side takes the out side's.
+      // Scaling each side by its own pinned rate kept, or grew, an fx leg an
+      // older transfer was saved with ($10.00 / $10.004 in a dinar ledger, 3.774
+      // against 3.775, edited to $20 booked 7.548 against 7.55).
+      newToBase = newFromBase;
+    } else {
       const fromRated = await hasRateOnOrBefore(exec, fromCurrency, base, String(entry.date));
       const toRated = await hasRateOnOrBefore(exec, toCurrency, base, String(entry.date));
       if (fromRated && !toRated) newToBase = newFromBase;

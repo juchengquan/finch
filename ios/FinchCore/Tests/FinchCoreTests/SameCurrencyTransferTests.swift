@@ -254,4 +254,108 @@ final class SameCurrencyTransferTests: XCTestCase {
         XCTAssertGreaterThan(ids.count, 3)
         XCTAssertEqual(try unequalTransfers(q), [])
     }
+
+    // MARK: older transfers, saved a cent apart before this rule
+
+    /// A transfer `out` → `into` stored the way the older code could save it:
+    /// the two account legs unequal and an fx leg for the difference. Built by
+    /// posting an equal transfer and rewriting its in leg, since no write path
+    /// saves this now.
+    @discardableResult
+    private func storedApart(_ q: DatabaseQueue, _ ledger: String, _ out: Double, _ into: Double) throws -> String {
+        try transfer(q, ledger, out)
+        let id = try lastTransfer(q).id
+        try q.write { db in
+            let ccy = try String.fetchOne(db, sql: "SELECT base_currency FROM ledgers WHERE id = ?", arguments: [ledger])!
+            let sys = try Entries.ensureSystemCategories(db, ledger)
+            try db.execute(sql: "UPDATE entries SET sealed = 0 WHERE id = ?", arguments: [id])
+            try db.execute(sql: "UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND amount > 0",
+                           arguments: [into, into, id])
+            let fx = Currencies.roundToMinorUnits(out - into, for: ccy)
+            try db.execute(sql: """
+                INSERT INTO postings (id,entry_id,account_id,category_id,amount,currency,amount_base,exchange_rate,sort_order)
+                VALUES (?,?,NULL,?,?,?,?,1,2)
+                """, arguments: ["\(id)-fx", id, sys.fx, fx, ccy, fx])
+            try db.execute(sql: "UPDATE entries SET sealed = 1 WHERE id = ?", arguments: [id])
+            for a in ["\(ledger)-1", "\(ledger)-2"] { try Entries.recomputeAccountFromPostings(db, a) }
+        }
+        return id
+    }
+
+    private let olderTransfers: [(String, Double, Double)] = [("usd", 10, 10.01), ("dinar", 1.234, 1.23)]
+
+    func test_an_older_transfer_stored_apart_survives_a_date_edit_and_a_note_edit_unchanged() throws {
+        for (ledger, out, into) in olderTransfers {
+            let q = try db()
+            let id = try storedApart(q, ledger, out, into)
+            try apply(q, "updateTransfer", ["id": .string(id), "patch": .object(["date": .string("2026-05-02")])])
+            try apply(q, "updateTransfer", ["id": .string(id), "patch": .object(["note": .string("rent")])])
+            XCTAssertEqual(try lastTransfer(q).amounts, [-out, into], ledger)
+            let e = try q.read { try Row.fetchOne($0, sql: "SELECT date, notes FROM entries WHERE id = ?", arguments: [id])! }
+            XCTAssertEqual(e["date"] as String, "2026-05-02")
+            XCTAssertEqual(e["notes"] as String?, "rent")
+        }
+    }
+
+    /// The edit sheet saves through `saveTransaction`, which rebuilds the legs
+    /// even when only the note changed.
+    func test_an_older_transfer_stored_apart_survives_a_note_edit_from_the_sheet_unchanged() throws {
+        for (ledger, out, into) in olderTransfers {
+            let q = try db()
+            let id = try storedApart(q, ledger, out, into)
+            let ccy = ledger == "usd" ? "USD" : "BHD"
+            try apply(q, "saveTransaction", [
+                "id": .string(id), "ledgerId": .string(ledger), "date": .string("2026-05-01"), "merchant": .string(""),
+                "kind": .string("transfer"), "currency": .string(ccy), "note": .string("rent"),
+                "cells": .array([.object(["accountId": .string("\(ledger)-1"), "amount": .double(-out)]),
+                                 .object(["accountId": .string("\(ledger)-2"), "amount": .double(into)])])])
+            XCTAssertEqual(try lastTransfer(q).amounts, [-out, into], ledger)
+            XCTAssertEqual(try q.read { try String.fetchOne($0, sql: "SELECT notes FROM entries WHERE id = ?", arguments: [id]) }, "rent")
+        }
+    }
+
+    func test_an_older_transfer_stored_apart_does_not_block_a_change_of_its_ledgers_base_currency() throws {
+        for (ledger, out, into, newBase, rate) in [("usd", 10.0, 10.01, "EUR", 1.1), ("dinar", 1.234, 1.23, "USD", 0)] {
+            let q = try db()
+            try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string("BHD"), "rate": .double(2.65)])
+            if rate > 0 {
+                try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string(newBase), "rate": .double(rate)])
+            }
+            try storedApart(q, ledger, out, into)
+            try apply(q, "changeLedgerBase", ["ledgerId": .string(ledger), "newBase": .string(newBase)])
+            XCTAssertEqual(try q.read { try String.fetchOne($0, sql: "SELECT base_currency FROM ledgers WHERE id = ?", arguments: [ledger]) },
+                           newBase)
+            XCTAssertEqual(try lastTransfer(q).amounts, [-out, into], ledger)
+        }
+    }
+
+    func test_editing_an_amount_of_an_older_transfer_a_cent_apart_repairs_it() throws {
+        let q = try db()
+        let id = try storedApart(q, "usd", 10, 10.01)
+        try apply(q, "updateTransfer", ["id": .string(id), "patch": .object(["fromAmount": .double(12)])])
+        XCTAssertEqual(try lastTransfer(q).amounts, [-12, 12])
+        XCTAssertEqual(try legs(q, id).count, 2)
+    }
+
+    /// $10.00 / $10.00 in a dinar ledger, valued 3.774 and 3.775 by the older code
+    /// (a −0.001 fx leg). Edited to $20, each side scaled by its own pinned rate
+    /// gave 7.548 against 7.55: a −0.002 fx leg.
+    func test_editing_one_side_of_an_older_same_currency_transfer_saved_with_an_fx_leg_gives_both_sides_one_value() throws {
+        let q = try db()
+        try q.write { db in
+            try account(db, "dinar-usd1", "dinar", "USD")
+            try account(db, "dinar-usd2", "dinar", "USD")
+        }
+        try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string("BHD"), "rate": .double(2.65)])
+        let id = try q.write { db in
+            try Entries.postEntry(db, Entries.NewEntry(
+                ledgerId: "dinar", date: "2026-05-01", description: "Transfer", kind: .transfer,
+                legs: [.account(Entries.AccountLeg(accountId: "dinar-usd1", amount: -10, amountBase: -3.774, exchangeRate: 0.3774)),
+                       .account(Entries.AccountLeg(accountId: "dinar-usd2", amount: 10, amountBase: 3.775, exchangeRate: 0.3775))],
+                skipRules: true))
+        }
+        XCTAssertEqual(try legs(q, id).count, 3)
+        try apply(q, "updateTransfer", ["id": .string(id), "patch": .object(["fromAmount": .double(20)])])
+        XCTAssertEqual(try legs(q, id), [[-20, -7.548], [20, 7.548]])
+    }
 }
