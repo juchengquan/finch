@@ -233,8 +233,10 @@ final class MinorUnitStorageTests: XCTestCase {
         try apply(q, "saveTransaction", [
             "ledgerId": .string("dinar"), "merchant": .string("Grid"), "date": .string("2026-05-01"), "skipRules": .bool(true),
             "cells": .array([.object(["accountId": .string("dinar-1"), "categoryId": .string("dinar-food"), "amount": .double(-1.234)])])])
-        let dinar = try q.read { try Double.fetchOne($0, sql: "SELECT amount FROM postings WHERE account_id = 'dinar-1'") }
-        XCTAssertEqual(dinar, -1.234)
+        let dinarId = try q.read { try String.fetchOne($0, sql: "SELECT entry_id FROM postings WHERE account_id = 'dinar-1'")! }
+        let dinar = try legs(q, dinarId)
+        XCTAssertEqual(dinar[0], Leg(amount: -1.234, amountBase: -1.234))
+        XCTAssertEqual(dinar[1].amountBase, 1.234)
         XCTAssertEqual(try balance(q, "dinar-1"), -1.234)
         try apply(q, "saveTransaction", [
             "ledgerId": .string("yen"), "merchant": .string("Grid"), "date": .string("2026-05-01"), "skipRules": .bool(true),
@@ -243,6 +245,46 @@ final class MinorUnitStorageTests: XCTestCase {
         let yen = try q.read { try Row.fetchOne($0, sql: "SELECT amount, amount_base FROM postings WHERE account_id = 'yen-usd'")! }
         XCTAssertEqual(yen["amount"] as Double, -10.01)
         XCTAssertEqual(yen["amount_base"] as Double, -1494)
+    }
+
+    private func grid(_ q: DatabaseQueue, id: String? = nil, ledgerId: String, accountId: String, amount: Double) throws {
+        var args: [String: JSONValue] = [
+            "ledgerId": .string(ledgerId), "merchant": .string("Grid"), "date": .string("2026-05-01"), "skipRules": .bool(true),
+            "cells": .array([.object(["accountId": .string(accountId), "categoryId": .string("\(ledgerId)-food"),
+                                      "amount": .double(amount)])])]
+        if let id { args["id"] = .string(id) }
+        try apply(q, "saveTransaction", args)
+    }
+
+    /// A grid payment counts once it is not zero in its card's currency: four
+    /// fils is a payment, four tenths of a yen is not.
+    func test_the_grid_save_judges_a_zero_payment_in_the_cards_currency() throws {
+        let q = try db()
+        XCTAssertNoThrow(try grid(q, ledgerId: "dinar", accountId: "dinar-1", amount: -0.004))
+        XCTAssertThrowsError(try grid(q, ledgerId: "yen", accountId: "yen-1", amount: -0.4)) {
+            XCTAssertEqual(($0 as? I18nError)?.code, "error.split.zeroShare")
+        }
+    }
+
+    /// The reconcile mark drops when the amount changes, even by one fils.
+    func test_the_grid_save_drops_the_cleared_mark_on_a_one_fils_change() throws {
+        let q = try db()
+        try grid(q, ledgerId: "dinar", accountId: "dinar-1", amount: -1.234)
+        let (entryId, posting) = try q.read { db -> (String, String) in
+            let r = try Row.fetchOne(db, sql: "SELECT entry_id, id FROM postings WHERE account_id = 'dinar-1'")!
+            return (r["entry_id"], r["id"])
+        }
+        try apply(q, "setCleared", ["id": .string(posting), "cleared": .bool(true)])
+        try grid(q, id: entryId, ledgerId: "dinar", accountId: "dinar-1", amount: -1.235)
+        let cleared = try q.read { try String.fetchOne($0, sql: "SELECT cleared_at FROM postings WHERE account_id = 'dinar-1'") }
+        XCTAssertNil(cleared)
+    }
+
+    /// Setting a dinar account's opening balance to four fils posts it.
+    func test_a_four_fils_opening_balance_is_posted() throws {
+        let q = try db()
+        try apply(q, "setOpeningBalance", ["id": .string("dinar-2"), "amount": .double(0.004), "date": .string("2026-01-01")])
+        XCTAssertEqual(try balance(q, "dinar-2"), 0.004)
     }
 
     /// The fx residue leg of an entry, if any, and Σ amount_base (balanced = 0).
