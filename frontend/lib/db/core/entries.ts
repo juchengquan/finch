@@ -653,8 +653,6 @@ export async function postOpening(exec: Exec, o: {
   });
 }
 
-/** Map a raw postings row back to the ResolvedLeg shape (validation/hashing
- *  over EXISTING legs without a rewrite). */
 /** Whether a rebuild's account legs are the stored ones: the same accounts with
  *  the same amounts, as a multiset (#928). A carried leg is rounded again by
  *  resolveLegs, which gives back the same double for an amount already at its
@@ -666,6 +664,8 @@ function sameAccountAmounts(stored: Record<string, unknown>[], legs: ResolvedLeg
   return before.length === after.length && before.every((k, i) => k === after[i]);
 }
 
+/** Map a raw postings row back to the ResolvedLeg shape (validation/hashing
+ *  over EXISTING legs without a rewrite). */
 function rowToResolved(r: Record<string, unknown>): ResolvedLeg {
   return {
     id: String(r.id),
