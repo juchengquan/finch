@@ -876,6 +876,25 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   // ¥1,494.03).
   { action: 'setExchangeRate', args: { date: '2026-06-01', currency: 'JPY', rate: 0.0067 } },
   { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'yu1', amount: -10.01, merchant: 'Vending', categoryId: 'y-food', date: '2026-06-06', skipRules: true } },
+  // --- Same-currency transfers compared as stored (#928): each side rounded to
+  // its currency's minor units, then equal, or refused.
+  // 10.004 out, 10.006 in would be saved as 10.00 and 10.01: refused. (The web
+  // saved it; FinchCore's shape check already refused it.)
+  { action: 'createTransfer', args: { fromAccountId: 'a1', toAccountId: 'a2', fromAmount: 10.004, toAmount: 10.006, date: '2026-06-08' }, expectError: 'error.transfer.sameCurrencyMismatch' },
+  // 10.00 out, 10.004 in are both $10.00: accepted, stored equal.
+  { action: 'createTransfer', args: { fromAccountId: 'a1', toAccountId: 'a2', fromAmount: 10, toAmount: 10.004, date: '2026-06-08' } },
+  // 3.00 edited on one side to 0.105: the other side is the same $0.11, not a
+  // ratio-scaled copy that rounds to $0.10.
+  { action: 'createTransfer', args: { fromAccountId: 'a1', toAccountId: 'a2', fromAmount: 3, date: '2026-06-08' } },
+  { action: 'updateTransfer', args: { id: '$lastAccountPosting', patch: { fromAmount: 0.105 } } },
+  // A dinar 1.234 out, 1.230 in: refused (both saved it with a 0.004 fx leg);
+  // 1.234 / 1.234 is accepted.
+  { action: 'createTransfer', args: { fromAccountId: 'd1', toAccountId: 'd2', fromAmount: 1.234, toAmount: 1.23, date: '2026-06-08' }, expectError: 'error.transfer.sameCurrencyMismatch' },
+  { action: 'createTransfer', args: { fromAccountId: 'd1', toAccountId: 'd2', fromAmount: 1.234, toAmount: 1.234, date: '2026-06-08' } },
+  { action: 'updateTransfer', args: { id: '$lastAccountPosting', patch: { fromAmount: 1.234, toAmount: 1.23 } }, expectError: 'error.transfer.sameCurrencyMismatch' },
+  // Two dollar cards in the dinar ledger, 10.00 / 10.004: one amount, valued
+  // once (3.774 both sides), so no fx leg (it was 3.774 against 3.775).
+  { action: 'createTransfer', args: { fromAccountId: 'du1', toAccountId: 'du2', fromAmount: 10, toAmount: 10.004, date: '2026-06-08' } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the
