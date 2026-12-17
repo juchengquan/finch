@@ -57,12 +57,12 @@ final class SettingsSwitchReuseTests: XCTestCase {
     func test_notifications_noRowKeepsAKindSwitch() throws {
         let vc = NotificationsSettingsVC()
         let configure = try handler(of: vc, vc.configureCell)
-        let kind = try XCTUnwrap(NotificationKind.allCases.first).rawValue
-        assertNoSwitchCarriesOver(configure, from: kind, to: [
+        let kinds = NotificationKind.allCases.map(\.rawValue)
+        assertNoSwitchCarriesOver(configure, from: try XCTUnwrap(kinds.first), to: [
             NotificationsSettingsVC.deniedID, NotificationsSettingsVC.quietStartID,
             NotificationsSettingsVC.quietEndID, NotificationsSettingsVC.deliveryHourID,
         ])
-        assertSwitchRowKeepsItsSwitch(configure, kind)
+        kinds.forEach { assertSwitchRowKeepsItsSwitch(configure, $0) }
     }
 
     func test_powerTools_noRowKeepsTheSyncSwitch() throws {
@@ -84,7 +84,11 @@ final class SettingsSwitchReuseTests: XCTestCase {
             AppearanceSettingsVC.sampleID, AppearanceSettingsVC.languageID,
             AppearanceSettingsVC.reconcileID, AppearanceSettingsVC.fabPositionID,
         ])
-        assertSwitchRowKeepsItsSwitch(configure, AppearanceSettingsVC.groupByMonthID)
+        // Every switch row, named here rather than read from the screen, so a row
+        // missing from `switchRowIDs` fails.
+        [AppearanceSettingsVC.groupByMonthID, AppearanceSettingsVC.relativeDatesID,
+         AppearanceSettingsVC.hapticsID, AppearanceSettingsVC.adjustID, AppearanceSettingsVC.fabID]
+            .forEach { assertSwitchRowKeepsItsSwitch(configure, $0) }
     }
 
     func test_security_noRowKeepsTheFaceIDSwitch() throws {
