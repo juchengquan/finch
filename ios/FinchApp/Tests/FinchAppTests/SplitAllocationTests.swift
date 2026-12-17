@@ -410,4 +410,16 @@ extension SplitAllocationTests {
         a.tick("a"); a.tick("b"); a.tick("c")
         XCTAssertEqual(a.rows.map(\.amount), [33.33, 33.33, 33.34], "ISO's default is two decimals")
     }
+
+    /// Pins the dollar allowance at a cent per row (0.03 on three rows), not the
+    /// engine's half cent (0.015): two cents over on three rows is accepted, as
+    /// it always was. The difference is 0.01999999999999602, inside either
+    /// rounding of "two cents".
+    func test_aDollarSplitIsAllowedACentPerRow_notHalfACent() {
+        var a = SplitAllocation(total: 100, currency: "USD")
+        a.tick("a"); a.tick("b"); a.tick("c")
+        a.setAmount("a", 33.33); a.setAmount("b", 33.33); a.setAmount("c", 33.36)
+        XCTAssertEqual(a.allocated - a.total, 0.02, accuracy: 0.0001)
+        XCTAssertNil(a.problem)
+    }
 }

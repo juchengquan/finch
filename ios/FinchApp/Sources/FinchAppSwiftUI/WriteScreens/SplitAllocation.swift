@@ -120,10 +120,14 @@ struct SplitAllocation: Equatable {
         let sum = funded.reduce(0) { $0 + $1.amount }
         // One of the currency's minor units per funded row: 0.01 per row for a
         // two-decimal currency (the split editor's tolerance, unchanged), ¥1 per
-        // row in yen, 0.001 per row in dinar. That is twice the engine's own
-        // allowance (`Transactions.setTransactionSplits`: half a minor unit per
-        // split) in every currency, as it always was in dollars. Built as
-        // 2 × halfMinorUnit so a two-decimal currency gets exactly 0.01.
+        // row in yen, 0.001 per row in dinar. Built as 2 × halfMinorUnit so a
+        // two-decimal currency gets exactly 0.01.
+        //
+        // **This is the only check that the rows add up to the total.** Both
+        // sheets save through `.saveTransaction` with cells only — its input has
+        // no total to compare against — so a split inside this allowance is
+        // SAVED AS THE ROWS' SUM, not the amount typed on page 1: 50 + 50.01
+        // against a $100 total saves a $100.01 purchase.
         let perRow = 2 * Currencies.halfMinorUnit(for: currency)
         guard abs(sum - total) <= perRow * Double(funded.count) else { return .sumMismatch }
         return nil

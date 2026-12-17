@@ -194,4 +194,42 @@ final class GridSeedTests: XCTestCase {
         XCTAssertEqual(amount(seed.alloc, "a1|c2"), 1, accuracy: 0.001, "a lopsided cell stays lopsided")
         XCTAssertTrue(seed.alloc.rows.allSatisfy(\.pinned))
     }
+
+    // MARK: the currency's own precision on the rebuild paths (#927)
+
+    /// Going back to page 1 in a yen purchase and adding a card: the typed cells
+    /// stand, and the new card's cells divide what is left in WHOLE yen.
+    func test_addingACardToAYenGridKeepsTypedCells_andGivesTheNewCardWholeYen() {
+        let one: [(id: String?, amount: Double)] = [(id: "a1", amount: 0)]
+        let twoCats: [(id: String?, amount: Double)] = [(id: "c1", amount: 0), (id: "c2", amount: 0)]
+        var g = PurchaseFlow.seedGrid(accounts: one, categories: twoCats, total: 1001, currency: "JPY")
+        g.setAmount("a1|c1", 300)
+        g.setAmount("a1|c2", 200)
+
+        let two = one + [(id: "a2", amount: 0)]
+        let back = PurchaseFlow.reseedGrid(g, accounts: two, categories: twoCats, total: 1001, currency: "JPY")
+
+        XCTAssertEqual(back.currency, "JPY")
+        XCTAssertEqual(amount(back, "a1|c1"), 300, "what the user typed still stands")
+        XCTAssertEqual(amount(back, "a1|c2"), 200)
+        XCTAssertEqual(amount(back, "a2|c1"), 250, "¥501 left, in whole yen — not 250.50")
+        XCTAssertEqual(amount(back, "a2|c2"), 251, "the last cell takes the remainder")
+        XCTAssertTrue(PurchaseFlow.isBalanced(back))
+    }
+
+    /// A dinar grid reopens in the currency stored on its lines, keeping fils:
+    /// 10.001 stays 10.001 even though the sheet's fallback currency has cents.
+    func test_aDinarGridReopensInItsStoredCurrency_keepingFils() {
+        let rows = [
+            gridRow("p1", account: "a1", group: "g1", cells: [("c1", 2.5), ("c2", 2.5)], origCurrency: "BHD"),
+            gridRow("p2", account: "a2", group: "g1", cells: [("c1", 2.5), ("c2", 2.501)], origCurrency: "BHD"),
+        ]
+        let seed = PurchaseFlow.seedGrid(from: rows, defaultCurrency: "USD")
+        XCTAssertEqual(seed.currency, "BHD")
+        XCTAssertEqual(seed.alloc.currency, "BHD")
+        XCTAssertEqual(seed.alloc.total, 10.001, accuracy: 1e-9, "not rounded to 10.00")
+        XCTAssertEqual(amount(seed.alloc, "a2|c2"), 2.501, accuracy: 1e-9)
+        XCTAssertTrue(PurchaseFlow.isBalanced(seed.alloc))
+        XCTAssertNil(seed.alloc.problem)
+    }
 }
