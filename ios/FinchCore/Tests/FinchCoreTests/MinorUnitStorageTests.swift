@@ -245,6 +245,84 @@ final class MinorUnitStorageTests: XCTestCase {
         XCTAssertEqual(yen["amount_base"] as Double, -1494)
     }
 
+    /// The fx residue leg of an entry, if any, and Σ amount_base (balanced = 0).
+    private func residue(_ q: DatabaseQueue, _ entryId: String) throws -> (fx: Double?, sum: Double) {
+        try q.read { db in
+            let fx = try Double.fetchOne(db, sql: """
+                SELECT p.amount_base FROM postings p JOIN categories c ON c.id = p.category_id
+                 WHERE p.entry_id = ? AND c.system = 'fx'
+                """, arguments: [entryId])
+            let sum = try Double.fetchOne(db, sql: "SELECT SUM(amount_base) FROM postings WHERE entry_id = ?", arguments: [entryId]) ?? 0
+            return (fx, sum)
+        }
+    }
+
+    /// $10.00 → 3.774 BHD out; €9.21 × 1.087 / 2.65 = 3.778 BHD in: 4 fils of fx.
+    func test_a_dinar_ledger_keeps_a_one_fils_fx_residue_as_its_own_leg() throws {
+        let q = try db()
+        try q.write { db in
+            try account(db, "dinar-usd", "dinar", "USD")
+            try account(db, "dinar-eur", "dinar", "EUR")
+        }
+        try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string("EUR"), "rate": .double(1.087)])
+        try apply(q, "createTransfer", ["fromAccountId": .string("dinar-usd"), "toAccountId": .string("dinar-eur"),
+                                        "fromAmount": .double(10), "toAmount": .double(9.21), "date": .string("2026-05-01")])
+        let r = try residue(q, try transferId(q))
+        XCTAssertEqual(r.fx, -0.004)
+        XCTAssertEqual(r.sum, 0, accuracy: 1e-9)
+    }
+
+    /// KRW has no rate (and no fallback): the won side is worth what $10.00 is, 3.774 BHD.
+    func test_a_transfer_leg_with_no_rate_is_valued_from_its_partner_to_the_fils() throws {
+        let q = try db()
+        try q.write { db in
+            try account(db, "dinar-usd", "dinar", "USD")
+            try account(db, "dinar-krw", "dinar", "KRW")
+        }
+        try apply(q, "createTransfer", ["fromAccountId": .string("dinar-usd"), "toAccountId": .string("dinar-krw"),
+                                        "fromAmount": .double(10), "toAmount": .double(13700), "date": .string("2026-05-01")])
+        let id = try transferId(q)
+        XCTAssertEqual(try legs(q, id).map(\.amountBase), [-3.774, 3.774])
+        XCTAssertNil(try residue(q, id).fx)
+    }
+
+    func test_a_rule_that_splits_a_dinar_purchase_keeps_each_share_to_the_fils() throws {
+        let q = try db()
+        try apply(q, "createRule", [
+            "id": .string("r1"), "ledgerId": .string("dinar"),
+            "condition": .object(["field": .string("merchant"), "op": .string("contains"), "value": .string("souq")]),
+            "actions": .array([.object(["type": .string("split"), "splits": .array([
+                .object(["fraction": .double(0.5), "categoryId": .string("dinar-food")]),
+                .object(["fraction": .double(0.5), "categoryId": .string("dinar-fun")]),
+            ])])])])
+        try apply(q, "addTransaction", ["ledgerId": .string("dinar"), "accountId": .string("dinar-1"), "amount": .double(-1.235),
+                                        "merchant": .string("Souq"), "categoryId": .string("dinar-food"), "date": .string("2026-05-01")])
+        let id = try q.read { try String.fetchOne($0, sql: "SELECT entry_id FROM postings WHERE account_id IS NOT NULL ORDER BY rowid DESC LIMIT 1")! }
+        XCTAssertEqual(try legs(q, id).dropFirst().map(\.amountBase).sorted(), [0.617, 0.618])
+    }
+
+    /// $10.00 at 2.60 is 3.846 BHD (it was 3.774 at 2.65); the category leg follows exactly.
+    func test_moving_a_converted_dinar_purchase_to_a_new_date_revalues_it_to_the_fils() throws {
+        let q = try db()
+        try q.write { try account($0, "dinar-usd", "dinar", "USD") }
+        let id = try purchase(q, "dinar", "dinar-usd", -10)
+        try apply(q, "setExchangeRate", ["date": .string("2026-05-10"), "currency": .string("BHD"), "rate": .double(2.6)])
+        let posting = try q.read { try String.fetchOne($0, sql: "SELECT id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL", arguments: [id])! }
+        try apply(q, "updateTransaction", ["id": .string(posting), "patch": .object(["date": .string("2026-05-15")])])
+        XCTAssertEqual(try legs(q, id).map(\.amountBase), [-3.846, 3.846])
+        XCTAssertNil(try residue(q, id).fx)
+    }
+
+    /// $10.01 / 2.65 = 3.7774 BHD: 3.777 on both legs, so no fx leg.
+    func test_changing_a_dollar_ledger_to_a_dinar_base_converts_its_figures_to_the_fils() throws {
+        let q = try db()
+        try purchase(q, "usd", "usd-1", -10.01)
+        try apply(q, "changeLedgerBase", ["ledgerId": .string("usd"), "newBase": .string("BHD")])
+        let id = try q.read { try String.fetchOne($0, sql: "SELECT entry_id FROM postings WHERE account_id = 'usd-1'")! }
+        XCTAssertEqual(try legs(q, id).map(\.amountBase), [-3.777, 3.777])
+        XCTAssertNil(try residue(q, id).fx)
+    }
+
     /// A transfer between ledgers (native-only): each half in its own account's
     /// currency, to its own precision, on create and on an edit of one side.
     func test_an_interledger_transfer_keeps_each_halfs_own_precision() throws {

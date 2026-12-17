@@ -197,6 +197,81 @@ test('a transfer into a dinar ledger converts to fils', async () => {
   expect(rows.map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [3.774, 3.774]]);
 });
 
+/** The fx residue leg of an entry, if any, and Σ amount_base (balanced = 0). */
+async function residue(exec: Exec, entryId: string) {
+  const [fx] = await exec(
+    "SELECT p.amount_base FROM postings p JOIN categories c ON c.id = p.category_id WHERE p.entry_id = ? AND c.system = 'fx'", [entryId]);
+  const [sum] = await exec('SELECT SUM(amount_base) AS s FROM postings WHERE entry_id = ?', [entryId]);
+  return { fx: fx ? Number(fx.amount_base) : null, sum: Number(sum.s) };
+}
+
+test('a dinar ledger keeps a one-fils fx residue as its own leg, so the entry balances', async () => {
+  // $10.00 → 3.774 BHD out; €9.21 × 1.087 / 2.65 = 3.778 BHD in: 4 fils of fx.
+  const exec = await db();
+  await account(exec, 'dinar-usd', 'dinar', 'USD');
+  await account(exec, 'dinar-eur', 'dinar', 'EUR');
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'EUR', rate: 1.087 });
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-usd', toAccountId: 'dinar-eur', fromAmount: 10, toAmount: 9.21, date: '2026-05-01',
+  });
+  const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
+  const r = await residue(exec, String(t.id));
+  expect(r.fx).toBe(-0.004);
+  expect(Math.abs(r.sum)).toBeLessThan(1e-9);
+});
+
+test('a transfer leg with no rate is valued from its partner to the fils', async () => {
+  // KRW has no rate (and no fallback): the won side is worth what $10.00 is, 3.774 BHD.
+  const exec = await db();
+  await account(exec, 'dinar-usd', 'dinar', 'USD');
+  await account(exec, 'dinar-krw', 'dinar', 'KRW');
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-usd', toAccountId: 'dinar-krw', fromAmount: 10, toAmount: 13700, date: '2026-05-01',
+  });
+  const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
+  const rows = await legs(exec, String(t.id));
+  expect(rows.map((l) => l.amount_base)).toEqual([-3.774, 3.774]);
+  expect((await residue(exec, String(t.id))).fx).toBeNull();
+});
+
+test('a rule that splits a dinar purchase keeps each share to the fils', async () => {
+  const exec = await db();
+  await applyMutation(exec, 'createRule', {
+    id: 'r1', ledgerId: 'dinar', condition: { field: 'merchant', op: 'contains', value: 'souq' },
+    actions: [{ type: 'split', splits: [{ fraction: 0.5, categoryId: 'dinar-food' }, { fraction: 0.5, categoryId: 'dinar-fun' }] }],
+  });
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'dinar', accountId: 'dinar-1', amount: -1.235, merchant: 'Souq', categoryId: 'dinar-food', date: '2026-05-01',
+  });
+  const [r] = await exec('SELECT entry_id FROM postings WHERE account_id IS NOT NULL ORDER BY rowid DESC LIMIT 1');
+  const cats = (await legs(exec, String(r.entry_id))).slice(1).map((l) => Number(l.amount_base)).sort();
+  expect(cats).toEqual([0.617, 0.618]);
+});
+
+test('moving a converted dinar purchase to a new date re-values it to the fils, with no fx leg', async () => {
+  // $10.00 at 2.60 is 3.846 BHD (it was 3.774 at 2.65); the category leg follows exactly.
+  const exec = await db();
+  await account(exec, 'dinar-usd', 'dinar', 'USD');
+  const id = await purchase(exec, 'dinar', 'dinar-usd', -10);
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-05-10', currency: 'BHD', rate: 2.6 });
+  const [p] = await exec("SELECT id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL", [id]);
+  await applyMutation(exec, 'updateTransaction', { id: String(p.id), patch: { date: '2026-05-15' } });
+  const rows = await legs(exec, id);
+  expect(rows.map((l) => l.amount_base)).toEqual([-3.846, 3.846]);
+  expect((await residue(exec, id)).fx).toBeNull();
+});
+
+test('changing a dollar ledger to a dinar base converts its figures to the fils', async () => {
+  // $10.01 / 2.65 = 3.7774 BHD: 3.777 on both legs, so no fx leg.
+  const exec = await db();
+  await purchase(exec, 'usd', 'usd-1', -10.01);
+  await applyMutation(exec, 'changeLedgerBase', { ledgerId: 'usd', newBase: 'BHD' });
+  const [r] = await exec("SELECT entry_id FROM postings WHERE account_id = 'usd-1'");
+  const rows = await legs(exec, String(r.entry_id));
+  expect(rows.map((l) => l.amount_base)).toEqual([-3.777, 3.777]);
+  expect((await residue(exec, String(r.entry_id))).fx).toBeNull();
+});
+
 test('a dinar budget carries its leftover forward to the fils (web rollover)', async () => {
   const exec = await db();
   await exec(
