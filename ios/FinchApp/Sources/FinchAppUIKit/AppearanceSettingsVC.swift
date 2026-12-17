@@ -52,6 +52,8 @@ final class AppearanceSettingsVC: UIViewController {
     static let adjustID = "__adjust__"
     static let fabID = "__fab__"
     static let fabPositionID = "__fab_position__"
+    /// The rows with a switch: the only ones that keep a reused cell's switch.
+    static let switchRowIDs: Set<String> = [groupByMonthID, relativeDatesID, hapticsID, adjustID, fabID]
 
     private var collectionView: UICollectionView!
     private var dataSource: UICollectionViewDiffableDataSource<SectionID, String>!
@@ -120,10 +122,11 @@ final class AppearanceSettingsVC: UIViewController {
     private func configureDataSource() {
         let configure: CellRegistration.Handler = { [weak self] cell, _, id in
             guard let self else { return }
-            // Clear accessories EXCEPT an already-installed switch: removing it from
-            // the hierarchy is what destroyed the glass and swallowed taps. See
-            // ToggleAccessory.
-            if !ToggleAccessory.isInstalled(on: cell) { cell.accessories = [] }
+            // Clear what the cell carries over from its last row, keeping the switch
+            // only for a switch row: removing it from the hierarchy is what destroyed the
+            // glass and swallowed taps, and leaving it on any other row shows a switch
+            // that row doesn't have (#924). See ToggleAccessory.
+            ToggleAccessory.resetAccessories(of: cell, keepingSwitch: Self.switchRowIDs.contains(id))
 
             switch id {
             case Self.appearancePickerID:

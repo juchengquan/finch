@@ -74,10 +74,11 @@ final class NotificationsSettingsVC: UIViewController {
         // capture kept every closed copy alive (`ScreenLeakTests`).
         let configure: CellRegistration.Handler = { [weak self] cell, _, id in
             guard let self else { return }
-            // Clear accessories EXCEPT an already-installed switch: removing it from
-            // the hierarchy is what destroyed the glass and swallowed taps. See
-            // ToggleAccessory.
-            if !ToggleAccessory.isInstalled(on: cell) { cell.accessories = [] }
+            // Clear what the cell carries over from its last row, keeping the switch
+            // only for a kind row: removing it from the hierarchy is what destroyed the
+            // glass and swallowed taps, and leaving it on any other row shows a switch
+            // that row doesn't have (#924). See ToggleAccessory.
+            ToggleAccessory.resetAccessories(of: cell, keepingSwitch: NotificationKind(rawValue: id) != nil)
 
             if id == Self.deniedID {
                 // Hosted verbatim: it is a leaf, and the `Link` opens iOS Settings
