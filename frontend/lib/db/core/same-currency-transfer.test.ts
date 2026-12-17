@@ -36,7 +36,7 @@ const errorCode = (p: Promise<unknown>) => p.then(() => null, (e) => (e as { cod
 /** The last transfer's id and its two account legs' stored amounts, out then in. */
 async function lastTransfer(exec: Exec) {
   const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer' ORDER BY rowid DESC LIMIT 1");
-  const rows = await exec('SELECT amount FROM postings WHERE entry_id = ? AND account_id IS NOT NULL ORDER BY sort_order', [t.id]);
+  const rows = await exec('SELECT amount FROM postings WHERE entry_id = ? AND account_id IS NOT NULL ORDER BY sort_order', [String(t.id)]);
   return { id: String(t.id), amounts: rows.map((r) => Number(r.amount)) };
 }
 
