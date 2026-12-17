@@ -52,7 +52,8 @@ final class AppearanceSettingsVC: UIViewController {
     static let adjustID = "__adjust__"
     static let fabID = "__fab__"
     static let fabPositionID = "__fab_position__"
-    /// The rows with a switch: the only ones that keep a reused cell's switch.
+    /// The rows with a switch: the only ones that keep a reused cell's switch. Add every
+    /// row that calls `configureToggleRow` here, or it gets a new switch on every refresh.
     static let switchRowIDs: Set<String> = [groupByMonthID, relativeDatesID, hapticsID, adjustID, fabID]
 
     private var collectionView: UICollectionView!
