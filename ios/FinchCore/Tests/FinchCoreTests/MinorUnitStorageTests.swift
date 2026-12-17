@@ -245,6 +245,21 @@ final class MinorUnitStorageTests: XCTestCase {
         XCTAssertEqual(yen["amount_base"] as Double, -1494)
     }
 
+    /// A transfer between ledgers (native-only): each half in its own account's
+    /// currency, to its own precision, on create and on an edit of one side.
+    func test_an_interledger_transfer_keeps_each_halfs_own_precision() throws {
+        let q = try db()
+        try apply(q, "createInterledgerTransfer", ["fromAccountId": .string("dinar-1"), "toAccountId": .string("usd-1"),
+                                                   "fromAmount": .double(1.234), "toAmount": .double(3.27),
+                                                   "date": .string("2026-05-01")])
+        XCTAssertEqual(try balance(q, "dinar-1"), -1.234)
+        let id = try q.read { try String.fetchOne($0, sql: "SELECT id FROM entries WHERE ledger_id = 'dinar' AND kind = 'interledger'")! }
+        try apply(q, "updateInterledgerTransfer", ["id": .string(id), "fromAmount": .double(2.468)])
+        // The received side follows the pair's own rate: 2.468 × 3.27 / 1.234 = $6.54.
+        XCTAssertEqual(try balance(q, "dinar-1"), -2.468)
+        XCTAssertEqual(try balance(q, "usd-1"), 6.54)
+    }
+
     // MARK: what the screens read — selectors over dinar figures keep the fils
 
     func test_reconcileState_a_dinar_account_one_fils_off_is_not_balanced_and_says_so_in_fils() {

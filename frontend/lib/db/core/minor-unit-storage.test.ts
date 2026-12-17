@@ -14,6 +14,7 @@ import { reconcileState } from '@/lib/reconcile';
 import { accountForecast, investmentAccountTotal, monthlySpending } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { Tx } from '@/lib/store';
+import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 
 const N = "datetime('now')";
 
@@ -194,6 +195,21 @@ test('a transfer into a dinar ledger converts to fils', async () => {
   const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
   const rows = await legs(exec, String(t.id));
   expect(rows.map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [3.774, 3.774]]);
+});
+
+test('a dinar budget carries its leftover forward to the fils (web rollover)', async () => {
+  const exec = await db();
+  await exec(
+    `INSERT INTO budgets (id, ledger_id, name, kind, amount, carry_forward, frequency, start_date, is_recurring,
+       rollover, rollover_limit, account_ids, category_ids, warning_pct, created_at, updated_at)
+     VALUES ('b', 'dinar', 'b', 'expense', 10, 0, 'monthly', '2026-04-01', 1, 1, NULL, NULL, '["dinar-food"]', 80, ${N}, ${N})`);
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'dinar', accountId: 'dinar-1', amount: -1.234, merchant: 'Shop', categoryId: 'dinar-food',
+    date: '2026-04-05', skipRules: true,
+  });
+  await rollBudgetsIfDue(exec, '2026-05-15');
+  const [b] = await exec("SELECT carry_forward FROM budgets WHERE id = 'b'");
+  expect(b.carry_forward).toBe(8.766);
 });
 
 // --- what the screens read: selectors over dinar figures keep the fils ---
