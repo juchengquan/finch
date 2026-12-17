@@ -907,6 +907,12 @@ export interface DbAudit {
   checkedAt: string;
 }
 
+/** The balance-drift check derives and compares each balance at the precision
+ *  the cache keeps it (`recomputeAccountFromPostings`): 3 decimals for a
+ *  3-decimal currency, 2 otherwise (#926). At cents, a correct dinar balance
+ *  ending in 5 fils read a cent off. */
+const BALANCE_DIGITS = balanceDigitsSql('a.currency');
+
 /** Read-only semantic sweep over the entries ledger (design doc §3.3 / I8).
  *  Post-cutover, postings drive accounts.current_balance via the post-insert
  *  `tr_post_balance` trigger (entries-schema.ts) plus explicit
@@ -914,12 +920,6 @@ export interface DbAudit {
  *  derived check is on by default. Pass `checkBalances: false` only when
  *  intentionally exercising the cache (e.g. a fixture that deliberately
  *  seeds drift to verify detection). */
-/** The balance-drift check derives and compares each balance at the precision
- *  the cache keeps it (`recomputeAccountFromPostings`): 3 decimals for a
- *  3-decimal currency, 2 otherwise (#926). At cents, a correct dinar balance
- *  ending in 5 fils read a cent off. */
-const BALANCE_DIGITS = balanceDigitsSql('a.currency');
-
 export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBalances?: boolean } = {}): Promise<AuditProblem[]> {
   const checkBalances = opts.checkBalances ?? true;
   const problems: AuditProblem[] = [];
