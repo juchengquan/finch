@@ -27,7 +27,7 @@
 // pinned as a 'derived' row, which converted the currency 1:1 for every date
 // after it until the lookup stopped reading such rows.
 
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
 import type { Exec } from '../core/repo';
 import { I18nError } from '@/lib/i18n-error';
 
@@ -77,13 +77,15 @@ export async function rateToHub(exec: Exec, currency: string, date: string): Pro
 }
 
 export interface Conversion {
-  amountBase: number; // `native` expressed in `base`, rounded to 2dp
+  amountBase: number; // `native` expressed in `base`, rounded to `base`'s minor units
   rate: number; // the C→B rate that was applied
 }
 
 /** Convert a native amount into the base currency via the USD pivot, as-of `date`.
  *  A side with no rate at all refuses (`error.fx.noRate`) rather than converting
- *  1:1. Reads only. */
+ *  1:1. Reads only. A converted amount is rounded to `base`'s own precision
+ *  (whole yen, three decimals of dinar; #926); the same currency comes back as
+ *  given. */
 export async function convertToBase(
   exec: Exec,
   native: number,
@@ -100,7 +102,7 @@ export async function convertToBase(
       `No exchange rate for ${currency} → ${base} yet. Add a ${missing} rate on the FX page.`);
   }
   const rate = rb !== 0 ? rc / rb : 1;
-  return { amountBase: r2(native * rate), rate: Math.round(rate * 1e6) / 1e6 };
+  return { amountBase: roundToMinorUnits(native * rate, base), rate: Math.round(rate * 1e6) / 1e6 };
 }
 
 /** Whether `currency` can be valued in `base` at `date` without reaching

@@ -7,7 +7,8 @@
 
 import type { Exec } from '../db/core/repo';
 import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from './period';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
+import { minorUnits } from '@/lib/currency';
 
 
 interface BudgetRow {
@@ -57,6 +58,11 @@ async function loadBudgets(exec: Exec): Promise<BudgetRow[]> {
 // A budget on a category also covers its subcategories, as budgetProgress
 // counts them (expandDescendants in lib/select.ts). Rollover used to count the
 // listed categories only, so 90 spent in a child left a carry-forward of 100.
+async function ledgerBase(exec: Exec, ledgerId: string): Promise<string> {
+  const [row] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [ledgerId]);
+  return String(row?.base_currency ?? 'USD');
+}
+
 const DESCENDANTS_SQL = (n: number) => `WITH RECURSIVE sub(id) AS (
     SELECT id FROM categories WHERE id IN (${Array(n).fill('?').join(',')})
     UNION SELECT c.id FROM categories c JOIN sub ON c.parent_id = sub.id
@@ -72,6 +78,7 @@ export async function withDescendants(exec: Exec, ids: string[]): Promise<Set<st
 async function spentInRange(
   exec: Exec,
   budget: BudgetRow,
+  base: string,
   from: string,
   to: string,
 ): Promise<number> {
@@ -97,12 +104,15 @@ async function spentInRange(
     where.push(`EXISTS (SELECT 1 FROM postings ap WHERE ap.entry_id = e.id AND ap.account_id IN (${placeholders}))`);
     bind.push(...budget.account_ids);
   }
+  // A sum of stored base amounts: rounded to the base currency's digits, never
+  // fewer than 2 (older rows were stored to the cent whatever the currency), so a
+  // dinar ledger keeps its fils and every other ledger rounds as before (#926).
   const rows = await exec(
-    `SELECT COALESCE(ROUND(SUM(p.amount_base), 2), 0) AS spent
+    `SELECT COALESCE(ROUND(SUM(p.amount_base), ?), 0) AS spent
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
       WHERE ${where.join(' AND ')}`,
-    bind,
+    [Math.max(2, minorUnits(base)), ...bind],
   );
   // Posting sign: category leg for an expense is positive (no negation needed).
   return Number(rows[0]?.spent ?? 0);
@@ -137,6 +147,7 @@ export async function rollBudgetsIfDue(exec: Exec, today: string): Promise<{ rol
     const target = prevPeriod(currentPeriod, b.frequency, b.start_date);
 
     let lastRolled = b.last_rolled_period;
+    let base: string | undefined;
     let amount = b.amount;
     let carryForward = b.carry_forward;
     let pendingAmount = b.pending_amount;
@@ -152,12 +163,13 @@ export async function rollBudgetsIfDue(exec: Exec, today: string): Promise<{ rol
 
       if (b.rollover === 1 && b.type === 'expense') {
         const { from, to } = periodRange(rollFrom, b.frequency, b.start_date);
-        const spent = await spentInRange(exec, b, from, to);
+        base ??= await ledgerBase(exec, b.ledger_id);
+        const spent = await spentInRange(exec, b, base, from, to);
         const effective = amount + carryForward;
         const leftover = Math.max(0, effective - spent);
-        carryForward = b.rollover_limit == null
-          ? r2(leftover)
-          : r2(Math.min(leftover, b.rollover_limit));
+        // Stored, in the ledger's base currency: to its own precision (#926).
+        carryForward = roundToMinorUnits(
+          b.rollover_limit == null ? leftover : Math.min(leftover, b.rollover_limit), base);
       }
       lastRolled = rollFrom;
 

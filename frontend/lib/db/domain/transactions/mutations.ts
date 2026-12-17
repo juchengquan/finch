@@ -27,7 +27,7 @@ import {
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
 import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
-import { r2 } from '@/lib/round';
+import { roundSum, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
 
@@ -63,9 +63,10 @@ export const handlers = {
     const accountId = str(args.accountId);
     const target = Number(args.targetBalance);
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
-    const [acct] = await exec('SELECT ledger_id, current_balance FROM accounts WHERE id = ?', [accountId]);
+    const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
-    const delta = r2(target - Number(acct.current_balance));
+    // In the account's currency, to its own precision (#926).
+    const delta = roundToMinorUnits(target - Number(acct.current_balance), String(acct.currency));
     const source = args.source === 'reconcile' ? 'reconcile' : 'manual';
     await postAdjustment(exec, {
       ledgerId: String(acct.ledger_id),
@@ -170,8 +171,10 @@ export const handlers = {
             AND p.cleared_at IS NOT NULL`,
         [accountId],
       );
-      const cleared = r2(Number(sum.s));
-      const delta = r2(statementBalance - cleared);
+      // The gap is stored, so it is rounded to the account currency's own
+      // precision (#926); the cleared sum only loses its float dust.
+      const cleared = roundSum(Number(sum.s));
+      const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
       // The gap is in the account's currency, so it counts once it reaches half
       // that currency's smallest unit (#758): a yen account carrying a sub-yen
       // remainder from a converted purchase is not off its statement.
@@ -420,7 +423,8 @@ export const handlers = {
             'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',
             [entryId],
           );
-          const tolerance = halfMinorUnit(String(ledger?.base_currency ?? 'USD'));
+          const base = String(ledger?.base_currency ?? 'USD');
+          const tolerance = halfMinorUnit(base);
           if (splitTotal > 0 && Math.abs(splitTotal - totalBase) > tolerance * splits.length) {
             throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
           }
@@ -437,8 +441,8 @@ export const handlers = {
               // `acctBase + usedBase` flipped the last leg's sign and left a
               // phantom fx residue (a 60/40 split of -100 → +60/-40 + 80 residue).
               // Fixed 2026-06-14 (mirrored in the iOS port).
-              ? r2(-(Number(acctLeg.amount_base) + usedBase))
-              : r2(-Math.abs(sp.amount) * baseRatio * Math.sign(Number(acctLeg.amount_base)));
+              ? roundToMinorUnits(-(Number(acctLeg.amount_base) + usedBase), base)
+              : roundToMinorUnits(-Math.abs(sp.amount) * baseRatio * Math.sign(Number(acctLeg.amount_base)), base);
             if (!isLast) usedBase += spBase;
             legs.push({
               categoryId: sp.categoryId,

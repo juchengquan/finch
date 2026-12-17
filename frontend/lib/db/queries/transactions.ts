@@ -21,7 +21,7 @@ import type {
   NewTxRow,
   TransactionPatch,
 } from '@/lib/db/domain/transactions/types';
-import { r2, roundTo, R2_TOLERANCE } from '@/lib/round';
+import { roundTo, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
 
@@ -366,32 +366,27 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     // amount only become comparable in the ledger base. A raw sum would add
     // incomparable units the moment two accounts hold different currencies —
     // which is supported. A same-currency split converts at one rate and still
-    // reconciles exactly, within the penny tolerance the double rounding needs.
+    // reconciles exactly, within the tolerance the double rounding needs.
     const [l] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [input.ledgerId]);
     const base = String(l?.base_currency ?? 'USD');
     let totalBase = 0;
-    let converted = false;
     for (const s of shares) {
       const [a] = await exec('SELECT currency FROM accounts WHERE id = ?', [s.accountId]);
       if (!a) throw new I18nError('error.notFound.account', {}, 'Account not found');
-      if (String(a.currency) !== base) converted = true;
       totalBase += (await convertToBase(exec, s.amount, String(a.currency), base, input.date)).amountBase;
     }
     // With no single account there is no account currency to default to, so an
     // omitted `currency` means the amount is already in the ledger base. The Add
     // sheet sends `currency` explicitly for a split.
     const statedCurrency = input.currency ?? base;
-    if (statedCurrency !== base) converted = true;
     const statedBase = (await convertToBase(exec, input.amount, statedCurrency, base, input.date)).amountBase;
     // totalBase and statedBase are N+1 figures (N shares + the stated total), each
-    // allowed half the base currency's smallest unit (#758). A converted figure was
-    // rounded to the cent by convertToBase, so it can be a cent out however fine the
-    // currency (e.g. 10.01 + 19.59 EUR @ 1.087 rounds to 10.88 + 21.29 = 32.17, but
-    // the combined 29.60 EUR rounds to 32.18 — one cent apart, both correct): once
-    // anything was converted, a figure's allowance is never under half a cent.
-    const perFigure = converted
-      ? Math.max(halfMinorUnit(base), R2_TOLERANCE)
-      : halfMinorUnit(base);
+    // allowed half the base currency's smallest unit (#758). That holds for a
+    // converted figure too: convertToBase rounds it to the base currency's own
+    // precision (#926), so it is at most half that unit out. (It used to round to
+    // the cent whatever the base, and a converted figure kept a half-cent
+    // allowance even in a dinar ledger: #758's decision 1, no longer needed.)
+    const perFigure = halfMinorUnit(base);
     if (Math.abs(totalBase - statedBase) >= perFigure * (shares.length + 1)) {
       // Rounded with the engine's rule first, so both engines print the same digits.
       const digits = minorUnits(base);
@@ -679,7 +674,7 @@ export async function updateTransaction(
   // food 60 + rent 40, edited to 120, became food 120.
   if (plainCatLegs.length >= 2) {
     const catLegs = plainCatLegs;
-    const scaled = scaleSplitLegs(catLegs.map((l) => Number(l.amount_base)), r2(-resolvedAmountBase));
+    const scaled = scaleSplitLegs(catLegs.map((l) => Number(l.amount_base)), -resolvedAmountBase, ledgerBase);
     entryPatch.legs = [
       {
         id: String(oldAcctLeg.id),
@@ -724,7 +719,7 @@ export async function updateTransaction(
     {
       id: existingCatLeg ? String(existingCatLeg.id) : undefined,
       categoryId: newCategoryId,
-      amountBase: r2(-resolvedAmountBase),
+      amountBase: roundToMinorUnits(-resolvedAmountBase, ledgerBase),
       memo: existingCatLeg?.memo == null ? null : String(existingCatLeg.memo),
     },
   ];
@@ -742,18 +737,22 @@ async function fxSystemCategoryId(exec: Exec, ledgerId: string): Promise<string 
 }
 
 /** Scale split leg amounts so they sum to `target`, keeping their proportions.
- *  Each leg is rounded to cents; the rounding remainder goes to the largest
- *  leg, so the sum is exact. With no proportions to keep (the legs sum to 0),
- *  the first leg takes the whole amount. Mirrored in FinchCore
- *  `Transactions.scaleSplitLegs`. */
-export function scaleSplitLegs(legs: number[], target: number): number[] {
+ *  `target` and each leg are rounded to `currency`'s precision (the ledger
+ *  base's; #926); the rounding remainder goes to the largest leg, so the sum is
+ *  exact. With no proportions to keep (the legs sum to 0), the first leg takes
+ *  the whole amount. Mirrored in FinchCore `Transactions.scaleSplitLegs`. */
+export function scaleSplitLegs(legs: number[], target: number, currency: string): number[] {
+  const round = (n: number) => roundToMinorUnits(n, currency);
+  target = round(target);
   const sum = legs.reduce((a, b) => a + b, 0);
   if (!legs.length) return [];
+  // Not a tolerance: the legs are stored amounts, and any non-zero sum gives
+  // usable proportions. Only a sum of zero has none.
   if (Math.abs(sum) < 0.005) return legs.map((_, i) => (i === 0 ? target : 0));
-  const out = legs.map((v) => r2((v * target) / sum));
+  const out = legs.map((v) => round((v * target) / sum));
   let largest = 0;
   for (let i = 1; i < out.length; i++) if (Math.abs(out[i]) > Math.abs(out[largest])) largest = i;
-  out[largest] = r2(out[largest] + target - out.reduce((a, b) => a + b, 0));
+  out[largest] = round(out[largest] + target - out.reduce((a, b) => a + b, 0));
   return out;
 }
 

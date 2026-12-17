@@ -6,7 +6,7 @@
 
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import { r2 } from '@/lib/round';
+import { roundSum, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 
 export interface ReconcileState {
@@ -60,18 +60,21 @@ export function reconcileState(
       const delta = t.accountAmount ?? ((t.currency ?? account.currency) === account.currency
         ? (t.nativeAmount ?? t.amount)
         : t.amount);
-      running = r2(running + delta);
+      running = roundSum(running + delta);
       clearedCount++;
     } else {
       unclearedCount++;
     }
   }
 
-  const clearedBalance = r2(running);
-  const difference = r2(statementBalance - clearedBalance);
+  // The cleared balance is a sum of stored amounts; the statement balance is
+  // typed, so it and the gap are rounded to the account currency's own
+  // precision, as reconcileAccount stores the gap (#926).
+  const clearedBalance = roundSum(running);
+  const difference = roundToMinorUnits(statementBalance - clearedBalance, account.currency);
   return {
     clearedBalance,
-    statementBalance: r2(statementBalance),
+    statementBalance: roundToMinorUnits(statementBalance, account.currency),
     difference,
     clearedCount,
     unclearedCount,

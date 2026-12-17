@@ -14,7 +14,8 @@ import { applyRules } from '@/lib/rules/engine';
 import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
+import { halfMinorUnit, minorUnits } from '@/lib/currency';
 
 
 export type EntryKind = 'opening' | 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund';
@@ -208,7 +209,9 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
       }
       legs.push({
         id: leg.id ?? newId('p'), accountId: leg.accountId, categoryId: null,
-        amount: r2(leg.amount), currency, amountBase: r2(amountBase), exchangeRate,
+        // Each figure to its own currency's precision (#926): the amount in the
+        // account's, the base amount in the ledger's.
+        amount: roundToMinorUnits(leg.amount, currency), currency, amountBase: roundToMinorUnits(amountBase, base), exchangeRate,
         origAmount: leg.origAmount ?? null, origCurrency: leg.origCurrency ?? null,
         memo: leg.memo ?? null, clearedAt: leg.clearedAt ?? null,
       });
@@ -218,7 +221,7 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         if (!cat) throw new Error('Category not found');
         if (String(cat.ledger_id) !== ledgerId) throw new Error('Category is in a different ledger');
       }
-      legs.push(categoryLeg(leg.id, leg.categoryId, r2(leg.amountBase), base, leg.memo ?? null));
+      legs.push(categoryLeg(leg.id, leg.categoryId, roundToMinorUnits(leg.amountBase, base), base, leg.memo ?? null));
     }
   }
   // A transfer's two amounts are both what the user stated moved, so they imply
@@ -241,7 +244,7 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     const other = accountLegs.find((j) => j !== i);
     // unreachable for partnerValued, which implies two account legs
     if (accountLegs.length !== 2 || other === undefined) throw unrated?.error;
-    legs[i].amountBase = r2(-legs[other].amountBase);
+    legs[i].amountBase = roundToMinorUnits(-legs[other].amountBase, base);
     legs[i].exchangeRate = legs[i].amount !== 0
       ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
   }
@@ -249,12 +252,14 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
 }
 
 /** Whatever Σ amount_base leaves becomes an explicit fx equity leg, so the
- *  entry balances to the cent (I1 — no tolerance). */
+ *  entry balances to the base currency's smallest unit (I1 — no tolerance).
+ *  Every leg is already at that precision (resolveLegs), so the residue is too:
+ *  a dinar ledger's one-fils residue gets its leg (#926). */
 async function appendResidue(exec: Exec, ledgerId: string, base: string, legs: ResolvedLeg[]): Promise<ResolvedLeg[]> {
-  const residue = r2(legs.reduce((s, l) => s + l.amountBase, 0));
-  if (Math.abs(residue) >= 0.005) {
+  const residue = roundToMinorUnits(legs.reduce((s, l) => s + l.amountBase, 0), base);
+  if (Math.abs(residue) >= halfMinorUnit(base)) {
     const sys = await ensureSystemCategories(exec, ledgerId);
-    legs.push(categoryLeg(undefined, sys.fx, r2(-residue), base, null));
+    legs.push(categoryLeg(undefined, sys.fx, roundToMinorUnits(-residue, base), base, null));
   }
   return legs;
 }
@@ -354,8 +359,8 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
   const legs = await resolveLegs(exec, e.ledgerId, e.date, base, e.legs, e.kind);
 
   if (e.autoBalanceCategoryId !== undefined) {
-    const acctSum = r2(legs.filter((l) => l.accountId != null).reduce((s, l) => s + l.amountBase, 0));
-    legs.push(categoryLeg(undefined, e.autoBalanceCategoryId, r2(-acctSum), base, null));
+    const acctSum = roundToMinorUnits(legs.filter((l) => l.accountId != null).reduce((s, l) => s + l.amountBase, 0), base);
+    legs.push(categoryLeg(undefined, e.autoBalanceCategoryId, roundToMinorUnits(-acctSum, base), base, null));
   }
 
   let description = e.description;
@@ -382,8 +387,6 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
       // against one leg's amount, leaving the entry unbalanced and aborting
       // the seal.
       const acctLegs = legs.filter((l) => l.accountId != null);
-      const acctTotal = r2(acctLegs.reduce((s, l) => s + l.amount, 0));
-      const acctTotalBase = r2(acctLegs.reduce((s, l) => s + l.amountBase, 0));
       // Rule conditions match on nativeAmount/currency. Across legs in
       // different currencies their raw sum is not a quantity in any
       // currency, so fall back to the ledger base, which is comparable. When
@@ -391,6 +394,11 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
       // this is exactly the old value.
       const legCcys = new Set(acctLegs.map((l) => l.currency));
       const sharedCcy = legCcys.size === 1 ? acctLegs[0]?.currency : undefined;
+      // The native total is in the legs' shared currency; across currencies it
+      // is only bookkeeping for the split fractions below, kept at the base's.
+      const nativeCcy = sharedCcy ?? base;
+      const acctTotal = roundToMinorUnits(acctLegs.reduce((s, l) => s + l.amount, 0), nativeCcy);
+      const acctTotalBase = roundToMinorUnits(acctLegs.reduce((s, l) => s + l.amountBase, 0), base);
       const acctLeg = acctLegs.reduce<ResolvedLeg | undefined>(
         (best, l) => (best === undefined || Math.abs(l.amountBase) > Math.abs(best.amountBase) ? l : best),
         undefined,
@@ -435,14 +443,14 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
             for (let i = legs.length - 1; i >= 0; i--) if (legs[i].accountId == null) legs.splice(i, 1);
             let remaining = acctTotal;
             // The last split absorbs the rounding remainder in BOTH native and
-            // base space — otherwise r2(-portion × ratio) drift would mint a
+            // base space — otherwise rounding -portion × ratio would drift and mint a
             // phantom sys:fx-gain residue on cross-currency entries.
             let remainingBase = acctTotalBase;
             patch.splits.forEach((s, i, arr) => {
-              const portion = i === arr.length - 1 ? r2(remaining) : r2(acctTotal * s.fraction);
-              remaining = r2(remaining - portion);
-              const catBase = i === arr.length - 1 ? r2(-remainingBase) : r2(-portion * ratio);
-              remainingBase = r2(remainingBase + catBase);
+              const portion = roundToMinorUnits(i === arr.length - 1 ? remaining : acctTotal * s.fraction, nativeCcy);
+              remaining = roundToMinorUnits(remaining - portion, nativeCcy);
+              const catBase = roundToMinorUnits(i === arr.length - 1 ? -remainingBase : -portion * ratio, base);
+              remainingBase = roundToMinorUnits(remainingBase + catBase, base);
               legs.push(categoryLeg(undefined, s.categoryId, catBase, base, s.description ?? null));
             });
           }
@@ -479,6 +487,7 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
       }
     }
     await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [entryId]);
+    await recomputeFinerThanCents(exec, legs);
     await exec(`RELEASE ${sp}`);
   } catch (err) {
     await exec(`ROLLBACK TO ${sp}`);
@@ -578,15 +587,17 @@ export async function postAdjustment(exec: Exec, a: {
   note?: string | null; source?: 'manual' | 'reconcile'; id?: string; timestamp?: string;
 }): Promise<{ entryId: string } | null> {
   if (!Number.isFinite(a.delta)) throw new Error('Adjustment must be a number');
-  // Zero (or sub-cent) delta = already at target: silent no-op, matching the
-  // legacy adjustAccountBalance's `if (delta === 0) return` semantics.
-  if (r2(a.delta) === 0) return null;
+  // Zero (or under the account currency's smallest unit) delta = already at
+  // target: silent no-op, matching the legacy adjustAccountBalance's
+  // `if (delta === 0) return` semantics.
+  const delta = roundToMinorUnits(a.delta, await accountCurrency(exec, a.accountId));
+  if (delta === 0) return null;
   const sys = await ensureSystemCategories(exec, a.ledgerId);
   return postEntry(exec, {
     id: a.id, ledgerId: a.ledgerId, date: a.date, time: a.time ?? null,
     description: a.source === 'reconcile' ? 'Reconciliation adjustment' : 'Balance adjustment',
     kind: 'adjustment', notes: a.note ?? null, counterpartyId: null, skipRules: true, timestamp: a.timestamp,
-    legs: [{ accountId: a.accountId, amount: r2(a.delta) }],
+    legs: [{ accountId: a.accountId, amount: delta }],
     autoBalanceCategoryId: sys.adjustment,
   });
 }
@@ -596,7 +607,8 @@ export async function postAdjustment(exec: Exec, a: {
 export async function postOpening(exec: Exec, o: {
   ledgerId: string; accountId: string; amount: number; date: string; timestamp?: string;
 }): Promise<{ entryId: string } | null> {
-  if (r2(o.amount) === 0) return null;
+  const amount = roundToMinorUnits(o.amount, await accountCurrency(exec, o.accountId));
+  if (amount === 0) return null;
   const id = `open-${o.accountId}`;
   // Idempotent: a replayed migration / double call returns the existing entry
   // instead of tripping the PK constraint.
@@ -607,7 +619,7 @@ export async function postOpening(exec: Exec, o: {
   return postEntry(exec, {
     id, ledgerId: o.ledgerId, date: o.date,
     description: 'Opening balance', kind: 'opening', counterpartyId: null, skipRules: true, timestamp: ts,
-    legs: [{ accountId: o.accountId, amount: r2(o.amount), clearedAt: ts }],
+    legs: [{ accountId: o.accountId, amount, clearedAt: ts }],
     autoBalanceCategoryId: sys.opening,
   });
 }
@@ -632,7 +644,12 @@ function rowToResolved(r: Record<string, unknown>): ResolvedLeg {
 
 /** current_balance from the postings ledger (opening entry included — there
  *  is no opening_balance seed term). PR B swaps queries/accounts.ts's
- *  recomputeAccount over to this. */
+ *  recomputeAccount over to this.
+ *
+ *  Rounded to the account currency's digits, but never fewer than 2 (#926): the
+ *  postings are a sum of amounts each stored at most that precise (older rows at
+ *  2 decimals, newer at the currency's own), so this only strips float dust. A
+ *  dinar balance keeps its fils; a dollar or yen one is rounded as before. */
 export async function recomputeAccountFromPostings(exec: Exec, accountId: string): Promise<void> {
   const rows = await exec(
     `SELECT COALESCE(SUM(p.amount), 0) AS total
@@ -640,10 +657,28 @@ export async function recomputeAccountFromPostings(exec: Exec, accountId: string
       WHERE p.account_id = ? AND e.status = 'confirmed'`,
     [accountId],
   );
+  const digits = Math.max(2, minorUnits(await accountCurrency(exec, accountId)));
   await exec(
-    "UPDATE accounts SET current_balance = ROUND(?, 2), updated_at = datetime('now') WHERE id = ?",
-    [Number(rows[0]?.total ?? 0), accountId],
+    "UPDATE accounts SET current_balance = ROUND(?, ?), updated_at = datetime('now') WHERE id = ?",
+    [Number(rows[0]?.total ?? 0), digits, accountId],
   );
+}
+
+/** The balance trigger (tr_post_balance) keeps current_balance to the cent,
+ *  whatever the currency, so a dinar account's fils were lost one purchase at a
+ *  time: three 1.234 purchases left it at -3.69. Each account leg in a currency
+ *  finer than the cent is recomputed from its postings instead (#926). Two- and
+ *  zero-decimal accounts keep the trigger's figure untouched, as before. */
+async function recomputeFinerThanCents(exec: Exec, legs: ResolvedLeg[]): Promise<void> {
+  const ids = new Set(legs.filter((l) => l.accountId != null && minorUnits(l.currency) > 2).map((l) => String(l.accountId)));
+  for (const id of ids) await recomputeAccountFromPostings(exec, id);
+}
+
+/** An account's currency; '' (two decimals, the ISO default) when there is no
+ *  such account, which the write that asked then refuses as before. */
+async function accountCurrency(exec: Exec, accountId: string): Promise<string> {
+  const [row] = await exec('SELECT currency FROM accounts WHERE id = ?', [accountId]);
+  return row ? String(row.currency) : '';
 }
 
 export interface EntryPatch {
@@ -758,7 +793,7 @@ export async function rebuildEntry(
         const scale = oldSum !== 0 ? newSum / oldSum : 1;
         for (const l of resolved) {
           if (l.accountId == null) {
-            l.amountBase = r2(l.amountBase * scale);
+            l.amountBase = roundToMinorUnits(l.amountBase * scale, base);
             l.amount = l.amountBase; // category legs keep amount == amount_base (I9)
           }
         }

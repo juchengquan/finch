@@ -11,7 +11,7 @@ import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
-import { r2 } from '@/lib/round';
+import { r2, roundSum, roundToMinorUnits } from '@/lib/round';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
 
@@ -70,10 +70,10 @@ export function byPurchase(txns: Tx[]): Tx[] {
       seen.splits = splits;
       seen.category = splits.reduce((a, b) => (Math.abs(b.amountBase) > Math.abs(a.amountBase) ? b : a)).categoryId;
     }
-    seen.amount = r2(seen.amount + t.amount);
+    seen.amount = roundSum(seen.amount + t.amount);
     seen.accountAmount = undefined; // per leg; a merged row is several
     if (seen.currency === t.currency && seen.nativeAmount != null && t.nativeAmount != null) {
-      seen.nativeAmount = r2(seen.nativeAmount + t.nativeAmount);
+      seen.nativeAmount = roundSum(seen.nativeAmount + t.nativeAmount);
     } else {
       seen.currency = undefined;
       seen.nativeAmount = undefined;
@@ -97,8 +97,8 @@ function sumByCategory(shares: TxSplit[]): TxSplit[] {
   for (const s of shares) {
     const seen = out.get(s.categoryId);
     if (!seen) { out.set(s.categoryId, { ...s }); continue; }
-    seen.amount = r2(seen.amount + s.amount);
-    seen.amountBase = r2(seen.amountBase + s.amountBase);
+    seen.amount = roundSum(seen.amount + s.amount);
+    seen.amountBase = roundSum(seen.amountBase + s.amountBase);
   }
   return [...out.values()];
 }
@@ -245,7 +245,7 @@ export function monthlySpending(txns: Tx[], ledgerId: string, endMonth: string, 
     if (!by.has(mo)) continue;
     by.set(mo, (by.get(mo) ?? 0) + -t.amount);
   }
-  return months.map((mo) => ({ m: MONTH_LABELS[Number(mo.slice(5)) - 1], v: r2(by.get(mo) ?? 0) }));
+  return months.map((mo) => ({ m: MONTH_LABELS[Number(mo.slice(5)) - 1], v: roundSum(by.get(mo) ?? 0) }));
 }
 
 /** Daily expense totals (positive) for the N days ending at `endDate`, oldest first. */
@@ -272,7 +272,7 @@ export function dailySpending(txns: Tx[], ledgerId: string, endDate: string, n: 
     if (!by.has(t.date)) continue;
     by.set(t.date, (by.get(t.date) ?? 0) + -t.amount);
   }
-  for (const row of out) row.value = r2(by.get(row.date) ?? 0);
+  for (const row of out) row.value = roundSum(by.get(row.date) ?? 0);
   return out;
 }
 
@@ -382,8 +382,8 @@ export function netWorthExplained(
     const net = deltas.get(m) ?? 0;
     const fx = round2(net - income + expense - adjustment - interledger);
     return {
-      m, income: round2(income), expense: round2(expense), adjustment: round2(adjustment),
-      interledger: round2(interledger), fx, net: round2(net),
+      m, income: roundSum(income), expense: roundSum(expense), adjustment: roundSum(adjustment),
+      interledger: roundSum(interledger), fx, net: round2(net),
     };
   });
 }
@@ -471,7 +471,7 @@ export function monthForecast(
   const projected = r2(mtdSpent + unscheduledRest + scheduledRest);
 
   return {
-    mtdSpent: r2(mtdSpent),
+    mtdSpent: roundSum(mtdSpent),
     unscheduledRest,
     scheduledRest: r2(scheduledRest),
     projected,
@@ -522,8 +522,8 @@ export function incomeCategoryFlow(
   const restSpent = ranked.slice(topN).reduce((s, c) => s + c.spent, 0);
   if (restSpent > 0) top.push({ id: '__other__', name: 'Other', color: FALLBACK_CAT_COLOR, spent: restSpent });
   const spentTotal = ranked.reduce((s, c) => s + c.spent, 0);
-  const saved = Math.max(0, r2(income - spentTotal));
-  return { income: r2(income), categories: top.map((c) => ({ ...c, spent: r2(c.spent) })), saved };
+  const saved = Math.max(0, roundSum(income - spentTotal));
+  return { income: roundSum(income), categories: top.map((c) => ({ ...c, spent: roundSum(c.spent) })), saved };
 }
 
 /** Income / expense totals per month (both positive). Mirrors MOCK.cashflow. */
@@ -544,7 +544,7 @@ export function monthlyCashflow(txns: Tx[], ledgerId: string, endMonth: string, 
     if (k === 'income') inc.set(mo, (inc.get(mo) ?? 0) + t.amount);
     else exp.set(mo, (exp.get(mo) ?? 0) + -t.amount);
   }
-  return months.map((mo) => ({ m: MONTH_LABELS[Number(mo.slice(5)) - 1], inc: r2(inc.get(mo) ?? 0), exp: r2(exp.get(mo) ?? 0) }));
+  return months.map((mo) => ({ m: MONTH_LABELS[Number(mo.slice(5)) - 1], inc: roundSum(inc.get(mo) ?? 0), exp: roundSum(exp.get(mo) ?? 0) }));
 }
 
 /**
@@ -566,8 +566,8 @@ export function topCategoryDeltas(
   const seen = new Set<string>([...Object.keys(cur), ...Object.keys(prv)]);
   return [...seen]
     .map((id) => {
-      const a = r2(prv[id] ?? 0);
-      const b = r2(cur[id] ?? 0);
+      const a = roundSum(prv[id] ?? 0);
+      const b = roundSum(cur[id] ?? 0);
       const d = a > 0 ? Math.round(((b - a) / a) * 100) : b > 0 ? 100 : 0;
       return { name: nameById.get(id) ?? id, a, b, d };
     })
@@ -859,20 +859,20 @@ export function weeklyDigest(txns: Tx[], ledgerId: string, anchor: string): Week
 
   if (!everHadConfirmed) return null;
 
-  const prev: number | null = prevHasAny ? r2(prevSpent) : null;
+  const prev: number | null = prevHasAny ? roundSum(prevSpent) : null;
   const avgWeeks = weeksWithData.size;
   const avg = avgWeeks > 0 ? r2(avgSum / avgWeeks) : 0;
   const topCategories = Object.entries(byCat)
-    .map(([categoryId, amount]) => ({ categoryId, amount: r2(amount) }))
+    .map(([categoryId, amount]) => ({ categoryId, amount: roundSum(amount) }))
     .sort((a, b) => b.amount - a.amount)
     .slice(0, 5);
 
   return {
     weekStart,
     weekEnd,
-    spent: r2(spent),
-    income: r2(income),
-    net: r2(income - spent),
+    spent: roundSum(spent),
+    income: roundSum(income),
+    net: roundSum(income - spent),
     prevSpent: prev,
     vsPrevPct: prev != null && prev > 0 ? r2((spent - prev) / prev) : null,
     avgSpent: avg,
@@ -1243,7 +1243,7 @@ export function holdingsValueForAccount(holdings: Holding[], accountId: string):
  *  returned figure is in the account's own currency. */
 export function investmentAccountTotal(account: AccountRow, holdings: Holding[]): number {
   if (account.type !== 'investment') return account.balance;
-  return r2(account.balance + holdingsValueForAccount(holdings, account.id));
+  return roundToMinorUnits(account.balance + holdingsValueForAccount(holdings, account.id), account.currency);
 }
 
 export interface ForecastEvent {
@@ -1367,7 +1367,7 @@ export function accountForecast(
   for (let i = 0; i <= horizonDays; i++) {
     const date = addDaysIso(today, i);
     const delta = eventsByDate.get(date) ?? 0;
-    balance = r2(balance + delta);
+    balance = roundToMinorUnits(balance + delta, account.currency);
     series.push({ date, balance });
     if (balance < troughBalance) {
       troughBalance = balance;
@@ -1379,9 +1379,9 @@ export function accountForecast(
     today,
     horizonDays,
     currency: account.currency,
-    startingBalance: r2(start),
-    endingBalance: r2(balance),
-    trough: { date: troughDate, balance: r2(troughBalance) },
+    startingBalance: roundToMinorUnits(start, account.currency),
+    endingBalance: roundToMinorUnits(balance, account.currency),
+    trough: { date: troughDate, balance: roundToMinorUnits(troughBalance, account.currency) },
     events,
     series,
   };
@@ -1768,7 +1768,7 @@ export function budgetProgress(
   }
 
   const base = round2(budget.amount + (budget.type === 'expense' ? budget.carryForward : 0));
-  used = round2(used);
+  used = roundSum(used);
   const remaining = round2(base - used);
   const pct = base ? Math.round((used / base) * 100) : 0;
   const over = budget.type === 'expense' && used > base;

@@ -9,7 +9,7 @@ import { hasRateOnOrBefore, ledgerBaseCurrency } from './rates';
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSFER_ERROR_CODES } from '@/lib/db/domain/transfers/errors';
 import type { Transfer, TransferPatch } from '@/lib/db/domain/transfers/types';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
 import { selectInChunks } from '../core/in-chunks';
 
 export async function listTransfers(exec: Exec, ledgerId: string): Promise<Transfer[]> {
@@ -172,10 +172,10 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     if (hasFrom && !hasTo) {
       // Preserve ratio: scale to-leg by the same factor as from-leg.
       const factor = oldFrom > 0 ? newFromNative / oldFrom : 1;
-      newToNative = r2(oldTo * factor);
+      newToNative = roundToMinorUnits(oldTo * factor, toCurrency);
     } else if (hasTo && !hasFrom) {
       const factor = oldTo > 0 ? newToNative / oldTo : 1;
-      newFromNative = r2(oldFrom * factor);
+      newFromNative = roundToMinorUnits(oldFrom * factor, fromCurrency);
     } else if (sameCurrency && Math.abs(newFromNative - newToNative) > 0.005) {
       throw new I18nError(TRANSFER_ERROR_CODES.sameCurrencyMismatch, {}, 'Same-currency transfer amounts must match');
     }
@@ -187,15 +187,15 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     const oldTo2 = Math.abs(Number(toLeg.amount));
     const scaleFrom = oldFrom2 > 0 ? newFromNative / oldFrom2 : 1;
     const scaleTo = oldTo2 > 0 ? newToNative / oldTo2 : 1;
-    let newFromBase = r2(oldFromBase * scaleFrom);
-    let newToBase = r2(oldToBase * scaleTo);
+    const base = await ledgerBaseCurrency(exec, String(entry.ledger_id));
+    let newFromBase = roundToMinorUnits(oldFromBase * scaleFrom, base);
+    let newToBase = roundToMinorUnits(oldToBase * scaleTo, base);
     // A side with no rate on or before the transfer's date was valued from its
     // partner (core/entries resolveLegs), so it has no pinned rate of its own to
     // preserve: it stays worth what the other side is worth. Scaling it by its own
     // ratio instead left an FX leg ($100 → ₩137,000 edited to ₩140,000 booked a
     // $2.19 one).
     if (!sameCurrency) {
-      const base = await ledgerBaseCurrency(exec, String(entry.ledger_id));
       const fromRated = await hasRateOnOrBefore(exec, fromCurrency, base, String(entry.date));
       const toRated = await hasRateOnOrBefore(exec, toCurrency, base, String(entry.date));
       if (fromRated && !toRated) newToBase = newFromBase;

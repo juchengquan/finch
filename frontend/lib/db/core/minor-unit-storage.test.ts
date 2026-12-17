@@ -1,0 +1,193 @@
+// Every amount is stored to its own currency's precision (#926): ISO 4217 minor
+// units, 0 for JPY, 2 for USD, 3 for BHD. It used to be 2 decimals whatever the
+// currency, so a 1.234-dinar purchase was saved as 1.23 and a converted amount
+// in a yen ledger kept two decimals of yen. Dollars are exactly as before.
+// Mirrored in FinchCore's MinorUnitStorageTests.
+import { test, expect } from 'bun:test';
+import { applyMutation } from '@/lib/db/mutate';
+import { freshDb } from '@/lib/db/core/test-utils';
+import type { Exec } from '@/lib/db/core/repo';
+import { listTransactions } from '@/lib/db/queries/transactions';
+import { listAccounts } from '@/lib/db/queries/accounts';
+import { postOpening } from '@/lib/db/core/entries';
+
+const N = "datetime('now')";
+
+/** One ledger per precision: USD (2), JPY (0), BHD (3), each with two accounts
+ *  in its own currency and two categories. The yen ledger also holds a dollar
+ *  card and the dollar ledger a dinar one, for amounts that are converted. Rates
+ *  (USD per unit): JPY 0.0067, BHD 2.65. */
+async function db(): Promise<Exec> {
+  const { exec } = await freshDb();
+  const ledgers: [string, string][] = [['usd', 'USD'], ['yen', 'JPY'], ['dinar', 'BHD']];
+  for (const [id, ccy] of ledgers) {
+    await exec(`INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES (?,?,?,?,${N},${N})`,
+      [id, id, ccy, id === 'usd' ? 1 : 0]);
+    await exec(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES (?,?,NULL,'Food','expense',0,${N},${N})`,
+      [`${id}-food`, id]);
+    await exec(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES (?,?,NULL,'Fun','expense',1,${N},${N})`,
+      [`${id}-fun`, id]);
+    for (const n of [1, 2]) await account(exec, `${id}-${n}`, id, ccy);
+  }
+  await account(exec, 'yen-usd', 'yen', 'USD');
+  await account(exec, 'usd-bhd', 'usd', 'BHD');
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'JPY', rate: 0.0067 });
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'BHD', rate: 2.65 });
+  return exec;
+}
+
+async function account(exec: Exec, id: string, ledgerId: string, currency: string) {
+  await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+              VALUES (?,?,?,'cash',?,0,0,1,1,${N},${N})`, [id, ledgerId, id, currency]);
+}
+
+/** A one-category purchase on `accountId`, returning its entry id. */
+async function purchase(exec: Exec, ledgerId: string, accountId: string, amount: number, extra: Record<string, unknown> = {}) {
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId, accountId, amount, merchant: 'Shop', categoryId: `${ledgerId}-food`,
+    date: '2026-05-01', skipRules: true, ...extra,
+  });
+  const [r] = await exec('SELECT entry_id FROM postings WHERE account_id IS NOT NULL ORDER BY rowid DESC LIMIT 1');
+  return String(r.entry_id);
+}
+
+/** An entry's postings, account leg first. */
+const legs = (exec: Exec, entryId: string) => exec(
+  'SELECT account_id, category_id, amount, amount_base FROM postings WHERE entry_id = ? ORDER BY (account_id IS NULL), sort_order',
+  [entryId]);
+
+const balance = async (exec: Exec, accountId: string) =>
+  Number((await exec('SELECT current_balance AS b FROM accounts WHERE id = ?', [accountId]))[0].b);
+
+// --- the acceptance cases ---
+
+test('a 1.234 BHD purchase is stored and read back as 1.234', async () => {
+  const exec = await db();
+  const id = await purchase(exec, 'dinar', 'dinar-1', -1.234);
+  const [acct, cat] = await legs(exec, id);
+  expect(acct.amount).toBe(-1.234);
+  expect(acct.amount_base).toBe(-1.234);
+  expect(cat.amount_base).toBe(1.234);
+  const [tx] = await listTransactions(exec, { ledgerId: 'dinar' });
+  expect(tx.amount).toBe(-1.234);
+  expect(tx.nativeAmount).toBe(-1.234);
+  expect((await listAccounts(exec, 'dinar')).find((a) => a.id === 'dinar-1')?.balance).toBe(-1.234);
+});
+
+test('a dollar purchase in a yen ledger is stored as whole yen', async () => {
+  // $10.01 at 149.2537 yen to the dollar is ¥1,494.0298: ¥1,494, not ¥1,494.03.
+  const exec = await db();
+  const id = await purchase(exec, 'yen', 'yen-usd', -10.01);
+  const [acct, cat] = await legs(exec, id);
+  expect(acct.amount).toBe(-10.01);
+  expect(acct.amount_base).toBe(-1494);
+  expect(cat.amount_base).toBe(1494);
+});
+
+test('dollars are unchanged: a half cent rounds away from zero, a dinar card converts to cents', async () => {
+  const exec = await db();
+  const plain = await purchase(exec, 'usd', 'usd-1', -10.125);
+  const [p] = await legs(exec, plain);
+  expect(p.amount).toBe(-10.13);
+  expect(p.amount_base).toBe(-10.13);
+  // 1.234 BHD × 2.65 = $3.2701 → $3.27; the dinar card itself keeps its fils.
+  const converted = await purchase(exec, 'usd', 'usd-bhd', -1.234);
+  const [c, cat] = await legs(exec, converted);
+  expect(c.amount).toBe(-1.234);
+  expect(c.amount_base).toBe(-3.27);
+  expect(cat.amount_base).toBe(3.27);
+});
+
+// --- the rest of the write paths ---
+
+test('a yen amount typed with a fraction is stored as whole yen', async () => {
+  const exec = await db();
+  const id = await purchase(exec, 'yen', 'yen-1', -1000.4);
+  const [acct, cat] = await legs(exec, id);
+  expect(acct.amount).toBe(-1000);
+  expect(acct.amount_base).toBe(-1000);
+  expect(cat.amount_base).toBe(1000);
+  expect(await balance(exec, 'yen-1')).toBe(-1000);
+});
+
+test('a dinar account balance keeps its fils across several purchases', async () => {
+  // A running total rounded to the cent at each purchase drifted: -1.23, -2.46, -3.69.
+  const exec = await db();
+  for (let i = 0; i < 3; i++) await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: `Shop ${i}` });
+  expect(await balance(exec, 'dinar-1')).toBe(-3.702);
+});
+
+test('a dinar opening balance keeps its fils', async () => {
+  const exec = await db();
+  await postOpening(exec, { ledgerId: 'dinar', accountId: 'dinar-2', amount: 12.345, date: '2026-01-01' });
+  expect(await balance(exec, 'dinar-2')).toBe(12.345);
+});
+
+test('a dinar balance adjustment keeps its fils', async () => {
+  const exec = await db();
+  await purchase(exec, 'dinar', 'dinar-1', -1.234);
+  await applyMutation(exec, 'adjustAccountBalance', { accountId: 'dinar-1', targetBalance: -5.555, date: '2026-05-02' });
+  const [adj] = await exec(
+    "SELECT p.amount FROM postings p JOIN entries e ON e.id = p.entry_id WHERE e.kind = 'adjustment' AND p.account_id = 'dinar-1'");
+  expect(adj.amount).toBe(-4.321);
+  expect(await balance(exec, 'dinar-1')).toBe(-5.555);
+});
+
+test('a dinar reconcile posts a one-fils adjustment', async () => {
+  const exec = await db();
+  await purchase(exec, 'dinar', 'dinar-1', -1.234, { cleared: true });
+  await applyMutation(exec, 'reconcileAccount', {
+    accountId: 'dinar-1', statementBalance: -1.235, statementDate: '2026-05-31', postAdjustment: true,
+  });
+  const [adj] = await exec(
+    "SELECT p.amount FROM postings p JOIN entries e ON e.id = p.entry_id WHERE e.kind = 'adjustment' AND p.account_id = 'dinar-1'");
+  expect(adj.amount).toBe(-0.001);
+  expect(await balance(exec, 'dinar-1')).toBe(-1.235);
+});
+
+test('a dinar split keeps its fils', async () => {
+  const exec = await db();
+  const id = await purchase(exec, 'dinar', 'dinar-1', -1.234);
+  await applyMutation(exec, 'setTransactionSplits', {
+    id, splits: [{ categoryId: 'dinar-food', amount: -0.611 }, { categoryId: 'dinar-fun', amount: -0.623 }],
+  });
+  const cats = (await legs(exec, id)).slice(1).map((l) => l.amount_base);
+  expect(cats).toEqual([0.611, 0.623]);
+});
+
+test('a dinar split, rescaled by a new amount, keeps its fils', async () => {
+  const exec = await db();
+  const id = await purchase(exec, 'dinar', 'dinar-1', -1.234);
+  await applyMutation(exec, 'setTransactionSplits', {
+    id, splits: [{ categoryId: 'dinar-food', amount: -0.617 }, { categoryId: 'dinar-fun', amount: -0.617 }],
+  });
+  await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -2.469 } });
+  const [acct, ...cats] = await legs(exec, id);
+  expect(acct.amount).toBe(-2.469);
+  // 0.617 / 1.234 of 2.469 is 1.2345 each: one takes 1.235 and the other the rest.
+  expect(cats.map((l) => l.amount_base).sort()).toEqual([1.234, 1.235]);
+});
+
+test('a dinar transfer, rescaled from one side, keeps its fils and needs no FX leg', async () => {
+  const exec = await db();
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-1', toAccountId: 'dinar-2', fromAmount: 1.234, date: '2026-05-01',
+  });
+  const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
+  await applyMutation(exec, 'updateTransfer', { id: String(t.id), patch: { fromAmount: 2.468 } });
+  const rows = await legs(exec, String(t.id));
+  expect(rows.map((l) => [l.amount, l.amount_base])).toEqual([[-2.468, -2.468], [2.468, 2.468]]);
+  expect(await balance(exec, 'dinar-2')).toBe(2.468);
+});
+
+test('a transfer into a dinar ledger converts to fils', async () => {
+  // $10.00 → 10 / 2.65 = 3.77358… BHD: 3.774, not 3.77.
+  const exec = await db();
+  await account(exec, 'dinar-usd', 'dinar', 'USD');
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-usd', toAccountId: 'dinar-1', fromAmount: 10, date: '2026-05-01',
+  });
+  const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
+  const rows = await legs(exec, String(t.id));
+  expect(rows.map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [3.774, 3.774]]);
+});
