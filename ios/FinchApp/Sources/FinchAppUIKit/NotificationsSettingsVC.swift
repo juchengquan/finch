@@ -19,14 +19,18 @@ final class NotificationsSettingsVC: UIViewController {
     private var cancellables = Set<AnyCancellable>()
 
     private enum SectionID: Hashable { case kinds, timing }
-    private static let deniedID = "__denied__"
+    static let deniedID = "__denied__"
 
     private var collectionView: UICollectionView!
-    private static let quietStartID = "__quiet_start__"
-    private static let quietEndID = "__quiet_end__"
-    private static let deliveryHourID = "__delivery_hour__"
+    static let quietStartID = "__quiet_start__"
+    static let quietEndID = "__quiet_end__"
+    static let deliveryHourID = "__delivery_hour__"
 
     private var dataSource: UICollectionViewDiffableDataSource<SectionID, String>!
+    typealias CellRegistration = UICollectionView.CellRegistration<UICollectionViewListCell, String>
+    /// The cell registration's handler, kept so a test can hand it a cell that last
+    /// showed another row, the way the list reuses cells (`SettingsSwitchReuseTests`).
+    private(set) var configureCell: CellRegistration.Handler?
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -68,7 +72,7 @@ final class NotificationsSettingsVC: UIViewController {
         // `[weak self]`: the registration is held by the data source, which this
         // screen holds, and the hour picker's action lives in the cell. A strong
         // capture kept every closed copy alive (`ScreenLeakTests`).
-        let cell = UICollectionView.CellRegistration<UICollectionViewListCell, String> { [weak self] cell, _, id in
+        let configure: CellRegistration.Handler = { [weak self] cell, _, id in
             guard let self else { return }
             // Clear accessories EXCEPT an already-installed switch: removing it from
             // the hierarchy is what destroyed the glass and swallowed taps. See
@@ -135,6 +139,8 @@ final class NotificationsSettingsVC: UIViewController {
                 Task { await NotificationService.shared.refresh() }
             }
         }
+        configureCell = configure
+        let cell = CellRegistration(handler: configure)
 
         dataSource = UICollectionViewDiffableDataSource<SectionID, String>(collectionView: collectionView) {
             cv, indexPath, id in cv.dequeueConfiguredReusableCell(using: cell, for: indexPath, item: id)
