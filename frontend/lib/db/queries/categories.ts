@@ -1,6 +1,7 @@
 // DB-backed category interactions: listing and per-category spend.
 
 import type { Exec } from '../core/repo';
+import { minorUnits } from '@/lib/currency';
 import type { CategoryRow, CategoryTreeNode, CategoryPatch, CategorySpend } from '@/lib/db/domain/categories/types';
 
 /** List categories; pass a ledgerId to scope, or omit for all ledgers.
@@ -84,7 +85,7 @@ export async function deleteCategory(exec: Exec, id: string): Promise<void> {
  */
 export async function categorySpend(exec: Exec, ledgerId: string): Promise<Record<string, number>> {
   const rows = await exec(
-    `SELECT p.category_id AS id, ROUND(SUM(p.amount_base), 2) AS spent
+    `SELECT p.category_id AS id, ROUND(SUM(p.amount_base), ${await sumDigits(exec, ledgerId)}) AS spent
        FROM postings p
        JOIN entries e   ON e.id = p.entry_id
        JOIN categories c ON c.id = p.category_id
@@ -199,10 +200,18 @@ export function resolveCategoryColor(
   return null;
 }
 
+/** The digits a sum of a ledger's base amounts is rounded to: its base
+ *  currency's, never fewer than 2 (older rows were stored to the cent whatever
+ *  the currency). 2 for a dollar or yen ledger, as before; 3 for dinar (#926). */
+async function sumDigits(exec: Exec, ledgerId: string): Promise<number> {
+  const [l] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [ledgerId]);
+  return Math.max(2, minorUnits(String(l?.base_currency ?? '')));
+}
+
 /** Confirmed expense totals per category for a month (e.g. '2026-05'). */
 export async function monthlyByCategory(exec: Exec, ledgerId: string, yearMonth: string): Promise<CategorySpend[]> {
   const rows = await exec(
-    `SELECT c.id, c.name, ROUND(SUM(p.amount_base), 2) AS spent
+    `SELECT c.id, c.name, ROUND(SUM(p.amount_base), ${await sumDigits(exec, ledgerId)}) AS spent
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
        JOIN categories c ON c.id = p.category_id

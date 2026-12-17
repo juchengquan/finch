@@ -15,6 +15,7 @@ import { accountForecast, investmentAccountTotal, monthlySpending } from '@/lib/
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { Tx } from '@/lib/store';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
+import { categorySpend } from '@/lib/db/queries/categories';
 
 const N = "datetime('now')";
 
@@ -285,6 +286,13 @@ test('a dinar budget carries its leftover forward to the fils (web rollover)', a
   await rollBudgetsIfDue(exec, '2026-05-15');
   const [b] = await exec("SELECT carry_forward FROM budgets WHERE id = 'b'");
   expect(b.carry_forward).toBe(8.766);
+});
+
+test('a dinar ledger\'s category spend keeps the fils (web query)', async () => {
+  const exec = await db();
+  await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: 'A' });
+  await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: 'B' });
+  expect((await categorySpend(exec, 'dinar'))['dinar-food']).toBe(2.468);
 });
 
 // --- what the screens read: selectors over dinar figures keep the fils ---
