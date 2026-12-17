@@ -2,6 +2,7 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { postTransfer } from '../../core/entries';
+import { sameStoredAmount } from '@/lib/round';
 import {
   updateTransfer as qUpdateTransfer,
   deleteTransfer as qDeleteTransfer,
@@ -35,7 +36,8 @@ export const handlers = {
     const toCurrency = String(to.currency);
     if (explicitToAmount != null) {
       if (!(explicitToAmount > 0)) throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
-      if (fromCurrency === toCurrency && Math.abs(explicitToAmount - fromAmount) > 0.005) {
+      // Compared as stored (#928): 10.004 and 10.006 would be 10.00 and 10.01.
+      if (fromCurrency === toCurrency && !sameStoredAmount(fromAmount, explicitToAmount, fromCurrency)) {
         throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');
       }
     }
