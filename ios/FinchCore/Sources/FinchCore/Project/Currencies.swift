@@ -34,6 +34,46 @@ public enum Currencies {
         return 0.5 / scale
     }
 
+    /// The most fraction digits any currency has (3: BHD, KWD, …). Every stored
+    /// amount has at most this many decimals, so a sum of them is exact here.
+    /// Mirror of the web's `FINEST_MINOR_UNITS` (frontend/lib/currency.ts).
+    public static let finestMinorUnits = max(2, minorUnitExceptions.values.max() ?? 2)
+
+    /// Round an amount to its currency's own precision — ISO 4217 minor units
+    /// (0 for JPY, 2 for USD, 3 for BHD) — half away from zero (#926). The rule
+    /// for every amount the engine STORES, in the currency the amount is in: an
+    /// account leg's amount in the account's currency, a base amount in the
+    /// ledger's base currency.
+    ///
+    /// For a two-decimal code this is `Entries.r2` to the bit: the same
+    /// expression, with a scale of exactly 100. Mirror of the web's
+    /// `roundToMinorUnits` (frontend/lib/round.ts).
+    public static func roundToMinorUnits(_ n: Double, for code: String) -> Double {
+        round(n, digits: minorUnits(for: code))
+    }
+
+    /// A sum of stored amounts, rounded only to strip float dust (#926): to
+    /// `finestMinorUnits` (3) decimals. Each stored amount has at most that many —
+    /// its currency's own (newer rows) or two (older rows, stored to the cent
+    /// whatever the currency) — so the sum is exact in any currency, and a yen sum
+    /// keeps an older row's cents. Needs no currency, so a selector can use it.
+    ///
+    /// For a sum of two-decimal amounts it is `r2`'s result to the bit: both land
+    /// on the double nearest the same multiple of 0.01. Not for an average, a
+    /// product or a typed figure, which can carry more decimals than any stored
+    /// amount. Mirror of the web's `roundSum` (frontend/lib/round.ts).
+    public static func roundSum(_ n: Double) -> Double {
+        round(n, digits: finestMinorUnits)
+    }
+
+    /// Half away from zero at `digits` decimals — `r2`'s expression at any
+    /// precision (a negative zero stays negative, as `r2`'s does).
+    private static func round(_ n: Double, digits: Int) -> Double {
+        var scale = 1.0
+        for _ in 0..<digits { scale *= 10 }
+        return (n * scale).rounded() / scale
+    }
+
     public static let iso: [String] = [
         "AED", "AFN", "ALL", "AMD", "ANG", "AOA", "ARS", "AUD", "AWG", "AZN",
         "BAM", "BBD", "BDT", "BGN", "BHD", "BIF", "BMD", "BND", "BOB", "BRL",

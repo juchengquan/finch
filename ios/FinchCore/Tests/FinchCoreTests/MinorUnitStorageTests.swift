@@ -1,0 +1,247 @@
+import XCTest
+import GRDB
+@testable import FinchCore
+
+/// Every amount is stored to its own currency's precision (#926): ISO 4217 minor
+/// units, 0 for JPY, 2 for USD, 3 for BHD. It used to be 2 decimals whatever the
+/// currency, so a 1.234-dinar purchase was saved as 1.23 and a converted amount
+/// in a yen ledger kept two decimals of yen. Dollars are exactly as before.
+/// Mirrors the web's minor-unit-storage.test.ts.
+final class MinorUnitStorageTests: XCTestCase {
+
+    /// One ledger per precision: USD (2), JPY (0), BHD (3), each with two accounts
+    /// in its own currency and two categories. The yen ledger also holds a dollar
+    /// card and the dollar ledger a dinar one, for amounts that are converted.
+    /// Rates (USD per unit): JPY 0.0067, BHD 2.65.
+    private func db() throws -> DatabaseQueue {
+        let q = try DatabaseQueue()
+        try Migrations.runAll(on: q)
+        try q.write { db in
+            for (id, ccy) in [("usd", "USD"), ("yen", "JPY"), ("dinar", "BHD")] {
+                try db.execute(sql: "INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES (?,?,?,?,datetime('now'),datetime('now'))",
+                               arguments: [id, id, ccy, id == "usd" ? 1 : 0])
+                try db.execute(sql: "INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES (?,?,NULL,'Food','expense',0,datetime('now'),datetime('now'))",
+                               arguments: ["\(id)-food", id])
+                try db.execute(sql: "INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES (?,?,NULL,'Fun','expense',1,datetime('now'),datetime('now'))",
+                               arguments: ["\(id)-fun", id])
+                for n in [1, 2] { try account(db, "\(id)-\(n)", id, ccy) }
+            }
+            try account(db, "yen-usd", "yen", "USD")
+            try account(db, "usd-bhd", "usd", "BHD")
+        }
+        try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string("JPY"), "rate": .double(0.0067)])
+        try apply(q, "setExchangeRate", ["date": .string("2026-04-01"), "currency": .string("BHD"), "rate": .double(2.65)])
+        return q
+    }
+
+    private func account(_ db: Database, _ id: String, _ ledgerId: String, _ currency: String) throws {
+        try db.execute(sql: """
+            INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+            VALUES (?,?,?,'cash',?,0,0,1,1,datetime('now'),datetime('now'))
+            """, arguments: [id, ledgerId, id, currency])
+    }
+
+    private func apply(_ q: DatabaseQueue, _ action: String, _ args: [String: JSONValue]) throws {
+        try Apply.apply(dbQueue: q, action: action, args: Args(args))
+    }
+
+    /// A one-category purchase on `accountId`, returning its entry id.
+    @discardableResult
+    private func purchase(_ q: DatabaseQueue, _ ledgerId: String, _ accountId: String, _ amount: Double,
+                          merchant: String = "Shop", cleared: Bool = false) throws -> String {
+        try apply(q, "addTransaction", [
+            "ledgerId": .string(ledgerId), "accountId": .string(accountId), "amount": .double(amount),
+            "merchant": .string(merchant), "categoryId": .string("\(ledgerId)-food"),
+            "date": .string("2026-05-01"), "skipRules": .bool(true), "cleared": .bool(cleared)])
+        return try q.read { db in
+            try String.fetchOne(db, sql: "SELECT entry_id FROM postings WHERE account_id IS NOT NULL ORDER BY rowid DESC LIMIT 1")!
+        }
+    }
+
+    private struct Leg: Equatable { let amount: Double; let amountBase: Double }
+
+    /// An entry's postings, account leg first.
+    private func legs(_ q: DatabaseQueue, _ entryId: String) throws -> [Leg] {
+        try q.read { db in
+            try Row.fetchAll(db, sql: """
+                SELECT amount, amount_base FROM postings WHERE entry_id = ?
+                 ORDER BY (account_id IS NULL), sort_order
+                """, arguments: [entryId]).map { Leg(amount: $0["amount"], amountBase: $0["amount_base"]) }
+        }
+    }
+
+    private func balance(_ q: DatabaseQueue, _ accountId: String) throws -> Double {
+        try q.read { try Double.fetchOne($0, sql: "SELECT current_balance FROM accounts WHERE id = ?", arguments: [accountId])! }
+    }
+
+    private func adjustmentAmount(_ q: DatabaseQueue, _ accountId: String) throws -> Double? {
+        try q.read { try Double.fetchOne($0, sql: """
+            SELECT p.amount FROM postings p JOIN entries e ON e.id = p.entry_id
+             WHERE e.kind = 'adjustment' AND p.account_id = ?
+            """, arguments: [accountId]) }
+    }
+
+    // MARK: the acceptance cases
+
+    func test_a_1_234_dinar_purchase_is_stored_and_read_back_as_1_234() throws {
+        let q = try db()
+        let id = try purchase(q, "dinar", "dinar-1", -1.234)
+        let l = try legs(q, id)
+        XCTAssertEqual(l[0], Leg(amount: -1.234, amountBase: -1.234))
+        XCTAssertEqual(l[1].amountBase, 1.234)
+        let tx = try XCTUnwrap(try Projection.run(dbQueue: q, ledgerId: "dinar").first)
+        XCTAssertEqual(tx.amount, -1.234)
+        XCTAssertEqual(tx.nativeAmount, -1.234)
+        XCTAssertEqual(try Projection.accounts(dbQueue: q, ledgerId: "dinar").first { $0.id == "dinar-1" }?.balance, -1.234)
+    }
+
+    /// $10.01 at 149.2537 yen to the dollar is ¥1,494.0298: ¥1,494, not ¥1,494.03.
+    func test_a_dollar_purchase_in_a_yen_ledger_is_stored_as_whole_yen() throws {
+        let q = try db()
+        let l = try legs(q, try purchase(q, "yen", "yen-usd", -10.01))
+        XCTAssertEqual(l[0], Leg(amount: -10.01, amountBase: -1494))
+        XCTAssertEqual(l[1].amountBase, 1494)
+    }
+
+    func test_dollars_are_unchanged() throws {
+        let q = try db()
+        // A half cent rounds away from zero, as before.
+        XCTAssertEqual(try legs(q, try purchase(q, "usd", "usd-1", -10.125))[0], Leg(amount: -10.13, amountBase: -10.13))
+        // 1.234 BHD × 2.65 = $3.2701 → $3.27; the dinar card itself keeps its fils.
+        let l = try legs(q, try purchase(q, "usd", "usd-bhd", -1.234))
+        XCTAssertEqual(l[0], Leg(amount: -1.234, amountBase: -3.27))
+        XCTAssertEqual(l[1].amountBase, 3.27)
+    }
+
+    /// The helper is `r2` to the bit for every two-decimal code.
+    func test_roundToMinorUnits_is_r2_for_two_decimal_codes() {
+        for i in -20_000...20_000 {
+            let n = Double(i) * 0.000_731 - 0.5
+            for code in ["USD", "EUR", "SGD", "ZZZ"] {
+                XCTAssertEqual(Currencies.roundToMinorUnits(n, for: code).bitPattern, Entries.r2(n).bitPattern, "\(n) \(code)")
+            }
+        }
+        XCTAssertEqual(Currencies.roundToMinorUnits(-1234.5, for: "JPY"), -1235)
+        XCTAssertEqual(Currencies.roundToMinorUnits(1.2346, for: "BHD"), 1.235)
+    }
+
+    /// A sum of two-decimal amounts rounds exactly as `r2` did.
+    func test_roundSum_is_r2_for_sums_of_cents() {
+        var sum = 0.0
+        for i in 0..<5_000 {
+            sum += Double((i * 7919) % 100_001 - 50_000) / 100
+            XCTAssertEqual(Currencies.roundSum(sum).bitPattern, Entries.r2(sum).bitPattern, "\(sum)")
+        }
+        XCTAssertEqual(Currencies.finestMinorUnits, 3)
+    }
+
+    // MARK: the rest of the write paths
+
+    func test_a_yen_amount_typed_with_a_fraction_is_stored_as_whole_yen() throws {
+        let q = try db()
+        let l = try legs(q, try purchase(q, "yen", "yen-1", -1000.4))
+        XCTAssertEqual(l[0], Leg(amount: -1000, amountBase: -1000))
+        XCTAssertEqual(l[1].amountBase, 1000)
+        XCTAssertEqual(try balance(q, "yen-1"), -1000)
+    }
+
+    /// A running total rounded to the cent at each purchase drifted: -1.23, -2.46, -3.69.
+    func test_a_dinar_account_balance_keeps_its_fils_across_several_purchases() throws {
+        let q = try db()
+        for i in 0..<3 { try purchase(q, "dinar", "dinar-1", -1.234, merchant: "Shop \(i)") }
+        XCTAssertEqual(try balance(q, "dinar-1"), -3.702)
+    }
+
+    func test_a_dinar_opening_balance_keeps_its_fils() throws {
+        let q = try db()
+        try q.write { db in
+            _ = try Entries.postOpening(db, ledgerId: "dinar", accountId: "dinar-2", amount: 12.345, date: "2026-01-01")
+        }
+        XCTAssertEqual(try balance(q, "dinar-2"), 12.345)
+    }
+
+    func test_a_dinar_balance_adjustment_keeps_its_fils() throws {
+        let q = try db()
+        try purchase(q, "dinar", "dinar-1", -1.234)
+        try apply(q, "adjustAccountBalance", ["accountId": .string("dinar-1"), "targetBalance": .double(-5.555),
+                                              "date": .string("2026-05-02")])
+        XCTAssertEqual(try adjustmentAmount(q, "dinar-1"), -4.321)
+        XCTAssertEqual(try balance(q, "dinar-1"), -5.555)
+    }
+
+    func test_a_dinar_reconcile_posts_a_one_fils_adjustment() throws {
+        let q = try db()
+        try purchase(q, "dinar", "dinar-1", -1.234, cleared: true)
+        try apply(q, "reconcileAccount", ["accountId": .string("dinar-1"), "statementBalance": .double(-1.235),
+                                          "statementDate": .string("2026-05-31"), "postAdjustment": .bool(true)])
+        XCTAssertEqual(try adjustmentAmount(q, "dinar-1"), -0.001)
+        XCTAssertEqual(try balance(q, "dinar-1"), -1.235)
+    }
+
+    private func split(_ q: DatabaseQueue, _ entryId: String, _ a: Double, _ b: Double) throws {
+        try apply(q, "setTransactionSplits", ["id": .string(entryId), "splits": .array([
+            .object(["categoryId": .string("dinar-food"), "amount": .double(a)]),
+            .object(["categoryId": .string("dinar-fun"), "amount": .double(b)]),
+        ])])
+    }
+
+    func test_a_dinar_split_keeps_its_fils() throws {
+        let q = try db()
+        let id = try purchase(q, "dinar", "dinar-1", -1.234)
+        try split(q, id, -0.611, -0.623)
+        XCTAssertEqual(try legs(q, id).dropFirst().map(\.amountBase), [0.611, 0.623])
+    }
+
+    func test_a_dinar_split_rescaled_by_a_new_amount_keeps_its_fils() throws {
+        let q = try db()
+        let id = try purchase(q, "dinar", "dinar-1", -1.234)
+        try split(q, id, -0.617, -0.617)
+        try apply(q, "updateTransaction", ["id": .string(id), "patch": .object(["amount": .double(-2.469)])])
+        let l = try legs(q, id)
+        XCTAssertEqual(l[0].amount, -2.469)
+        // 0.617 / 1.234 of 2.469 is 1.2345 each: one takes 1.235 and the other the rest.
+        XCTAssertEqual(l.dropFirst().map(\.amountBase).sorted(), [1.234, 1.235])
+    }
+
+    private func transferId(_ q: DatabaseQueue) throws -> String {
+        try q.read { try String.fetchOne($0, sql: "SELECT id FROM entries WHERE kind = 'transfer'")! }
+    }
+
+    func test_a_dinar_transfer_rescaled_from_one_side_keeps_its_fils_and_needs_no_fx_leg() throws {
+        let q = try db()
+        try apply(q, "createTransfer", ["fromAccountId": .string("dinar-1"), "toAccountId": .string("dinar-2"),
+                                        "fromAmount": .double(1.234), "date": .string("2026-05-01")])
+        let id = try transferId(q)
+        try apply(q, "updateTransfer", ["id": .string(id), "patch": .object(["fromAmount": .double(2.468)])])
+        XCTAssertEqual(try legs(q, id), [Leg(amount: -2.468, amountBase: -2.468), Leg(amount: 2.468, amountBase: 2.468)])
+        XCTAssertEqual(try balance(q, "dinar-2"), 2.468)
+    }
+
+    /// $10.00 → 10 / 2.65 = 3.77358… BHD: 3.774, not 3.77.
+    func test_a_transfer_into_a_dinar_ledger_converts_to_fils() throws {
+        let q = try db()
+        try q.write { try account($0, "dinar-usd", "dinar", "USD") }
+        try apply(q, "createTransfer", ["fromAccountId": .string("dinar-usd"), "toAccountId": .string("dinar-1"),
+                                        "fromAmount": .double(10), "date": .string("2026-05-01")])
+        XCTAssertEqual(try legs(q, try transferId(q)), [Leg(amount: -10, amountBase: -3.774), Leg(amount: 3.774, amountBase: 3.774)])
+    }
+
+    /// The grid save (native-only): a dinar cell keeps its fils, a dollar cell
+    /// in the yen ledger is whole yen.
+    func test_the_grid_save_stores_each_currency_to_its_own_precision() throws {
+        let q = try db()
+        try apply(q, "saveTransaction", [
+            "ledgerId": .string("dinar"), "merchant": .string("Grid"), "date": .string("2026-05-01"), "skipRules": .bool(true),
+            "cells": .array([.object(["accountId": .string("dinar-1"), "categoryId": .string("dinar-food"), "amount": .double(-1.234)])])])
+        let dinar = try q.read { try Double.fetchOne($0, sql: "SELECT amount FROM postings WHERE account_id = 'dinar-1'") }
+        XCTAssertEqual(dinar, -1.234)
+        XCTAssertEqual(try balance(q, "dinar-1"), -1.234)
+        try apply(q, "saveTransaction", [
+            "ledgerId": .string("yen"), "merchant": .string("Grid"), "date": .string("2026-05-01"), "skipRules": .bool(true),
+            "currency": .string("USD"),
+            "cells": .array([.object(["accountId": .string("yen-usd"), "categoryId": .string("yen-food"), "amount": .double(-10.01)])])])
+        let yen = try q.read { try Row.fetchOne($0, sql: "SELECT amount, amount_base FROM postings WHERE account_id = 'yen-usd'")! }
+        XCTAssertEqual(yen["amount"] as Double, -10.01)
+        XCTAssertEqual(yen["amount_base"] as Double, -1494)
+    }
+}

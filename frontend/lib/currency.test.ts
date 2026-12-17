@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { halfMinorUnit, minorUnits, MINOR_UNIT_EXCEPTIONS } from './currency';
+import { FINEST_MINOR_UNITS, halfMinorUnit, minorUnits, MINOR_UNIT_EXCEPTIONS } from './currency';
+import { r2, roundSum, roundToMinorUnits } from './round';
 import { fmtNative } from './data';
 
 describe('ISO 4217 minor units', () => {
@@ -52,5 +53,32 @@ describe('fmtNative follows the table', () => {
   test('existing behavior unchanged for USD and JPY', () => {
     expect(fmtNative(1234.5, 'USD')).toBe('$1,234.50');
     expect(fmtNative(1234, 'JPY')).toBe('¥1,234');
+  });
+});
+
+describe('rounding to a currency (#926)', () => {
+  test('roundToMinorUnits is r2 to the bit for two-decimal codes', () => {
+    for (let i = -20_000; i <= 20_000; i++) {
+      const n = i * 0.000_731 - 0.5;
+      for (const code of ['USD', 'EUR', 'SGD', 'ZZZ']) expect(Object.is(roundToMinorUnits(n, code), r2(n))).toBe(true);
+    }
+  });
+
+  test('roundToMinorUnits keeps each currency to its own digits, half away from zero', () => {
+    expect(roundToMinorUnits(-1234.5, 'JPY')).toBe(-1235);
+    expect(roundToMinorUnits(1.2346, 'BHD')).toBe(1.235);
+    expect(roundToMinorUnits(-1.234, 'BHD')).toBe(-1.234);
+  });
+
+  test('roundSum is r2 to the bit for a running sum of cents', () => {
+    let sum = 0;
+    for (let i = 0; i < 5_000; i++) {
+      sum += (((i * 7919) % 100_001) - 50_000) / 100;
+      expect(Object.is(roundSum(sum), r2(sum))).toBe(true);
+    }
+  });
+
+  test('the finest minor unit is three', () => {
+    expect(FINEST_MINOR_UNITS).toBe(3);
   });
 });
