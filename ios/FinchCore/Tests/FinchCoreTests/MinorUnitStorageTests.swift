@@ -380,6 +380,38 @@ final class MinorUnitStorageTests: XCTestCase {
         XCTAssertEqual(try balance(q, "usd-1"), 6.54)
     }
 
+    // MARK: the audit agrees with a balance kept to the fils
+
+    /// -0.125 and -15.955 are exact in fils; rounded to cents they are a cent off
+    /// (-0.13, -15.96), which the balance-drift check used to report.
+    func test_the_audit_finds_nothing_wrong_with_dinar_balances_ending_in_a_half_cent() throws {
+        let q = try db()
+        try purchase(q, "dinar", "dinar-1", -0.125)
+        try purchase(q, "dinar", "dinar-2", -15.955)
+        XCTAssertEqual(try balance(q, "dinar-1"), -0.125)
+        XCTAssertEqual(try balance(q, "dinar-2"), -15.955)
+        XCTAssertEqual(try Audit.run(on: q).map(\.detail), [])
+        XCTAssertEqual(try Audit.run(on: q, ledgerId: "dinar").map(\.detail), [])
+    }
+
+    func test_the_audit_still_reports_a_dinar_balance_one_fils_off() throws {
+        let q = try db()
+        try purchase(q, "dinar", "dinar-1", -0.125)
+        try q.write { try $0.execute(sql: "UPDATE accounts SET current_balance = -0.126 WHERE id = 'dinar-1'") }
+        XCTAssertEqual(try Audit.run(on: q, ledgerId: "dinar").map(\.detail), ["account dinar-1: cached -0.126 vs derived -0.125"])
+    }
+
+    /// Recovering a ledger an older finch opened re-derives every cached balance;
+    /// a dinar one keeps its fils.
+    func test_the_rederive_keeps_a_dinar_balance_to_the_fils() throws {
+        let q = try db()
+        try purchase(q, "dinar", "dinar-1", -0.125)
+        try q.write { try $0.execute(sql: "UPDATE accounts SET current_balance = 0 WHERE id = 'dinar-1'") }
+        try q.writeWithoutTransaction { try ContractDump.rederive($0, now: "2026-06-01T00:00:00Z") }
+        XCTAssertEqual(try balance(q, "dinar-1"), -0.125)
+        XCTAssertEqual(try Audit.run(on: q).map(\.detail), [])
+    }
+
     // MARK: what the screens read — selectors over dinar figures keep the fils
 
     func test_reconcileState_a_dinar_account_one_fils_off_is_not_balanced_and_says_so_in_fils() {

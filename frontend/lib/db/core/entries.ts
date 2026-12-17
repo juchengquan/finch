@@ -15,7 +15,7 @@ import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
 import { roundToMinorUnits } from '@/lib/round';
-import { halfMinorUnit, minorUnits } from '@/lib/currency';
+import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
 
 
 export type EntryKind = 'opening' | 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund';
@@ -914,6 +914,12 @@ export interface DbAudit {
  *  derived check is on by default. Pass `checkBalances: false` only when
  *  intentionally exercising the cache (e.g. a fixture that deliberately
  *  seeds drift to verify detection). */
+/** The balance-drift check derives and compares each balance at the precision
+ *  the cache keeps it (`recomputeAccountFromPostings`): 3 decimals for a
+ *  3-decimal currency, 2 otherwise (#926). At cents, a correct dinar balance
+ *  ending in 5 fils read a cent off. */
+const BALANCE_DIGITS = balanceDigitsSql('a.currency');
+
 export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBalances?: boolean } = {}): Promise<AuditProblem[]> {
   const checkBalances = opts.checkBalances ?? true;
   const problems: AuditProblem[] = [];
@@ -1010,9 +1016,10 @@ export async function auditLedger(exec: Exec, ledgerId?: string, opts: { checkBa
       `SELECT * FROM (
          SELECT a.id, a.current_balance AS cached, ROUND(COALESCE((
                   SELECT SUM(p.amount) FROM postings p JOIN entries e ON e.id = p.entry_id
-                   WHERE p.account_id = a.id AND e.status = 'confirmed'), 0), 2) AS derived
+                   WHERE p.account_id = a.id AND e.status = 'confirmed'), 0), ${BALANCE_DIGITS}) AS derived,
+                ${BALANCE_DIGITS} AS digits
            FROM accounts a ${ledgerId ? 'WHERE a.ledger_id = ?' : ''}
-       ) WHERE ROUND(cached - derived, 2) != 0`, bind)) {
+       ) WHERE ROUND(cached - derived, digits) != 0`, bind)) {
       problems.push({ code: 'balance-drift', detail: `account ${r.id}: cached ${r.cached} vs derived ${r.derived}` });
     }
   }

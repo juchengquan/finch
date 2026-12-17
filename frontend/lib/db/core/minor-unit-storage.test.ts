@@ -9,7 +9,7 @@ import { freshDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
 import { listTransactions } from '@/lib/db/queries/transactions';
 import { listAccounts } from '@/lib/db/queries/accounts';
-import { postOpening } from '@/lib/db/core/entries';
+import { auditLedger, postOpening } from '@/lib/db/core/entries';
 import { reconcileState } from '@/lib/reconcile';
 import { accountForecast, investmentAccountTotal, monthlySpending } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -293,6 +293,27 @@ test('a dinar ledger\'s category spend keeps the fils (web query)', async () => 
   await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: 'A' });
   await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: 'B' });
   expect((await categorySpend(exec, 'dinar'))['dinar-food']).toBe(2.468);
+});
+
+// --- the audit agrees with a balance kept to the fils ---
+
+test('the audit finds nothing wrong with dinar balances ending in a half cent', async () => {
+  // -0.125 and -15.955 are exact in fils; rounded to cents they are a cent off
+  // (-0.13, -15.96), which the balance-drift check used to report.
+  const exec = await db();
+  await purchase(exec, 'dinar', 'dinar-1', -0.125);
+  await purchase(exec, 'dinar', 'dinar-2', -15.955);
+  expect(await balance(exec, 'dinar-1')).toBe(-0.125);
+  expect(await balance(exec, 'dinar-2')).toBe(-15.955);
+  expect(await auditLedger(exec)).toEqual([]);
+  expect(await auditLedger(exec, 'dinar')).toEqual([]);
+});
+
+test('the audit still reports a dinar balance one fils off', async () => {
+  const exec = await db();
+  await purchase(exec, 'dinar', 'dinar-1', -0.125);
+  await exec("UPDATE accounts SET current_balance = -0.126 WHERE id = 'dinar-1'");
+  expect((await auditLedger(exec, 'dinar')).map((p) => p.detail)).toEqual(['account dinar-1: cached -0.126 vs derived -0.125']);
 });
 
 // --- what the screens read: selectors over dinar figures keep the fils ---

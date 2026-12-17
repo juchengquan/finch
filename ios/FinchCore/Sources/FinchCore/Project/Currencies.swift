@@ -39,6 +39,22 @@ public enum Currencies {
     /// Mirror of the web's `FINEST_MINOR_UNITS` (frontend/lib/currency.ts).
     public static let finestMinorUnits = max(2, minorUnitExceptions.values.max() ?? 2)
 
+    /// SQL for the digits an account's cached balance is kept to, given the SQL
+    /// `column` holding its currency: the currency's minor units, never fewer than
+    /// 2 (#926). `CASE WHEN c IN ('BHD',…) THEN 3 ELSE 2 END`, built from the
+    /// table above, so the audit and the re-derive compare and store a balance at
+    /// exactly the precision `recomputeAccountFromPostings` keeps it. Mirror of the
+    /// web's `balanceDigitsSql` (frontend/lib/currency.ts); both build the same text.
+    public static func balanceDigitsSQL(_ column: String) -> String {
+        var byDigits: [Int: [String]] = [:]
+        for (code, digits) in minorUnitExceptions where digits > 2 { byDigits[digits, default: []].append(code) }
+        if byDigits.isEmpty { return "2" }
+        let whens = byDigits.keys.sorted().map { digits in
+            "WHEN \(column) IN (\(byDigits[digits]!.sorted().map { "'\($0)'" }.joined(separator: ","))) THEN \(digits)"
+        }
+        return "CASE \(whens.joined(separator: " ")) ELSE 2 END"
+    }
+
     /// Round an amount to its currency's own precision — ISO 4217 minor units
     /// (0 for JPY, 2 for USD, 3 for BHD) — half away from zero (#926). The rule
     /// for every amount the engine STORES, in the currency the amount is in: an
