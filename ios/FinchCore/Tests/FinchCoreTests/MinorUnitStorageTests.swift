@@ -244,4 +244,26 @@ final class MinorUnitStorageTests: XCTestCase {
         XCTAssertEqual(yen["amount"] as Double, -10.01)
         XCTAssertEqual(yen["amount_base"] as Double, -1494)
     }
+
+    // MARK: what the screens read — selectors over dinar figures keep the fils
+
+    func test_reconcileState_a_dinar_account_one_fils_off_is_not_balanced_and_says_so_in_fils() {
+        let s = Selectors.reconcileState(AccountRow(id: "a", balance: -1.234, currency: "BHD"), [], -1.235)
+        XCTAssertEqual(s.clearedBalance, -1.234)
+        XCTAssertEqual(s.difference, -0.001)
+        XCTAssertFalse(s.balanced)
+    }
+
+    func test_monthlySpending_two_1_234_dinar_purchases_make_2_468() {
+        let tx = { (id: String) in Tx(id: id, merchant: "m", category: "food", amount: -1.234, account: "a",
+                                     date: "2026-05-01", pending: false, ledgerId: "dinar") }
+        XCTAssertEqual(Selectors.monthlySpending([tx("1"), tx("2")], "dinar", "2026-05", 1).first?.v, 2.468)
+    }
+
+    func test_accountForecast_and_investmentAccountTotal_keep_a_dinar_balance_to_the_fils() {
+        let a = AccountRow(id: "a", balance: -1.234, ledgerId: "dinar", currency: "BHD")
+        let f = Selectors.accountForecast(a, [], "2026-06-01", 3)
+        XCTAssertEqual([f.startingBalance, f.endingBalance, f.trough.balance], [-1.234, -1.234, -1.234])
+        XCTAssertEqual(Selectors.investmentAccountTotal(AccountRow(id: "a", balance: -1.234, currency: "BHD", type: "investment"), []), -1.234)
+    }
 }

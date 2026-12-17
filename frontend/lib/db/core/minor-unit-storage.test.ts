@@ -10,6 +10,10 @@ import type { Exec } from '@/lib/db/core/repo';
 import { listTransactions } from '@/lib/db/queries/transactions';
 import { listAccounts } from '@/lib/db/queries/accounts';
 import { postOpening } from '@/lib/db/core/entries';
+import { reconcileState } from '@/lib/reconcile';
+import { accountForecast, investmentAccountTotal, monthlySpending } from '@/lib/select';
+import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { Tx } from '@/lib/store';
 
 const N = "datetime('now')";
 
@@ -190,4 +194,31 @@ test('a transfer into a dinar ledger converts to fils', async () => {
   const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer'");
   const rows = await legs(exec, String(t.id));
   expect(rows.map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [3.774, 3.774]]);
+});
+
+// --- what the screens read: selectors over dinar figures keep the fils ---
+
+const dinarAccount = (over: Partial<AccountRow> = {}): AccountRow => ({
+  id: 'a', ledgerId: 'dinar', name: 'A', type: 'cash', currency: 'BHD', balance: -1.234, openingBalance: -1.234,
+  openingBalanceBase: -1.234, groupId: null, groupName: null, includeInNetWorth: 1, isActive: true,
+  color: null, sortOrder: 0, lastReconciledAt: null, lastReconciledBalance: null, archivedAt: null, ...over,
+});
+
+test('reconcileState: a dinar account one fils off its statement is not balanced, and says so in fils', () => {
+  const s = reconcileState(dinarAccount(), [], -1.235);
+  expect(s.clearedBalance).toBe(-1.234);
+  expect(s.statementBalance).toBe(-1.235);
+  expect(s.difference).toBe(-0.001);
+  expect(s.balanced).toBe(false);
+});
+
+test('monthlySpending: two 1.234-dinar purchases make 2.468', () => {
+  const tx = (id: string): Tx => ({ id, merchant: 'm', category: 'food', amount: -1.234, account: 'a', date: '2026-05-01', pending: false, ledgerId: 'dinar' });
+  expect(monthlySpending([tx('1'), tx('2')], 'dinar', '2026-05', 1)[0].v).toBe(2.468);
+});
+
+test('accountForecast and investmentAccountTotal keep a dinar balance to the fils', () => {
+  const f = accountForecast(dinarAccount(), [], '2026-06-01', 3);
+  expect([f.startingBalance, f.endingBalance, f.trough.balance]).toEqual([-1.234, -1.234, -1.234]);
+  expect(investmentAccountTotal(dinarAccount({ type: 'investment' }), [])).toBe(-1.234);
 });
