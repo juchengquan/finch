@@ -212,8 +212,10 @@ final class GridSeedTests: XCTestCase {
         XCTAssertEqual(back.currency, "JPY")
         XCTAssertEqual(amount(back, "a1|c1"), 300, "what the user typed still stands")
         XCTAssertEqual(amount(back, "a1|c2"), 200)
-        XCTAssertEqual(amount(back, "a2|c1"), 250, "¥501 left, in whole yen — not 250.50")
-        XCTAssertEqual(amount(back, "a2|c2"), 251, "the last cell takes the remainder")
+        // ¥501 left over two cells: the share is 250.5, rounded half away from
+        // zero to ¥251, and the last cell takes the remainder — not 250.50 each.
+        XCTAssertEqual(amount(back, "a2|c1"), 251)
+        XCTAssertEqual(amount(back, "a2|c2"), 250, "the last cell takes the remainder")
         XCTAssertTrue(PurchaseFlow.isBalanced(back))
     }
 
