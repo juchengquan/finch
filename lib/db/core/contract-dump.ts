@@ -114,9 +114,14 @@ export const sha256 = (s: string): string => createHash('sha256').update(s).dige
  * One transaction.
  */
 export const REDERIVE_SQL: readonly string[] = [
+  // To the precision the cache keeps: 3 decimals for a 3-decimal currency, 2
+  // otherwise (#926), so a recovered dinar balance keeps its fils. Written out,
+  // not interpolated: FinchCore's ContractDumpTests compares this source text with
+  // its own, splitting on backticks (so none in these comments). contract-dump.test.ts
+  // pins it to balanceDigitsSql.
   `UPDATE accounts SET current_balance = ROUND(COALESCE((
      SELECT SUM(p.amount) FROM postings p JOIN entries e ON e.id = p.entry_id
-      WHERE p.account_id = accounts.id AND e.status = 'confirmed'), 0), 2)`,
+      WHERE p.account_id = accounts.id AND e.status = 'confirmed'), 0), CASE WHEN accounts.currency IN ('BHD','IQD','JOD','KWD','LYD','OMR','TND') THEN 3 ELSE 2 END)`,
   `DELETE FROM entries_fts`,
   `INSERT INTO entries_fts (id, description, notes)
      SELECT id, COALESCE(description, ''), COALESCE(notes, '') FROM entries`,

@@ -45,7 +45,8 @@ import { useRowLinkLabel } from '@/components/use-row-link';
 import { txnDetailText } from '@/lib/txn-detail-text';
 import { txnDetailActions } from '@/lib/txn-detail-actions';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
-import { r2 } from '@/lib/round';
+import { r2, roundToMinorUnits } from '@/lib/round';
+import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { localToday } from '@/lib/local-today';
 
 interface SplitRow {
@@ -60,20 +61,24 @@ const nextKey = (() => {
   return () => `r-${++k}`;
 })();
 
+/** The split rows show the transaction currency's own digits (#926): a dinar
+ *  row at two decimals read 1.23 for 1.234. */
 function rowsFromTx(tx: Tx, fallbackCategoryId: string): SplitRow[] {
+  const currency = tx.currency ?? '';
+  const digits = minorUnits(currency);
   if (tx.splits?.length) {
     return tx.splits.map((s) => ({
       key: s.id,
       categoryId: s.categoryId ?? fallbackCategoryId,
-      amount: String(Math.abs(s.amount).toFixed(2)),
+      amount: String(Math.abs(s.amount).toFixed(digits)),
       description: s.description ?? '',
     }));
   }
   const targetAbs = Math.abs(tx.nativeAmount ?? tx.amount);
-  const half = r2(targetAbs / 2);
+  const half = roundToMinorUnits(targetAbs / 2, currency);
   return [
-    { key: nextKey(), categoryId: tx.category ?? fallbackCategoryId, amount: half.toFixed(2), description: '' },
-    { key: nextKey(), categoryId: fallbackCategoryId, amount: r2(targetAbs - half).toFixed(2), description: '' },
+    { key: nextKey(), categoryId: tx.category ?? fallbackCategoryId, amount: half.toFixed(digits), description: '' },
+    { key: nextKey(), categoryId: fallbackCategoryId, amount: roundToMinorUnits(targetAbs - half, currency).toFixed(digits), description: '' },
   ];
 }
 
@@ -99,27 +104,28 @@ function SplitEditorBody({
   const targetAbs = useMemo(() => Math.abs(tx.nativeAmount ?? tx.amount), [tx]);
   const sign = (tx.nativeAmount ?? tx.amount) < 0 ? -1 : 1;
   const currency = tx.currency ?? '';
+  const digits = minorUnits(currency);
   const [rows, setRows] = useState<SplitRow[]>(() => rowsFromTx(tx, fallbackCategoryId));
 
   const update = (key: string, patch: Partial<SplitRow>) =>
     setRows((rs) => rs.map((r) => (r.key === key ? { ...r, ...patch } : r)));
   const remove = (key: string) => setRows((rs) => rs.filter((r) => r.key !== key));
-  const add = () => setRows((rs) => [...rs, { key: nextKey(), categoryId: fallbackCategoryId, amount: '0.00', description: '' }]);
+  const add = () => setRows((rs) => [...rs, { key: nextKey(), categoryId: fallbackCategoryId, amount: (0).toFixed(digits), description: '' }]);
   const balanceLast = () => {
     setRows((rs) => {
       if (rs.length === 0) return rs;
       const headSum = rs.slice(0, -1).reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
-      const rem = r2(targetAbs - headSum);
+      const rem = roundToMinorUnits(targetAbs - headSum, currency);
       const last = rs[rs.length - 1];
-      return [...rs.slice(0, -1), { ...last, amount: rem.toFixed(2) }];
+      return [...rs.slice(0, -1), { ...last, amount: rem.toFixed(digits) }];
     });
   };
 
   const parsedSum = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
-  const diff = r2(targetAbs - parsedSum);
+  const diff = roundToMinorUnits(targetAbs - parsedSum, currency);
   const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0) || !r.categoryId);
   const tooFew = rows.length < 2;
-  const sumOff = Math.abs(diff) > 0.005;
+  const sumOff = Math.abs(diff) > halfMinorUnit(currency);
   const canSave = !tooFew && !invalidRow && !sumOff;
 
   const save = () => {
@@ -274,10 +280,10 @@ function RefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
   // server re-derives + locks the real rate for the refund's own date on sync.
   const rate = nativeMag ? baseMag / nativeMag : 1;
   const currency = tx.currency ?? '';
-  const [amount, setAmount] = useState(nativeMag.toFixed(2));
+  const [amount, setAmount] = useState(nativeMag.toFixed(minorUnits(currency)));
   const value = parseFloat(amount);
   const valid = value > 0;
-  const over = value > nativeMag + 0.005;
+  const over = value > nativeMag + halfMinorUnit(currency);
 
   const submit = () => {
     if (!valid) {

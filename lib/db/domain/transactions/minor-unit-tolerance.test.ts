@@ -120,25 +120,28 @@ test('dinar accounts split: off by 0.002 is refused, and the message shows all t
   expect(e?.params).toEqual({ total: '-10.002', amount: '-10.000' });
 });
 
-test('dinar accounts split paid in dollars: a cent of conversion rounding is still accepted', async () => {
-  // Each converted share is rounded to the cent (the engine's r2), so the shares
-  // and the stated total can disagree by a cent while both are right:
-  // $10.00 → 3.77 BHD and $19.01 → 7.17 BHD make 10.94, but $29.01 → 10.95.
-  // Half a fils per figure would refuse it; a converted figure keeps the cent.
+test('dinar accounts split paid in dollars: conversion rounding is still accepted', async () => {
+  // Each converted figure is rounded to the fils (#926), so the shares and the
+  // stated total can disagree by a fils while both are right: $10.00 → 3.774 BHD
+  // and $19.01 → 7.174 BHD make 10.948, but $29.01 → 10.947. Each figure is at
+  // most half a fils out, so half a fils per figure accepts it.
   const exec = await db();
   await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'BHD', rate: 2.65 });
   const e = await errorOf(tender(exec, 'dinar', -29.01, 'USD', [['dinar-usd1', -10], ['dinar-usd2', -19.01]]));
   expect(e).toBeNull();
 });
 
-test('dinar accounts split with a dollar total: the converted total alone keeps the cent', async () => {
+test('dinar accounts split with a dollar total: the converted total is held to the fils', async () => {
   // Both shares are dinar (not converted); only the stated $29.01 is, and it
-  // rounds to 10.95 BHD on conversion. The shares make 10.945, half a cent off:
-  // inside the cent floor (0.005 × 3), far outside half a fils × 3.
+  // converts to 10.947 BHD (#926; it used to round to 10.95, and a converted
+  // figure kept a half-cent allowance, #758's decision 1). Shares of 10.945 are
+  // two fils off, past half a fils × 3, and refused; shares of 10.947 pass.
   const exec = await db();
   await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'BHD', rate: 2.65 });
   const e = await errorOf(tender(exec, 'dinar', -29.01, 'USD', [['dinar-1', -3.77], ['dinar-2', -7.175]]));
-  expect(e).toBeNull();
+  expect(e?.code).toBe('error.split.accountsMismatch');
+  expect(e?.params).toEqual({ total: '-10.945', amount: '-10.947' });
+  expect(await errorOf(tender(exec, 'dinar', -29.01, 'USD', [['dinar-1', -3.772], ['dinar-2', -7.175]]))).toBeNull();
 });
 
 test('yen accounts split: a message figure on a half yen rounds away from zero', async () => {

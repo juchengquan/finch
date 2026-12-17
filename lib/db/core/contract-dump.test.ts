@@ -5,7 +5,8 @@
 // ContractDumpTests).
 import { describe, expect, test } from 'bun:test';
 import { openDb, allOnce } from './driver';
-import { contractDump, rederive } from './contract-dump';
+import { contractDump, rederive, REDERIVE_SQL } from './contract-dump';
+import { balanceDigitsSql } from '../../currency';
 import { dumpVector } from './contract-eras';
 import { hexUtf8 } from './contract-sql';
 import { CONTRACT_SCHEMA_DDL } from './contract.generated';
@@ -79,4 +80,10 @@ describe('the contract dump', () => {
       db.close();
     }
   });
+});
+
+test('the re-derive keeps each balance to the digits the cache does (#926)', () => {
+  // Written out in REDERIVE_SQL (FinchCore compares its source text); this pins
+  // the text to the minor-units table.
+  expect(REDERIVE_SQL[0]).toContain(`, 0), ${balanceDigitsSql('accounts.currency')})`);
 });

@@ -590,7 +590,8 @@ const SEED_SQL: string[] = [
   // A yen ledger (0 decimals) and a dinar ledger (3), for the minor-unit
   // tolerances (#758). Their system categories are seeded for the same reason
   // as personal's: minted ones would carry random ids.
-  ...minorUnitLedgerSeed('yen', 'JPY', 'y', [['y1', 'JPY'], ['y2', 'JPY']]),
+  // yu1 (a dollar card in the yen ledger) is for the minor-unit storage steps (#926).
+  ...minorUnitLedgerSeed('yen', 'JPY', 'y', [['y1', 'JPY'], ['y2', 'JPY'], ['yu1', 'USD']]),
   ...minorUnitLedgerSeed('dinar', 'BHD', 'd', [['d1', 'BHD'], ['d2', 'BHD'], ['du1', 'USD'], ['du2', 'USD']]),
 ];
 
@@ -823,7 +824,9 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   // FLIPS: an accounts split 0.4 off is accepted (a flat 0.005 refused it).
   { action: 'addTransaction', args: { ledgerId: 'yen', accounts: [{ accountId: 'y1', amount: -600 }, { accountId: 'y2', amount: -400.4 }], currency: 'JPY', amount: -1000, merchant: 'Izakaya', categoryId: 'y-fun', date: '2026-06-02', skipRules: true } },
   // Setup, then FLIPS: a sub-yen cleared balance reconciled to a whole-yen
-  // statement posts no adjustment (a flat 0.005 posted one of 0.30).
+  // statement posts no adjustment (a flat 0.005 posted one of 0.30). Since #926
+  // the -1000.3 is stored as -1000, so no sub-yen remainder reaches the check;
+  // the step now pins that whole-yen storage.
   { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'y2', amount: -1000.3, merchant: 'Konbini', categoryId: 'y-food', date: '2026-06-03', skipRules: true, cleared: true } },
   { action: 'reconcileAccount', args: { accountId: 'y2', statementBalance: -1000, statementDate: '2026-06-30', postAdjustment: true } },
   // Dinar ledger: half a fils per figure.
@@ -837,15 +840,42 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -6.002 }, { accountId: 'd2', amount: -4 }], currency: 'BHD', amount: -10, merchant: 'Bazaar', categoryId: 'd-fun', date: '2026-06-02', skipRules: true }, expectError: 'error.split.accountsMismatch' },
   // Setup: a dinar rate, for the converted figures below.
   { action: 'setExchangeRate', args: { date: '2026-06-01', currency: 'BHD', rate: 2.65 } },
-  // BOTH: dollar shares in the dinar ledger. Each is rounded to the cent on
-  // conversion ($10.00 → 3.77, $19.01 → 7.17 = 10.94; $29.01 → 10.95), so a
-  // converted figure keeps the cent — accepted, as under the old rule; half a
-  // fils per figure would refuse it.
+  // BOTH: dollar shares in the dinar ledger. Each is rounded to the fils on
+  // conversion since #926 ($10.00 → 3.774, $19.01 → 7.174 = 10.948; $29.01 →
+  // 10.947): at most half a fils out per figure, so accepted. (Before #926 they
+  // were rounded to the cent and a converted figure kept a half-cent allowance.)
   { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'du1', amount: -10 }, { accountId: 'du2', amount: -19.01 }], currency: 'USD', amount: -29.01, merchant: 'Duty free', categoryId: 'd-fun', date: '2026-06-03', skipRules: true } },
-  // BOTH: dinar shares with a dollar total. Only the stated $29.01 is converted
-  // (→ 10.95); the shares make 10.945, half a cent off. The converted total alone
-  // earns the cent — accepted, as under the old rule; half a fils would refuse it.
-  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -3.77 }, { accountId: 'd2', amount: -7.175 }], currency: 'USD', amount: -29.01, merchant: 'Gold souq', categoryId: 'd-fun', date: '2026-06-04', skipRules: true } },
+  // Dinar shares with a dollar total. Only the stated $29.01 is converted, to
+  // 10.947 since #926. Shares of 10.945 are two fils off and refused (#758's
+  // half-cent allowance for a converted figure accepted them); shares of 10.947
+  // are accepted.
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -3.77 }, { accountId: 'd2', amount: -7.175 }], currency: 'USD', amount: -29.01, merchant: 'Gold souq', categoryId: 'd-fun', date: '2026-06-04', skipRules: true }, expectError: 'error.split.accountsMismatch' },
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accounts: [{ accountId: 'd1', amount: -3.772 }, { accountId: 'd2', amount: -7.175 }], currency: 'USD', amount: -29.01, merchant: 'Gold souq', categoryId: 'd-fun', date: '2026-06-04', skipRules: true } },
+
+  // --- Minor-unit storage (#926): every amount is stored to its own currency's
+  // precision, so 3-decimal and 0-decimal amounts are compared as stored. The
+  // USD steps above are the "dollars unchanged" check: their figures are
+  // exactly what they were before #926.
+  // A 1.234-dinar purchase, stored as 1.234 (it was 1.23), three times: the
+  // account balance is -3.702 (a balance kept to the cent drifted to -3.69).
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'd2', amount: -1.234, merchant: 'Bakery', categoryId: 'd-food', date: '2026-06-05', skipRules: true } },
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'd2', amount: -1.234, merchant: 'Bakery 2', categoryId: 'd-food', date: '2026-06-05', skipRules: true } },
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'd2', amount: -1.234, merchant: 'Bakery 3', categoryId: 'd-food', date: '2026-06-05', skipRules: true, cleared: true } },
+  // A fils split of the last purchase.
+  { action: 'setTransactionSplits', args: { id: '$lastAccountPosting', splits: [{ categoryId: 'd-food', amount: -0.611 }, { categoryId: 'd-fun', amount: -0.623 }] } },
+  // A dollar purchase in the dinar ledger: $10.01 → 3.777 BHD (was 3.78).
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'du1', amount: -10.01, merchant: 'Airport', categoryId: 'd-fun', date: '2026-06-06', skipRules: true } },
+  // A dinar transfer, then rescaled from one side: 2.468 on both legs, no fx leg
+  // (the to-leg used to be rescaled to 2.47).
+  { action: 'createTransfer', args: { fromAccountId: 'd1', toAccountId: 'd2', fromAmount: 1.234, date: '2026-06-07' } },
+  { action: 'updateTransfer', args: { id: '$lastAccountPosting', patch: { fromAmount: 2.468 } } },
+  // A one-fils reconcile adjustment, and a balance adjustment to a fils target.
+  { action: 'reconcileAccount', args: { accountId: 'd2', statementBalance: -3.703, statementDate: '2026-06-30', postAdjustment: true } },
+  { action: 'adjustAccountBalance', args: { accountId: 'd1', targetBalance: -5.555, date: '2026-06-30' } },
+  // A dollar purchase in the yen ledger: $10.01 at 149.2537 yen is ¥1,494 (was
+  // ¥1,494.03).
+  { action: 'setExchangeRate', args: { date: '2026-06-01', currency: 'JPY', rate: 0.0067 } },
+  { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'yu1', amount: -10.01, merchant: 'Vending', categoryId: 'y-food', date: '2026-06-06', skipRules: true } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the
