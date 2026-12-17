@@ -55,12 +55,25 @@ public enum Transfers {
             if hasFrom { newFromNative = abs(patch["fromAmount"]?.asDouble ?? 0) }
             if hasTo { newToNative = abs(patch["toAmount"]?.asDouble ?? 0) }
             if !(newFromNative > 0) || !(newToNative > 0) { throw I18nError("error.transfer.amountGt0", [:], "Transfer amount must be greater than 0") }
-            // Each side to its own currency's precision (#926).
-            if hasFrom && !hasTo { newToNative = Currencies.roundToMinorUnits(oldTo * (oldFrom > 0 ? newFromNative / oldFrom : 1), for: toCurrency) }
-            else if hasTo && !hasFrom { newFromNative = Currencies.roundToMinorUnits(oldFrom * (oldTo > 0 ? newToNative / oldTo : 1), for: fromCurrency) }
-            else if sameCurrency && abs(newFromNative - newToNative) > 0.005 {
-                throw I18nError("error.transfer.sameCurrencyMismatch", [:], "Same-currency transfer amounts must match")
+            if sameCurrency {
+                // A same-currency transfer moves ONE amount, as stored (#928). Both
+                // sides given: they must be the same once rounded (10.004 and
+                // 10.006 would be 10.00 and 10.01). One side given: the other is
+                // that amount, not a ratio-scaled copy, which could round a minor
+                // unit away (3.00 → 0.105 scales to 0.10499999999999998: 0.10
+                // against 0.11). Both sides take the rounded figure, so their base
+                // amounts scale identically and no fx leg appears between two
+                // accounts that cannot have one.
+                if hasFrom && hasTo && !Currencies.sameStoredAmount(newFromNative, newToNative, for: fromCurrency) {
+                    throw I18nError("error.transfer.sameCurrencyMismatch", [:], "Same-currency transfer amounts must match")
+                }
+                let amount = Currencies.roundToMinorUnits(hasFrom ? newFromNative : newToNative, for: fromCurrency)
+                newFromNative = amount
+                newToNative = amount
             }
+            // Each side to its own currency's precision (#926).
+            else if hasFrom && !hasTo { newToNative = Currencies.roundToMinorUnits(oldTo * (oldFrom > 0 ? newFromNative / oldFrom : 1), for: toCurrency) }
+            else if hasTo && !hasFrom { newFromNative = Currencies.roundToMinorUnits(oldFrom * (oldTo > 0 ? newToNative / oldTo : 1), for: fromCurrency) }
         }
         let oldFromBase = abs(fromLeg["amount_base"] as Double), oldToBase = abs(toLeg["amount_base"] as Double)
         let oldFrom2 = abs(fromLeg["amount"] as Double), oldTo2 = abs(toLeg["amount"] as Double)

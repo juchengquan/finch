@@ -487,8 +487,11 @@ public enum Entries {
             // Two accounts in the SAME currency must agree. Otherwise
             // `appendResidue` force-balances the difference into the FX equity
             // leg, disguising a typo as an exchange-rate difference between two
-            // accounts that cannot have one.
-            if acct[0].currency == acct[1].currency, abs(r2(acct[0].amount + acct[1].amount)) > 0.005 {
+            // accounts that cannot have one. To the currency's minor unit, as
+            // stored (#928): the legs are already rounded (`resolveLegs`), and a
+            // sum taken at the cent let a dinar 1.234 / 1.230 through.
+            if acct[0].currency == acct[1].currency,
+               !Currencies.sameStoredAmount(acct[0].amount, -acct[1].amount, for: acct[0].currency) {
                 throw I18nError("error.transfer.sameCurrencyMismatch", [:],
                                 "Same-currency transfer amounts must match")
             }
@@ -866,13 +869,23 @@ public enum Entries {
         }
         let lid = ledgerId ?? (from["ledger_id"] as String)
         let fromCcy: String = from["currency"], toCcy: String = to["currency"]
+        let typedTo = toAmount.map(abs)
+        if let typedTo, !(typedTo > 0) { throw I18nError("error.transfer.receivedGt0", [:], "Received amount must be greater than 0") }
+        var outAmt = fromAmt
         let toAmt: Double
-        if let ta = toAmount {
-            toAmt = abs(ta)
-            if !(toAmt > 0) { throw I18nError("error.transfer.receivedGt0", [:], "Received amount must be greater than 0") }
-            if fromCcy == toCcy && abs(toAmt - fromAmt) > 0.005 {
+        if fromCcy == toCcy {
+            // Compared as stored (#928): 10.004 and 10.006 would be 10.00 and 10.01.
+            if let typedTo, !Currencies.sameStoredAmount(fromAmt, typedTo, for: fromCcy) {
                 throw I18nError("error.transfer.sameCurrencyMismatch", [:], "Same-currency transfer amounts must match")
             }
+            // A same-currency transfer moves ONE amount, as stored: both legs take
+            // the rounded figure, so they are valued alike and no fx leg appears
+            // between two accounts that cannot have one (10.00 / 10.004 in dollar
+            // accounts of a dinar ledger valued the sides 3.774 and 3.775).
+            outAmt = Currencies.roundToMinorUnits(fromAmt, for: fromCcy)
+            toAmt = outAmt
+        } else if let typedTo {
+            toAmt = typedTo
         } else {
             toAmt = try convertToBase(db, fromAmt, fromCcy, toCcy, date).amountBase
         }
@@ -880,7 +893,7 @@ public enum Entries {
         let eid = try postEntry(db, NewEntry(
             id: id, ledgerId: lid, date: date, time: time, description: "Transfer", kind: .transfer,
             status: status,
-            legs: [.account(AccountLeg(accountId: fromAccountId, amount: -fromAmt, memo: "Transfer to \(toName)")),
+            legs: [.account(AccountLeg(accountId: fromAccountId, amount: -outAmt, memo: "Transfer to \(toName)")),
                    .account(AccountLeg(accountId: toAccountId, amount: toAmt, memo: "Transfer from \(fromName)"))],
             notes: note, sourceTemplateId: sourceTemplateId, occurrenceDate: occurrenceDate,
             timestamp: timestamp, skipRules: true))
