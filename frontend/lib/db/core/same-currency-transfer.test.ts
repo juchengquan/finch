@@ -1,0 +1,206 @@
+// A same-currency transfer's two sides are compared as they will be stored (#928):
+// each rounded to its currency's minor units (#926) first, then they must be
+// equal. They used to be compared as typed, within a flat 0.005, so 10.004 out
+// and 10.006 in passed and were saved as 10.00 and 10.01; and a dinar 1.234 out,
+// 1.230 in passed and was saved with a 0.004 fx leg.
+// Mirrored in FinchCore's SameCurrencyTransferTests.
+import { test, expect } from 'bun:test';
+import { applyMutation } from '@/lib/db/mutate';
+import { freshDb } from '@/lib/db/core/test-utils';
+import type { Exec } from '@/lib/db/core/repo';
+import { postEntry, postTransfer, rebuildEntry } from '@/lib/db/core/entries';
+
+const N = "datetime('now')";
+
+/** A dollar ledger and a dinar ledger, two accounts each in its own currency. */
+async function db(): Promise<Exec> {
+  const { exec } = await freshDb();
+  for (const [id, ccy] of [['usd', 'USD'], ['dinar', 'BHD']]) {
+    await exec(`INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES (?,?,?,?,${N},${N})`,
+      [id, id, ccy, id === 'usd' ? 1 : 0]);
+    for (const n of [1, 2]) {
+      await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+                  VALUES (?,?,?,'cash',?,0,0,1,1,${N},${N})`, [`${id}-${n}`, id, `${id}-${n}`, ccy]);
+    }
+  }
+  return exec;
+}
+
+const transfer = (exec: Exec, ledger: string, fromAmount: number, toAmount?: number) =>
+  applyMutation(exec, 'createTransfer', {
+    fromAccountId: `${ledger}-1`, toAccountId: `${ledger}-2`, fromAmount, toAmount, date: '2026-05-01',
+  });
+
+const errorCode = (p: Promise<unknown>) => p.then(() => null, (e) => (e as { code?: string }).code ?? String(e));
+
+/** The last transfer's id and its two account legs' stored amounts, out then in. */
+async function lastTransfer(exec: Exec) {
+  const [t] = await exec("SELECT id FROM entries WHERE kind = 'transfer' ORDER BY rowid DESC LIMIT 1");
+  const rows = await exec('SELECT amount FROM postings WHERE entry_id = ? AND account_id IS NOT NULL ORDER BY sort_order', [t.id]);
+  return { id: String(t.id), amounts: rows.map((r) => Number(r.amount)) };
+}
+
+/** Every same-currency transfer whose stored account legs are not equal and opposite. */
+const unequalTransfers = (exec: Exec) => exec(`
+  SELECT e.id FROM entries e
+  JOIN postings a ON a.entry_id = e.id AND a.account_id IS NOT NULL
+  JOIN postings b ON b.entry_id = e.id AND b.account_id IS NOT NULL AND b.sort_order > a.sort_order
+  WHERE e.kind = 'transfer' AND a.currency = b.currency AND a.amount + b.amount <> 0`);
+
+const transferCount = async (exec: Exec) =>
+  Number((await exec("SELECT COUNT(*) AS n FROM entries WHERE kind = 'transfer'"))[0].n);
+
+// --- create ---
+
+test('a dollar transfer of 10.004 out and 10.006 in is refused: it would be saved as 10.00 and 10.01', async () => {
+  const exec = await db();
+  expect(await errorCode(transfer(exec, 'usd', 10.004, 10.006))).toBe('error.transfer.sameCurrencyMismatch');
+  expect(await transferCount(exec)).toBe(0);
+});
+
+test('postTransfer itself refuses 10.004 / 10.006, not only the mutation handler', async () => {
+  const exec = await db();
+  await expect(postTransfer(exec, {
+    fromAccountId: 'usd-1', toAccountId: 'usd-2', fromAmount: 10.004, toAmount: 10.006, date: '2026-05-01',
+  })).rejects.toThrow('Same-currency transfer amounts must match');
+  expect(await transferCount(exec)).toBe(0);
+});
+
+test('a dollar transfer of 10.00 / 10.00 still works', async () => {
+  const exec = await db();
+  await transfer(exec, 'usd', 10, 10);
+  expect((await lastTransfer(exec)).amounts).toEqual([-10, 10]);
+});
+
+test('10.00 out and 10.004 in round to the same cents, so it is accepted and stored equal', async () => {
+  const exec = await db();
+  await transfer(exec, 'usd', 10, 10.004);
+  expect((await lastTransfer(exec)).amounts).toEqual([-10, 10]);
+});
+
+test('a dinar transfer of 1.234 out and 1.230 in is refused (it was saved with a 0.004 fx leg)', async () => {
+  const exec = await db();
+  expect(await errorCode(transfer(exec, 'dinar', 1.234, 1.23))).toBe('error.transfer.sameCurrencyMismatch');
+  expect(await transferCount(exec)).toBe(0);
+});
+
+test('a dinar transfer of 1.234 / 1.234 works, with no fx leg', async () => {
+  const exec = await db();
+  await transfer(exec, 'dinar', 1.234, 1.234);
+  const t = await lastTransfer(exec);
+  expect(t.amounts).toEqual([-1.234, 1.234]);
+  const [n] = await exec('SELECT COUNT(*) AS n FROM postings WHERE entry_id = ?', [t.id]);
+  expect(Number(n.n)).toBe(2);
+});
+
+// --- update ---
+
+test('editing both sides of a dollar transfer to 10.004 / 10.006 is refused', async () => {
+  const exec = await db();
+  await transfer(exec, 'usd', 5);
+  const { id } = await lastTransfer(exec);
+  expect(await errorCode(applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 10.004, toAmount: 10.006 } })))
+    .toBe('error.transfer.sameCurrencyMismatch');
+  expect((await lastTransfer(exec)).amounts).toEqual([-5, 5]);
+});
+
+test('editing both sides to 10.00 / 10.004 is accepted and stored equal', async () => {
+  const exec = await db();
+  await transfer(exec, 'usd', 5);
+  const { id } = await lastTransfer(exec);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 10, toAmount: 10.004 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-10, 10]);
+});
+
+test('editing both sides of a dinar transfer to 1.234 / 1.230 is refused', async () => {
+  const exec = await db();
+  await transfer(exec, 'dinar', 1);
+  const { id } = await lastTransfer(exec);
+  expect(await errorCode(applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 1.234, toAmount: 1.23 } })))
+    .toBe('error.transfer.sameCurrencyMismatch');
+  expect((await lastTransfer(exec)).amounts).toEqual([-1, 1]);
+});
+
+test('editing one side of a same-currency transfer moves the other to the same stored amount', async () => {
+  // 3.00 / 3.00, out edited to 0.105: scaling the in side by 0.105 / 3 gives
+  // 0.10499999999999998, which rounds to 0.10 while 0.105 rounds to 0.11.
+  const exec = await db();
+  await transfer(exec, 'usd', 3);
+  const { id } = await lastTransfer(exec);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 0.105 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-0.11, 0.11]);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { toAmount: 0.225 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-0.23, 0.23]);
+});
+
+// --- one amount, valued once ---
+
+/** Two dollar accounts in the dinar ledger, BHD at $2.65. */
+async function dollarsInDinarLedger(exec: Exec) {
+  for (const id of ['dinar-usd1', 'dinar-usd2']) {
+    await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+                VALUES (?,'dinar',?,'cash','USD',0,0,1,1,${N},${N})`, [id, id]);
+  }
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'BHD', rate: 2.65 });
+}
+
+const legsOf = (exec: Exec, entryId: string) =>
+  exec('SELECT amount, amount_base FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
+
+test('a same-currency transfer is valued once, so a dollar transfer in a dinar ledger has no fx leg', async () => {
+  // 10.00 / 10.004 is $10.00 both ways. Valued side by side, 10.004 / 2.65 was
+  // 3.775 against 10.00's 3.774: a one-fils fx leg between two dollar accounts.
+  const exec = await db();
+  await dollarsInDinarLedger(exec);
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-usd1', toAccountId: 'dinar-usd2', fromAmount: 10, toAmount: 10.004, date: '2026-05-01',
+  });
+  const { id } = await lastTransfer(exec);
+  expect((await legsOf(exec, id)).map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [10, 3.774]]);
+
+  // Only the out side typed, 10.004: it was valued at 3.775 and the in side,
+  // converted to $10.00 first, at 3.774.
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-usd1', toAccountId: 'dinar-usd2', fromAmount: 10.004, date: '2026-05-01',
+  });
+  const second = await lastTransfer(exec);
+  expect((await legsOf(exec, second.id)).map((l) => [l.amount, l.amount_base])).toEqual([[-10, -3.774], [10, 3.774]]);
+
+  // Edited on both sides the same way; the pinned rate is kept (3.774 × 2).
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 20, toAmount: 20.004 } });
+  expect((await legsOf(exec, id)).map((l) => [l.amount, l.amount_base])).toEqual([[-20, -7.548], [20, 7.548]]);
+});
+
+// --- the stored legs ---
+
+test('the entry engine refuses a same-currency transfer whose stored legs differ, on post and on rebuild', async () => {
+  const exec = await db();
+  await expect(postEntry(exec, {
+    ledgerId: 'dinar', date: '2026-05-01', description: 'Transfer', kind: 'transfer', counterpartyId: null, skipRules: true,
+    legs: [{ accountId: 'dinar-1', amount: -1.234 }, { accountId: 'dinar-2', amount: 1.23 }],
+  })).rejects.toThrow('Same-currency transfer amounts must match');
+
+  await transfer(exec, 'usd', 10);
+  const { id } = await lastTransfer(exec);
+  await expect(rebuildEntry(exec, id, {
+    legs: [{ accountId: 'usd-1', amount: -10 }, { accountId: 'usd-2', amount: 10.01 }],
+  })).rejects.toThrow('Same-currency transfer amounts must match');
+  expect((await lastTransfer(exec)).amounts).toEqual([-10, 10]);
+});
+
+test('no saved same-currency transfer has unequal stored legs', async () => {
+  const exec = await db();
+  const attempts: [string, number, number | undefined][] = [
+    ['usd', 10.004, 10.006], ['usd', 10, 10], ['usd', 10, 10.004], ['usd', 0.105, 0.104], ['usd', 0.105, undefined],
+    ['usd', 7.995, 7.994], ['dinar', 1.234, 1.23], ['dinar', 1.234, 1.234], ['dinar', 1.2345, 1.2341],
+    ['dinar', 0.0005, 0.0014], ['dinar', 2.468, undefined],
+  ];
+  for (const [ledger, from, to] of attempts) await transfer(exec, ledger, from, to).catch(() => {});
+  const ids = (await exec("SELECT id FROM entries WHERE kind = 'transfer'")).map((r) => String(r.id));
+  for (const [i, id] of ids.entries()) {
+    const patch = i % 2 ? { fromAmount: 0.105 } : { fromAmount: 1.2345, toAmount: 1.2341 };
+    await applyMutation(exec, 'updateTransfer', { id, patch }).catch(() => {});
+  }
+  expect(ids.length).toBeGreaterThan(3);
+  expect(await unequalTransfers(exec)).toEqual([]);
+});

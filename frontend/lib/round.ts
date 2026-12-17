@@ -24,6 +24,17 @@ export function roundToMinorUnits(n: number, currency: string): number {
   return roundTo(n, minorUnits(currency));
 }
 
+/** Whether two figures in `currency` are the same amount once stored (#928):
+ *  each rounded to the currency's minor units, then compared exactly. Rounding
+ *  a figure always gives the same double for the same multiple of the minor
+ *  unit, so no tolerance is needed. The rule for a same-currency transfer's two
+ *  sides: 10.00 and 10.004 are the same dollar amount, 10.004 and 10.006 are
+ *  not (10.00 and 10.01). Mirror of FinchCore's
+ *  `Currencies.sameStoredAmount(_:_:for:)`. */
+export function sameStoredAmount(a: number, b: number, currency: string): boolean {
+  return roundToMinorUnits(a, currency) === roundToMinorUnits(b, currency);
+}
+
 /** A sum of stored amounts, rounded only to strip float dust (#926): to
  *  `FINEST_MINOR_UNITS` (3) decimals. Each stored amount has at most that many —
  *  its currency's own (newer rows) or two (older rows, stored to the cent

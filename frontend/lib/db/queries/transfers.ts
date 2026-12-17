@@ -9,7 +9,7 @@ import { hasRateOnOrBefore, ledgerBaseCurrency } from './rates';
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSFER_ERROR_CODES } from '@/lib/db/domain/transfers/errors';
 import type { Transfer, TransferPatch } from '@/lib/db/domain/transfers/types';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { selectInChunks } from '../core/in-chunks';
 
 export async function listTransfers(exec: Exec, ledgerId: string): Promise<Transfer[]> {
@@ -169,15 +169,27 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     if (!(newFromNative > 0)) throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
     if (!(newToNative > 0)) throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
 
-    if (hasFrom && !hasTo) {
+    if (sameCurrency) {
+      // A same-currency transfer moves ONE amount, as stored (#928). Both sides
+      // given: they must be the same once rounded (10.004 and 10.006 would be
+      // 10.00 and 10.01). One side given: the other is that amount, not a
+      // ratio-scaled copy, which could round a minor unit away (3.00 → 0.105
+      // scales to 0.10499999999999998: 0.10 against 0.11). Both sides take the
+      // rounded figure, so their base amounts scale identically and no fx leg
+      // appears between two accounts that cannot have one.
+      if (hasFrom && hasTo && !sameStoredAmount(newFromNative, newToNative, fromCurrency)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.sameCurrencyMismatch, {}, 'Same-currency transfer amounts must match');
+      }
+      const amount = roundToMinorUnits(hasFrom ? newFromNative : newToNative, fromCurrency);
+      newFromNative = amount;
+      newToNative = amount;
+    } else if (hasFrom && !hasTo) {
       // Preserve ratio: scale to-leg by the same factor as from-leg.
       const factor = oldFrom > 0 ? newFromNative / oldFrom : 1;
       newToNative = roundToMinorUnits(oldTo * factor, toCurrency);
     } else if (hasTo && !hasFrom) {
       const factor = oldTo > 0 ? newToNative / oldTo : 1;
       newFromNative = roundToMinorUnits(oldFrom * factor, fromCurrency);
-    } else if (sameCurrency && Math.abs(newFromNative - newToNative) > 0.005) {
-      throw new I18nError(TRANSFER_ERROR_CODES.sameCurrencyMismatch, {}, 'Same-currency transfer amounts must match');
     }
 
     // Preserve pinned rates: new base = old base × (new native / old native).

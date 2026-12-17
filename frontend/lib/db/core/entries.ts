@@ -14,7 +14,8 @@ import { applyRules } from '@/lib/rules/engine';
 import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import { I18nError } from '@/lib/i18n-error';
 import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
 
 
@@ -289,6 +290,14 @@ function validateShape(kind: EntryKind, legs: ResolvedLeg[], meta: Map<string, {
     case 'transfer':
       if (acct.length !== 2) throw new Error('A transfer has exactly two account legs');
       if (plain.length > 0) throw new Error('A transfer has no category leg');
+      // Two accounts in the SAME currency must agree to the minor unit, as
+      // stored (#928). Otherwise `appendResidue` books the difference as an fx
+      // leg between two accounts that cannot have one. The backstop for every
+      // write path, as FinchCore's validateShape is; the legs are already
+      // rounded (resolveLegs), so this compares stored amounts.
+      if (acct[0].currency === acct[1].currency && !sameStoredAmount(acct[0].amount, -acct[1].amount, acct[0].currency)) {
+        throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');
+      }
       if (equity.some((l) => sysOf(l) !== 'fx')) throw new Error('Only the FX residue may balance a transfer');
       break;
     case 'opening':
@@ -556,15 +565,23 @@ export async function postTransfer(exec: Exec, a: {
   const fromCurrency = String(from.currency);
   const toCurrency = String(to.currency);
 
+  const typedTo = a.toAmount != null ? Math.abs(Number(a.toAmount)) : null;
+  if (typedTo != null && !(typedTo > 0)) throw new Error('Received amount must be greater than 0');
+  let outAmount = fromAmount;
   let toAmount: number;
-  if (a.toAmount != null) {
-    toAmount = Math.abs(Number(a.toAmount));
-    if (!(toAmount > 0)) throw new Error('Received amount must be greater than 0');
-    if (fromCurrency === toCurrency && Math.abs(toAmount - fromAmount) > 0.005) {
-      throw new Error('Same-currency transfer amounts must match');
+  if (fromCurrency === toCurrency) {
+    // Compared as stored (#928): 10.004 and 10.006 would be 10.00 and 10.01.
+    if (typedTo != null && !sameStoredAmount(fromAmount, typedTo, fromCurrency)) {
+      throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');
     }
+    // A same-currency transfer moves ONE amount, as stored: both legs take the
+    // rounded figure, so they are valued alike and no fx leg appears between
+    // two accounts that cannot have one (10.00 / 10.004 in dollar accounts of a
+    // dinar ledger valued the sides 3.774 and 3.775).
+    outAmount = roundToMinorUnits(fromAmount, fromCurrency);
+    toAmount = outAmount;
   } else {
-    toAmount = (await convertToBase(exec, fromAmount, fromCurrency, toCurrency, a.date)).amountBase;
+    toAmount = typedTo ?? (await convertToBase(exec, fromAmount, fromCurrency, toCurrency, a.date)).amountBase;
   }
 
   return postEntry(exec, {
@@ -574,7 +591,7 @@ export async function postTransfer(exec: Exec, a: {
     sourceTemplateId: a.sourceTemplateId ?? null, occurrenceDate: a.occurrenceDate ?? null,
     timestamp: a.timestamp,
     legs: [
-      { accountId: a.fromAccountId, amount: -fromAmount, memo: `Transfer to ${String(to.name)}` },
+      { accountId: a.fromAccountId, amount: -outAmount, memo: `Transfer to ${String(to.name)}` },
       { accountId: a.toAccountId, amount: toAmount, memo: `Transfer from ${String(from.name)}` },
     ],
   });
