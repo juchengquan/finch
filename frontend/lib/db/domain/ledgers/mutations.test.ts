@@ -337,8 +337,8 @@ test('deleteLedger refuses the last ledger', async () => {
   await expect(applyMutation(exec, 'deleteLedger', { id: 'personal' })).rejects.toThrow(/last ledger/i);
 });
 
-// A base change re-locks each leg on its own; the cents that disagree go on an fx
-// rounding leg. That leg is a residue, not a category: counted as one, a plain
+// A base change re-locks each leg on its own; what disagrees after rounding (here
+// a yen) goes on an fx rounding leg. That leg is a residue, not a category: counted as one, a plain
 // purchase read as a split and re-categorising it silently did nothing.
 test('after a base change, a purchase with an fx rounding leg can still be re-categorised', async () => {
   const exec = await seededAndAudited();
@@ -350,7 +350,9 @@ test('after a base change, a purchase with an fx rounding leg can still be re-ca
   )).map((r) => String(r.id));
   for (const merchant of ['Market', 'Bakery']) {
     await applyMutation(exec, 'addTransaction', {
-      ledgerId: 'personal', accountId: 'eur-card', amount: -9.99, currency: 'EUR',
+      // €19.99, not €9.99: since #926 a yen base keeps whole yen, and €9.99's two
+      // legs now round to the same yen, leaving no fx leg to test.
+      ledgerId: 'personal', accountId: 'eur-card', amount: -19.99, currency: 'EUR',
       merchant, category: food, date: '2026-05-01', skipRules: true,
     });
   }

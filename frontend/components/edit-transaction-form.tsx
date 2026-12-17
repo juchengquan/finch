@@ -11,6 +11,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chev, Check, Clock, Coins, Fork, Tag, Wallet } from '@/components/icons';
 import { CURRENCIES } from '@/lib/data';
+import { minorUnits } from '@/lib/currency';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
@@ -97,7 +98,9 @@ export function EditTransactionForm({
   const [time, setTime] = useState(tx?.time ?? '');
   // The form edits the magnitude; the sign is reapplied on submit so the user
   // never has to re-type a minus sign for an existing expense.
-  const [amount, setAmount] = useState(() => Math.abs(initialNative).toFixed(2));
+  // Prefilled with the currency's own digits (#926): a 1.234-dinar amount at two
+  // decimals would read 1.23 and save back as 1.23.
+  const [amount, setAmount] = useState(() => Math.abs(initialNative).toFixed(minorUnits(tx?.currency ?? '')));
   const [status, setStatus] = useState<'pending' | 'confirmed'>(tx?.pending ? 'pending' : 'confirmed');
   const [note, setNote] = useState(tx?.note ?? '');
 

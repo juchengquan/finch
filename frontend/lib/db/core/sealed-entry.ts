@@ -13,7 +13,8 @@
 
 import type { Exec } from './repo';
 import { dedupHash } from './entries';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
+import { halfMinorUnit } from '@/lib/currency';
 
 
 export interface MoveLeg {
@@ -87,17 +88,18 @@ export async function insertSealedEntry(exec: Exec, hdr: MoveHeader, legs: MoveL
 }
 
 /** Append an FX residue leg when Σ amountBase is not zero (§5.1 / I1).
- *  Threshold 0.005 — same as postEntry's appendResidue. */
+ *  Threshold half the base currency's smallest unit — same as postEntry's
+ *  appendResidue. */
 export function appendResidueIfNeeded(legs: MoveLeg[], fxCategoryId: string, base: string, entryId: string): void {
-  const residue = r2(legs.reduce((s, l) => s + l.amountBase, 0));
-  if (Math.abs(residue) >= 0.005) {
+  const residue = roundToMinorUnits(legs.reduce((s, l) => s + l.amountBase, 0), base);
+  if (Math.abs(residue) >= halfMinorUnit(base)) {
     legs.push({
       id: `${entryId}-fx`,
       accountId: null,
       categoryId: fxCategoryId,
-      amount: r2(-residue),
+      amount: roundToMinorUnits(-residue, base),
       currency: base,
-      amountBase: r2(-residue),
+      amountBase: roundToMinorUnits(-residue, base),
       exchangeRate: 1,
       origAmount: null,
       origCurrency: null,

@@ -26,7 +26,7 @@ import tagsData from '@/data/tags.json';
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import holdingsData from '@/data/holdings.json';
-import { r2 } from '@/lib/round';
+import { r2, roundToMinorUnits } from '@/lib/round';
 
 const SEED_TS = '2026-05-26T00:00:00';
 const SEED_DATE = '2026-05-26';
@@ -324,9 +324,9 @@ export async function insertTransactions(exec: Exec, txs: Tx[]): Promise<void> {
               id: legTx.id, // id-fidelity: posting id = legacy txn id
               accountId: legTx.account,
               categoryId: null,
-              amount: r2(legR.native),
+              amount: roundToMinorUnits(legR.native, legR.currency),
               currency: legR.currency,
-              amountBase: r2(legR.amountBase),
+              amountBase: roundToMinorUnits(legR.amountBase, base),
               exchangeRate: r6(legR.rate),
               origAmount: null,
               origCurrency: null,
@@ -376,21 +376,21 @@ export async function insertTransactions(exec: Exec, txs: Tx[]): Promise<void> {
       // re-denominate the account leg into the account's own currency.
       // Seed accounts inherit the ledger base, so acctCcy == base in practice.
       const acctCcy = acctCurrencyCache.get(t.account) ?? base;
-      let legAmount = r2(r.native);
+      let legAmount = roundToMinorUnits(r.native, r.currency);
       let legCurrency = r.currency;
       let legOrigAmount: number | null = null;
       let legOrigCurrency: string | null = null;
       if (r.currency !== acctCcy) {
         // Native is in a foreign currency; the account needs its own currency.
         // When acctCcy == base: amount_base IS the account-native figure (I9).
-        legOrigAmount = r2(r.native);
+        legOrigAmount = roundToMinorUnits(r.native, r.currency);
         legOrigCurrency = r.currency;
         if (acctCcy === base) {
-          legAmount = r2(r.amountBase);
+          legAmount = roundToMinorUnits(r.amountBase, acctCcy);
         } else {
           // Cross-rate case (unlikely in seed but handled defensively).
           const conv = await convertToBase(exec, r.native, r.currency, acctCcy, t.date);
-          legAmount = r2(conv.amountBase);
+          legAmount = roundToMinorUnits(conv.amountBase, acctCcy);
         }
         legCurrency = acctCcy;
       }
@@ -401,7 +401,7 @@ export async function insertTransactions(exec: Exec, txs: Tx[]): Promise<void> {
         categoryId: null,
         amount: legAmount,
         currency: legCurrency,
-        amountBase: r2(r.amountBase),
+        amountBase: roundToMinorUnits(r.amountBase, base),
         exchangeRate: r6(r.rate),
         origAmount: legOrigAmount,
         origCurrency: legOrigCurrency,
@@ -415,9 +415,9 @@ export async function insertTransactions(exec: Exec, txs: Tx[]): Promise<void> {
         id: `${t.id}-c0`,
         accountId: null,
         categoryId: t.category ?? null,
-        amount: r2(-r.amountBase),
+        amount: roundToMinorUnits(-r.amountBase, base),
         currency: base,
-        amountBase: r2(-r.amountBase),
+        amountBase: roundToMinorUnits(-r.amountBase, base),
         exchangeRate: 1,
         origAmount: null,
         origCurrency: null,

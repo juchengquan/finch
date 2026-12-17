@@ -1341,11 +1341,11 @@ test('editing the amount of a split keeps its categories and their proportions',
 
 test('scaleSplitLegs keeps proportions and puts the cent remainder on the largest leg', async () => {
   const { scaleSplitLegs } = await import('@/lib/db/queries/transactions');
-  expect(scaleSplitLegs([60, 40], 120)).toEqual([72, 48]);
-  const thirds = scaleSplitLegs([1, 1, 1], 10);
+  expect(scaleSplitLegs([60, 40], 120, 'USD')).toEqual([72, 48]);
+  const thirds = scaleSplitLegs([1, 1, 1], 10, 'USD');
   expect(thirds.reduce((a, b) => a + b, 0)).toBeCloseTo(10, 10);
   expect(thirds.filter((v) => v === 3.33).length).toBe(2);
-  expect(scaleSplitLegs([0, 0], 5)).toEqual([5, 0]);
+  expect(scaleSplitLegs([0, 0], 5, 'USD')).toEqual([5, 0]);
 });
 
 test('addTransaction with cleared: true books the row already cleared (reconcile\'s "add missing")', async () => {

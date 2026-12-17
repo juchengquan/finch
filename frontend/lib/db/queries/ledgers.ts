@@ -9,7 +9,7 @@
 // LEDGER_CRUD_PLAN — see §3 + §5 for the design.
 
 import type { Exec } from '../core/repo';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
 import { convertToBase } from './rates';
 import { rebuildEntry, auditLedger, ensureSystemCategories, recomputeAccountFromPostings } from '../core/entries';
 import { I18nError } from '@/lib/i18n-error';
@@ -277,7 +277,7 @@ export async function recomputeAmountBases(
           legs.push({
             id: String(p.id),
             categoryId: p.category_id == null ? null : String(p.category_id),
-            amountBase: r2(conv.amountBase),
+            amountBase: roundToMinorUnits(conv.amountBase, newBase),
             memo: p.memo == null ? null : String(p.memo),
           });
         }
