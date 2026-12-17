@@ -149,7 +149,9 @@ export function canonicalJson(value: unknown): string {
   if (typeof value === 'boolean') return value ? 'true' : 'false';
   if (typeof value === 'bigint') return value.toString();
   if (typeof value === 'number') {
-    if (!Number.isSafeInteger(value)) throw new Error(`canonical JSON holds integers only, got ${value}`);
+    // Up to 2^53 inclusive: every such integer is exact, and 2^53 is the lineage's
+    // sentinel (§7.1). Above it two integers can share one number.
+    if (!Number.isInteger(value) || Math.abs(value) > 2 ** 53) throw new Error(`canonical JSON holds integers up to 2^53 only, got ${value}`);
     return Object.is(value, -0) ? '0' : String(value);
   }
   if (typeof value === 'string') return JSON.stringify(value);

@@ -12,7 +12,10 @@ import { errorMessage, errorResponse } from '@/lib/api-error';
 // + atomic swap go through importDbBytes (back-compat). For the pack path,
 // importPackBytes additionally extracts the pack to a staging dir, validates
 // per-file sha256s, and atomically swaps both the DB AND the attachments
-// folder.
+// folder. Either way the overwrite warning (design §7.4) runs first: an import
+// that would lose changes the file doesn't have is answered 409
+// { code: 'error.importOverwrite.*', params: { count? } } unless the form
+// carries confirmOverwrite=true.
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
@@ -27,20 +30,24 @@ export async function POST(req: Request) {
       return errorMessage('Uploaded file is empty', 400);
     }
 
+    // Sent again as 'true' once the user has confirmed the overwrite warning:
+    // without it, an import that would lose changes is a 409 and changes nothing.
+    const opts = { confirmOverwrite: form.get('confirmOverwrite') === 'true' };
     const bytes = new Uint8Array(await file.arrayBuffer());
     const kind = detectFileKind(bytes.subarray(0, 16));
     let result;
     if (kind === 'zip') {
-      result = await importPackBytes(bytes);
+      result = await importPackBytes(bytes, opts);
     } else if (kind === 'sqlite') {
-      result = await importDbBytes(bytes);
+      result = await importDbBytes(bytes, opts);
     } else {
       return errorMessage('Unrecognised file — expected a Finch .sqlite3 backup or a .finch pack', 400);
     }
     return NextResponse.json(result);
   } catch (err) {
     console.error('POST /api/import failed', err);
-    // 400 either way: a file the importer refuses. Keeps an I18nError's code.
+    // 400 either way: a file the importer refuses. Keeps an I18nError's code,
+    // and its own status: 409 for the overwrite warning (design §7.5).
     return errorResponse(err instanceof Error ? err : new Error('Import failed'), 400);
   }
 }

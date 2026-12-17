@@ -13,7 +13,7 @@ import { usePrivacy } from '@/lib/use-privacy';
 import { useTranslations } from 'next-intl';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 import { useAppLocale, SUPPORTED_LOCALES, type Locale } from '@/components/i18n-provider';
-import { useBackup, type BackupEntry, type ImportResult, type DbMetadataView } from '@/components/sqlite-backup-provider';
+import { useBackup, isOverwriteWarning, type BackupEntry, type ImportResult, type DbMetadataView } from '@/components/sqlite-backup-provider';
 import { useFinanceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
 import { toast } from 'sonner';
@@ -103,6 +103,10 @@ export default function AccountSettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<{ file: File; metadata: DbMetadataView } | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
+  // The overwrite warning (design §7.4): the import or restore would lose
+  // changes the file doesn't have. What it says, and the same request again
+  // with confirmOverwrite.
+  const [overwrite, setOverwrite] = useState<{ message: string; replace: () => Promise<void> } | null>(null);
   const [busy, setBusy] = useState(false);
   // Backup config lives in app_state — travels with the database.
   const backupConfig = useFinanceStore((s) => s.backupConfig);
@@ -146,40 +150,60 @@ export default function AccountSettingsPage() {
     }
   };
 
-  const confirmImport = async () => {
-    if (!pendingFile) return;
+  const runImport = async (file: File, confirmOverwrite: boolean) => {
     setBusy(true);
     try {
-      const r: ImportResult = await backup.importFile(pendingFile.file);
+      const r: ImportResult = await backup.importFile(file, { confirmOverwrite });
       toast.success(tBackup('importDialog.importSuccess'), {
         description: tBackup('importDialog.importSuccessDescription', { file: r.backupPath.split(/[\\/]/).pop() ?? '' }),
       });
       setPendingFile(null);
+      setOverwrite(null);
       // Force a fresh server projection by reloading — the server cache was
       // dropped on swap and the store needs to re-hydrate from the new file.
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
+      if (!confirmOverwrite && isOverwriteWarning(err)) {
+        setPendingFile(null);
+        setOverwrite({ message: reasonOf(err, ''), replace: () => runImport(file, true) });
+        return;
+      }
+      setOverwrite(null);
       toast.error(reasonOf(err, tBackup('importDialog.importFailure')));
     } finally {
       setBusy(false);
     }
   };
 
-  const confirmRestore = async () => {
-    if (!restoreTarget) return;
+  const confirmImport = async () => {
+    if (pendingFile) await runImport(pendingFile.file, false);
+  };
+
+  const runRestore = async (name: string, confirmOverwrite: boolean) => {
     setBusy(true);
     try {
-      const r = await backup.restore(restoreTarget.name);
+      const r = await backup.restore(name, { confirmOverwrite });
       toast.success(tBackup('restore.success'), {
         description: tBackup('restore.successDescription', { file: r.backupPath.split(/[\\/]/).pop() ?? '' }),
       });
       setRestoreTarget(null);
+      setOverwrite(null);
       setTimeout(() => window.location.reload(), 800);
     } catch (err) {
+      if (!confirmOverwrite && isOverwriteWarning(err)) {
+        setRestoreTarget(null);
+        setOverwrite({ message: reasonOf(err, ''), replace: () => runRestore(name, true) });
+        return;
+      }
+      setOverwrite(null);
       toast.error(reasonOf(err, tBackup('restore.failure')));
     } finally {
       setBusy(false);
     }
+  };
+
+  const confirmRestore = async () => {
+    if (restoreTarget) await runRestore(restoreTarget.name, false);
   };
 
   const onBackupNow = async () => {
@@ -463,6 +487,23 @@ export default function AccountSettingsPage() {
             </DialogClose>
             <Button onClick={() => void confirmRestore()} disabled={busy}>
               {busy ? tBackup('restore.busy') : tBackup('restore.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={!!overwrite} onOpenChange={(o) => !o && !busy && setOverwrite(null)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tBackup('overwrite.title')}</DialogTitle>
+            <DialogDescription>{overwrite?.message}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
+            </DialogClose>
+            <Button variant="destructive" onClick={() => void overwrite?.replace()} disabled={busy}>
+              {busy ? tBackup('overwrite.busy') : tBackup('overwrite.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

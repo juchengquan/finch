@@ -1,13 +1,13 @@
 import { NextResponse } from 'next/server';
 import { withWrite } from '@/lib/db/core/server';
-import { applyMutation, type MutationOutcome } from '@/lib/db/mutate';
+import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
 import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type Body = { action: string; args?: Record<string, unknown> };
+type Body = { action: string; args?: Record<string, unknown>; origin?: unknown };
 
 // One write endpoint. Each action runs SQL against the authoritative server DB
 // (the DB's triggers maintain balances/summaries); the new full state is
@@ -28,10 +28,18 @@ export async function POST(req: Request) {
     return errorMessage('Invalid JSON', 400);
   }
   if (typeof body?.action !== 'string' || !body.action) return errorMessage('Missing action', 400);
+  // Absent means the user asked. Only 'ambient' is accepted besides, and only
+  // for an action the app runs on its own (AMBIENT_CAPABLE): a user's change is
+  // always counted for the overwrite warning (design §7.2).
+  if ('origin' in body && body.origin !== 'ambient') return errorMessage('Invalid origin', 400);
+  const origin = body.origin === 'ambient' ? 'ambient' : 'user';
+  if (origin === 'ambient' && !isAmbientCapable(body.action)) {
+    return errorMessage(`"${body.action}" can't be marked ambient`, 400);
+  }
   try {
     let outcome: MutationOutcome = { skippedLocked: 0 };
     const state = await withWrite(async (exec) => {
-      outcome = await applyMutation(exec, body.action, body.args ?? {});
+      outcome = await applyMutation(exec, body.action, body.args ?? {}, { origin });
     });
     const res = NextResponse.json(state);
     if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));

@@ -7,7 +7,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { BASELINE_VERSION, FROZEN_VERSION } from './contract.generated';
+import { BASELINE_VERSION, CONTRACT_STEPS, FROZEN_VERSION, SCHEMA_VERSION } from './contract.generated';
 
 const REPO = path.join(import.meta.dir, '../../../..');
 const GENERATOR = path.join(REPO, 'contract/tools/generate.ts');
@@ -48,17 +48,21 @@ const validStep = (root: string) => {
   write(root, 'steps/20270110T000000Z/up.sql', INDEX);
   append(root, 'schema.sql', INDEX);
 };
-/** The scratch contract without the baseline upgrade, so V1 is the first step. */
+/** The scratch contract without any step (the baseline upgrade and every one after it),
+ *  so V1 is the first step. */
 const withoutB = (root: string) => {
-  fs.rmSync(path.join(root, 'steps', BASELINE_VERSION!.replace(/[-:]/g, '')), { recursive: true });
+  for (const s of CONTRACT_STEPS) fs.rmSync(path.join(root, 'steps', s.version.replace(/[-:]/g, '')), { recursive: true });
 };
+/** Every committed step's version. */
+const STEP_VERSIONS = CONTRACT_STEPS.map((s) => s.version);
 
 describe('contract/tools/generate.ts', () => {
-  test('accepts the committed contract, and records the baseline shape and the baseline upgrade\'s', () => {
+  test('accepts the committed contract, and records the baseline shape and every step\'s', () => {
     const r = validate(() => {});
     expect(r.err).toBe('');
     const shapes = JSON.parse(r.out);
-    expect(Object.keys(shapes)).toEqual([FROZEN_VERSION, BASELINE_VERSION!]);
+    expect(Object.keys(shapes)).toEqual([FROZEN_VERSION, ...STEP_VERSIONS]);
+    expect(STEP_VERSIONS[0]).toBe(BASELINE_VERSION!);
     expect(shapes[BASELINE_VERSION!]).not.toBe(shapes[FROZEN_VERSION]);
   });
 
@@ -66,8 +70,8 @@ describe('contract/tools/generate.ts', () => {
     const r = validate(validStep);
     expect(r.err).toBe('');
     const shapes = JSON.parse(r.out);
-    expect(Object.keys(shapes)).toEqual([FROZEN_VERSION, BASELINE_VERSION!, V1]);
-    expect(shapes[V1]).not.toBe(shapes[BASELINE_VERSION!]);
+    expect(Object.keys(shapes)).toEqual([FROZEN_VERSION, ...STEP_VERSIONS, V1]);
+    expect(shapes[V1]).not.toBe(shapes[SCHEMA_VERSION]);
   });
 
   const refusals: [string, (root: string) => void, string][] = [

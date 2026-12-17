@@ -109,8 +109,10 @@ export function StoreHydration() {
 
     // First load: materialize any due scheduled occurrences (idempotent), which
     // returns the full projected state. Fall back to a plain read on failure.
+    // Ambient: the app does this on every load, so it isn't the user's change
+    // for the overwrite warning (design §7.2).
     inFlight = true;
-    void mutate('generateDueScheduled', { today: localToday() })
+    void mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' })
       .then(loaded)
       .catch((err) => {
         if (!noticed(err)) console.error('Could not generate scheduled items', err);

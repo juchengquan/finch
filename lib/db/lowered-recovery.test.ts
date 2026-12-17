@@ -27,21 +27,22 @@ import { contractDump } from './core/contract-dump';
 import { fingerprint, shapeCheck, type ShapeSource } from './core/contract-shape';
 import type { ContractStep } from './core/contract-runner';
 import { openDb } from './core/driver';
-import { BASELINE_VERSION, FROZEN_VERSION } from './core/contract.generated';
+import { FROZEN_VERSION, SCHEMA_VERSION } from './core/contract.generated';
 import { parsePack, extractPack } from './core/pack';
 import { loweredVisitDump, LOWERED_VISIT_DUMP } from './core/contract-eras';
 import { lastAuditJson, recoverLiveLedger } from './core/lowered-recovery';
 
-const B = BASELINE_VERSION!;
+/** The newest step: what this build's ledgers are at. */
+const CURRENT = SCHEMA_VERSION;
 const NEXT = '2027-01-01T00:00:00Z';
-/** A step waiting above B: what makes a hold possible (§2.6.2 step 5). */
+/** A step waiting above this build's newest: what makes a hold possible (§2.6.2 step 5). */
 const WAITING: ContractStep = {
   version: NEXT,
   minReaderVersion: NEXT,
   kind: 'sql',
   foreignKeysOff: false,
   legacyAlterTable: false,
-  summary: 'a test step after B',
+  summary: 'a test step after this build\'s newest',
   sql: 'CREATE INDEX IF NOT EXISTS idx_waiting_test ON tags(color);',
 };
 const WITH_WAITING: ShapeSource = { ...CONTRACT_SOURCE, steps: [...CONTRACT_SOURCE.steps, WAITING] };
@@ -112,13 +113,36 @@ async function visited(damage: (db: Database) => void = () => {}, opts: { lastAu
   const before = await rows();
   onFile((db) => {
     if (opts.lastAudit) {
-      db.prepare('UPDATE db_metadata SET last_audit = ?').run(JSON.stringify({ at: 'x', contract_version: B, keys: opts.lastAudit }));
+      db.prepare('UPDATE db_metadata SET last_audit = ?').run(JSON.stringify({ at: 'x', contract_version: CURRENT, keys: opts.lastAudit }));
     }
     db.exec(`UPDATE db_metadata SET schema_version = '${FROZEN_VERSION}'`);
     damage(db);
   });
   return before;
 }
+
+const timeline = () =>
+  onFile((db) => db.prepare('SELECT instance_id AS i, change_count AS n, lineage AS l FROM db_metadata').get() as { i: string; n: number; l: string });
+
+describe("the timeline after an older build's visit (§2.6.2 step 0, §7.1)", () => {
+  test('is ended once per visit: not again at the next launch, and again at a second visit', async () => {
+    await visited();
+    const first = timeline().i;
+    await getServerDb();
+    await closeLive();
+    const t1 = timeline();
+    expect(JSON.parse(t1.l)).toEqual({ [first]: 2 ** 53 });
+    expect(t1.i).not.toBe(first);
+    expect(Number(t1.n)).toBe(0);
+    await getServerDb();
+    await closeLive();
+    expect(timeline()).toEqual(t1);
+    onFile((db) => db.exec(`UPDATE db_metadata SET schema_version = '${FROZEN_VERSION}'`));
+    await getServerDb();
+    await closeLive();
+    expect(JSON.parse(timeline().l)).toEqual({ [first]: 2 ** 53, [t1.i]: 2 ** 53 });
+  });
+});
 
 /** What an older web build's DDL and code can leave behind (§2.6, §12.10). */
 const OLD_BUILD_DAMAGE = (db: Database) => {
@@ -143,19 +167,19 @@ const unsealedKey = () => onFile((db) => `unsealed:${(db.prepare('SELECT id FROM
 describe('a live ledger an older build opened, with nothing waiting', () => {
   test('is re-converged and re-derived, opens, and finch says it checked it (Q12 a)', async () => {
     const before = await visited(OLD_BUILD_DAMAGE);
-    expect(meta()).toMatchObject({ s: FROZEN_VERSION, c: B, p: 0 });
+    expect(meta()).toMatchObject({ s: FROZEN_VERSION, c: CURRENT, p: 0 });
     await getServerDb();
     await closeLive();
     // Everything the visit left is gone, and every row is as it was.
     expect(await rows()).toBe(before);
     const db = await openDb(live());
     try {
-      expect(shapeCheck(fingerprint(db), await shapeAt(B), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
+      expect(shapeCheck(fingerprint(db), await shapeAt(CURRENT), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
     } finally {
       db.close();
     }
-    expect(meta()).toMatchObject({ s: B, c: B, p: 0 });
-    expect(JSON.parse(meta().a!)).toMatchObject({ contract_version: B, keys: [] });
+    expect(meta()).toMatchObject({ s: CURRENT, c: CURRENT, p: 0 });
+    expect(JSON.parse(meta().a!)).toMatchObject({ contract_version: CURRENT, keys: [] });
     expect(await takeLedgerNotice()).toEqual({ kind: 'olderVersionChecked', problems: 0 });
     expect(await takeLedgerNotice()).toBeNull(); // once
   });
@@ -165,7 +189,7 @@ describe('a live ledger an older build opened, with nothing waiting', () => {
     await getServerDb();
     expect(await takeLedgerNotice()).toEqual({ kind: 'olderVersionChecked', problems: 1 });
     await closeLive();
-    expect(meta()).toMatchObject({ s: B, p: 0 });
+    expect(meta()).toMatchObject({ s: CURRENT, p: 0 });
     expect(JSON.parse(meta().a!).keys).toEqual([unsealedKey()]);
   });
 
@@ -205,7 +229,7 @@ describe('a live ledger an older build opened, with nothing waiting', () => {
     await getCachedAudit();
     await closeLive();
     expect(JSON.parse(meta().a!).at).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/);
-    expect(JSON.parse(lastAuditJson('2027-01-01T00:00:00.123Z', B, [])).at).toBe('2027-01-01T00:00:00Z');
+    expect(JSON.parse(lastAuditJson('2027-01-01T00:00:00.123Z', CURRENT, [])).at).toBe('2027-01-01T00:00:00Z');
   });
 
   test('the known extras stay: the legacy transactions table and the index named on the list', async () => {
@@ -263,7 +287,7 @@ describe('with a step waiting (§2.6.2 step 5)', () => {
     expect((err as LedgerRefusedError).params).toMatchObject({ count: 1 });
     await closeLive();
     // Steps 0–2 only: the mirror restored, pending, re-converged; no step, no audit on record.
-    expect(meta()).toMatchObject({ s: B, c: B, p: 1 });
+    expect(meta()).toMatchObject({ s: CURRENT, c: CURRENT, p: 1 });
     expect(JSON.parse(meta().a!).keys).toEqual([]);
     expect(onFile((db) => db.prepare("SELECT name FROM sqlite_master WHERE name IN ('tr_post_balance_old', 'idx_old_build', 'idx_waiting_test')").all())).toEqual([]);
     // Every launch finds the same new problem, because nothing recorded it.
@@ -279,11 +303,11 @@ describe('with a step waiting (§2.6.2 step 5)', () => {
     const { keptPath } = await upgradeAnyway();
     expect(path.basename(keptPath)).toMatch(/^finch-.*\.kept\.finch\.bak$/);
     expect((await listBackups()).find((b) => b.path === keptPath)?.kept).toBe(true);
-    // The copy is the held ledger as it was: at B, still pending.
+    // The copy is the held ledger as it was: at its version, still pending.
     const x = await extractPack(await parsePack(new Uint8Array(await fs.readFile(keptPath))), path.join(dir, 'kept'));
     const k = new Database(x.dbPath);
     try {
-      expect(k.prepare('SELECT contract_version AS c, lowered_pending AS p FROM db_metadata').get()).toEqual({ c: B, p: 1 });
+      expect(k.prepare('SELECT contract_version AS c, lowered_pending AS p FROM db_metadata').get()).toEqual({ c: CURRENT, p: 1 });
     } finally {
       k.close();
     }
@@ -308,7 +332,7 @@ describe('with a step waiting (§2.6.2 step 5)', () => {
     onFile((db) => db.exec(`UPDATE db_metadata SET schema_version = '${FROZEN_VERSION}'`)); // the older build again
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     await closeLive();
-    expect(meta()).toMatchObject({ s: B, p: 1 });
+    expect(meta()).toMatchObject({ s: CURRENT, p: 1 });
   });
 
   test('Upgrade anyway is refused on a ledger that is not held', async () => {
@@ -324,7 +348,7 @@ describe('the skip case: last upgraded by a finch newer than this one (Example 4
     await getServerDb();
     await closeLive();
     onFile((db) => {
-      db.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?').run(FROZEN_VERSION, TOO_NEW, B);
+      db.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?').run(FROZEN_VERSION, TOO_NEW, CURRENT);
       db.exec('CREATE TRIGGER tr_post_balance_old AFTER INSERT ON postings BEGIN SELECT 1; END');
     });
     const bytes = await fs.readFile(live());
@@ -343,7 +367,7 @@ describe('the skip case: last upgraded by a finch newer than this one (Example 4
     await getServerDb();
     await closeLive();
     onFile((db) => {
-      db.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?').run(FROZEN_VERSION, TOO_NEW, B);
+      db.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = ?, min_reader_version = ?').run(FROZEN_VERSION, TOO_NEW, CURRENT);
       db.exec(`CREATE TRIGGER tr_post_balance_old AFTER INSERT ON postings BEGIN SELECT 1; END`);
     });
     return fs.readFile(live());
@@ -389,11 +413,11 @@ describe('a lowered ledger arriving as an import (§2.6.3)', () => {
   test('goes live recovered: re-converged, re-derived, mirror restored, audit on record', async () => {
     const before = await importVisited(OLD_BUILD_DAMAGE);
     expect(await rows()).toBe(before);
-    expect(meta()).toMatchObject({ s: B, c: B, p: 0 });
+    expect(meta()).toMatchObject({ s: CURRENT, c: CURRENT, p: 0 });
     expect(JSON.parse(meta().a!).keys).toEqual([]);
     const db = await openDb(live());
     try {
-      expect(shapeCheck(fingerprint(db), await shapeAt(B), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
+      expect(shapeCheck(fingerprint(db), await shapeAt(CURRENT), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
     } finally {
       db.close();
     }
@@ -432,6 +456,6 @@ describe('last_audit is recorded by every full audit that does not hold', () => 
     onFile(NEW_PROBLEM);
     await getCachedAudit();
     await closeLive();
-    expect(JSON.parse(meta().a!)).toMatchObject({ contract_version: B, keys: [unsealedKey()] });
+    expect(JSON.parse(meta().a!)).toMatchObject({ contract_version: CURRENT, keys: [unsealedKey()] });
   });
 });

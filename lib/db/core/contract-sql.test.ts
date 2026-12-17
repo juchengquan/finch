@@ -24,6 +24,11 @@ describe('canonical JSON (shared vector, contract/fixtures/canonical-json.json)'
   test('refuses a number that is not an integer', () => {
     expect(() => canonicalJson({ x: 0.5 })).toThrow();
   });
+
+  test('holds the lineage sentinel 2^53, and refuses anything above it', () => {
+    expect(canonicalJson({ x: 2 ** 53 })).toBe('{"x":9007199254740992}');
+    expect(() => canonicalJson({ x: 2 ** 53 + 2 })).toThrow();
+  });
 });
 
 describe('column collations and deferred foreign keys (shared vector, contract/fixtures/sql-columns.json)', () => {
