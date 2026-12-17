@@ -83,19 +83,10 @@ struct SplitAllocation: Equatable {
     }
 
     /// `x` in this split's currency: rounded to its minor units, half away from
-    /// zero — the engine's rule. For a two-decimal currency this is exactly the
+    /// zero — the rule the engine stores amounts by (`Currencies.roundToMinorUnits`,
+    /// #926). For a two-decimal currency, and for `""`, this is exactly the
     /// `(x * 100).rounded() / 100` every split used before #927.
-    func rounded(_ x: Double) -> Double { Self.rounded(x, in: currency) }
-
-    /// `x` rounded to `currency`'s minor units (`Currencies.minorUnits`), half
-    /// away from zero. The scale is built the way `Currencies.halfMinorUnit`
-    /// builds its own — an exact power of ten — so two decimals divide by
-    /// exactly 100.
-    static func rounded(_ x: Double, in currency: String) -> Double {
-        var scale = 1.0
-        for _ in 0..<Currencies.minorUnits(for: currency) { scale *= 10 }
-        return (x * scale).rounded() / scale
-    }
+    func rounded(_ x: Double) -> Double { Currencies.roundToMinorUnits(x, for: currency) }
 
     // MARK: - Validation and collapse
 

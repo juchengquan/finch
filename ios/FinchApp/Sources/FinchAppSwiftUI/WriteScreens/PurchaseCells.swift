@@ -275,7 +275,7 @@ enum PurchaseFlow {
         }
 
         let cellCurrency = currency ?? defaultCurrency
-        var alloc = SplitAllocation(total: SplitAllocation.rounded(cells.reduce(0) { $0 + $1.amount }, in: cellCurrency),
+        var alloc = SplitAllocation(total: Currencies.roundToMinorUnits(cells.reduce(0) { $0 + $1.amount }, for: cellCurrency),
                                     currency: cellCurrency)
         for cell in cells {
             alloc.tick(cell.key)
