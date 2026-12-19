@@ -105,6 +105,13 @@ test('netWorthByMonth anchors the total in the ledger base via toBase', () => {
   expect(r[r.length - 1].v).toBeCloseTo(65, 2);
 });
 
+test('netWorthByMonth keeps a dinar point to the fils and a yen point whole', () => {
+  const bhd = netWorthByMonth([], [acct({ id: 'a1', currency: 'BHD', balance: 1000.1234 })], 'personal', '2026-05', 1, undefined, 'BHD');
+  expect(bhd[0].v).toBe(1000.123); // r2 would cut it to 1000.12
+  const jpy = netWorthByMonth([], [acct({ id: 'a1', currency: 'JPY', balance: 1000.6 })], 'personal', '2026-05', 1, undefined, 'JPY');
+  expect(jpy[0].v).toBe(1001); // whole yen, not 1000.6
+});
+
 test('categorySpend excludes pending, transfers, and income', () => {
   const txns = [
     tx({ amount: -10, category: 'food' }),
@@ -324,6 +331,12 @@ test('netWorthByAccountType honours includeInNetWorth=0 and isActive=0', () => {
   expect(out.find((b) => b.type === 'fx')!.balance).toBe(0);
 });
 
+test('netWorthByAccountType rounds each bucket to the ledger currency', () => {
+  const accounts = [acct({ id: 'a1', type: 'cash', balance: 100.1234 })];
+  expect(netWorthByAccountType(accounts, 'personal', undefined, 'BHD').find((b) => b.type === 'cash')!.balance).toBe(100.123);
+  expect(netWorthByAccountType(accounts, 'personal', undefined, 'JPY').find((b) => b.type === 'cash')!.balance).toBe(100);
+});
+
 test('netWorthExplained buckets a month into income / expense / adjustment / fx', () => {
   // Single-currency ledger so fx is exactly 0 — keeps the assertions tight.
   const accounts: AccountRow[] = [
@@ -360,6 +373,17 @@ test('netWorthExplained returns one bucket per month over a window', () => {
   expect(series[0].income).toBe(500);
   expect(series[1].expense).toBe(200);
   expect(series[2].income).toBe(700);
+});
+
+test('netWorthExplained keeps a dinar net and fx to the fils', () => {
+  const accounts = [acct({ id: 'chk', balance: 1000.006, currency: 'BHD' })];
+  const txns: Tx[] = [
+    tx({ id: 't1', amount: -0.002, date: '2026-05-10', kind: 'expense' }),
+    tx({ id: 't2', amount: -0.001, date: '2026-05-11', kind: 'transfer' }),
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1, undefined, 'BHD');
+  expect(may.net).toBe(-0.003); // r2 would show 0
+  expect(may.fx).toBe(-0.001); // r2 would show 0
 });
 
 test('selectTransactions filters by date range (from / to inclusive)', () => {
@@ -489,6 +513,18 @@ test('monthForecast for a past month: projection collapses to actuals (no run-ra
   expect(f!.daysRemaining).toBe(0);
 });
 
+test('monthForecast keeps a dinar run-rate to the fils and a yen one whole', () => {
+  const txns = [tx({ amount: -1, date: '2026-05-02' })];
+  const bhd = monthForecast(txns, [], 'personal', '2026-05', '2026-05-03', 'BHD')!;
+  expect(bhd.dailyRunRate).toBe(0.333);
+  expect(bhd.unscheduledRest).toBe(9.333);
+  expect(bhd.projected).toBe(10.333);
+  const jpy = monthForecast(txns, [], 'personal', '2026-05', '2026-05-03', 'JPY')!;
+  expect(jpy.dailyRunRate).toBe(0);
+  expect(jpy.unscheduledRest).toBe(9);
+  expect(jpy.projected).toBe(10); // whole yen, not 10.33
+});
+
 test('incomeCategoryFlow: ranks top expense categories and surfaces savings', () => {
   // 1000 income; expenses: food 200, shop 150, trans 50; net saved = 600.
   const txns = [
@@ -591,6 +627,14 @@ test('unrealizedFx: ignores txns from a different ledger even when account ids c
   expect(unrealizedFx(a, txns, sgdToBase)).toBe(150);
 });
 
+test('unrealizedFx keeps a dinar figure to the fils', () => {
+  const a = acct({ id: 'a1', ledgerId: 'personal', currency: 'USD', balance: 1000.1234, openingBalanceBase: 900.001 });
+  const txns = [tx({ id: 't1', account: 'a1', amount: 100.001 })];
+  // Value 1000.1234 − cost basis (900.001 + 100.001 = 1000.002) = 0.1214.
+  // BHD keeps three decimals: 0.121. r2 would read 0.12.
+  expect(unrealizedFx(a, txns, (n) => n, 'BHD')).toBe(0.121);
+});
+
 const holding = (over: Partial<Holding>): Holding => ({
   id: 'h1',
   ledgerId: 'personal',
@@ -627,6 +671,15 @@ test('holdingsValueForAccount: sums live values; falls back to cost basis when n
     holding({ id: 'c', accountId: 'other', shares: 99, lastPrice: 99 }), // not counted
   ];
   expect(holdingsValueForAccount(hs, 'inv')).toBe(3000);
+});
+
+test('holding figures round to the holding currency, not cents', () => {
+  const h = holding({ shares: 3, lastPrice: 1.234, costBasis: 1, currency: 'BHD' });
+  expect(holdingValue(h)).toBe(3.702);
+  expect(holdingGainLoss(h)).toBe(2.702); // r2 would give 2.7
+  expect(holdingsValueForAccount([h], 'inv', 'BHD')).toBe(3.702); // r2 would give 3.7
+  const y = holding({ shares: 3, lastPrice: 333.4, currency: 'JPY' });
+  expect(holdingValue(y)).toBe(1000); // whole yen, not 1000.2
 });
 
 test('holdingsForAccount: filters by accountId', () => {

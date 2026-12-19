@@ -72,7 +72,7 @@ export default function InsightsPage() {
   const [view, setView] = useState<View>('trends');
   const [metric, setMetric] = useState<Metric>('spending');
   const [range, setRange] = useState<number>(12);
-  const { activeId } = useLedger();
+  const { active, activeId } = useLedger();
   const { fmt, toBase } = useMoney();
   const t = useTranslations('insights');
   const tWeekday = useTranslations('insightCards.weekdays');
@@ -149,7 +149,7 @@ export default function InsightsPage() {
   const month = today ? today.slice(0, 7) : currentMonth(transactions, activeId);
   const monthly = monthlySpending(transactions, activeId, month, range);
   const cashflow = monthlyCashflow(transactions, activeId, month, range);
-  const networth = netWorthByMonth(transactions, accounts, activeId, month, range, toBase);
+  const networth = netWorthByMonth(transactions, accounts, activeId, month, range, toBase, active.base);
   const heatmap = dailySpending(transactions, activeId, lastDate, 12 * 7); // 12 weeks
   const categoryDeltas = topCategoryDeltas(transactions, activeId, month, ledgerCategories, 5);
   const insights = generateInsights({
@@ -176,7 +176,7 @@ export default function InsightsPage() {
 
   // Spending forecast: project the rest of the current month from run-rate +
   // upcoming scheduled items, as of `lastDate` (today; see above).
-  const forecast = month ? monthForecast(transactions, scheduled, activeId, month, lastDate) : null;
+  const forecast = month ? monthForecast(transactions, scheduled, activeId, month, lastDate, active.base) : null;
   const forecastVsPrev =
     forecast && prevSpend > 0 ? Math.round(((forecast.projected - prevSpend) / prevSpend) * 100) : null;
 

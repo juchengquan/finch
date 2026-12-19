@@ -25,6 +25,7 @@ import {
   holdingsValueForAccount,
 } from '@/lib/select';
 import type { Holding } from '@/lib/db/domain/holdings/types';
+import { roundToMinorUnits } from '@/lib/round';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 
@@ -51,9 +52,9 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const tCommon = useTranslations('common');
 
   const rows = holdingsForAccount(holdings, accountId);
-  const totalValue = holdingsValueForAccount(holdings, accountId);
+  const totalValue = holdingsValueForAccount(holdings, accountId, accountCurrency);
   const totalCost = rows.reduce((s, h) => s + h.costBasis, 0);
-  const totalGain = Math.round((totalValue - totalCost) * 100) / 100;
+  const totalGain = roundToMinorUnits(totalValue - totalCost, accountCurrency);
 
   const [addOpen, setAddOpen] = useState(false);
   const [editTarget, setEditTarget] = useState<Holding | null>(null);

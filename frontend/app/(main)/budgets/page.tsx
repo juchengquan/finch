@@ -42,15 +42,17 @@ function BudgetCard({
   today,
   fmt,
   categories,
+  currency,
 }: {
   budget: BudgetRow;
   txns: Parameters<typeof budgetProgress>[1];
   today: string;
   fmt: (n: number) => string;
   categories: Parameters<typeof budgetProgress>[3];
+  currency: string;
 }) {
   const t = useTranslations('budgets.card');
-  const p = budgetProgress(budget, txns, today, categories);
+  const p = budgetProgress(budget, txns, today, categories, currency);
   const isIncome = budget.type === 'income';
   const barPct = Math.min(p.pct, 100);
   // Ported from iOS: 3-color banding for expense budgets (green < 70, amber
@@ -236,7 +238,7 @@ export default function BudgetsPage() {
       ) : (
         <div className="md:grid md:grid-cols-2 md:gap-x-4">
           {items.map((b) => (
-            <BudgetCard key={b.id} budget={b} txns={ledgerTxns} today={today} fmt={fmt} categories={allCategories} />
+            <BudgetCard key={b.id} budget={b} txns={ledgerTxns} today={today} fmt={fmt} categories={allCategories} currency={active.base} />
           ))}
         </div>
       )}

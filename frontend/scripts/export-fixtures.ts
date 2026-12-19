@@ -143,7 +143,7 @@ function runSelector(c: SelectorCase): unknown {
     case 'accountBalance':     return accountBalance(i.accounts as AccountRow[], i.accountId as string);
     case 'selectTransactions': return selectTransactions(i.txns as Tx[], i.opts as ListOptions);
     case 'categorySpend':      return categorySpend(i.txns as Tx[], i.ledgerId as string, i.month as string | undefined);
-    case 'budgetProgress':     return budgetProgress(i.budget as BudgetRow, i.txns as Tx[], i.today as string, i.categories as { id: string; parentId: string | null }[]);
+    case 'budgetProgress':     return budgetProgress(i.budget as BudgetRow, i.txns as Tx[], i.today as string, i.categories as { id: string; parentId: string | null }[], i.currency as string | undefined);
     case 'cycleWindow':        return cycleWindow(i.frequency as string, i.startDate as string, i.today as string, i.endDate as string | null, i.isRecurring as number | undefined);
     case 'merchantStats':      return merchantStats(i.txns as Tx[], i.ledgerId as string);
     case 'anomalyScore': {
@@ -165,22 +165,22 @@ function runSelector(c: SelectorCase): unknown {
     case 'suggestCategory':    return suggestCategory(i.txns as Tx[], i.ledgerId as string, i.description as string, i.counterpartyId as string | null | undefined, i.opts as { minCount?: number; minConfidence?: number } | undefined);
     case 'weeklyDigest':       return weeklyDigest(i.txns as Tx[], i.ledgerId as string, i.anchor as string);
     // Phase 1.5 — batch 3a (toBase omitted → web default identity)
-    case 'netWorthByMonth':      return netWorthByMonth(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string, i.endMonth as string, i.n as number);
-    case 'netWorthExplained':    return netWorthExplained(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string, i.endMonth as string, i.n as number);
+    case 'netWorthByMonth':      return netWorthByMonth(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string, i.endMonth as string, i.n as number, undefined, i.currency as string | undefined);
+    case 'netWorthExplained':    return netWorthExplained(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string, i.endMonth as string, i.n as number, undefined, i.currency as string | undefined);
     case 'balanceSeries':        return balanceSeries(i.txns as Tx[], i.accountId as string, i.currentBalance as number);
     case 'netWorthSeries':       return netWorthSeries(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string);
-    case 'netWorthByAccountType': return netWorthByAccountType(i.accounts as AccountRow[], i.ledgerId as string);
+    case 'netWorthByAccountType': return netWorthByAccountType(i.accounts as AccountRow[], i.ledgerId as string, undefined, i.currency as string | undefined);
     case 'selectTransfers':      return selectTransfers(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string);
     // Phase 1.5 — batch 3b
-    case 'monthForecast':        return monthForecast(i.txns as Tx[], i.scheduled as ScheduledTemplate[], i.ledgerId as string, i.month as string, i.today as string);
+    case 'monthForecast':        return monthForecast(i.txns as Tx[], i.scheduled as ScheduledTemplate[], i.ledgerId as string, i.month as string, i.today as string, i.currency as string | undefined);
     case 'accountForecast':      return accountForecast(i.account as AccountRow, i.scheduled as ScheduledTemplate[], i.today as string, i.horizonDays as number);
     // Phase 1.5 — batch 4 (unrealizedFx toBase = identity)
     case 'holdingsForAccount':       return holdingsForAccount(i.holdings as Holding[], i.accountId as string);
     case 'holdingValue':             return holdingValue(i.h as Holding);
     case 'holdingGainLoss':          return holdingGainLoss(i.h as Holding);
-    case 'holdingsValueForAccount':  return holdingsValueForAccount(i.holdings as Holding[], i.accountId as string);
+    case 'holdingsValueForAccount':  return holdingsValueForAccount(i.holdings as Holding[], i.accountId as string, i.currency as string | undefined);
     case 'investmentAccountTotal':   return investmentAccountTotal(i.account as AccountRow, i.holdings as Holding[]);
-    case 'unrealizedFx':             return unrealizedFx(i.account as AccountRow, i.txns as Tx[], (a: number) => a);
+    case 'unrealizedFx':             return unrealizedFx(i.account as AccountRow, i.txns as Tx[], (a: number) => a, i.currency as string | undefined);
     case 'latestRateMap':            return latestRateMap(i.rates as ExchangeRate[]);
     // #885
     case 'whatIfBaseline':           return whatIfBaseline(i.txns as Tx[], i.ledgerId as string, i.anchorMonth as string);
