@@ -11,7 +11,7 @@ import {
   FIXTURE_DIRS, REGENERATE_COMMAND, staleFixtures, staleReport, firstDifference,
 } from '@/scripts/fixture-freshness';
 import { openDb, execFor } from '@/lib/db/core/driver';
-import { applySchema } from '@/lib/db/core/schema';
+import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/lib/db/core/schema';
 import { buildPack } from '@/lib/db/core/pack';
 
 const quiet = () => {};
@@ -129,6 +129,36 @@ test('every stamp in an exported DB is the fixed time, and every zip entry carri
   }
   expect(stamps.length).toBeGreaterThan(0);
   expect(stamps.filter((s) => !fixed.has(s.slice(s.indexOf('=') + 1)))).toEqual([]);
+});
+
+// A fresh ledger is stamped with this build's three versions (S2, design §3.1),
+// and every fixture here IS a fresh ledger. Without the stamp the file has no
+// `contract_version`, so the contract runner treats it as a ledger from before
+// the contract: the baseline upgrade runs, and its shape check refuses the
+// file, because it already carries the current DDL. The app could not import
+// the round-trip packs at all.
+test('every exported ledger is stamped with this build\'s versions', async () => {
+  const files = await listAll(exported);
+  const dbs: { name: string; bytes: Uint8Array }[] = [];
+  for (const f of files) {
+    const bytes = new Uint8Array(await fs.readFile(path.join(exported, f)));
+    if (f.endsWith('.sqlite3')) dbs.push({ name: f, bytes });
+    if (f.endsWith('.finch')) {
+      const zip = await JSZip.loadAsync(bytes);
+      dbs.push({ name: f, bytes: await zip.file('finch.sqlite3')!.async('uint8array') });
+    }
+  }
+  expect(dbs.length).toBe(15);
+  for (const { name, bytes } of dbs) {
+    const file = path.join(scratch, 'stamped.sqlite3');
+    await fs.writeFile(file, bytes);
+    const db = await openDb(file);
+    const row = db.prepare('SELECT contract_version, min_reader_version FROM db_metadata WHERE id = 1').all()[0] as
+      { contract_version: string; min_reader_version: string } | undefined;
+    db.close();
+    await fs.rm(file, { force: true });
+    expect([name, row?.contract_version, row?.min_reader_version]).toEqual([name, SCHEMA_VERSION, MIN_READER_VERSION]);
+  }
 });
 
 test('an export matches itself', async () => {
