@@ -4,6 +4,8 @@
 // (contract/fixtures/dump-vector.*, contract-eras.test.ts and FinchCore's
 // ContractDumpTests).
 import { describe, expect, test } from 'bun:test';
+import { readFile } from 'node:fs/promises';
+import * as path from 'node:path';
 import { openDb, allOnce } from './driver';
 import { contractDump, rederive, REDERIVE_SQL } from './contract-dump';
 import { balanceDigitsSql } from '../../currency';
@@ -83,7 +85,14 @@ describe('the contract dump', () => {
 });
 
 test('the re-derive keeps each balance to the digits the cache does (#926)', () => {
-  // Written out in REDERIVE_SQL (FinchCore compares its source text); this pins
-  // the text to the minor-units table.
+  // Written out in REDERIVE_SQL (FinchCore compares the committed fixture); this
+  // pins the text to the minor-units table.
   expect(REDERIVE_SQL[0]).toContain(`, 0), ${balanceDigitsSql('accounts.currency')})`);
+});
+
+test('the committed re-derive fixture is REDERIVE_SQL', async () => {
+  // ContractDumpTests (FinchCore) compares contract/fixtures/rederive-sql.json to
+  // its own re-derive SQL; finch-ios has no web source to read it from.
+  const file = path.join(import.meta.dir, '..', '..', '..', '..', 'contract/fixtures/rederive-sql.json');
+  expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(REDERIVE_SQL);
 });
