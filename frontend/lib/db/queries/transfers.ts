@@ -192,6 +192,13 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
       newFromNative = roundToMinorUnits(oldFrom * factor, fromCurrency);
     }
 
+    // As STORED (#937): 0.004 USD or 0.4 JPY rounds to 0 and moves nothing, and
+    // the iPhone refuses it. Checked after the rounding above, not only on the
+    // typed figure.
+    if (!(newFromNative > 0) || !(newToNative > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
+    }
+
     // Preserve pinned rates: new base = old base × (new native / old native).
     const oldFromBase = Math.abs(Number(fromLeg.amount_base));
     const oldToBase = Math.abs(Number(toLeg.amount_base));

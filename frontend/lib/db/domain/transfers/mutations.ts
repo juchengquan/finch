@@ -2,7 +2,7 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { postTransfer } from '../../core/entries';
-import { sameStoredAmount } from '@/lib/round';
+import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import {
   updateTransfer as qUpdateTransfer,
   deleteTransfer as qDeleteTransfer,
@@ -34,8 +34,15 @@ export const handlers = {
 
     const fromCurrency = String(from.currency);
     const toCurrency = String(to.currency);
+    // As STORED (#937): 0.004 USD or 0.4 JPY rounds to 0 and would move nothing,
+    // and the iPhone refuses it. 0.005 USD and 0.5 JPY still pass, as 0.01 and 1.
+    if (!(roundToMinorUnits(fromAmount, fromCurrency) > 0)) {
+      throw new I18nError('error.transfer.amountGt0', {}, 'Transfer amount must be greater than 0');
+    }
     if (explicitToAmount != null) {
-      if (!(explicitToAmount > 0)) throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
+      if (!(roundToMinorUnits(explicitToAmount, toCurrency) > 0)) {
+        throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
+      }
       // Compared as stored (#928): 10.004 and 10.006 would be 10.00 and 10.01.
       if (fromCurrency === toCurrency && !sameStoredAmount(fromAmount, explicitToAmount, fromCurrency)) {
         throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');

@@ -298,6 +298,20 @@ function validateShape(
     case 'transfer':
       if (acct.length !== 2) throw new Error('A transfer has exactly two account legs');
       if (plain.length > 0) throw new Error('A transfer has no category leg');
+      // The same checks FinchCore's validateShape makes on every write path
+      // (#937): the two legs are different accounts, neither is 0 once stored
+      // (a sub-half-unit amount rounds to 0 and moved nothing), and one is out
+      // and one is in. The same-account case is the one that mattered: the two
+      // checks above are satisfied by a "transfer" from an account to ITSELF.
+      if (acct[0].accountId === acct[1].accountId) {
+        throw new I18nError('error.transfer.sameAccount', {}, 'Pick two different accounts');
+      }
+      if (acct.some((l) => roundToMinorUnits(l.amount, l.currency) === 0)) {
+        throw new I18nError('error.transfer.amountGt0', {}, 'Transfer amount must be greater than 0');
+      }
+      if (!(acct.some((l) => l.amount < 0) && acct.some((l) => l.amount > 0))) {
+        throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
+      }
       // Two accounts in the SAME currency must agree to the minor unit, as
       // stored (#928). Otherwise `appendResidue` books the difference as an fx
       // leg between two accounts that cannot have one. The backstop for every
