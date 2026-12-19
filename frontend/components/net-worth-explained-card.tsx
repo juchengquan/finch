@@ -40,15 +40,15 @@ export function NetWorthExplainedCard() {
   const t = useTranslations('insights.netWorthExplained');
   const txns = useFinanceStore((s) => s.transactions);
   const accounts = useFinanceStore((s) => s.accounts);
-  const { activeId } = useLedger();
+  const { active, activeId } = useLedger();
   const { fmt, toBase } = useMoney();
 
   // Ends at this month (local today), or at the latest month with data until
   // today is known (server render, hydration).
   const today = useToday();
   const series = useMemo(
-    () => netWorthExplained(txns, accounts, activeId, today ? today.slice(0, 7) : currentMonth(txns, activeId), MONTHS, toBase),
-    [txns, accounts, activeId, toBase, today],
+    () => netWorthExplained(txns, accounts, activeId, today ? today.slice(0, 7) : currentMonth(txns, activeId), MONTHS, toBase, active.base),
+    [txns, accounts, activeId, toBase, active.base, today],
   );
 
   if (

@@ -35,12 +35,12 @@ const TYPE_LABEL_KEYS: Record<AccountType, string> = {
 export function NetWorthByTypeCard() {
   const t = useTranslations('insights.netWorthByType');
   const accounts = useFinanceStore((s) => s.accounts);
-  const { activeId } = useLedger();
+  const { active, activeId } = useLedger();
   const { fmt, toBase } = useMoney();
 
   const buckets = useMemo(
-    () => netWorthByAccountType(accounts, activeId, toBase),
-    [accounts, activeId, toBase],
+    () => netWorthByAccountType(accounts, activeId, toBase, active.base),
+    [accounts, activeId, toBase, active.base],
   );
 
   if (buckets.every((b) => b.balance === 0)) {

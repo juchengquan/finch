@@ -193,3 +193,18 @@ test('budgetProgress splits spending at the turnover moment', () => {
   ];
   expect(budgetProgress(b, txns, '2026-08-15 12:00').used).toBe(60);
 });
+
+test('budgetProgress keeps a dinar base and remaining to the fils', () => {
+  const b = budget({ amount: 1.234 });
+  const p = budgetProgress(b, [tx({ amount: -1.234, date: '2026-05-03' })], '2026-05-15', [], 'BHD');
+  expect(p.base).toBe(1.234);      // r2 would give 1.23
+  expect(p.used).toBe(1.234);
+  expect(p.remaining).toBe(0);     // r2 on 1.23 - 1.234 would read -0.00
+});
+
+test('budgetProgress rounds a yen base to whole yen', () => {
+  const b = budget({ amount: 1000.4 });
+  const p = budgetProgress(b, [tx({ amount: -333, date: '2026-05-03' })], '2026-05-15', [], 'JPY');
+  expect(p.base).toBe(1000);       // r2 would give 1000.4
+  expect(p.remaining).toBe(667);
+});

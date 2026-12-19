@@ -289,7 +289,9 @@ const identityBase: ToBase = (amount) => amount;
  * lexicographic YYYY-MM-DD date format used everywhere else.
  *
  * `toBase` re-expresses each account's native balance in the ledger base (default
- * identity — a no-op when every account is already in the ledger base).
+ * identity — a no-op when every account is already in the ledger base). Each
+ * point is rounded to `currency`'s minor units (the ledger's base currency; USD
+ * by default, which is `r2` to the bit).
  */
 export function netWorthByMonth(
   txns: Tx[],
@@ -298,6 +300,7 @@ export function netWorthByMonth(
   endMonth: string,
   n: number,
   toBase: ToBase = identityBase,
+  currency = 'USD',
 ): { m: string; v: number }[] {
   if (!endMonth) return [];
   const months = monthsBack(endMonth, n);
@@ -318,7 +321,7 @@ export function netWorthByMonth(
       bal += sorted[i].amount;
       i++;
     }
-    return { m: MONTH_LABELS[Number(mo.slice(5)) - 1], v: r2(bal) };
+    return { m: MONTH_LABELS[Number(mo.slice(5)) - 1], v: roundToMinorUnits(bal, currency) };
   });
 }
 
@@ -350,10 +353,11 @@ export function netWorthExplained(
   endMonth: string,
   n: number,
   toBase: ToBase = identityBase,
+  currency = 'USD',
 ): { m: string; income: number; expense: number; adjustment: number; interledger: number; fx: number; net: number }[] {
   if (!endMonth) return [];
   const months = monthsBack(endMonth, n);
-  const series = netWorthByMonth(txns, accounts, ledgerId, endMonth, n + 1, toBase);
+  const series = netWorthByMonth(txns, accounts, ledgerId, endMonth, n + 1, toBase, currency);
   // netWorthByMonth returns one point per month INCLUDING the end month; we
   // asked for n+1 so we can compute n monthly deltas. The `m` field of each
   // row is a month label (e.g. "Jun") not a YYYY-MM key, so we re-derive the
@@ -380,10 +384,10 @@ export function netWorthExplained(
     }
     const expense = expensePositive - refundPositive; // refunds net against expense
     const net = deltas.get(m) ?? 0;
-    const fx = round2(net - income + expense - adjustment - interledger);
+    const fx = roundToMinorUnits(net - income + expense - adjustment - interledger, currency);
     return {
       m, income: roundSum(income), expense: roundSum(expense), adjustment: roundSum(adjustment),
-      interledger: roundSum(interledger), fx, net: round2(net),
+      interledger: roundSum(interledger), fx, net: roundToMinorUnits(net, currency),
     };
   });
 }
@@ -411,6 +415,9 @@ export interface MonthForecast {
  *
  * `today` is YYYY-MM-DD; if it falls outside `month`, the forecast collapses
  * to whatever's already known (no projection, no upcoming).
+ *
+ * `currency` is the ledger's base currency: each money figure is rounded to its
+ * minor units (USD by default, which is `r2` to the bit).
  */
 export function monthForecast(
   txns: Tx[],
@@ -418,6 +425,7 @@ export function monthForecast(
   ledgerId: string,
   month: string,
   today: string,
+  currency = 'USD',
 ): MonthForecast | null {
   if (!month) return null;
   const [y, m] = month.split('-').map(Number);
@@ -467,18 +475,18 @@ export function monthForecast(
   }
 
   const dailyRunRate = daysElapsed > 0 ? mtdSpent / daysElapsed : 0;
-  const unscheduledRest = inMonth ? r2(dailyRunRate * daysRemaining) : 0;
-  const projected = r2(mtdSpent + unscheduledRest + scheduledRest);
+  const unscheduledRest = inMonth ? roundToMinorUnits(dailyRunRate * daysRemaining, currency) : 0;
+  const projected = roundToMinorUnits(mtdSpent + unscheduledRest + scheduledRest, currency);
 
   return {
     mtdSpent: roundSum(mtdSpent),
     unscheduledRest,
-    scheduledRest: r2(scheduledRest),
+    scheduledRest: roundToMinorUnits(scheduledRest, currency),
     projected,
     daysElapsed,
     daysRemaining,
     daysInMonth,
-    dailyRunRate: r2(dailyRunRate),
+    dailyRunRate: roundToMinorUnits(dailyRunRate, currency),
   };
 }
 
@@ -1189,6 +1197,7 @@ export function unrealizedFx(
   account: AccountRow,
   txns: Tx[],
   toBase: ToBase,
+  currency = 'USD',
 ): number {
   const currentValueBase = toBase(account.balance, account.currency);
   let costBasis = account.openingBalanceBase;
@@ -1201,7 +1210,7 @@ export function unrealizedFx(
     if (t.pending) continue;
     costBasis += t.amount;
   }
-  return r2(currentValueBase - costBasis);
+  return roundToMinorUnits(currentValueBase - costBasis, currency);
 }
 
 /** Holdings for one account (already filtered by ledger via the holdings table). */
@@ -1214,7 +1223,7 @@ export function holdingsForAccount(holdings: Holding[], accountId: string): Hold
  *  whether to fall back to cost basis or render "no quote". */
 export function holdingValue(h: Holding): number | null {
   if (h.lastPrice == null) return null;
-  return r2(h.shares * h.lastPrice);
+  return roundToMinorUnits(h.shares * h.lastPrice, h.currency);
 }
 
 /** Unrealized gain/loss on one position in the holding's own currency
@@ -1222,20 +1231,21 @@ export function holdingValue(h: Holding): number | null {
 export function holdingGainLoss(h: Holding): number | null {
   const v = holdingValue(h);
   if (v == null) return null;
-  return r2(v - h.costBasis);
+  return roundToMinorUnits(v - h.costBasis, h.currency);
 }
 
-/** Sum of holding values for `accountId`, expressed in the account's currency.
- *  Positions without a logged price fall back to their cost basis so the total
- *  reflects "money parked here", not "live valuation of what we know about". */
-export function holdingsValueForAccount(holdings: Holding[], accountId: string): number {
+/** Sum of holding values for `accountId`, expressed in the account's currency
+ *  (`currency`). Positions without a logged price fall back to their cost basis
+ *  so the total reflects "money parked here", not "live valuation of what we
+ *  know about". */
+export function holdingsValueForAccount(holdings: Holding[], accountId: string, currency = 'USD'): number {
   let total = 0;
   for (const h of holdings) {
     if (h.accountId !== accountId) continue;
     const v = holdingValue(h);
     total += v ?? h.costBasis;
   }
-  return r2(total);
+  return roundToMinorUnits(total, currency);
 }
 
 /** Total value of an investment account: cash (account.balance) + holdings
@@ -1243,7 +1253,7 @@ export function holdingsValueForAccount(holdings: Holding[], accountId: string):
  *  returned figure is in the account's own currency. */
 export function investmentAccountTotal(account: AccountRow, holdings: Holding[]): number {
   if (account.type !== 'investment') return account.balance;
-  return roundToMinorUnits(account.balance + holdingsValueForAccount(holdings, account.id), account.currency);
+  return roundToMinorUnits(account.balance + holdingsValueForAccount(holdings, account.id, account.currency), account.currency);
 }
 
 export interface ForecastEvent {
@@ -1468,6 +1478,7 @@ export function netWorthByAccountType(
   accounts: AccountRow[],
   ledgerId: string,
   toBase: ToBase = identityBase,
+  currency = 'USD',
 ): { type: AccountType; balance: number }[] {
   const byType = new Map<AccountType, number>();
   for (const a of accounts) {
@@ -1477,7 +1488,7 @@ export function netWorthByAccountType(
     byType.set(a.type as AccountType, (byType.get(a.type as AccountType) ?? 0) + toBase(a.balance, a.currency));
   }
   const order: AccountType[] = ['cash', 'savings', 'investment', 'credit_card', 'fx', 'virtual'];
-  return order.map((type) => ({ type, balance: round2(byType.get(type) ?? 0) }));
+  return order.map((type) => ({ type, balance: roundToMinorUnits(byType.get(type) ?? 0, currency) }));
 }
 
 /** Mirrors listTransfers(): reconstruct transfers by grouping on transferGroupId.
@@ -1563,7 +1574,6 @@ export function selectTransfers(txns: Tx[], accounts: AccountRow[], ledgerId: st
 // Named budgets — cycle windows and progress (spent vs limit / earned vs target)
 // ---------------------------------------------------------------------------
 
-const round2 = r2;
 const pad2 = (n: number) => String(n).padStart(2, '0');
 const toYmd = (d: Date) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const fromYmd = (s: string) => {
@@ -1716,12 +1726,16 @@ function matchedAmount(t: Tx, matchSet: Set<string>): number {
  * japanese`. Pass the projected list to opt in; omit for the legacy
  * non-recursive behaviour (still useful for tests that don't care about
  * descendant expansion).
+ *
+ * `currency` is the ledger's base currency: `base` and `remaining` are rounded
+ * to its minor units (USD by default, which is `r2` to the bit).
  */
 export function budgetProgress(
   budget: BudgetRow,
   txns: Tx[],
   today: string,
   categories: { id: string; parentId: string | null }[] = [],
+  currency = 'USD',
 ): BudgetProgress {
   const win = cycleWindow(budget.frequency, budget.startDate, today, budget.endDate, budget.isRecurring, budget.startTime ?? null);
   const accountSet = budget.accountIds.length ? new Set(budget.accountIds) : null;
@@ -1767,9 +1781,9 @@ export function budgetProgress(
     }
   }
 
-  const base = round2(budget.amount + (budget.type === 'expense' ? budget.carryForward : 0));
+  const base = roundToMinorUnits(budget.amount + (budget.type === 'expense' ? budget.carryForward : 0), currency);
   used = roundSum(used);
-  const remaining = round2(base - used);
+  const remaining = roundToMinorUnits(base - used, currency);
   const pct = base ? Math.round((used / base) * 100) : 0;
   const over = budget.type === 'expense' && used > base;
   return { ...win, base, used, remaining, pct, over };

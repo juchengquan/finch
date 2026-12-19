@@ -98,11 +98,11 @@ export default function AccountDetailPage() {
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
-  const fxDelta = row && row.currency !== active.base ? unrealizedFx(row, allTxns, toBase) : 0;
+  const fxDelta = row && row.currency !== active.base ? unrealizedFx(row, allTxns, toBase, active.base) : 0;
   // Investment accounts have positions in `holdings` separate from cash; the
   // total account value is cash + Σ holdings_value (in the account's currency).
   const isInvestment = (row?.type ?? (mock ? toDbType(mock.type) : '')) === 'investment';
-  const holdingsTotal = isInvestment ? holdingsValueForAccount(holdings, accountId) : 0;
+  const holdingsTotal = isInvestment ? holdingsValueForAccount(holdings, accountId, row?.currency ?? active.base) : 0;
   // Per-merchant stats power the inline "Unusual" badge on transaction rows.
   // One pass over the ledger's transactions per render; row lookup is O(1).
   // Computed inline (not useMemo) because the React Compiler / preserve-

@@ -33,10 +33,12 @@ import {
 } from '@/components/ui/dialog';
 import { cn } from '@/lib/utils';
 import { useToday } from '@/components/use-today';
+import { useLedger } from '@/components/ledger-provider';
 
 function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const { catById, acctById } = useLookups();
   const { fmt } = useMoney();
+  const { active } = useLedger();
   const t = useTranslations('budgets.detail');
   const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
@@ -53,7 +55,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const ledgerTxns = allTxns.filter((tx) => (tx.ledgerId ?? 'personal') === budget.ledgerId);
   // Local today; the latest transaction date stands in until it is known (see budgets/page.tsx).
   const today = useToday() ?? (ledgerTxns.reduce((m, tx) => (tx.date > m ? tx.date : m), '') || '2026-05-30');
-  const p = budgetProgress(budget, ledgerTxns, today, allCategories);
+  const p = budgetProgress(budget, ledgerTxns, today, allCategories, active.base);
   const isIncome = budget.type === 'income';
   // Ported from iOS: 3-color banding for expense budgets (matches the budgets
   // list card) — green < 70, amber 70–90, red > 90 / over. Income stays success.
