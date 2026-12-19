@@ -177,8 +177,13 @@ async function partnerValuedLeg(exec: Exec, base: string, date: string, inputs: 
 
 /** Resolve raw leg inputs: account currency + ledger guards (I3/I5), locked
  *  amount_base at the entry date unless the caller pre-resolved it. `kind`: a
- *  transfer may value one unrated leg from the other (see below). */
-async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: string, inputs: LegInput[], kind: EntryKind): Promise<ResolvedLeg[]> {
+ *  transfer may value one unrated leg from the other (see below).
+ *
+ *  `carriedAmounts`: the write changed no amount — every account leg is the
+ *  stored one (see `sameAccountAmounts`). Such a leg keeps its stored amount
+ *  exactly, cents and all: rounding it to the currency's precision would
+ *  change a figure the user never touched (#936). */
+async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: string, inputs: LegInput[], kind: EntryKind, carriedAmounts = false): Promise<ResolvedLeg[]> {
   const legs: ResolvedLeg[] = [];
   // A transfer's leg with no rate to the base on or before the date, decided up
   // front; and failing that, a leg whose lookup found no rate at all.
@@ -211,8 +216,12 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
       legs.push({
         id: leg.id ?? newId('p'), accountId: leg.accountId, categoryId: null,
         // Each figure to its own currency's precision (#926): the amount in the
-        // account's, the base amount in the ledger's.
-        amount: roundToMinorUnits(leg.amount, currency), currency, amountBase: roundToMinorUnits(amountBase, base), exchangeRate,
+        // account's, the base amount in the ledger's. A CARRIED leg keeps the
+        // amount it was stored with (#936) — a pre-#926 yen transfer stored
+        // −1000.49 / +1000.50 would be rounded to −1000 / +1001, and the two
+        // sides would then differ.
+        amount: carriedAmounts ? leg.amount : roundToMinorUnits(leg.amount, currency),
+        currency, amountBase: roundToMinorUnits(amountBase, base), exchangeRate,
         origAmount: leg.origAmount ?? null, origCurrency: leg.origCurrency ?? null,
         memo: leg.memo ?? null, clearedAt: leg.clearedAt ?? null,
       });
@@ -306,11 +315,18 @@ function validateShape(
       if (acct[0].accountId === acct[1].accountId) {
         throw new I18nError('error.transfer.sameAccount', {}, 'Pick two different accounts');
       }
-      if (acct.some((l) => roundToMinorUnits(l.amount, l.currency) === 0)) {
-        throw new I18nError('error.transfer.amountGt0', {}, 'Transfer amount must be greater than 0');
-      }
-      if (!(acct.some((l) => l.amount < 0) && acct.some((l) => l.amount > 0))) {
-        throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
+      // The zero and sign checks judge the amounts a write SETS. A rebuild that
+      // only carries the stored legs through is not judged (#936): a pre-#926
+      // yen transfer stored below one yen (0.01) is a real stored amount, and
+      // must never block a date edit or a base change. The same-account check
+      // above still applies, and a write that sets an amount still is.
+      if (!amountsCarried) {
+        if (acct.some((l) => roundToMinorUnits(l.amount, l.currency) === 0)) {
+          throw new I18nError('error.transfer.amountGt0', {}, 'Transfer amount must be greater than 0');
+        }
+        if (!(acct.some((l) => l.amount < 0) && acct.some((l) => l.amount > 0))) {
+          throw new I18nError('error.transfer.receivedGt0', {}, 'Received amount must be greater than 0');
+        }
       }
       // Two accounts in the SAME currency must agree to the minor unit, as
       // stored (#928). Otherwise `appendResidue` books the difference as an fx
@@ -667,13 +683,17 @@ export async function postOpening(exec: Exec, o: {
 }
 
 /** Whether a rebuild's account legs are the stored ones: the same accounts with
- *  the same amounts, as a multiset (#928). A carried leg is rounded again by
- *  resolveLegs, which gives back the same double for an amount already at its
- *  currency's precision. */
-function sameAccountAmounts(stored: Record<string, unknown>[], legs: ResolvedLeg[]): boolean {
+ *  the same amounts, as a multiset (#928).
+ *
+ *  Compared against the amounts the write SUPPLIED, not against the ones
+ *  `resolveLegs` rounds them to (#936): a rebuild that changes no amount
+ *  carries the stored figures through, even where the currency's precision
+ *  would round them (a pre-#926 yen transfer stored −1000.49 / +1000.50). A
+ *  write that DOES set an amount is judged on what it set. */
+function sameAccountAmounts(stored: Record<string, unknown>[], inputs: LegInput[]): boolean {
   const key = (accountId: unknown, amount: number) => `${String(accountId)}\u0000${amount}`;
   const before = stored.filter((r) => r.account_id != null).map((r) => key(r.account_id, Number(r.amount))).sort();
-  const after = legs.filter((l) => l.accountId != null).map((l) => key(l.accountId, l.amount)).sort();
+  const after = inputs.filter(isAccountLeg).map((l) => key(l.accountId, l.amount)).sort();
   return before.length === after.length && before.every((k, i) => k === after[i]);
 }
 
@@ -820,7 +840,14 @@ export async function rebuildEntry(
                 });
       }
       await exec('DELETE FROM postings WHERE entry_id = ?', [entryId]);
-      const resolved = await resolveLegs(exec, ledgerId, date, base, inputs, kind);
+      // Whether this rebuild carries the stored account legs through unchanged
+      // (#936): the same accounts, with the amounts the write supplied. A
+      // carried leg keeps its stored amount verbatim — the currency's precision
+      // would round a pre-#926 yen figure (stored −1000.49) to whole yen, and
+      // the two sides of a same-currency transfer would then differ (1000
+      // against 1001), which the same-currency rule refuses.
+      const carried = sameAccountAmounts(oldLegs, inputs);
+      const resolved = await resolveLegs(exec, ledgerId, date, base, inputs, kind, carried);
       if (patch.legs === undefined) {
         // Date-only re-lock: account legs were re-locked at the new date;
         // kept category legs (incl. opening/adjustment equity legs — only fx
@@ -842,7 +869,7 @@ export async function rebuildEntry(
         }
       }
       await appendResidue(exec, ledgerId, base, resolved);
-      validateShape(kind, resolved, await categoryMeta(exec, resolved), sameAccountAmounts(oldLegs, resolved));
+      validateShape(kind, resolved, await categoryMeta(exec, resolved), carried);
       await insertPostings(exec, entryId, resolved);
       for (const l of resolved) if (l.accountId != null) touched.add(l.accountId);
       rebuiltLegs = resolved;
