@@ -69,3 +69,17 @@ else.
 The generator runs only in `finch`: computing the shape hashes needs the web's
 contract runner. `finch-ios` receives `contract/` and the generated
 `Schema+Generated.swift` through the sync script, and runs only the hash tests.
+
+The sync script also carries the fixtures only web code can make (the parity
+and round-trip fixtures, the version-probe and era ledgers). Run it against a
+`finch-ios` checkout and commit the result there:
+
+```bash
+bun contract/tools/sync-ios.ts <path to finch-ios>
+bun contract/tools/sync-ios.ts <path to finch-ios> --status   # exit 1 if out of sync
+```
+
+It writes `contract/SYNCED.json` in the target: every synced path with its
+sha256, and the finch commit they came from. `finch-ios`'s
+`scripts/check-sync.py` (its `guards` CI job) fails on any local edit, so
+change the source here, regenerate, and sync again.
