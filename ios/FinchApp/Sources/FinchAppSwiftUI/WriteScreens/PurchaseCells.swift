@@ -112,13 +112,13 @@ enum PurchaseFlow {
     }
 
     /// Whether page 2's ✓ is live and both sheets' save path will accept the
-    /// cells: the allocation has a valid shape **and** reaches the typed total.
-    /// The shape check alone is not enough when the cells are crossed out down
-    /// to fewer than two — `problem` calls one row a plain purchase, but page 2
-    /// saves its cells, and a lone cell short of the total still shows
-    /// "unaccounted" (#932).
+    /// cells: at least one funded cell, a valid shape **and** the typed total
+    /// reached. The shape check alone is not enough when the cells are crossed
+    /// out down to fewer than two — `problem` calls one row a plain purchase,
+    /// but page 2 saves its cells, and a lone cell short of the total still
+    /// shows "unaccounted" (#932). An empty allocation has nothing to save.
     static func canSave(_ alloc: SplitAllocation) -> Bool {
-        alloc.problem == nil && isBalanced(alloc)
+        !alloc.payload.isEmpty && alloc.problem == nil && isBalanced(alloc)
     }
 
     // MARK: - Seeding page 2

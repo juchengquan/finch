@@ -45,10 +45,16 @@ struct SplitAllocation: Equatable {
     }
 
     /// A value pins the row (the user typed it); `nil` unpins it so it floats again.
+    ///
+    /// Rows are positive magnitudes — `merging`, `cells`, `payload` and the
+    /// field display all take `abs`. A minus sign that reaches the field (paste,
+    /// a hardware keyboard) is dropped here too: kept signed, it could make the
+    /// rows sum to the total while the saved cells (written as magnitudes) added
+    /// up to more (#932).
     mutating func setAmount(_ id: String, _ amount: Double?) {
         guard let i = rows.firstIndex(where: { $0.id == id }) else { return }
         if let amount {
-            rows[i].amount = rounded(amount)
+            rows[i].amount = rounded(abs(amount))
             rows[i].pinned = true
         } else {
             rows[i].pinned = false
