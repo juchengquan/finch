@@ -14,6 +14,11 @@ final class ProjectionParityTests: XCTestCase {
             Fixture.self, from: Data(contentsOf: dir.appendingPathComponent("projection.json")))
 
         let dbQueue = try DatabaseQueue(path: dir.appendingPathComponent("projection.sqlite3").path)
+        // The fixture carries the current web DDL with empty metadata, so the migrator
+        // treats it as a pre-contract file. A real file from before the contract has the
+        // baseline balance trigger, which the baseline upgrade recreates; drop the
+        // current one so this file has that shape too.
+        try dbQueue.write { try $0.execute(sql: "DROP TRIGGER tr_post_balance") }
         // Migrate first, exactly as the app does with any database it opens —
         // including one imported from the web, which is what this fixture is. The
         // projection selects `entries.group_id`, an iOS-only column the web never
