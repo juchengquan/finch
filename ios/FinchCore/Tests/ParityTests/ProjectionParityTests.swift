@@ -1,3 +1,4 @@
+import Foundation
 import XCTest
 import GRDB
 @testable import FinchCore
@@ -13,7 +14,16 @@ final class ProjectionParityTests: XCTestCase {
         let fixture = try JSONDecoder().decode(
             Fixture.self, from: Data(contentsOf: dir.appendingPathComponent("projection.json")))
 
-        let dbQueue = try DatabaseQueue(path: dir.appendingPathComponent("projection.sqlite3").path)
+        // Work on a copy: the test drops the current trigger and migrates, and a
+        // second run in the same build directory must start from the fixture again.
+        let copyDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("projection-parity-\(UUID().uuidString)")
+        try FileManager.default.createDirectory(at: copyDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: copyDir) }
+        let copy = copyDir.appendingPathComponent("projection.sqlite3")
+        try FileManager.default.copyItem(at: dir.appendingPathComponent("projection.sqlite3"), to: copy)
+
+        let dbQueue = try DatabaseQueue(path: copy.path)
         // The fixture carries the current web DDL with empty metadata, so the migrator
         // treats it as a pre-contract file. A real file from before the contract has the
         // baseline balance trigger, which the baseline upgrade recreates; drop the
