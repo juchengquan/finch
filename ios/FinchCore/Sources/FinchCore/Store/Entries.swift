@@ -762,7 +762,6 @@ public enum Entries {
                 try db.execute(sql: "INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) VALUES (?, ?)", arguments: [entryId, tagId])
             }
             try db.execute(sql: "UPDATE entries SET sealed = 1 WHERE id = ?", arguments: [entryId])
-            try recomputeFinerThanCents(db, legs)
             try db.execute(sql: "RELEASE \(sp)")
         } catch {
             try? db.execute(sql: "ROLLBACK TO \(sp)")
@@ -770,19 +769,6 @@ public enum Entries {
             throw error
         }
         return entryId
-    }
-
-    /// The balance trigger (tr_post_balance) keeps current_balance to the cent,
-    /// whatever the currency, so a dinar account's fils were lost one purchase at
-    /// a time: three 1.234 purchases left it at -3.69. Each account leg in a
-    /// currency finer than the cent is recomputed from its postings instead
-    /// (#926). Two- and zero-decimal accounts keep the trigger's figure untouched,
-    /// as before. Mirror of the web's `recomputeFinerThanCents`.
-    private static func recomputeFinerThanCents(_ db: Database, _ legs: [ResolvedLeg]) throws {
-        let ids = Set(legs.compactMap { l in
-            Currencies.minorUnits(for: l.currency) > 2 ? l.accountId : nil
-        })
-        for id in ids.sorted() { try recomputeAccountFromPostings(db, id) }
     }
 
     /// An account's currency; "" (two decimals, the ISO default) when there is no

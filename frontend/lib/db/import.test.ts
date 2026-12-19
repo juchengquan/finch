@@ -197,6 +197,10 @@ test('importDbBytes refuses an audit-failing DB and leaves the live DB untouched
       `INSERT INTO postings (id, entry_id, account_id, amount, currency, amount_base, exchange_rate)
        VALUES ('p-bad-a', 'e-bad', 'chk', -10, 'USD', -10, 1)`,
     );
+    // The file stands in for one from before the contract: it must not carry
+    // objects a later contract step adds, or the baseline upgrade would see a
+    // shape newer than the baseline it has to reach. The upgrade recreates it.
+    await exec('DROP TRIGGER tr_post_balance');
     driver.prepare('VACUUM INTO ?').run(tmp);
     const bytes = new Uint8Array(await fs.readFile(tmp));
 
@@ -240,6 +244,8 @@ test('importPackBytes refuses an audit-failing pack, leaves the live DB untouche
       `INSERT INTO postings (id, entry_id, account_id, amount, currency, amount_base, exchange_rate)
        VALUES ('p-bad-a', 'e-bad', 'chk', -10, 'USD', -10, 1)`,
     );
+    // As above: a pre-contract stand-in, without the objects later steps add.
+    await exec('DROP TRIGGER tr_post_balance');
     driver.prepare('VACUUM INTO ?').run(dbTmp);
     const dbBytes = new Uint8Array(await fs.readFile(dbTmp));
 

@@ -16,6 +16,8 @@ import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { Tx } from '@/lib/store';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import { categorySpend } from '@/lib/db/queries/categories';
+import { CONTRACT_SCHEMA_DDL, CONTRACT_STEPS } from '@/lib/db/core/contract.generated';
+import { balanceDigitsSql } from '@/lib/currency';
 
 const N = "datetime('now')";
 
@@ -104,6 +106,12 @@ test('dollars are unchanged: a half cent rounds away from zero, a dinar card con
   expect(cat.amount_base).toBe(3.27);
 });
 
+test('the balance trigger rounds to the digits the audit and the re-derive use', () => {
+  // The DDL writes the CASE out (a trigger cannot call a function); this pins
+  // it to the minor-units table.
+  expect(CONTRACT_SCHEMA_DDL).toContain(`ROUND(current_balance + NEW.amount, ${balanceDigitsSql('currency')})`);
+});
+
 // --- the rest of the write paths ---
 
 test('a yen amount typed with a fraction is stored as whole yen', async () => {
@@ -121,6 +129,38 @@ test('a dinar account balance keeps its fils across several purchases', async ()
   const exec = await db();
   for (let i = 0; i < 3; i++) await purchase(exec, 'dinar', 'dinar-1', -1.234, { merchant: `Shop ${i}` });
   expect(await balance(exec, 'dinar-1')).toBe(-3.702);
+});
+
+test('the balance trigger alone keeps a dinar account to the fils', async () => {
+  // Written straight into the database, with no app code after it: the trigger
+  // is the only thing that moves the cached balance, as it is for an import or
+  // any future writer (#935).
+  const exec = await db();
+  await exec(`INSERT INTO entries (id,ledger_id,date,kind,status,created_at,updated_at)
+              VALUES ('e-trig', 'dinar', '2026-05-01', 'expense', 'confirmed', ${N}, ${N})`);
+  await exec(`INSERT INTO postings (id,entry_id,account_id,amount,currency,amount_base,exchange_rate)
+              VALUES ('p-trig', 'e-trig', 'dinar-1', -1.234, 'BHD', -1.234, 1)`);
+  expect(await balance(exec, 'dinar-1')).toBe(-1.234);
+});
+
+test('the balance step puts a cent-rounded dinar cache back to the fils, and the new rule keeps them', async () => {
+  const exec = await db();
+  await exec(`INSERT INTO entries (id,ledger_id,date,kind,status,created_at,updated_at)
+              VALUES ('e-old', 'dinar', '2026-05-01', 'expense', 'confirmed', ${N}, ${N})`);
+  await exec(`INSERT INTO postings (id,entry_id,account_id,amount,currency,amount_base,exchange_rate)
+              VALUES ('p-old', 'e-old', 'dinar-1', -1.234, 'BHD', -1.234, 1)`);
+  // What the cent-rounded rule left behind before #926.
+  await exec("UPDATE accounts SET current_balance = -1.23 WHERE id = 'dinar-1'");
+  const step = CONTRACT_STEPS.find((s) => s.sql?.includes('DROP TRIGGER IF EXISTS tr_post_balance'));
+  expect(step).toBeDefined();
+  await exec(step!.sql!);
+  expect(await balance(exec, 'dinar-1')).toBe(-1.234);
+  // A posting after the step keeps its fils from the trigger alone.
+  await exec(`INSERT INTO entries (id,ledger_id,date,kind,status,created_at,updated_at)
+              VALUES ('e-new', 'dinar', '2026-05-01', 'expense', 'confirmed', ${N}, ${N})`);
+  await exec(`INSERT INTO postings (id,entry_id,account_id,amount,currency,amount_base,exchange_rate)
+              VALUES ('p-new', 'e-new', 'dinar-1', -0.001, 'BHD', -0.001, 1)`);
+  expect(await balance(exec, 'dinar-1')).toBe(-1.235);
 });
 
 test('a dinar opening balance keeps its fils', async () => {

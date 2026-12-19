@@ -31,13 +31,16 @@ const run = (db: SqliteDriver) =>
     appVersion: 'test',
     paired: CONTRACT_SOURCE.paired,
     contract: { baselineDdl: CONTRACT_SOURCE.baselineDdl, knownExtras: CONTRACT_SOURCE.knownExtras },
+    // This file tests the timeline step; later steps have their own.
+    upTo: TIMELINE,
   });
 
 describe('the timeline step', () => {
-  test('is this build\'s newest step, and raises the floor to itself (§7.6)', () => {
+  test('raises the floor to itself (§7.6)', () => {
     expect(TIMELINE > B).toBe(true);
-    expect(SCHEMA_VERSION).toBe(TIMELINE);
-    expect(MIN_READER_VERSION).toBe(TIMELINE);
+    // A later step may raise the build's floor further; never below this one.
+    expect(SCHEMA_VERSION >= TIMELINE).toBe(true);
+    expect(MIN_READER_VERSION >= TIMELINE).toBe(true);
     const step = CONTRACT_SOURCE.steps.find((s) => s.version === TIMELINE)!;
     expect(step.minReaderVersion).toBe(TIMELINE);
   });

@@ -44,7 +44,7 @@ import type { ScheduledTemplate } from '@/lib/store';
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import { openDb, execFor, applyPragmaBootstrap } from '@/lib/db/core/driver';
 import { applyMutation } from '@/lib/db/mutate';
-import { applySchema, SCHEMA_VERSION } from '@/lib/db/core/schema';
+import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/lib/db/core/schema';
 import { buildPack } from '@/lib/db/core/pack';
 import { auditLedger, postSimple, ensureSystemCategories } from '@/lib/db/core/entries';
 import { projectState } from '@/lib/db/state';
@@ -246,6 +246,27 @@ const rawLeg = (x: Exec, id: string, entryId: string, accountId: string | null, 
      VALUES (?,?,?,?,?,?,?,1,?)`, [id, entryId, accountId, categoryId, amount, currency, base, sort]);
 const seal = (x: Exec, id: string) => x('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
 
+/** The `instance_id` a fixture ledger's timeline starts with (a fixed one, so
+ *  two exports give the same bytes). */
+const FIXTURE_INSTANCE_ID = '00000000-0000-4000-8000-000000000001';
+
+/** S2 (design §3.1): a brand-new ledger is stamped with this build's three
+ *  versions. Every fixture here IS a brand-new ledger — the contract's DDL plus
+ *  rows — so it carries the stamp a real one carries.
+ *
+ *  Without it the file has no `contract_version`, and the contract runner
+ *  treats it as a ledger from before the contract: the baseline upgrade runs,
+ *  and its shape check refuses the file, because it already carries the
+ *  current DDL (which is the baseline's shape plus the steps above it) and the
+ *  baseline only ever creates the objects a file LACKS. A fixture stamped as a
+ *  fresh ledger is what the web really writes, and the app can import it. */
+async function stampFreshLedger(x: Exec): Promise<void> {
+  await x(`INSERT INTO db_metadata (id, app_name, schema_version, contract_version, min_reader_version,
+                                    app_version, created_at, updated_at, instance_id, change_count, lineage, history_unknown)
+           VALUES (1, 'finch', ?, ?, ?, '1.0.0', ${SQL_STAMP}, ${SQL_STAMP}, ?, 0, '{}', 0)`,
+    [SCHEMA_VERSION, SCHEMA_VERSION, MIN_READER_VERSION, FIXTURE_INSTANCE_ID]);
+}
+
 /** Fresh in-memory DB with the canonical schema + a clean base ledger
  *  (l1 base SGD, accounts a1/a2 SGD, category c1 expense). */
 async function freshAuditDb(): Promise<{ x: Exec; close: () => void }> {
@@ -253,6 +274,7 @@ async function freshAuditDb(): Promise<{ x: Exec; close: () => void }> {
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
   await applySchema(x);
+  await stampFreshLedger(x);
   await addLedger(x, 'l1', 'SGD');
   await addAccount(x, 'a1', 'l1');
   await addAccount(x, 'a2', 'l1');
@@ -267,6 +289,7 @@ async function iosRowsDb(): Promise<{ x: Exec; close: () => void }> {
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
   await applySchema(x);
+  await stampFreshLedger(x);
   await stageIosRowsScenario(x);
   return { x, close: () => driver.close() };
 }
@@ -384,6 +407,7 @@ async function writeProjectionFixture(out: string): Promise<number> {
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
   await applySchema(x);
+  await stampFreshLedger(x);
   await addLedger(x, 'l1', 'SGD');
   await addAccount(x, 'a1', 'l1');
   await addAccount(x, 'a2', 'l1');
@@ -470,6 +494,7 @@ async function writeRoundtripFixtures(appFix: string): Promise<void> {
     applyPragmaBootstrap(driver);
     const x = execFor(driver);
     await applySchema(x);
+    await stampFreshLedger(x);
     await addLedger(x, 'l1', 'SGD');
     await addAccount(x, 'a1', 'l1');
     await addAccount(x, 'a2', 'l1');
@@ -491,6 +516,7 @@ async function writeRoundtripFixtures(appFix: string): Promise<void> {
     applyPragmaBootstrap(driver);
     const x = execFor(driver);
     await applySchema(x);
+    await stampFreshLedger(x);
     await addLedger(x, 'l1', 'SGD');
     await addAccount(x, 'a1', 'l1');
     await addCategory(x, 'c1', 'l1');
@@ -937,6 +963,7 @@ async function writeWriteParityFixture(out: string): Promise<void> {
   applyPragmaBootstrap(driver);
   const x = execFor(driver);
   await applySchema(x);
+  await stampFreshLedger(x);
   for (const sql of SEED_SQL) await x(sql, []);
   for (const step of WRITE_SEQUENCE) {
     const args = await resolveArgs(x, step.args);
