@@ -22,7 +22,7 @@ import { Database } from 'bun:sqlite';
 import { LedgerRefusedError } from './core/refusal';
 import { errorResponse } from '@/lib/api-error';
 
-const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/version-probe');
 
 // The swap's completion marker, `finch.swap` (plans/2026-12-15-contract-and-versions-design.md
 // §2.2.1 item 4): a crash at any point of a swap leaves a state open()

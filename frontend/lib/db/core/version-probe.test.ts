@@ -14,7 +14,7 @@ import { SCHEMA_VERSION, FROZEN_VERSION } from './schema';
 // them is what both engines must answer for each one.
 const FIXTURES = path.join(
   import.meta.dir, '..', '..', '..', '..',
-  'ios/FinchCore/Tests/FinchCoreTests/VersionProbe',
+  'contract/fixtures/version-probe',
 );
 
 interface Expected {
