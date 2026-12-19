@@ -561,6 +561,38 @@ jobs:
             esac
           done
 
+  # The web's required check, added 2026-12-20 while the iOS aggregate above is
+  # still the one branch protection knows: once ios/ moves to finch-ios, a PR
+  # here runs only frontend and guards, and this job is what must gate them.
+  # It always runs and always reports, so branch protection can require it
+  # before the iOS aggregate is dropped, with no blocking window.
+  #
+  # KEEP THIS JOB'S `name:` EXACTLY EQUAL to the required-check context
+  # configured in branch protection (see the note on ios-required).
+  web-required:
+    name: Web (frontend + guards)
+    needs: [changes, frontend, guards]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Gate on the jobs a PR runs
+        run: |
+          echo "changes=${{ needs.changes.result }} (code=${{ needs.changes.outputs.code }})"
+          echo "frontend=${{ needs.frontend.result }} guards=${{ needs.guards.result }}"
+          if [ "${{ needs.changes.result }}" != "success" ]; then
+            echo "::error::change detection ${{ needs.changes.result }} — refusing to pass"
+            exit 1
+          fi
+          # skipped is a pass for docs-only PRs.
+          for pair in "frontend:${{ needs.frontend.result }}" \
+                      "guards:${{ needs.guards.result }}"; do
+            job="${pair%%:*}" result="${pair#*:}"
+            case "$result" in
+              success|skipped) echo "$job: $result — ok" ;;
+              *) echo "::error::$job $result"; exit 1 ;;
+            esac
+          done
+
   # Post-merge red must be LOUD. The `ios` job is the only systematic coverage
   # of the UI tests, macOS and watchOS now, nothing blocks on it, and a failure
   # email is easy to miss — so a red push run files (or updates) a pinned issue
