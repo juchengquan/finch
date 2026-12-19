@@ -565,6 +565,9 @@ describe('a refused live ledger is kept before it is replaced', () => {
         d.prepare('UPDATE db_metadata SET schema_version = ?, contract_version = NULL, min_reader_version = NULL').run(
           '2026-10-19T00:00:00Z',
         );
+        // Lowered to a pre-contract file: the balance trigger as a later step
+        // leaves it is not part of that shape. The upgrade recreates it.
+        d.exec('DROP TRIGGER tr_post_balance');
         d.exec('PRAGMA wal_checkpoint(TRUNCATE)');
       } finally {
         d.close();

@@ -192,7 +192,7 @@ describe('an existing ledger changes only through a contract step (§4.4)', () =
 // §6.7: every era, through the whole new open path (probe, admit, the frozen
 // list, the contract runner), once as the live file and once as an import.
 // After each, the ledger is exactly what the per-step harness committed for
-// the web's post-frozen state: the same rows, at shapeAt(B).
+// the web's post-frozen state: the same rows, at shapeAt(SCHEMA_VERSION).
 describe('every era through the whole open path', () => {
   let dir: string;
   let originalDir: string | undefined;
@@ -241,7 +241,7 @@ describe('every era through the whole open path', () => {
       } else {
         expect(lastAudit).toBeNull();
       }
-      expect(shapeCheck(fingerprint(c), await shapeAt(B), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
+      expect(shapeCheck(fingerprint(c), await shapeAt(SCHEMA_VERSION), CONTRACT_KNOWN_EXTRAS).differences).toEqual([]);
       // No count changed from the web's post-frozen state, the full-text index aside.
       const r = await openDb(postFrozenFile(era, 'web-post-frozen'), { readonly: true, busyTimeoutMs: 1000 });
       try {

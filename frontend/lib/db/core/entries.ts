@@ -522,7 +522,6 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
       }
     }
     await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [entryId]);
-    await recomputeFinerThanCents(exec, legs);
     await exec(`RELEASE ${sp}`);
   } catch (err) {
     await exec(`ROLLBACK TO ${sp}`);
@@ -716,16 +715,6 @@ export async function recomputeAccountFromPostings(exec: Exec, accountId: string
     "UPDATE accounts SET current_balance = ROUND(?, ?), updated_at = datetime('now') WHERE id = ?",
     [Number(rows[0]?.total ?? 0), digits, accountId],
   );
-}
-
-/** The balance trigger (tr_post_balance) keeps current_balance to the cent,
- *  whatever the currency, so a dinar account's fils were lost one purchase at a
- *  time: three 1.234 purchases left it at -3.69. Each account leg in a currency
- *  finer than the cent is recomputed from its postings instead (#926). Two- and
- *  zero-decimal accounts keep the trigger's figure untouched, as before. */
-async function recomputeFinerThanCents(exec: Exec, legs: ResolvedLeg[]): Promise<void> {
-  const ids = new Set(legs.filter((l) => l.accountId != null && minorUnits(l.currency) > 2).map((l) => String(l.accountId)));
-  for (const id of ids) await recomputeAccountFromPostings(exec, id);
 }
 
 /** An account's currency; '' (two decimals, the ISO default) when there is no
