@@ -364,3 +364,53 @@ test('editing one side of an older same-currency transfer saved with an fx leg g
   await applyMutation(exec, 'updateTransfer', { id: entryId, patch: { fromAmount: 20 } });
   expect((await legsOf(exec, entryId)).map((l) => [l.amount, l.amount_base])).toEqual([[-20, -7.548], [20, 7.548]]);
 });
+
+// --- an old yen transfer saved with cents (#936) ---
+
+/** A yen transfer stored the way the older code could save it: the two account
+ *  legs a cent apart, kept to the cent whatever the currency, with the cent
+ *  booked as an fx leg. The yen has no minor unit, so no write path saves this
+ *  now — it is built by rewriting a posted transfer's legs. */
+async function storedYenApart(exec: Exec, ledger: string, out: number, into: number) {
+  await transfer(exec, ledger, out);
+  const { id } = await lastTransfer(exec);
+  const [base] = await exec('SELECT base_currency AS c FROM ledgers WHERE id = ?', [ledger]);
+  const ccy = String(base.c);
+  const sys = await ensureSystemCategories(exec, ledger);
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec('UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND account_id IS NOT NULL AND amount > 0', [into, into, id]);
+  await exec('UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND account_id IS NOT NULL AND amount < 0', [-out, -out, id]);
+  const fx = out - into;   // the cent the two sides differ by
+  await exec(`INSERT INTO postings (id,entry_id,account_id,category_id,amount,currency,amount_base,exchange_rate,sort_order)
+              VALUES (?,?,NULL,?,?,?,?,1,2)`, [`${id}-fx`, id, sys.fx, fx, ccy, fx]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  for (const a of [`${ledger}-1`, `${ledger}-2`]) await recomputeAccountFromPostings(exec, a);
+  return id;
+}
+
+test('an old yen transfer saved with cents survives a date edit, unchanged', async () => {
+  const exec = await db();
+  const id = await storedYenApart(exec, 'jpy', 1000.49, 1000.5);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { date: '2026-05-02' } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-1000.49, 1000.5]);
+  const [e] = await exec('SELECT date FROM entries WHERE id = ?', [id]);
+  expect(String(e.date)).toBe('2026-05-02');
+});
+
+test("an old yen transfer saved with cents does not block a change of its ledger's base currency", async () => {
+  const exec = await db();
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'EUR', rate: 1.087 });
+  await storedYenApart(exec, 'jpy', 1000.49, 1000.5);
+  await applyMutation(exec, 'changeLedgerBase', { ledgerId: 'jpy', newBase: 'EUR' });
+  const [l] = await exec('SELECT base_currency AS c FROM ledgers WHERE id = ?', ['jpy']);
+  expect(String(l.c)).toBe('EUR');
+  expect((await lastTransfer(exec)).amounts).toEqual([-1000.49, 1000.5]);
+});
+
+test('editing an amount of an old yen transfer saved with cents repairs it', async () => {
+  const exec = await db();
+  const id = await storedYenApart(exec, 'jpy', 1000.49, 1000.5);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 2000 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-2000, 2000]);
+  expect((await legsOf(exec, id)).length).toBe(2);
+});
