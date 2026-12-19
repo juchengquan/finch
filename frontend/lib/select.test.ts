@@ -627,6 +627,14 @@ test('unrealizedFx: ignores txns from a different ledger even when account ids c
   expect(unrealizedFx(a, txns, sgdToBase)).toBe(150);
 });
 
+test('unrealizedFx keeps a dinar figure to the fils', () => {
+  const a = acct({ id: 'a1', ledgerId: 'personal', currency: 'USD', balance: 1000.1234, openingBalanceBase: 900.001 });
+  const txns = [tx({ id: 't1', account: 'a1', amount: 100.001 })];
+  // Value 1000.1234 − cost basis (900.001 + 100.001 = 1000.002) = 0.1214.
+  // BHD keeps three decimals: 0.121. r2 would read 0.12.
+  expect(unrealizedFx(a, txns, (n) => n, 'BHD')).toBe(0.121);
+});
+
 const holding = (over: Partial<Holding>): Holding => ({
   id: 'h1',
   ledgerId: 'personal',
