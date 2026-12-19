@@ -211,6 +211,33 @@ test('editing a transfer to 0.005 stores 0.01', async () => {
   expect((await lastTransfer(exec)).amounts).toEqual([-0.01, 0.01]);
 });
 
+test('editing a yen transfer to 0.4 is refused and leaves it unchanged, and 0.5 stores 1', async () => {
+  const exec = await db();
+  await transfer(exec, 'jpy', 5);
+  const { id } = await lastTransfer(exec);
+  expect(await errorCode(applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 0.4 } })))
+    .toBe('error.transfer.amountGt0');
+  expect((await lastTransfer(exec)).amounts).toEqual([-5, 5]);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { fromAmount: 0.5 } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-1, 1]);
+});
+
+test('an explicit received amount that would store 0 is refused: 5 USD out, 0.004 USD in', async () => {
+  const exec = await db();
+  expect(await errorCode(transfer(exec, 'usd', 5, 0.004))).toBe('error.transfer.receivedGt0');
+  expect(await transferCount(exec)).toBe(0);
+});
+
+test('a cross-currency transfer whose converted side rounds to 0 is refused', async () => {
+  // 0.001 BHD out of a BHD account into a USD account is $0.00265, stored as $0.00.
+  const exec = await db();
+  await dollarsInDinarLedger(exec);
+  expect(await errorCode(applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'dinar-1', toAccountId: 'dinar-usd1', fromAmount: 0.001, date: '2026-05-01',
+  }))).toBe('error.transfer.amountGt0');
+  expect(await transferCount(exec)).toBe(0);
+});
+
 test('the entry engine refuses a transfer with the same account, a zero leg or same-sign legs', async () => {
   const exec = await db();
   const post = (legs: { accountId: string; amount: number }[]) => postEntry(exec, {
