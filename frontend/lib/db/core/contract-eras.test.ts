@@ -152,6 +152,13 @@ describe('the per-step harness, on hand-made steps', () => {
     ]);
   });
 
+  test('the committed count-keys fixture is CONTRACT_COUNT_KEYS', () => {
+    // FinchCore's ContractShapeTests compares its own list to this file: finch-ios
+    // has no web source to read CONTRACT_COUNT_KEYS from.
+    const file = path.join(import.meta.dir, '..', '..', '..', '..', 'contract/fixtures/count-keys.json');
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(CONTRACT_COUNT_KEYS);
+  });
+
   test("before the baseline upgrade, the web's post-frozen state is not yet at the baseline shape", async () => {
     const r = await runEraHarness(postFrozenFile('web-2026-10-19', 'web-post-frozen'), src([sqlStep(V1, META)]));
     expect(r.problems).toContain(`${V1}: R: missing column entries.group_id`);
