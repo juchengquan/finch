@@ -414,3 +414,41 @@ test('editing an amount of an old yen transfer saved with cents repairs it', asy
   expect((await lastTransfer(exec)).amounts).toEqual([-2000, 2000]);
   expect((await legsOf(exec, id)).length).toBe(2);
 });
+
+/** A pre-#926 yen transfer stored BELOW one yen: both legs at the cent, which
+ *  the yen's precision rounds to 0. Built by posting a whole-yen transfer and
+ *  rewriting its legs, since no write path saves this now. */
+async function storedYenBelowOne(exec: Exec, ledger: string, amount: number) {
+  await transfer(exec, ledger, 5);
+  const { id } = await lastTransfer(exec);
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec('UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND account_id IS NOT NULL AND amount > 0', [amount, amount, id]);
+  await exec('UPDATE postings SET amount = ?, amount_base = ? WHERE entry_id = ? AND account_id IS NOT NULL AND amount < 0', [-amount, -amount, id]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  for (const a of [`${ledger}-1`, `${ledger}-2`]) await recomputeAccountFromPostings(exec, a);
+  return id;
+}
+
+test('a legacy yen transfer stored below one yen survives a date edit and a base change', async () => {
+  // Its amount rounds to 0 yen, so the zero-amount check would refuse the
+  // rebuild of a transfer nobody is editing (#936 review round 1).
+  const exec = await db();
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'EUR', rate: 1.087 });
+  const id = await storedYenBelowOne(exec, 'jpy', 0.01);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { date: '2026-05-02' } });
+  expect((await lastTransfer(exec)).amounts).toEqual([-0.01, 0.01]);
+  await applyMutation(exec, 'changeLedgerBase', { ledgerId: 'jpy', newBase: 'EUR' });
+  const [l] = await exec('SELECT base_currency AS c FROM ledgers WHERE id = ?', ['jpy']);
+  expect(String(l.c)).toBe('EUR');
+  expect((await lastTransfer(exec)).amounts).toEqual([-0.01, 0.01]);
+});
+
+test('a write that sets a zero leg is still refused', async () => {
+  const exec = await db();
+  const id = await storedYenBelowOne(exec, 'jpy', 0.01);
+  // Amounts the write sets, not the stored ones: not carried, so still judged.
+  await expect(rebuildEntry(exec, id, {
+    legs: [{ accountId: 'jpy-1', amount: -0.4 }, { accountId: 'jpy-2', amount: 0.4 }],
+  })).rejects.toThrow('Transfer amount must be greater than 0');
+  expect((await lastTransfer(exec)).amounts).toEqual([-0.01, 0.01]);
+});

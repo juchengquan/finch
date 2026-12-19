@@ -490,13 +490,24 @@ public enum Entries {
             if acct[0].accountId == acct[1].accountId {
                 throw I18nError("error.transfer.sameAccount", [:], "Pick two different accounts")
             }
-            if acct.contains(where: { r2($0.amount) == 0 }) {
-                throw I18nError("error.transfer.amountGt0", [:], "Transfer amount must be greater than 0")
-            }
-            // One leg out, one leg in. Subsumes postTransfer's `receivedGt0`, and
-            // catches the sign errors that check could not see.
-            if !(acct.contains { $0.amount < 0 } && acct.contains { $0.amount > 0 }) {
-                throw I18nError("error.transfer.receivedGt0", [:], "Received amount must be greater than 0")
+            // The zero and sign checks judge the amounts a write SETS. A rebuild
+            // that only carries the stored legs through is not judged (#936): a
+            // pre-#926 yen transfer stored below one yen (0.01) is a real stored
+            // amount, and must never block a date edit or a base change. The
+            // same-account check above still applies, and a write that sets an
+            // amount still is.
+            if !amountsCarried {
+                // As stored, to the currency's own precision (#926): a 0.4 yen
+                // leg rounds to 0 and moved nothing. `r2` here let it through,
+                // because the yen has no cents to round to.
+                if acct.contains(where: { Currencies.roundToMinorUnits($0.amount, for: $0.currency) == 0 }) {
+                    throw I18nError("error.transfer.amountGt0", [:], "Transfer amount must be greater than 0")
+                }
+                // One leg out, one leg in. Subsumes postTransfer's `receivedGt0`, and
+                // catches the sign errors that check could not see.
+                if !(acct.contains { $0.amount < 0 } && acct.contains { $0.amount > 0 }) {
+                    throw I18nError("error.transfer.receivedGt0", [:], "Received amount must be greater than 0")
+                }
             }
             // Two accounts in the SAME currency must agree. Otherwise
             // `appendResidue` force-balances the difference into the FX equity
