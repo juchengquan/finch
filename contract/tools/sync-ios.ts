@@ -28,10 +28,10 @@ const FINCH_ROOT = join(import.meta.dir, '..', '..');
  *  round-trip fixtures live under contract/fixtures in finch, but in finch-ios
  *  they are bundled with the test targets, so they travel to those paths. */
 const SOURCES: { from: string; to: string; exclude?: string[] }[] = [
-  { from: 'contract', to: 'contract', exclude: ['fixtures/parity', 'fixtures/roundtrip'] },
+  { from: 'contract', to: 'contract', exclude: ['fixtures/parity', 'fixtures/roundtrip', 'generated'] },
   { from: 'contract/fixtures/parity', to: 'FinchCore/Tests/ParityTests/Fixtures' },
   { from: 'contract/fixtures/roundtrip', to: 'FinchApp/Tests/FinchAppTests/Fixtures/roundtrip' },
-  { from: 'ios/FinchCore/Sources/FinchCore/Storage/Schema+Generated.swift',
+  { from: 'contract/generated/Schema+Generated.swift',
     to: 'FinchCore/Sources/FinchCore/Storage/Schema+Generated.swift' },
 ];
 

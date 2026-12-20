@@ -11,7 +11,7 @@
 //   contract/steps/<step>/fixture/after.dump          each paired step's own fixture, run;
 //   contract/fixtures/lowered/visit.after.dump        the lowered recovery's cross-engine fixture.
 // The harness runs on both post-frozen states, so the iOS ones must be current
-// first (cd ios && swift run contract-eras).
+// first (in finch-ios: swift run contract-eras).
 //
 // Run from frontend/:  bun scripts/write-contract-fixtures.ts
 // contract-eras.test.ts fails when any of these is stale.
@@ -71,7 +71,7 @@ async function main(): Promise<void> {
     for (const kind of POST_FROZEN) {
       const file = postFrozenFile(era, kind);
       await fs.access(file).catch(() => {
-        throw new Error(`${rel(file)} is missing: run  cd ios && swift run contract-eras  first`);
+        throw new Error(`${rel(file)} is missing: run  swift run contract-eras  in finch-ios first`);
       });
       const result = await runEraHarness(file);
       if (result.problems.length) throw new Error(`${era} ${kind}:\n  ${result.problems.join('\n  ')}`);

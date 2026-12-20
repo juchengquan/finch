@@ -2,38 +2,34 @@
 
 Guidance for Claude Code in this repository.
 
-## What finch is — one domain, two front-ends
+## What finch is
 
 finch is a personal-finance **ledger**: a double-entry SQLite model of accounts,
 transactions, budgets, categories, counterparties, tags, transfers, scheduled items,
 holdings, FX rates, and multiple ledgers (each with a per-ledger display currency).
 Domain model: `plans/database_design_en.md`.
 
-Two **independent front-ends** implement that model:
+One domain, two apps, two repositories since 2026-12-20:
 
-- **Native — `ios/`** — SwiftUI app (iOS · macOS · watchOS · Widget · Share) over the
-  `FinchCore` Swift engine, kept at behavioral parity with the web DB. Full guide:
-  **`ios/CLAUDE.md`**.
-- **Web — `frontend/`** — Next.js 16 / React 19 / TypeScript (App Router), file-backed
-  SQLite as source of truth. **Active again since 2026-12-14, as a desk companion**
-  to the native app: big-screen strengths (bulk editing, imports, reports, admin),
-  native features ported only when needed. Documented below (+ `frontend/AGENTS.md`,
-  `frontend/README.md`).
+- **Web app — `frontend/`** (this repo) — Next.js 16 / React 19 / TypeScript
+  (App Router), file-backed SQLite as source of truth. The desk companion:
+  big-screen strengths (bulk editing, imports, reports, admin). Documented below
+  (+ `frontend/AGENTS.md`, `frontend/README.md`).
+- **Native app — [juchengquan/finch-ios](https://github.com/juchengquan/finch-ios)** —
+  SwiftUI/UIKit app (iOS · iPadOS · macOS · watchOS · Widget · Share) over the
+  `FinchCore` Swift engine. Its own guide is that repository's `CLAUDE.md`.
 
 Both apps work on **one ledger**: a `.finch` backup from either must open in the
-other. So the web's `lib/db/` (schema + engine), `scripts/export-fixtures.ts` (writes
-the iOS parity fixtures in-tree) and their tests stay **shared with iOS**: a change
-there that iOS must follow lands on both engines in the same commit, and nothing
-changes the database shape outside the contract process in
-`plans/2026-12-14-web-resumes-contract-first.md` (tracked in #861). Until the web
-supports them, rows only iOS creates (interledger transfers, grouped split
-purchases) are read-only on the web.
+other. What they share lives here in `contract/` (the DDL, upgrade steps, versions,
+era corpus) and in `frontend/lib/db/` (schema + engine). Never change the database
+shape outside the contract process (`plans/2026-12-14-web-resumes-contract-first.md`,
+tracked in #861). Until the web supports them, rows only iOS creates (interledger
+transfers, grouped split purchases) are read-only on the web.
 
-`plans/` holds design docs, not code: `MASTER_PLAN.md` (design-vs-implementation roadmap),
-`plans/ios-macos/` (native specs; entry `IOS_MACOS_INDEX.md`), `frontend_design/` (web
-prototype). The `ios/` Xcode projects are **XcodeGen-generated and git-ignored**
-(`xcodegen generate --spec project.yml,project-mac.yml`); build/test via `swift test`
-(FinchCore) or the `FinchApp` scheme.
+`plans/` holds design docs, not code: `MASTER_PLAN.md` (design-vs-implementation
+roadmap), `plans/ios-macos/` (native specs, historical since the split; entry
+`IOS_MACOS_INDEX.md`), `frontend_design/` (web prototype). `ios/` holds only a
+pointer README now.
 
 ---
 
@@ -121,24 +117,24 @@ all reading the token variables.
 `StoreHydration` + `SqliteBackupProvider` → children + `Toaster`. (Display currency is
 not a provider — `useCurrency()` derives it from `useLedger()` + the store.)
 
-## Working in one half of the repo
+## Working across the two repositories
 
-The two front-ends are parity-coupled at the COMMIT level (fixtures, schema pin),
-so they live in one tree on one branch — components are
-namespaced by DIRECTORY, deliberately not by branch or repo. Whether to move `ios/`
-into its own repo is decided about a month after the web resumes, from measured
-numbers (`plans/2026-12-14-web-resumes-contract-first.md`, which supersedes the
-2026-08-08 analysis). To keep the other half out of view:
+Since the split (2026-12-20) the native app builds from finch-ios, and finch owns
+the shared format. The two are coupled at the COMMIT level: a change to
+`contract/`, the generated Swift schema, or the web-exported fixtures must reach
+finch-ios too.
 
 ```bash
-git sparse-checkout set ios plans          # native-only working tree
-git sparse-checkout set frontend plans     # web-only working tree
-git sparse-checkout disable                # full tree again
-git log --oneline -- ios/                  # one half's history
+bun contract/tools/sync-ios.ts <path to a finch-ios checkout>           # carry them over
+bun contract/tools/sync-ios.ts <path to a finch-ios checkout> --status  # dry run; exit 1 if out of sync
 ```
 
-Don't use sparse-checkout in the shared main checkout while ci-local runs there —
-fixture export and the fixture check need both halves present.
+The sync writes `contract/SYNCED.json` in the target (each file's sha256 and the
+finch commit it came from); finch-ios's `scripts/check-sync.py` recomputes it and
+fails on any local edit there. So change the format here first, never in finch-ios.
+
+`git log --oneline -- contract/` gives that half's history. Sparse-checkout still
+works if you want one area only (`git sparse-checkout set frontend contract plans`).
 
 ## Conventions
 
@@ -151,39 +147,39 @@ fixture export and the fixture check need both halves present.
 Issues are filed, built, merged and deployed through the `relay` skills (`file-issue`,
 `build-issue`; from juchengquan/claude-osprey).
 
-- **Base branch:** `feat/frontend`. GitHub's default `main` is a one-commit stub; never branch from it or target it.
-- **Check:** `ios/scripts/ci-local.sh --all` for any change under `ios/`; for web-only or docs-only
-  changes, `cd frontend && bun run typecheck && bun run lint && bun test lib`
-- **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`;
-  FinchCore: `cd ios && swift test`
+- **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
+- **Check:** `cd frontend && bun run typecheck && bun run lint && bun test lib`. For anything under
+  `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.
+  Native changes are checked in finch-ios (`cd <finch-ios> && swift test`, or its `scripts/ci-local.sh`).
+- **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`
 - **Worktree setup:** `cd frontend && PATH=/opt/homebrew/bin:$PATH bun install --frozen-lockfile`
   (better-sqlite3 needs node on PATH)
 - **Protected paths:** `~/_repository/finch`: the owner's own working tree, edited concurrently;
   never pull, check out, stash or reset there
 - **Generated files:**
-  - `ios/FinchApp/Sources/FinchShared/Resources/Localizable.xcstrings` via
-    `bun run ios/scripts/build-xcstrings.ts`. Translations go in `ios/scripts/zh-manual.json`, and
-    a removed translated key must be purged by hand from every catalog file.
-  - `ios/FinchCore/Tests/ParityTests/Fixtures` and `ios/FinchApp/Tests/FinchAppTests/Fixtures`
-    via `cd frontend && bun scripts/export-fixtures.ts`
-  - the Xcode projects via `xcodegen generate --spec project.yml,project-mac.yml` (git-ignored)
-  - `ios/FinchCore/Sources/FinchCore/Storage/Schema+Generated.swift` and
+  - `contract/fixtures/parity` and `contract/fixtures/roundtrip`
+    via `cd frontend && bun scripts/export-fixtures.ts` (then sync them to finch-ios)
+  - `contract/generated/Schema+Generated.swift` and
     `frontend/lib/db/core/contract.generated.ts` via `bun contract/tools/generate.ts` (from
     `contract/`; never hand-edited, `--check` fails on drift)
-  - the era fixtures under `contract/fixtures/eras/` via `cd ios && swift run contract-eras`, then
-    `cd frontend && bun scripts/write-contract-fixtures.ts` (see `contract/README.md`)
+  - the era fixtures under `contract/fixtures/eras/` via `cd <finch-ios> && swift run contract-eras`
+    (its tool moved with the app), then `cd frontend && bun scripts/write-contract-fixtures.ts`
+    (see `contract/README.md`)
+  - the Xcode projects and `Localizable.xcstrings` are finch-ios's now (`xcodegen`,
+    `bun run scripts/build-xcstrings.ts` there)
 - **Must change together:**
-  - `frontend/lib/db` and `ios/FinchCore`, plus the parity fixtures (and the era fixtures when
-    either app's frozen migrations change)
+  - `frontend/lib/db` and finch-ios's FinchCore, plus the parity fixtures (and the era fixtures when
+    either app's frozen migrations change) — the native half lands in finch-ios, then
+    `bun contract/tools/sync-ios.ts` carries the shared files over
   - `contract/` (schema, steps) and both generated copies, plus the era fixtures'
     `manifest.json` whenever a step is added or changed
   - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
     `contract/schema.sql` (`frontend/lib/db/core/contract-ddl-guard.test.ts` allows only its
     `ALLOWLIST` of iOS-only differences)
-- **Heavy areas:** `contract/`, `ios/FinchCore/Sources/FinchCore/Storage/`,
-  `frontend/lib/db/core/schema.ts`, `frontend/lib/db/core/entries-schema.ts`,
-  backup import/export (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`, `Pack.swift`,
-  `FinchStore+ImportExport.swift`)
+- **Heavy areas:** `contract/`, `frontend/lib/db/core/schema.ts`,
+  `frontend/lib/db/core/entries-schema.ts`, backup import/export
+  (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`; the Swift half,
+  `Pack.swift` and `FinchStore+ImportExport.swift`, is in finch-ios)
 - **Hard rules:**
   > Never boot, shut down, erase or drive a simulator you did not create for this build. Name
   > yours `ios-finch-<issue number>` and shut it down when the build ends. Keep at most 6–8

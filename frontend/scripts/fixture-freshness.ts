@@ -170,7 +170,7 @@ export function firstDifference(a: string, b: string): string {
 }
 
 /** Every committed fixture that does not match the fresh export at
- *  `freshRoot` (both roots laid out like the repo: `<root>/ios/...`). */
+ *  `freshRoot` (both roots laid out like the repo: `<root>/contract/fixtures/...`). */
 export async function staleFixtures(committedRoot: string, freshRoot: string): Promise<StaleFixture[]> {
   const stale: StaleFixture[] = [];
   for (const dir of FIXTURE_DIRS) {

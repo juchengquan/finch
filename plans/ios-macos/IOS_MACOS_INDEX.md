@@ -1,5 +1,10 @@
 # iOS/macOS Plans — Index
 
+> **The native app moved (2026-12-20).** It now lives in
+> [juchengquan/finch-ios](https://github.com/juchengquan/finch-ios), and so do its live
+> plans and code. The specs in this directory are the historical design record kept
+> in finch.
+
 > _Web facts verified vs commit `22c9896` (SCHEMA_VERSION `2026-06-14T00:00:00Z`), 2026-06-13. See `_WEB_DRIFT_CHECKLIST.md`._
 
 > **CURRENT STATUS (2026-08-01).** Phases 0–8 shipped, and so did the ~135-feature
