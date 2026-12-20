@@ -23,6 +23,7 @@ import {
   rebuildEntry,
   resolveEntryRef,
   recomputeAccountFromPostings,
+  interledgerPair,
   type LegInput,
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
@@ -236,9 +237,11 @@ export const handlers = {
       const [entry] = await exec('SELECT date, kind FROM entries WHERE id = ?', [entryId]);
       if (!entry) continue;
       // An opening balance or adjustment books against the ledger's own equity
-      // category; it has no spending category to change. Skip it, like a split:
-      // the rebuild below would refuse the shape and abort the whole batch.
-      if (entry.kind === 'opening' || entry.kind === 'adjustment') continue;
+      // category; it has no spending category to change. A cross-ledger half is
+      // the same shape (one account leg against an equity category), now that
+      // the web can write it. Skip it, like a split: the rebuild below would
+      // refuse the shape and abort the whole batch.
+      if (entry.kind === 'opening' || entry.kind === 'adjustment' || entry.kind === 'interledger') continue;
       const d = String(entry.date ?? '');
       if (d && (!earliest || d < earliest)) earliest = d;
 
@@ -292,17 +295,22 @@ export const handlers = {
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
     const id = str(args.id);
-    const before = await txTouches(exec, id);
-    const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, id);
-    await qDeleteTransactionRow(exec, id);
-    if (before) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: before.categoryIds, accountIds: [before.accountId] },
-        before.date,
-      );
+    // A cross-ledger half is half of one thing: deleting it deletes its partner
+    // too, or the survivor would claim money came from nowhere (#951).
+    const pair = await interledgerPair(exec, id);
+    for (const target of pair.length ? pair : [id]) {
+      const before = await txTouches(exec, target);
+      const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
+      await qDeleteTransactionRow(exec, target);
+      if (before) {
+        await invalidateRollover(
+          exec,
+          { categoryIds: before.categoryIds, accountIds: [before.accountId] },
+          before.date,
+        );
+      }
+      await unlinkAttachmentFiles(attachmentPaths);
     }
-    await unlinkAttachmentFiles(attachmentPaths);
     return;
   },
   removeAttachment: async (exec, args: Args['removeAttachment']) => {

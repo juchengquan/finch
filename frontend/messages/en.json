@@ -304,7 +304,9 @@
         "sameAccount": "Pick two different accounts",
         "received": "Enter a valid received amount"
       },
-      "createdToast": "Transfer created"
+      "createdToast": "Transfer created",
+      "crossLedgerDescription": "Move money between two ledgers. Each side is booked in its own ledger.",
+      "noteOptional": "Note (optional)"
     },
     "detail": {
       "title": "Transfer",
@@ -317,7 +319,8 @@
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1 (same currency)",
       "amountBaseLocked": "{amount} (locked)",
-      "explainer": "The exchange rate is locked at import time. Both transactions share amount_base so reports across ledgers stay consistent."
+      "explainer": "The exchange rate is locked at import time. Both transactions share amount_base so reports across ledgers stay consistent.",
+      "interledgerExplainer": "A transfer between ledgers is two complete entries, one per ledger, each balanced against that ledger's interledger equity category and tied by one link id. Editing or deleting either half changes both."
     },
     "editDialog": {
       "title": "Edit transfer",
@@ -332,7 +335,8 @@
         "sent": "Enter a sent amount",
         "received": "Enter a received amount"
       },
-      "updatedToast": "Transfer updated"
+      "updatedToast": "Transfer updated",
+      "interledgerDescription": "Adjust either amount, the date or the note. Both halves change together."
     }
   },
   "scheduled": {

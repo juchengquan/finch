@@ -1,20 +1,17 @@
-// Rows the web doesn't understand yet are locked (#864): a transfer between two
-// ledgers (kind = 'interledger', one half in each ledger, tied by
-// interledger_link_id) and a purchase split across cards (several entries tied by
-// group_id). Both come only from iOS. The web shows them but refuses to change
-// their postings, accounts, date or amounts, or to delete them; bulk actions skip
-// them and say how many; flag-only actions (cleared, reviewed, confirm, tags)
-// still work.
+// A purchase split across cards (several entries tied by group_id) is locked:
+// it comes only from iOS and the web can't change its postings, accounts, date or
+// amounts, or delete it; bulk actions skip it and say how many; flag-only actions
+// (cleared, reviewed, confirm, tags) still work. A transfer between ledgers used
+// to be locked the same way; the web now writes and edits the pair (#951).
 //
-// The DB here is shaped like an iOS file: the two iOS-only columns are added and
-// the rows iOS would write are staged directly (the web's CHECKs don't admit
-// 'interledger', so they are relaxed just while staging, as iOS's widened
-// schema would allow).
+// The DB here is shaped like an iOS file: the iOS-only column is added and the
+// rows iOS would write are staged directly.
 
 import { test, expect, describe } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
+import { isEntryLocked } from '@/lib/db/core/locked-entries';
 import type { Exec } from '@/lib/db/core/repo';
 import type { Condition, Action } from '@/lib/rules/types';
 
@@ -114,9 +111,35 @@ async function expectRefused(
 }
 
 const LOCKED_ROWS = [
-  ['a cross-ledger transfer half', 'il-out'],
   ['a purchase split across cards', 'grp-a'],
 ] as const;
+
+describe('a cross-ledger transfer half is no longer locked (#951)', () => {
+  test('isEntryLocked is false for both halves', async () => {
+    const exec = await iosShapedDb();
+    expect(await isEntryLocked(exec, 'il-out')).toBe(false);
+    expect(await isEntryLocked(exec, 'il-in')).toBe(false);
+  });
+
+  test('deleteTransfer removes both halves, never one alone', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'deleteTransfer', { id: await acctPosting(exec, 'il-out') });
+    expect(await exec("SELECT id FROM entries WHERE id IN ('il-out','il-in')")).toHaveLength(0);
+  });
+
+  test('updateInterledgerTransfer changes the pair', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'updateInterledgerTransfer', {
+      id: 'il-out',
+      patch: { fromAmount: 60, toAmount: 70 },
+    });
+    const rows = await exec(
+      `SELECT p.amount FROM postings p JOIN entries e ON e.id = p.entry_id
+        WHERE e.interledger_link_id = 'link-1' AND p.account_id IS NOT NULL ORDER BY p.amount`,
+    );
+    expect(rows.map((r) => Number(r.amount))).toEqual([-60, 70]);
+  });
+});
 
 describe.each(LOCKED_ROWS)('%s is refused, and nothing changes', (_label, entryId) => {
   test('updateTransaction, even a note-only patch', async () => {
@@ -191,7 +214,10 @@ test('bulkRecategorize changes only the unlocked rows and reports how many it sk
     await acctPosting(exec, 'plain-1'),
   ];
   const outcome = await applyMutation(exec, 'bulkRecategorize', { ids, categoryId: 'shop' });
-  expect(outcome.skippedLocked).toBe(2);
+  // Only the split purchase is locked; the cross-ledger half is skipped like an
+  // adjustment (it books against an equity category, so there is nothing to
+  // recategorize), not counted.
+  expect(outcome.skippedLocked).toBe(1);
   expect(await snapshot(exec, ['il-out', 'grp-a'])).toBe(lockedBefore);
   const [cat] = await exec(
     'SELECT category_id AS c FROM postings WHERE entry_id = ? AND account_id IS NULL',

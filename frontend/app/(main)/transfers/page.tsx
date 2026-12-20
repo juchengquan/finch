@@ -1,6 +1,7 @@
 'use client';
 
 import { useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Plus, Split } from '@/components/icons';
@@ -36,9 +37,10 @@ import {
 } from '@/components/ui/select';
 import { localToday } from '@/lib/local-today';
 
-type Option = { id: string; name: string };
+type Option = { id: string; name: string; ledgerId: string; ledgerName: string; currency: string };
 
 export default function TransfersPage() {
+  const router = useRouter();
   const { active, activeId } = useLedger();
   const { native } = useMoney();
   const t = useTranslations('transfers');
@@ -46,18 +48,31 @@ export default function TransfersPage() {
   const createTransfer = useFinanceStore((s) => s.createTransfer);
   const updateTransfer = useFinanceStore((s) => s.updateTransfer);
   const deleteTransfer = useFinanceStore((s) => s.deleteTransfer);
+  const createInterledgerTransfer = useFinanceStore((s) => s.createInterledgerTransfer);
+  const deleteInterledgerTransfer = useFinanceStore((s) => s.deleteInterledgerTransfer);
   const allTxns = useFinanceStore((s) => s.transactions);
   const accountRows = useFinanceStore((s) => s.accounts);
+  const ledgerRows = useFinanceStore((s) => s.ledgers);
 
+  const ledgerName = new Map(ledgerRows.map((l) => [l.id, l.name]));
   const transfers = selectTransfers(allTxns, accountRows, activeId);
+  // Every ledger's accounts, the active ledger's first: two accounts in
+  // different ledgers make a cross-ledger transfer (#951).
   const accounts: Option[] = accountRows
-    .filter((a) => a.ledgerId === activeId)
-    .map((a) => ({ id: a.id, name: a.name }));
+    .map((a) => ({
+      id: a.id,
+      name: a.name,
+      ledgerId: a.ledgerId,
+      ledgerName: ledgerName.get(a.ledgerId) ?? a.ledgerId,
+      currency: a.currency,
+    }))
+    .sort((a, b) => (a.ledgerId === activeId ? -1 : 0) - (b.ledgerId === activeId ? -1 : 0));
 
   const [from, setFrom] = useState('');
   const [to, setTo] = useState('');
   const [amount, setAmount] = useState('');
   const [received, setReceived] = useState('');
+  const [note, setNote] = useState('');
   const [date, setDate] = useState(() => localToday());
   const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 5));
   const [editing, setEditing] = useState<{
@@ -71,9 +86,12 @@ export default function TransfersPage() {
     note: string;
   } | null>(null);
 
-  const fromCurrency = accountRows.find((a) => a.id === from)?.currency ?? '';
-  const toCurrency = accountRows.find((a) => a.id === to)?.currency ?? '';
+  const fromAccount = accounts.find((a) => a.id === from);
+  const toAccount = accounts.find((a) => a.id === to);
+  const fromCurrency = fromAccount?.currency ?? '';
+  const toCurrency = toAccount?.currency ?? '';
   const newIsCrossCurrency = !!fromCurrency && !!toCurrency && fromCurrency !== toCurrency;
+  const newIsCrossLedger = !!fromAccount && !!toAccount && fromAccount.ledgerId !== toAccount.ledgerId;
 
   const submitEdit = () => {
     if (!editing) return;
@@ -101,12 +119,35 @@ export default function TransfersPage() {
     const value = parseFloat(amount);
     if (!value || value <= 0) return toast.error(t('newDialog.errors.amount'));
     if (from === to) return toast.error(t('newDialog.errors.sameAccount'));
-    const recv = newIsCrossCurrency && received ? parseFloat(received) : undefined;
-    if (newIsCrossCurrency && received && (!recv || recv <= 0)) return toast.error(t('newDialog.errors.received'));
-    createTransfer({ fromAccountId: from, toAccountId: to, fromAmount: value, toAmount: recv, date, time: time || undefined });
+    const recv = received ? parseFloat(received) : undefined;
+    if (received && (!recv || recv <= 0)) return toast.error(t('newDialog.errors.received'));
+    const trimmedNote = note.trim() || undefined;
+    if (newIsCrossLedger) {
+      // Two complete entries, one per ledger, written as one transfer.
+      createInterledgerTransfer({
+        fromAccountId: from,
+        toAccountId: to,
+        fromAmount: value,
+        toAmount: recv,
+        date,
+        time: time || undefined,
+        note: trimmedNote,
+      });
+    } else {
+      createTransfer({
+        fromAccountId: from,
+        toAccountId: to,
+        fromAmount: value,
+        toAmount: newIsCrossCurrency ? recv : undefined,
+        date,
+        time: time || undefined,
+        note: trimmedNote,
+      });
+    }
     toast.success(t('newDialog.createdToast'));
     setAmount('');
     setReceived('');
+    setNote('');
   };
 
   const newTransferDialog = (
@@ -117,7 +158,11 @@ export default function TransfersPage() {
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('newDialog.title')}</DialogTitle>
-          <DialogDescription>{t('newDialog.description', { ledger: active.name })}</DialogDescription>
+          <DialogDescription>
+            {newIsCrossLedger
+              ? t('newDialog.crossLedgerDescription')
+              : t('newDialog.description', { ledger: active.name })}
+          </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
@@ -126,7 +171,9 @@ export default function TransfersPage() {
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}{a.ledgerId !== activeId ? ` · ${a.ledgerName}` : ''}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -137,7 +184,9 @@ export default function TransfersPage() {
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {accounts.map((a) => (
-                  <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                  <SelectItem key={a.id} value={a.id}>
+                    {a.name}{a.ledgerId !== activeId ? ` · ${a.ledgerName}` : ''}
+                  </SelectItem>
                 ))}
               </SelectContent>
             </Select>
@@ -148,7 +197,7 @@ export default function TransfersPage() {
             <Input type="date" aria-label={t('newDialog.dateAria')} value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
             <Input type="time" aria-label={t('newDialog.timeAria')} value={time} onChange={(e) => setTime(e.target.value)} className="w-28" />
           </div>
-          {newIsCrossCurrency && (
+          {(newIsCrossLedger || newIsCrossCurrency) && (
             <div className="flex items-center gap-2">
               <span className="text-muted-foreground font-mono text-xs w-10">{toCurrency}</span>
               <Input
@@ -160,6 +209,7 @@ export default function TransfersPage() {
               />
             </div>
           )}
+          <Input placeholder={t('newDialog.noteOptional')} value={note} onChange={(e) => setNote(e.target.value)} />
         </div>
         <DialogFooter>
           <DialogClose asChild>
@@ -224,24 +274,32 @@ export default function TransfersPage() {
                 )}
               </div>
             </div>
-            {/* One half of a transfer between ledgers, made on iOS: shown, not
-                changed here (#864) — editing or deleting it on the web would
-                touch this ledger's half and leave the other's. */}
-            {!tg.betweenLedgers && <RowActions
-              onEdit={() => setEditing({
-                id: tg.id,
-                fromAmount: String(tg.amount),
-                toAmount: String(tg.toAmount),
-                fromCurrency: tg.fromCurrency,
-                toCurrency: tg.toCurrency,
-                date: tg.date,
-                time: tg.time ?? '',
-                note: tg.note ?? '',
-              })}
-              onDelete={() => { deleteTransfer(tg.id); toast.success(t('row.deletedToast')); }}
-              confirmTitle={t('row.deleteTitle')}
-              confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
-            />}
+            {/* A cross-ledger pair is edited as one thing on its detail page,
+                where both halves' amounts are in view (#951). */}
+            {tg.betweenLedgers ? (
+              <RowActions
+                onEdit={() => router.push(`/transfers/${tg.id}`)}
+                onDelete={() => { deleteInterledgerTransfer(tg.id); toast.success(t('row.deletedToast')); }}
+                confirmTitle={t('row.deleteTitle')}
+                confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
+              />
+            ) : (
+              <RowActions
+                onEdit={() => setEditing({
+                  id: tg.id,
+                  fromAmount: String(tg.amount),
+                  toAmount: String(tg.toAmount),
+                  fromCurrency: tg.fromCurrency,
+                  toCurrency: tg.toCurrency,
+                  date: tg.date,
+                  time: tg.time ?? '',
+                  note: tg.note ?? '',
+                })}
+                onDelete={() => { deleteTransfer(tg.id); toast.success(t('row.deletedToast')); }}
+                confirmTitle={t('row.deleteTitle')}
+                confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
+              />
+            )}
           </div>
         ))}
       </div>

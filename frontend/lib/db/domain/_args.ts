@@ -1,13 +1,12 @@
 // lib/db/domain/_args.ts — the central per-action Args map.
 //
-// This is the wire contract for /api/mutate: each of the 73 action names
-// has a typed args shape. The dispatcher in lib/db/mutate.ts (PR 4) and
-// the route handler in app/api/mutate/route.ts both consume this type.
+// This is the wire contract for /api/mutate: each action name has a typed
+// args shape. The dispatcher in lib/db/mutate.ts (PR 4) and the route handler
+// in app/api/mutate/route.ts both consume this type.
 //
-// All 73 actions. Sourced from each domain's types.ts + the mutation cases
-// in lib/db/mutations.ts. The mapping is a one-to-one mirror of those
-// cases; any drift surfaces as a tsc error when the dispatcher is added
-// in PR 4.
+// Sourced from each domain's types.ts + the mutation cases in
+// lib/db/mutations.ts. The mapping is a one-to-one mirror of those cases; any
+// drift surfaces as a tsc error when the dispatcher is added in PR 4.
 
 import type { AddInput, TransactionPatch } from './transactions/types';
 import type { AccountPatch, NewAccount } from './accounts/types';
@@ -27,7 +26,7 @@ import type { LedgerPatch, NewLedgerInput } from './ledgers/types';
 import type { RulePatchInput } from './rules/types';
 import type { ScheduledPatch } from './scheduled/types';
 import type { TagPatch } from './tags/types';
-import type { TransferPatch } from './transfers/types';
+import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './transfers/types';
 import type { Action, Condition } from '@/lib/rules/types';
 
 export type Args = {
@@ -199,6 +198,9 @@ export type Args = {
   };
   updateTransfer: { id: string; patch: TransferPatch };
   deleteTransfer: { id: string };
+  createInterledgerTransfer: InterledgerTransferInput;
+  updateInterledgerTransfer: { id: string; patch: InterledgerTransferPatch };
+  deleteInterledgerTransfer: { id: string };
 
   // --- holdings (4) ---
   createHolding: NewHolding;

@@ -33,4 +33,22 @@ export const transferActions = (set: SetState, get: GetState) => ({
     set((s) => ({ transactions: s.transactions.filter((t) => t.transferGroupId !== id) }));
     syncMutation('deleteTransfer', { id });
   },
+
+  // Cross-ledger transfers: two complete entries, one per ledger, tied by a
+  // shared link id. The server writes both halves and re-projects; the store
+  // adopts its answer like every other relational write.
+  createInterledgerTransfer: (input: TransferInput): void => {
+    syncMutation('createInterledgerTransfer', { ...input });
+  },
+
+  updateInterledgerTransfer: (
+    id: string,
+    patch: { fromAmount?: number; toAmount?: number; date?: string; time?: string | null; note?: string | null },
+  ): void => {
+    syncMutation('updateInterledgerTransfer', { id, patch });
+  },
+
+  deleteInterledgerTransfer: (id: string): void => {
+    syncMutation('deleteInterledgerTransfer', { id });
+  },
 });

@@ -19,7 +19,7 @@ import { I18nError } from '@/lib/i18n-error';
 import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
 
 
-export type EntryKind = 'opening' | 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund';
+export type EntryKind = 'opening' | 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund' | 'interledger';
 export type EntryStatus = 'pending' | 'confirmed';
 
 // --- System (equity) categories -------------------------------------------
@@ -59,6 +59,24 @@ export async function ensureSystemCategories(exec: Exec, ledgerId: string): Prom
     out[system] = id;
   }
   return out;
+}
+
+/** The ledger's interledger equity category, created on first use. It is the
+ *  balancing leg of one half of a cross-ledger transfer: the money left (or
+ *  joined) these books, so the book is genuinely poorer (or richer), not
+ *  merely rearranged. Resolved by the `system` marker (rename-safe), never by
+ *  id or name; `idx_cat_system` keeps it one per ledger. Mirrors FinchCore
+ *  `Entries.ensureInterledgerCategory`. */
+export async function ensureInterledgerCategory(exec: Exec, ledgerId: string): Promise<string> {
+  const [existing] = await exec("SELECT id FROM categories WHERE ledger_id = ? AND system = 'interledger'", [ledgerId]);
+  if (existing) return String(existing.id);
+  const id = newId('cat');
+  await exec(
+    `INSERT INTO categories (id,ledger_id,parent_id,name,kind,icon,color,sort_order,system,created_at,updated_at)
+     VALUES (?,?,NULL,?,'equity',NULL,NULL,9003,'interledger',datetime('now'),datetime('now'))`,
+    [id, ledgerId, 'Between ledgers'],
+  );
+  return id;
 }
 
 // --- Leg inputs -------------------------------------------------------------
@@ -341,6 +359,16 @@ function validateShape(
         throw new I18nError('error.transfer.sameCurrencyMismatch', {}, 'Same-currency transfer amounts must match');
       }
       if (equity.some((l) => sysOf(l) !== 'fx')) throw new Error('Only the FX residue may balance a transfer');
+      break;
+    case 'interledger':
+      // One half of a cross-ledger transfer: the account leg that moved, and
+      // the interledger equity leg saying it left (or joined) these books.
+      // Mirrors the audit's kind-shape clause and FinchCore's validateShape.
+      if (!(acct.length === 1 && plain.length === 0
+        && equity.some((l) => sysOf(l) === 'interledger')
+        && equity.every((l) => sysOf(l) === 'interledger' || sysOf(l) === 'fx'))) {
+        throw new I18nError('error.entry.equityShape', { kind }, 'An interledger entry is one account leg against the interledger equity category');
+      }
       break;
     case 'opening':
     case 'adjustment': {
@@ -957,6 +985,20 @@ export async function resolveEntryRef(exec: Exec, id: string): Promise<EntryRef 
     postingId: leg ? String(leg.id) : null,
     accountId: leg?.account_id == null ? null : String(leg.account_id),
   };
+}
+
+/** Both entry ids of the cross-ledger transfer `id` (a posting or entry id)
+ *  belongs to, ordered by ledger. Empty when it is not part of one. Neither
+ *  half is valid alone, so every delete path has to take the pair. */
+export async function interledgerPair(exec: Exec, id: string): Promise<string[]> {
+  const entryId = (await resolveEntryRef(exec, id))?.entryId ?? id;
+  const [row] = await exec('SELECT interledger_link_id AS link FROM entries WHERE id = ?', [entryId]);
+  if (!row || row.link == null) return [];
+  const rows = await exec(
+    'SELECT id FROM entries WHERE interledger_link_id = ? ORDER BY ledger_id',
+    [String(row.link)],
+  );
+  return rows.map((r) => String(r.id));
 }
 
 export interface AuditProblem {

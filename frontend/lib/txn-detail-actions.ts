@@ -29,7 +29,9 @@ export function txnDetailActions(tx: Tx): TxnDetailActions {
   // already-typed non-income rows can't.
   const toRefund = !tx.transferGroupId && (tx.kind === 'income' || (tx.kind == null && tx.amount > 0));
   return {
-    split: !locked,
+    // A cross-ledger half is one transfer leg, not a purchase: there is
+    // nothing to split it into. It can be edited and deleted like any row.
+    split: !locked && tx.kind !== 'interledger',
     refund,
     toRefund: toRefund && !locked,
     edit: !locked,

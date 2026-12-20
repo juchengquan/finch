@@ -33,16 +33,17 @@ test('agrees with the server on every row of an iOS-shaped file', async () => {
   const rows = await verdicts(exec);
   for (const r of rows) expect({ entryId: r.entryId, locked: r.client }).toEqual({ entryId: r.entryId, locked: r.server });
 
-  // Not vacuous: both halves and both cards are locked, and the rest is not.
+  // Not vacuous: both cards are locked, the cross-ledger halves are not (the
+  // web edits the pair itself, #951), and the rest is not either.
   const locked = rows.filter((r) => r.server).map((r) => r.entryId).sort();
-  expect(locked).toEqual([...Object.values(IOS_ROWS.halves), ...IOS_ROWS.grid].sort());
+  expect(locked).toEqual([...IOS_ROWS.grid].sort());
   expect(rows.some((r) => !r.server)).toBe(true);
 });
 
-// A half is locked by its kind, not by its link: one with no link id, and one
-// whose partner is gone, are both still locked on the server, so the page must
-// not offer what it would refuse.
-test('agrees with the server on a half with no link and a half whose partner is gone', async () => {
+// A half is no longer locked by its kind, with or without a link: the web's
+// pair actions address it by either entry or posting id and refuse only when
+// the id names no pair.
+test('a half with no link and a half whose partner is gone are not locked either', async () => {
   const { exec } = await freshDb();
   await stageIosRowsScenario(exec);
   const legs = [{ accountId: 'a1', amount: -10 }, { categoryId: 'il-cat-l1', amount: 10 }];
@@ -58,7 +59,7 @@ test('agrees with the server on a half with no link and a half whose partner is 
   for (const id of ['il-unlinked', 'il-orphan']) {
     const r = rows.find((x) => x.entryId === id)!;
     expect(r).toBeDefined();
-    expect({ id, client: r.client, server: r.server }).toEqual({ id, client: true, server: true });
+    expect({ id, client: r.client, server: r.server }).toEqual({ id, client: false, server: false });
   }
 });
 

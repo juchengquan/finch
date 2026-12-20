@@ -305,7 +305,9 @@
         "sameAccount": "请选择两个不同的账户",
         "received": "请输入有效的收到金额"
       },
-      "createdToast": "转账已创建"
+      "createdToast": "转账已创建",
+      "crossLedgerDescription": "在两个账本之间调拨。每一侧都记在自己的账本里。",
+      "noteOptional": "备注(可选)"
     },
     "detail": {
       "title": "转账",
@@ -318,7 +320,8 @@
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1(同币种)",
       "amountBaseLocked": "{amount}(已锁定)",
-      "explainer": "汇率在导入时即锁定。两笔交易共用 amount_base,使跨账本报表保持一致。"
+      "explainer": "汇率在导入时即锁定。两笔交易共用 amount_base,使跨账本报表保持一致。",
+      "interledgerExplainer": "跨账本转账是两条完整的分录,每个账本一条,各自以本账本的跨账本权益类别平账,并由同一个关联 id 绑定。修改或删除任意一侧都会同时改动两侧。"
     },
     "editDialog": {
       "title": "编辑转账",
@@ -333,7 +336,8 @@
         "sent": "请输入发出金额",
         "received": "请输入收到金额"
       },
-      "updatedToast": "转账已更新"
+      "updatedToast": "转账已更新",
+      "interledgerDescription": "调整金额、日期或备注。两侧会一起更新。"
     }
   },
   "scheduled": {

@@ -1,17 +1,92 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
-import { postTransfer } from '../../core/entries';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import {
-  updateTransfer as qUpdateTransfer,
-  deleteTransfer as qDeleteTransfer,
-} from './queries';
-import type { TransferPatch } from './types';
+  deleteEntry,
+  ensureInterledgerCategory,
+  interledgerPair,
+  postEntry,
+  postTransfer,
+  rebuildEntry,
+  resolveEntryRef,
+  type EntryPatch,
+} from '../../core/entries';
+import { convertToBase } from '../../queries/rates';
+import { newId } from '../_shared/ids';
+import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import { updateTransfer as qUpdateTransfer } from './queries';
+import { TRANSFER_ERROR_CODES } from './errors';
+import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './types';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 
 const str = (v: unknown) => String(v);
+
+// --- Cross-ledger transfers -------------------------------------------------
+
+/** One end of a cross-ledger transfer, with the names stamped on the partner's
+ *  half at write time. */
+interface Endpoint {
+  accountId: string;
+  ledgerId: string;
+  ledgerName: string;
+  accountName: string;
+  currency: string;
+}
+
+async function endpoint(exec: Exec, accountId: string): Promise<Endpoint> {
+  const [r] = await exec(
+    `SELECT a.ledger_id, a.name AS account_name, a.currency, l.name AS ledger_name
+       FROM accounts a JOIN ledgers l ON l.id = a.ledger_id WHERE a.id = ?`,
+    [accountId],
+  );
+  if (!r) throw new I18nError('error.notFound.account', {}, 'Account not found');
+  return {
+    accountId,
+    ledgerId: String(r.ledger_id),
+    ledgerName: String(r.ledger_name),
+    accountName: String(r.account_name),
+    currency: String(r.currency),
+  };
+}
+
+/** "Travel · Travel Card" — the partner's book and account. */
+const label = (e: Endpoint) => `${e.ledgerName} · ${e.accountName}`;
+
+/** One half: a single account leg auto-balanced against this ledger's
+ *  `interledger` equity category. */
+async function postHalf(
+  exec: Exec,
+  side: Endpoint,
+  partner: Endpoint,
+  amount: number,
+  a: InterledgerTransferInput,
+): Promise<string> {
+  const category = await ensureInterledgerCategory(exec, side.ledgerId);
+  const { entryId } = await postEntry(exec, {
+    ledgerId: side.ledgerId,
+    date: a.date,
+    time: a.time ?? null,
+    description: label(partner),
+    kind: 'interledger',
+    status: a.status,
+    legs: [{ accountId: side.accountId, amount: roundToMinorUnits(amount, side.currency) }],
+    autoBalanceCategoryId: category,
+    notes: a.note ?? null,
+    counterpartyId: null,
+    skipRules: true,
+  });
+  return entryId;
+}
+
+/** Delete both halves of the pair `id` belongs to (deleting either half must
+ *  not leave an orphan). Not part of a pair: deletes just what `id` names. */
+async function deletePair(exec: Exec, id: string): Promise<void> {
+  const ids = await interledgerPair(exec, id);
+  for (const entryId of ids.length ? ids : [(await resolveEntryRef(exec, id))?.entryId ?? id]) {
+    await deleteEntry(exec, entryId);
+  }
+}
 
 export const handlers = {
   createTransfer: async (exec, args: Args['createTransfer']) => {
@@ -63,6 +138,140 @@ export const handlers = {
   },
   updateTransfer: (exec, args: Args['updateTransfer']) =>
     qUpdateTransfer(exec, str(args.id), (args.patch ?? {}) as TransferPatch),
-  deleteTransfer: (exec, args: Args['deleteTransfer']) =>
-    qDeleteTransfer(exec, str(args.id)),
+  // Delete both halves when the row is half of a cross-ledger transfer: the
+  // pair is one thing, and an orphan would claim money arrived from nowhere.
+  deleteTransfer: (exec, args: Args['deleteTransfer']) => deletePair(exec, str(args.id)),
+
+  createInterledgerTransfer: async (exec, args: Args['createInterledgerTransfer']) => {
+    const fromId = str(args.fromAccountId);
+    const toId = str(args.toAccountId);
+    if (fromId === toId) {
+      throw new I18nError(TRANSFER_ERROR_CODES.sameAccount, {}, 'Pick two different accounts');
+    }
+    const from = await endpoint(exec, fromId);
+    const to = await endpoint(exec, toId);
+    if (from.ledgerId === to.ledgerId) {
+      throw new I18nError(
+        TRANSFER_ERROR_CODES.sameLedger,
+        {},
+        'Both accounts are in the same ledger — use an ordinary transfer',
+      );
+    }
+    const fromAmount = Math.abs(Number(args.fromAmount));
+    if (!(roundToMinorUnits(fromAmount, from.currency) > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
+    }
+    // The caller's received amount wins; absent, derive it from the stored rate.
+    // Each book balances alone, so neither number is verifiable against the
+    // other — this is record-keeping accuracy, not correctness.
+    let toAmount: number;
+    if (args.toAmount != null) {
+      toAmount = Math.abs(Number(args.toAmount));
+      if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+      }
+    } else {
+      toAmount = (await convertToBase(exec, fromAmount, from.currency, to.currency, str(args.date))).amountBase;
+    }
+
+    const input: InterledgerTransferInput = { ...args, date: str(args.date) };
+    const outId = await postHalf(exec, from, to, -fromAmount, input);
+    const inId = await postHalf(exec, to, from, toAmount, input);
+    const linkId = newId('xfer');
+    await exec('UPDATE entries SET interledger_link_id = ? WHERE id IN (?, ?)', [linkId, outId, inId]);
+  },
+
+  updateInterledgerTransfer: async (exec, args: Args['updateInterledgerTransfer']) => {
+    const patch = (args.patch ?? {}) as InterledgerTransferPatch;
+    const ids = await interledgerPair(exec, str(args.id));
+    if (ids.length !== 2) {
+      throw new I18nError(TRANSFER_ERROR_CODES.notInterledger, {}, 'Not a cross-ledger transfer');
+    }
+    interface Half {
+      entryId: string;
+      ledgerId: string;
+      date: string;
+      accountId: string;
+      currency: string;
+      amount: number;
+    }
+    const halves: Half[] = [];
+    for (const entryId of ids) {
+      const [r] = await exec(
+        `SELECT e.ledger_id, e.date, p.account_id, p.amount, a.currency
+           FROM entries e
+           JOIN postings p ON p.entry_id = e.id AND p.account_id IS NOT NULL
+           JOIN accounts a ON a.id = p.account_id
+          WHERE e.id = ? LIMIT 1`,
+        [entryId],
+      );
+      if (!r) continue;
+      halves.push({
+        entryId,
+        ledgerId: String(r.ledger_id),
+        date: String(r.date),
+        accountId: String(r.account_id),
+        currency: String(r.currency),
+        amount: Number(r.amount),
+      });
+    }
+    const out = halves.find((h) => h.amount < 0);
+    const inc = halves.find((h) => h.amount >= 0);
+    if (!out || !inc) {
+      throw new I18nError(TRANSFER_ERROR_CODES.notInterledger, {}, 'Not a cross-ledger transfer');
+    }
+    const oldFrom = Math.abs(out.amount);
+    const oldTo = inc.amount;
+    const newFrom = patch.fromAmount != null ? Math.abs(Number(patch.fromAmount)) : oldFrom;
+    if (!(roundToMinorUnits(newFrom, out.currency) > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
+    }
+    // Each side takes its own amount when given: across currencies there is no
+    // single right number to derive one from the other. Absent, the received
+    // side follows the transfer's own implied rate (the one the user chose),
+    // not today's market rate.
+    let newTo: number;
+    if (patch.toAmount != null) {
+      newTo = Math.abs(Number(patch.toAmount));
+      if (!(roundToMinorUnits(newTo, inc.currency) > 0)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+      }
+    } else {
+      newTo = oldFrom > 0
+        ? roundToMinorUnits((newFrom * oldTo) / oldFrom, inc.currency)
+        : oldTo;
+    }
+
+    for (const [half, signed] of [
+      [out, roundToMinorUnits(-newFrom, out.currency)],
+      [inc, roundToMinorUnits(newTo, inc.currency)],
+    ] as const) {
+      const ep: EntryPatch = {};
+      // A half whose amount does not change keeps its legs: the edit sheet
+      // always resends both amounts, so a date- or note-only edit arrives
+      // looking like a re-amount, and restating legs nobody changed is how a
+      // phantom FX leg got in.
+      if (signed !== roundToMinorUnits(half.amount, half.currency)) {
+        const date = patch.date ?? half.date;
+        const [l] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [half.ledgerId]);
+        const base = String(l?.base_currency ?? half.currency);
+        const conv = await convertToBase(exec, signed, half.currency, base, date);
+        const category = await ensureInterledgerCategory(exec, half.ledgerId);
+        // Restate the equity leg from the account leg's BASE value: the account
+        // may hold a currency other than its ledger's base, and mirroring the
+        // native figure would leave a gap appendResidue books as FX.
+        ep.legs = [
+          { accountId: half.accountId, amount: signed, amountBase: conv.amountBase, exchangeRate: conv.rate },
+          { categoryId: category, amountBase: -conv.amountBase },
+        ];
+      }
+      if (patch.date !== undefined) ep.date = str(patch.date);
+      if (patch.time !== undefined) ep.time = patch.time == null ? null : str(patch.time);
+      if (patch.note !== undefined) ep.notes = patch.note == null ? null : str(patch.note);
+      await rebuildEntry(exec, half.entryId, ep);
+    }
+  },
+
+  deleteInterledgerTransfer: (exec, args: Args['deleteInterledgerTransfer']) =>
+    deletePair(exec, str(args.id)),
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;

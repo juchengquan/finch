@@ -40,8 +40,8 @@ export interface Tx {
   pendingKind?: string | null;
   /** Classification. Optional only for the pre-hydration seed; the DB always sets
    *  it. 'adjustment' = manual balance reconciliation (excluded from spend/flow).
-   *  'interledger' = one half of a transfer between two ledgers; only iOS writes
-   *  it, and the web shows it but can't change it (#864, #885). */
+   *  'interledger' = one half of a transfer between two ledgers; written by
+   *  both apps now, the pair edited as one (#951). */
   kind?: 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund' | 'interledger';
   ledgerId?: string;
   transferGroupId?: string;

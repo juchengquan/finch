@@ -17,10 +17,11 @@ export interface Transfer {
   fromName: string | null;
   toName: string | null;
   note: string | null;
-  /** Set (always true) on one half of a transfer between two ledgers, which
-   *  only iOS writes (#904). The other ledger's side has no account id here;
-   *  its name is the one iOS stamped on the half ("Family · Joint"). The web
-   *  shows the row but can't change it (#864). Absent on every other transfer. */
+  /** Set (always true) on one half of a transfer between two ledgers, tied by
+   *  `interledger_link_id`. Each half lives in its own ledger, so this row
+   *  names this ledger's account; the partner half names the other's. The web
+   *  creates, edits and deletes the pair as one (#951), addressing it by either
+   *  half's entry or posting id. Absent on every other transfer. */
   betweenLedgers?: true;
 }
 
@@ -33,6 +34,34 @@ export interface TransferPatch {
   toAmount?: number;
   date?: string;
   /** Time-of-day "HH:MM" written to both legs; null clears it. */
+  time?: string | null;
+  note?: string | null;
+}
+
+/** A transfer between two ledgers: two complete entries, one per ledger, tied
+ *  by `interledger_link_id`. Amounts are magnitudes in each account's own
+ *  currency. */
+export interface InterledgerTransferInput {
+  fromAccountId: string;
+  toAccountId: string;
+  /** Sent magnitude, in the from-account's currency. */
+  fromAmount: number;
+  /** Received magnitude, in the to-account's currency. Absent: derived from
+   *  the stored rate at `date`. */
+  toAmount?: number;
+  date: string;
+  time?: string;
+  note?: string | null;
+  status?: 'pending' | 'confirmed';
+}
+
+export interface InterledgerTransferPatch {
+  /** Sent magnitude, in the outgoing account's currency. */
+  fromAmount?: number;
+  /** Received magnitude, in the incoming account's currency. Absent while
+   *  `fromAmount` changes: follows the transfer's existing implied rate. */
+  toAmount?: number;
+  date?: string;
   time?: string | null;
   note?: string | null;
 }
