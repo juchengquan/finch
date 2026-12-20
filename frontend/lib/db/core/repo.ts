@@ -43,6 +43,9 @@ export interface ProjectedState extends PersistState {
   /** Per-position investment holdings inside investment-type accounts. */
   holdings: Holding[];
   scheduled: ScheduledTemplate[];
+  /** Skipped occurrences: templateId → sorted YYYY-MM-DD dates. Lives in
+   *  app_state (shared with the native app as `scheduledSkips`). */
+  scheduledSkips: Record<string, string[]>;
   /** Conditional rules engine — per-ledger if-then rules consumed by
    *  applyRules() on insert. RULES_ENGINE_PLAN §2. */
   rules: Rule[];

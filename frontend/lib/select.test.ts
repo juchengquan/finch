@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -966,6 +966,49 @@ test('scheduledPostedMap: ignores transactions with no sourceTemplateId', () => 
     tx({ id: 'e1', date: '2026-07-15', occurrenceDate: undefined, sourceTemplateId: undefined }),
   ]);
   expect(map.size).toBe(0);
+});
+
+test('activeSkips: sorted oldest first, and a posted occurrence drops out', () => {
+  const t = sched({ id: 'gym', startDate: '2026-05-01' });
+  expect(activeSkips(t, new Map(), ['2026-07-01', '2026-06-01'])).toEqual(['2026-06-01', '2026-07-01']);
+  // Posted wins over its skip: the money moved, so it is not "skipped" any more.
+  expect(activeSkips(t, new Map([['gym|2026-06-01', false]]), ['2026-06-01', '2026-07-01']))
+    .toEqual(['2026-07-01']);
+});
+
+test('upcomingOccurrences: leads with the missed occurrence, hides a skipped date and marks posted ones', () => {
+  const t = sched({ id: 'rent', startDate: '2026-05-01', dayOfMonth: 1 });
+  const posted = new Map([['rent|2026-07-01', true]]);
+  const list = upcomingOccurrences(t, posted, ['2026-06-01'], '2026-05-15', 3);
+  // 05-01 is missed (the date Post now catches up); 06-01 is skipped and hidden.
+  expect(list).toEqual([
+    { date: '2026-05-01', status: 'upcoming' },
+    { date: '2026-07-01', status: 'pending' },
+    { date: '2026-08-01', status: 'upcoming' },
+  ]);
+  // Once 06-01 is un-skipped it comes back.
+  expect(upcomingOccurrences(t, posted, [], '2026-05-15', 3).map((o) => o.date))
+    .toEqual(['2026-05-01', '2026-06-01', '2026-07-01']);
+});
+
+test('upcomingOccurrences: respects the plan caps and is empty when the plan is complete', () => {
+  const t = sched({ id: 'cap', startDate: '2026-05-01', dayOfMonth: 1, installmentTotal: 2 });
+  const posted = new Map([['cap|2026-05-01', false]]);
+  // One payment booked of two: only one more unposted occurrence is shown.
+  expect(upcomingOccurrences(t, posted, [], '2026-05-15').map((o) => o.date)).toEqual(['2026-06-01']);
+  const full = new Map([['cap|2026-05-01', false], ['cap|2026-06-01', false]]);
+  expect(upcomingOccurrences(t, full, [], '2026-05-15')).toEqual([]);
+});
+
+test('resumeOccurrence: oldest missed first, then the next due, nil when the plan is complete', () => {
+  const t = sched({ id: 'rent', startDate: '2026-05-01', dayOfMonth: 1 });
+  expect(resumeOccurrence(t, new Map(), [], '2026-05-15')).toBe('2026-05-01');
+  expect(resumeOccurrence(t, new Map([['rent|2026-05-01', false]]), [], '2026-05-15')).toBe('2026-06-01');
+  // A skipped occurrence is not resumed.
+  expect(resumeOccurrence(t, new Map(), ['2026-05-01'], '2026-05-15')).toBe('2026-06-01');
+  // A one-payment plan with its payment booked has nothing left.
+  const one = sched({ id: 'once', startDate: '2026-05-01', installmentTotal: 1 });
+  expect(resumeOccurrence(one, new Map([['once|2026-05-01', false]]), [], '2026-05-15')).toBeNull();
 });
 
 // ---------------------------------------------------------------------------

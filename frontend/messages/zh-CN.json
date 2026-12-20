@@ -382,6 +382,22 @@
     "calendarDayAria": "{month} {day} 日",
     "newButton": "新建",
     "nothingOnDay": "当日无计划",
+    "detail": {
+      "postNow": "立即入账",
+      "postTarget": "入账 {date}",
+      "nothingToPost": "没有可入账的期次",
+      "futureTarget": "下一期是 {date}(未来日期)",
+      "variableAmount": "金额不固定 —— 请手动入账",
+      "missingAccount": "该转账缺少来源账户",
+      "upcoming": "即将到期的期次",
+      "noUpcoming": "没有即将到期的期次",
+      "skipped": "已跳过",
+      "skip": "跳过",
+      "unskip": "取消跳过",
+      "statusUpcoming": "待入账",
+      "statusPending": "待确认",
+      "statusDone": "已入账"
+    },
     "form": {
       "newTitle": "新建计划项",
       "editTitle": "编辑计划项",
@@ -425,6 +441,13 @@
       "installmentHint": "在该期数后停止自动入账并显示进度。一般循环开支可留空。",
       "color": "颜色",
       "autoPost": "自动入账",
+      "splits": "分账",
+      "splitAccount": "分账账户",
+      "splitPct": "占比 %",
+      "splitPctAria": "{account} 的占比",
+      "splitRemoveAria": "移除 {account} 的分账",
+      "splitAdd": "添加分账",
+      "splitsHint": "把收入拆分到多个账户。请先保存计划项,再在此添加分账。",
       "addButton": "添加"
     },
     "errors": {
@@ -442,7 +465,8 @@
     "toasts": {
       "added": "计划项已添加",
       "updated": "计划项已更新",
-      "deleted": "计划项已删除"
+      "deleted": "计划项已删除",
+      "posted": "计划项已入账"
     }
   },
   "insightCards": {
@@ -1788,6 +1812,9 @@
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
+      "notAnOccurrence": "{date} 不是「{name}」的期次",
+      "skipAlreadyPosted": "「{name}」在 {date} 已经入账",
+      "alreadyPosted": "「{name}」在 {date} 已经入账",
       "missingAccount": "\"{name}\" 缺少账户",
       "variableAmount": "\"{name}\" 金额可变 — 请手动添加",
       "noSplits": "\"{name}\" 没有可发布的拆分金额"

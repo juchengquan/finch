@@ -622,7 +622,7 @@ test('applyMutation throws I18nError for unknown action', async () => {
   await expect(applyMutation(exec, 'nonexistentAction', {})).rejects.toThrow(I18nError);
 });
 
-test('applyMutation dispatches all 74 actions (smoke)', async () => {
+test('applyMutation dispatches all 76 actions (smoke)', async () => {
   // Pin the action-name list. The Args map smoke test
   // (lib/db/domain/_args.test.ts) already does this at tsc level; this is the
   // runtime-level version — every name must resolve to a handler so a missing
@@ -684,6 +684,7 @@ test('applyMutation dispatches all 74 actions (smoke)', async () => {
     'setReviewed',
     'setTransactionSplits',
     'setTransactionTags',
+    'skipScheduledOccurrence',
     'unarchiveAccount',
     'unverifyCounterparty',
     'updateAccount',
@@ -701,9 +702,10 @@ test('applyMutation dispatches all 74 actions (smoke)', async () => {
     'updateTag',
     'updateTransaction',
     'updateTransfer',
+    'unskipScheduledOccurrence',
     'verifyCounterparty',
   ];
-  expect(actions.length).toBe(74);
+  expect(actions.length).toBe(76);
 
   // The dispatcher should NOT throw 'Unknown action' for any of the 74 names.
   // It MAY throw a different I18nError (per-action arg validation), or a

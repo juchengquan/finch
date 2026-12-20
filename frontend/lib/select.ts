@@ -1418,6 +1418,129 @@ export function scheduledPostedMap(txns: Tx[]): Map<string, boolean> {
   return out;
 }
 
+/** Skipped occurrences still in effect, oldest first: a posted occurrence wins
+ *  over its skip (the money moved, so it is not "skipped" any more). Mirrors
+ *  FinchCore's `Selectors.activeSkips`. */
+export function activeSkips(
+  t: ScheduledTemplate,
+  posted: Map<string, boolean>,
+  skippedDates: string[] | undefined,
+): string[] {
+  return (skippedDates ?? []).filter((d) => posted.get(`${t.id}|${d}`) === undefined).sort();
+}
+
+/** How many occurrences of `t` have a row, pending or confirmed. */
+function occurrencesBooked(t: ScheduledTemplate, posted: Map<string, boolean>): number {
+  const prefix = `${t.id}|`;
+  let n = 0;
+  for (const key of posted.keys()) if (key.startsWith(prefix)) n++;
+  return n;
+}
+
+/** Whether every occurrence the plan allows is booked (its installment total
+ *  or its execution cap is used up). Mirrors `Selectors.planComplete`. */
+export function planComplete(t: ScheduledTemplate, posted: Map<string, boolean>): boolean {
+  const caps = [t.installmentTotal, t.maxExecutions].filter((c): c is number => c != null);
+  if (!caps.length) return false;
+  return occurrencesBooked(t, posted) >= Math.min(...caps);
+}
+
+/** The earliest day an unposted occurrence can count as missed: the latest
+ *  occurrence posted or skipped on or before `today`. Older occurrences are
+ *  history (a re-based recurrence does not owe them).
+ *
+ *  Not a full port of `Selectors.missedFloor`: the native app also raises the
+ *  floor to when auto-post started covering a template (`autoPostSince`). The
+ *  web has no auto-post-since handling at all, so it cannot apply that rule;
+ *  this is the posted/skipped part only. */
+function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped: Set<string>, today: string): string | null {
+  const prefix = `${t.id}|`;
+  let floor: string | null = null;
+  for (const key of posted.keys()) {
+    if (!key.startsWith(prefix)) continue;
+    const d = key.slice(prefix.length);
+    if (d <= today && (floor === null || d > floor)) floor = d;
+  }
+  for (const d of skipped) if (d <= today && (floor === null || d > floor)) floor = d;
+  return floor;
+}
+
+/** The occurrence a bare "Post now" acts on: catch up oldest-first (the order
+ *  the generator uses), then fall forward to the next due one. Nil when the
+ *  plan is complete or nothing is left. Mirrors `Selectors.resumeOccurrence`. */
+export function resumeOccurrence(
+  t: ScheduledTemplate,
+  posted: Map<string, boolean>,
+  skippedDates: string[] | undefined,
+  today: string,
+): string | null {
+  if (planComplete(t, posted)) return null;
+  const skipped = new Set(skippedDates ?? []);
+  const open = occurrencesUpTo(t, addDaysIso(today, 400))
+    .filter((d) => posted.get(`${t.id}|${d}`) === undefined && !skipped.has(d));
+  if (!open.length) return null;
+  const floor = missedFloor(t, posted, skipped, today);
+  const missed = open.find((d) => d < today && (floor === null || d >= floor));
+  return missed ?? open.find((d) => d >= today) ?? null;
+}
+
+export interface UpcomingOccurrence {
+  date: string;
+  status: 'upcoming' | 'pending' | 'done';
+}
+
+/** How many more occurrences the plan allows (Infinity with no cap). */
+function remainingPlanSlots(t: ScheduledTemplate, posted: Map<string, boolean>): number {
+  const caps = [t.installmentTotal, t.maxExecutions].filter((c): c is number => c != null);
+  if (!caps.length) return Infinity;
+  return Math.max(0, Math.min(...caps) - occurrencesBooked(t, posted));
+}
+
+/** The detail list's occurrences: the missed ones first (the dates a bare
+ *  "Post now" catches up, so they can be skipped), then the next ones from
+ *  today on. Skipped dates are left out (the Skipped section lists them, with
+ *  Unskip); posted ones stay, marked pending/done. Respects the plan's caps,
+ *  and is empty once the plan is complete.
+ *
+ *  This is the web detail's own list: there is no native "Upcoming" list to
+ *  mirror (the native detail shows the due occurrence and a Skipped section).
+ */
+export function upcomingOccurrences(
+  t: ScheduledTemplate,
+  posted: Map<string, boolean>,
+  skippedDates: string[] | undefined,
+  today: string,
+  limit = 6,
+): UpcomingOccurrence[] {
+  if (planComplete(t, posted)) return [];
+  const skipped = new Set(skippedDates ?? []);
+  const key = (d: string) => `${t.id}|${d}`;
+  const all = occurrencesUpTo(t, addDaysIso(today, 400));
+  const floor = missedFloor(t, posted, skipped, today);
+  const missed = all.filter(
+    (d) => d < today && posted.get(key(d)) === undefined && !skipped.has(d) && (floor === null || d >= floor),
+  );
+  let slots = remainingPlanSlots(t, posted);
+  const out: UpcomingOccurrence[] = [];
+  for (const date of missed) {
+    if (out.length >= limit || slots <= 0) break;
+    out.push({ date, status: 'upcoming' });
+    slots--;
+  }
+  for (const date of all) {
+    if (out.length >= limit) break;
+    if (date < today) continue;
+    const p = posted.get(key(date));
+    if (p === undefined && skipped.has(date)) continue;
+    if (p === undefined) {
+      if (slots <= 0) continue;
+      slots--;
+    }
+    out.push({ date, status: p === undefined ? 'upcoming' : p ? 'pending' : 'done' });
+  }
+  return out;
+}
+
 const byDateAsc = (a: Tx, b: Tx) => {
   if (a.date !== b.date) return a.date < b.date ? -1 : 1;
   const at = a.time ?? '';

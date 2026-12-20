@@ -193,6 +193,8 @@ export type Args = {
   removeScheduledSplit: { templateId: string; index: number };
   updateScheduledSplit: { templateId: string; index: number; pct: number };
   postScheduled: { templateId: string; date?: string; time?: string; occurrenceDate?: string };
+  skipScheduledOccurrence: { templateId: string; date: string };
+  unskipScheduledOccurrence: { templateId: string; date: string };
   generateDueScheduled: { today?: string; time?: string };
   deleteTransactionSkippingOccurrence: { id: string; today: string };
 

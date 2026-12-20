@@ -56,4 +56,5 @@ export interface ScheduledTemplate {
 
 export const scheduledInitial = {
   scheduled: [] as ScheduledTemplate[],
+  scheduledSkips: {} as Record<string, string[]>,
 } as const;

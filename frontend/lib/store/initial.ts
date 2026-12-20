@@ -24,6 +24,7 @@ const SEED_SCHEDULED = scheduledData as ScheduledTemplate[];
 export const initialState = {
   transactions: SEED_TX,
   scheduled: SEED_SCHEDULED,
+  scheduledSkips: {},
   ledgers: [],
   accounts: [],
   accountGroups: [],
