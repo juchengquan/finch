@@ -12,6 +12,7 @@ import { AddExpenseDialogProvider } from '@/components/add-expense-dialog';
 import { MerchantPickerDialogProvider } from '@/components/merchant-picker-dialog';
 import { CommandPaletteProvider } from '@/components/command-palette';
 import { Toaster } from '@/components/ui/sonner';
+import { BASE_PATH } from '@/lib/base-path';
 
 const inter = Inter({
   subsets: ['latin'],
@@ -29,6 +30,17 @@ const jetbrainsMono = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Finch · Money for grown-ups',
   description: 'Personal expense tracker with multi-currency support',
+  manifest: '/manifest.webmanifest',
+  // An iOS home-screen launch without Safari's chrome (see app/manifest.ts).
+  // Without `capable` iOS opens the page in a browser view with its bars.
+  appleWebApp: { capable: true, title: 'Finch', statusBarStyle: 'default' },
+  // The metadata icon paths are not base-path-prefixed by Next (the manifest
+  // link is), so they carry it themselves.
+  icons: {
+    icon: `${BASE_PATH}/icon.svg`,
+    apple: `${BASE_PATH}/apple-touch-icon.png`,
+  },
+  other: { 'apple-mobile-web-app-capable': 'yes' },
 };
 
 export const viewport: Viewport = {
@@ -36,6 +48,14 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
+  // `cover` lets the page use the whole screen, so the shell's
+  // env(safe-area-inset-*) padding (top header, bottom tab bar) is non-zero on
+  // a notched phone and in a standalone launch. Without it those insets are 0.
+  viewportFit: 'cover',
+  themeColor: [
+    { media: '(prefers-color-scheme: light)', color: '#f5f1ea' },
+    { media: '(prefers-color-scheme: dark)', color: '#0e0d0c' },
+  ],
   // Shrink the layout viewport when the on-screen keyboard appears so that
   // `dvh` / `vh` measurements exclude it. Without this, the add-expense bottom
   // sheet (h-[92dvh]) keeps its full pre-keyboard height on iOS, hiding the
