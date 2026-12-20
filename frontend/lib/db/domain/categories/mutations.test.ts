@@ -368,8 +368,17 @@ test('a .finch pack of copied data reopens and audits clean', async () => {
   const { exec, driver, close } = await seededDb();
   const root = await mkdtemp(path.join(os.tmpdir(), 'finch-copy-pack-'));
   try {
-    await applyMutation(exec, 'copyCategories', { fromLedgerId: 'personal', toLedgerId: 'family' });
-    await applyMutation(exec, 'copyTags', { fromLedgerId: 'personal', toLedgerId: 'family' });
+    const copiedCats = await applyMutation(exec, 'copyCategories', {
+      fromLedgerId: 'personal',
+      toLedgerId: 'family',
+    });
+    const copiedTags = await applyMutation(exec, 'copyTags', {
+      fromLedgerId: 'personal',
+      toLedgerId: 'family',
+    });
+    // The pack must contain copied data, not just an unchanged ledger.
+    expect(copiedCats.count).toBeGreaterThan(0);
+    expect(copiedTags.count).toBeGreaterThan(0);
 
     const dbPath = path.join(root, 'copy.sqlite3');
     driver.prepare('VACUUM INTO ?').run(dbPath);
@@ -398,4 +407,86 @@ test('a .finch pack of copied data reopens and audits clean', async () => {
     close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('setCategoryOrder rejects a row moved onto itself and leaves every row unchanged', async () => {
+  const exec = await seededAndAudited();
+  const snap = () => exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
+  const before = await snap();
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [
+        { id: 'food-groceries', parentId: 'rent', sortOrder: 1 },
+        { id: 'food', parentId: 'food', sortOrder: 0 },
+      ],
+    }),
+  ).rejects.toThrow(/own parent/i);
+  expect(await snap()).toEqual(before);
+});
+
+test('setCategoryOrder rejects a move past the depth cap and leaves every row unchanged', async () => {
+  const exec = await seededAndAudited();
+  // food -> food-coffee -> Espresso is already three levels.
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal',
+    name: 'Espresso',
+    parentId: 'food-coffee',
+  });
+  const snap = () => exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
+  const before = await snap();
+  // food-coffee (depth 2, subtree 2) under food-groceries (depth 2) would be depth 4.
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [{ id: 'food-coffee', parentId: 'food-groceries', sortOrder: 0 }],
+    }),
+  ).rejects.toThrow(/three levels/i);
+  expect(await snap()).toEqual(before);
+});
+
+test('setCategoryOrder: a later move is guarded against an earlier move in the same batch', async () => {
+  const exec = await seededAndAudited();
+  const snap = () => exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
+  const before = await snap();
+  // After the first move trans is rent's parent, so the second would put trans
+  // under its own descendant. A guard that read only the pre-batch tree would
+  // let it through.
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [
+        { id: 'rent', parentId: 'trans', sortOrder: 0 },
+        { id: 'trans', parentId: 'rent', sortOrder: 0 },
+      ],
+    }),
+  ).rejects.toThrow(/descendant/i);
+  expect(await snap()).toEqual(before);
+});
+
+test('setCategoryOrder rejects a non-finite sortOrder before writing anything', async () => {
+  const exec = await seededAndAudited();
+  const snap = () => exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
+  const before = await snap();
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [
+        { id: 'food-groceries', parentId: 'rent', sortOrder: 1 },
+        { id: 'food', parentId: null, sortOrder: Number.NaN },
+      ],
+    }),
+  ).rejects.toThrow(/finite/i);
+  expect(await snap()).toEqual(before);
+});
+
+test('copyCategories collapses two source rows differing only in case', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES ('src-snack-a','personal',NULL,'Snacks','expense',100,datetime('now'),datetime('now'))",
+  );
+  await exec(
+    "INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES ('src-snack-b','personal',NULL,'snacks','expense',101,datetime('now'),datetime('now'))",
+  );
+  await applyMutation(exec, 'copyCategories', { fromLedgerId: 'personal', toLedgerId: 'family' });
+  const rows = await exec(
+    "SELECT id FROM categories WHERE ledger_id = 'family' AND lower(name) = 'snacks'",
+  );
+  expect(rows.length).toBe(1);
 });

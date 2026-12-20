@@ -90,6 +90,13 @@ export const handlers = {
       parentId: m.parentId == null ? null : str(m.parentId),
       sortOrder: Number(m.sortOrder),
     }));
+    // A non-finite sort order would only fail at the SQL bind, halfway through
+    // the writes; refuse it up front with everything else.
+    for (const move of moves) {
+      if (!Number.isFinite(move.sortOrder)) {
+        throw new I18nError('error.invalidArgs', {}, 'sortOrder must be a finite number');
+      }
+    }
     // Validate the WHOLE batch against an in-memory copy of the tree before
     // writing anything, so the first invalid move leaves every row unchanged
     // even outside a transaction (the API wraps the action anyway; tests and

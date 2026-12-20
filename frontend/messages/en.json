@@ -33,6 +33,7 @@
     "newSubTitle": "New subcategory",
     "newSubSubTitle": "New sub-subcategory",
     "dragHint": "Drag a row to reorder; drop on its middle to nest it there.",
+    "dragInvalid": "Can't drop a category inside itself or past the three-level limit.",
     "types": {
       "expense": "expense",
       "income": "income",

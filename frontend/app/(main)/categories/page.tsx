@@ -245,6 +245,17 @@ export default function CategoriesPage() {
     const y = rect.height ? (e.clientY - rect.top) / rect.height : 0.5;
     return y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into';
   };
+  // Pre-check what the server would refuse, so an impossible drop is a quiet
+  // no-op (with a reason) instead of a failed batch: the moved row can't land
+  // inside itself, and the moved subtree must still fit under the destination.
+  const canDrop = (sourceId: string, position: DropPosition, targetId: string): boolean => {
+    if (sourceId === targetId) return false;
+    const target = byId.get(targetId);
+    const destParent = position === 'into' ? targetId : (target?.parentId ?? null);
+    if (destParent != null && isInSubtreeOf(destParent, sourceId)) return false;
+    const destDepth = destParent == null ? 0 : depthOfId(destParent);
+    return destDepth + subtreeDepthOfId(sourceId) <= 3;
+  };
   const dragProps = (id: string) => ({
     draggable: !q,
     onDragStart: (e: React.DragEvent<HTMLElement>) => {
@@ -269,8 +280,13 @@ export default function CategoriesPage() {
     onDrop: (e: React.DragEvent<HTMLElement>) => {
       e.preventDefault();
       if (dragging) {
-        const moves = categoryDropMoves(dragging, dropPositionAt(e), id, reorderRows);
-        if (moves.length) setCategoryOrder(moves);
+        const position = dropPositionAt(e);
+        if (canDrop(dragging, position, id)) {
+          const moves = categoryDropMoves(dragging, position, id, reorderRows);
+          if (moves.length) setCategoryOrder(moves);
+        } else if (dragging !== id) {
+          toast.error(t('dragInvalid'));
+        }
       }
       setDragging(null);
       setDropAt(null);

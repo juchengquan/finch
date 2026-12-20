@@ -33,6 +33,7 @@
     "newSubTitle": "新建子类",
     "newSubSubTitle": "新建三级类别",
     "dragHint": "拖动行可排序;拖到行中间可嵌套到该行下。",
+    "dragInvalid": "不能把类别放到它自己下面,也不能超过三级嵌套。",
     "types": {
       "expense": "支出",
       "income": "收入",
