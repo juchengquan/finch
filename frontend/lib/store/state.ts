@@ -28,6 +28,9 @@ import type { ScheduledTemplate } from './scheduled/state';
 export interface FinanceState {
   transactions: Tx[];
   scheduled: ScheduledTemplate[];
+  /** Skipped occurrences per template (templateId → sorted dates), from
+   *  app_state's `scheduledSkips` map the native app shares. */
+  scheduledSkips: Record<string, string[]>;
   // Reference / derived data projected from the server DB (read-only mirror).
   ledgers: LedgerRow[];
   accounts: AccountRow[];

@@ -111,4 +111,32 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     }));
     syncMutation('removeScheduledSplit', { templateId, index });
   },
+
+  postScheduled: (templateId: string, date?: string, occurrenceDate?: string): void => {
+    // The server posts and returns the projected state, so there is nothing to
+    // apply optimistically: the occurrence's new entry arrives with the reply.
+    syncMutation('postScheduled', { templateId, date, occurrenceDate });
+  },
+
+  skipScheduledOccurrence: (templateId: string, date: string): void => {
+    set((s) => {
+      const dates = s.scheduledSkips[templateId] ?? [];
+      if (dates.includes(date)) return s;
+      return { scheduledSkips: { ...s.scheduledSkips, [templateId]: [...dates, date].sort() } };
+    });
+    syncMutation('skipScheduledOccurrence', { templateId, date });
+  },
+
+  unskipScheduledOccurrence: (templateId: string, date: string): void => {
+    set((s) => {
+      const dates = s.scheduledSkips[templateId];
+      if (!dates?.includes(date)) return s;
+      const left = dates.filter((d) => d !== date);
+      const scheduledSkips = { ...s.scheduledSkips };
+      if (left.length) scheduledSkips[templateId] = left;
+      else delete scheduledSkips[templateId];
+      return { scheduledSkips };
+    });
+    syncMutation('unskipScheduledOccurrence', { templateId, date });
+  },
 });

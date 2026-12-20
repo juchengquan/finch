@@ -381,6 +381,19 @@
     "calendarDayAria": "{month} {day}",
     "newButton": "New",
     "nothingOnDay": "Nothing on this day",
+    "detail": {
+      "postNow": "Post now",
+      "postTarget": "Posts {date}",
+      "nothingToPost": "Nothing left to post",
+      "upcoming": "Upcoming occurrences",
+      "noUpcoming": "No upcoming occurrences",
+      "skipped": "Skipped",
+      "skip": "Skip",
+      "unskip": "Unskip",
+      "statusUpcoming": "upcoming",
+      "statusPending": "pending",
+      "statusDone": "posted"
+    },
     "form": {
       "newTitle": "New scheduled item",
       "editTitle": "Edit scheduled item",
@@ -424,6 +437,13 @@
       "installmentHint": "Stops auto-posting after this many payments and shows progress. Leave blank for an ordinary recurring expense.",
       "color": "Color",
       "autoPost": "Auto-post",
+      "splits": "Splits",
+      "splitAccount": "Split account",
+      "splitPct": "Share %",
+      "splitPctAria": "Share for {account}",
+      "splitRemoveAria": "Remove split for {account}",
+      "splitAdd": "Add split",
+      "splitsHint": "Split income across several accounts. Save the item first, then add the shares here.",
       "addButton": "Add"
     },
     "errors": {
@@ -441,7 +461,8 @@
     "toasts": {
       "added": "Scheduled item added",
       "updated": "Scheduled item updated",
-      "deleted": "Scheduled item deleted"
+      "deleted": "Scheduled item deleted",
+      "posted": "Scheduled item posted"
     }
   },
   "insightCards": {
@@ -1787,6 +1808,8 @@
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",
+      "notAnOccurrence": "{date} is not an occurrence of \"{name}\"",
+      "skipAlreadyPosted": "\"{name}\" was already posted for {date}",
       "missingAccount": "\"{name}\" is missing an account",
       "variableAmount": "\"{name}\" has a variable amount — add it manually",
       "noSplits": "No split amounts to post for \"{name}\""

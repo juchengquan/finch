@@ -118,6 +118,7 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
   const mobileTabIds = await readMobileTabIds(exec);
   const displayCurrencyByLedger = await readDisplayCurrencyByLedger(exec);
   const backupConfig = await readBackupConfig(exec);
+  const scheduledSkips = await readScheduledSkips(exec);
 
   // Cache canonical merchant names by counterparty id so renames on the
   // catalog follow history without touching `entries.description`.
@@ -160,7 +161,27 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
     mobileTabIds,
     displayCurrencyByLedger,
     backupConfig,
+    scheduledSkips,
   };
+}
+
+/** Skipped occurrences (app_state `scheduledSkips`, shared with the native
+ *  app): templateId → dates. {} when unset or malformed; dates sorted, and
+ *  non-string entries dropped, so a bad blob cannot break the page. */
+async function readScheduledSkips(exec: Exec): Promise<Record<string, string[]>> {
+  const raw = await getAppState(exec, 'scheduledSkips');
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw) as unknown;
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (Array.isArray(v)) out[k] = v.filter((d): d is string => typeof d === 'string').sort();
+    }
+    return out;
+  } catch {
+    return {};
+  }
 }
 
 // The mobile bottom-bar section ids, stored as a JSON array in app_state. Returns

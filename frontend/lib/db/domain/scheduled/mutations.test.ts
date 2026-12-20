@@ -1,8 +1,16 @@
 import { test, expect } from 'bun:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
 import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
 import { listScheduled } from '@/lib/db/queries/scheduled';
+import { projectState } from '@/lib/db/state';
+import { scheduledPostedMap } from '@/lib/select';
+import { openDb, execFor } from '@/lib/db/core/driver';
+import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
+import { auditLedger } from '@/lib/db/core/entries';
 
 const balanceOf = async (exec: Exec, id: string) =>
   Number((await exec('SELECT current_balance AS b FROM accounts WHERE id = ?', [id]))[0].b);
@@ -498,4 +506,148 @@ test('generateDueScheduled honours skips the native app recorded', async () => {
   );
   await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
   expect(await exec("SELECT id FROM entries WHERE source_template_id = 'rt-rent'")).toEqual([]);
+});
+
+// ---------------------------------------------------------------------------
+// Skip / unskip one occurrence, post now, splits editor
+// ---------------------------------------------------------------------------
+
+const skipsOf = async (exec: Exec) => {
+  const [row] = await exec("SELECT value FROM app_state WHERE key = 'scheduledSkips'");
+  return row ? (JSON.parse(String(row.value)) as Record<string, string[]>) : null;
+};
+
+test('skipScheduledOccurrence stores dates sorted; unskip removes one and drops an empty template key', async () => {
+  const exec = await seededAndAudited();
+  // rt-spotify is monthly on day 22 from 2026-05-01.
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-06-22' });
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22', '2026-06-22'] });
+
+  await applyMutation(exec, 'unskipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-06-22'] });
+  await applyMutation(exec, 'unskipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-06-22' });
+  // The empty key is deleted, not left as [].
+  expect(await skipsOf(exec)).toEqual({});
+});
+
+test('skipping twice and unskipping a date that is not skipped are no-ops', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22'] });
+
+  await applyMutation(exec, 'unskipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-09-22' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22'] });
+  // Unskip with no key at all is also a no-op.
+  await applyMutation(exec, 'unskipScheduledOccurrence', { templateId: 'rt-rent', date: '2026-05-01' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22'] });
+});
+
+test('skipScheduledOccurrence refuses an unknown template, a non-occurrence and a posted occurrence', async () => {
+  const exec = await seededAndAudited();
+  await expect(
+    applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'nope', date: '2026-05-22' }),
+  ).rejects.toThrow('Template not found');
+
+  const nonOccurrence = await applyMutation(exec, 'skipScheduledOccurrence', {
+    templateId: 'rt-spotify', date: '2026-05-23',
+  }).catch((e) => e);
+  expect(nonOccurrence.code).toBe('error.scheduled.notAnOccurrence');
+  await expect(
+    applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-5-2' }),
+  ).rejects.toThrow('is not an occurrence');
+
+  // Money already moved for this occurrence: skipping would only hide it.
+  await applyMutation(exec, 'postScheduled', {
+    templateId: 'rt-spotify', date: '2026-05-22', occurrenceDate: '2026-05-22',
+  });
+  const posted = await applyMutation(exec, 'skipScheduledOccurrence', {
+    templateId: 'rt-spotify', date: '2026-05-22',
+  }).catch((e) => e);
+  expect(posted.code).toBe('error.scheduled.skipAlreadyPosted');
+  expect(await skipsOf(exec)).toBeNull();
+});
+
+test('a skipped occurrence is no longer generated, and the next one still comes', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
+  expect(await exec("SELECT id FROM entries WHERE source_template_id = 'rt-spotify'")).toEqual([]);
+
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-06-30' });
+  const rows = await exec(
+    "SELECT COALESCE(occurrence_date, date) AS d FROM entries WHERE source_template_id = 'rt-spotify'",
+  );
+  expect(rows.map((r) => String(r.d))).toEqual(['2026-06-22']);
+});
+
+test('postScheduled posts one occurrence, and it reads posted', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'postScheduled', {
+    templateId: 'rt-spotify', date: '2026-05-22', occurrenceDate: '2026-05-22',
+  });
+  const state = await projectState(exec);
+  const posted = scheduledPostedMap(state.transactions);
+  // false = posted and confirmed (true would be pending).
+  expect(posted.get('rt-spotify|2026-05-22')).toBe(false);
+  expect(await exec("SELECT id FROM entries WHERE source_template_id = 'rt-spotify'")).toHaveLength(1);
+});
+
+test('scheduled split rows added, updated and removed show up in the posted entry', async () => {
+  const exec = await seededAndAudited();
+  // rt-salary starts 60/25/15 over chk/sav/inv.
+  await applyMutation(exec, 'addScheduledSplit', { templateId: 'rt-salary', accountId: 'sav', pct: 10 });
+  await applyMutation(exec, 'updateScheduledSplit', { templateId: 'rt-salary', index: 3, pct: 20 });
+  await applyMutation(exec, 'removeScheduledSplit', { templateId: 'rt-salary', index: 2 });
+
+  await applyMutation(exec, 'postScheduled', { templateId: 'rt-salary' });
+  const legs = await exec(
+    `SELECT p.account_id, p.amount FROM postings p
+       JOIN entries e ON e.id = p.entry_id
+      WHERE e.source_template_id = 'rt-salary' AND p.account_id IS NOT NULL
+      ORDER BY p.sort_order`,
+  );
+  expect(legs.map((l) => String(l.account_id))).toEqual(['chk', 'sav', 'sav']);
+  expect(legs.map((l) => Number(l.amount))).toEqual([3480, 1450, 1160]);
+});
+
+test('a .finch pack of skipped and posted data reopens and audits clean', async () => {
+  const { exec, driver, close } = await seededDb();
+  const root = await mkdtemp(path.join(os.tmpdir(), 'finch-skip-pack-'));
+  const dbTmp = path.join(root, 'inner.sqlite3');
+  try {
+    await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+    await applyMutation(exec, 'postScheduled', {
+      templateId: 'rt-spotify', date: '2026-06-22', occurrenceDate: '2026-06-22',
+    });
+
+    // VACUUM INTO a real SQLite snapshot, then wrap it in a .finch pack.
+    driver.prepare('VACUUM INTO ?').run(dbTmp);
+    const dbBytes = new Uint8Array(await readFile(dbTmp));
+    const { bytes } = await buildPack({
+      dbBytes,
+      attachmentFiles: [],
+      meta: { appVersion: 'test', schemaVersion: '2026-06-14T00:00:00Z', exportedAt: '2026-06-23T00:00:00.000Z', rowCounts: {} },
+    });
+
+    const dest = path.join(root, 'extracted');
+    const extracted = await extractPack(await parsePack(bytes), dest);
+    const reopened = await openDb(extracted.dbPath);
+    try {
+      const reExec = execFor(reopened);
+      expect(await auditLedger(reExec)).toEqual([]);
+      const [skips] = await reExec("SELECT value FROM app_state WHERE key = 'scheduledSkips'");
+      expect(JSON.parse(String(skips.value))).toEqual({ 'rt-spotify': ['2026-05-22'] });
+      const rows = await reExec(
+        "SELECT COALESCE(occurrence_date, date) AS d FROM entries WHERE source_template_id = 'rt-spotify'",
+      );
+      expect(rows.map((r) => String(r.d))).toEqual(['2026-06-22']);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

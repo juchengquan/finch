@@ -269,6 +269,56 @@ export const handlers = {
 
     await postSingle(exec, ledgerId, t.accountId, sign * t.amount, desc, date, t.id, t.category ?? null, occurrenceDate, postTime);
   },
+  // Skip ONE occurrence: it stops being due, is not generated and the caps do
+  // not count it. Refuses a date that is not an occurrence of this template, and
+  // one already posted (that money has moved; skipping it would only hide the
+  // record of it). Skipping twice is a no-op. Mirrors FinchCore `Scheduled.skip`.
+  skipScheduledOccurrence: async (exec, args: Args['skipScheduledOccurrence']) => {
+    const templateId = str(args.templateId);
+    const date = str(args.date);
+    const [t] = await exec('SELECT * FROM scheduled_templates WHERE id = ?', [templateId]);
+    if (!t) throw new I18nError('error.notFound.template', {}, 'Template not found');
+    const name = String(t.name ?? '');
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || occurrencesUpTo(templateOf(t), date).at(-1) !== date) {
+      throw new I18nError(
+        'error.scheduled.notAnOccurrence',
+        { name, date },
+        `${date} is not an occurrence of "${name}"`,
+      );
+    }
+    const [posted] = await exec(
+      'SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ? AND COALESCE(occurrence_date, date) = ?',
+      [templateId, date],
+    );
+    if (Number(posted?.n ?? 0) > 0) {
+      throw new I18nError(
+        'error.scheduled.skipAlreadyPosted',
+        { name, date },
+        `"${name}" was already posted for ${date}`,
+      );
+    }
+    const skips = await loadSkips(exec);
+    const dates = new Set(skips[templateId] ?? []);
+    if (!dates.has(date)) {
+      dates.add(date);
+      skips[templateId] = [...dates];
+      await saveSkips(exec, skips);
+    }
+  },
+  // Undo a skip: the occurrence is due again. Un-skipping one that isn't
+  // skipped is a no-op, so a stale button can't fail. The template key goes
+  // when its last date does. Mirrors FinchCore `Scheduled.unskip`.
+  unskipScheduledOccurrence: async (exec, args: Args['unskipScheduledOccurrence']) => {
+    const templateId = str(args.templateId);
+    const date = str(args.date);
+    const skips = await loadSkips(exec);
+    const dates = skips[templateId];
+    if (!dates?.includes(date)) return;
+    const left = dates.filter((d) => d !== date);
+    if (left.length) skips[templateId] = left;
+    else delete skips[templateId];
+    await saveSkips(exec, skips);
+  },
   generateDueScheduled: async (exec, args: Args['generateDueScheduled']) => {
     const today = args.today ? str(args.today) : new Date().toISOString().slice(0, 10);
     const genTime = postingTime(args.time ? str(args.time) : undefined);

@@ -4,7 +4,7 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Money } from '@/components/primitives';
-import { Chev, ChevL, Plus } from '@/components/icons';
+import { Chev, ChevL, Plus, Trash } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { IconButton } from '@/components/ui/icon-button';
@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
-import { scheduledPostedMap } from '@/lib/select';
+import { activeSkips, resumeOccurrence, scheduledPostedMap, upcomingOccurrences } from '@/lib/select';
 import { parseInstallmentTotal } from '@/lib/installment';
 import { occurrenceDaysInMonth } from '@/lib/recurrence';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
@@ -113,19 +113,35 @@ export default function ScheduledPage() {
   const createScheduled = useFinanceStore((s) => s.createScheduled);
   const updateScheduled = useFinanceStore((s) => s.updateScheduled);
   const deleteScheduled = useFinanceStore((s) => s.deleteScheduled);
+  const postScheduled = useFinanceStore((s) => s.postScheduled);
+  const skipScheduledOccurrence = useFinanceStore((s) => s.skipScheduledOccurrence);
+  const unskipScheduledOccurrence = useFinanceStore((s) => s.unskipScheduledOccurrence);
+  const addScheduledSplit = useFinanceStore((s) => s.addScheduledSplit);
+  const updateScheduledSplit = useFinanceStore((s) => s.updateScheduledSplit);
+  const removeScheduledSplit = useFinanceStore((s) => s.removeScheduledSplit);
+  const scheduledSkips = useFinanceStore((s) => s.scheduledSkips);
 
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
   const [isNew, setIsNew] = useState(true);
+  const [detailId, setDetailId] = useState<string | null>(null);
+  const [newSplitAccount, setNewSplitAccount] = useState('');
+  const [newSplitPct, setNewSplitPct] = useState('');
   // Native currency of the picked account — a template's amount is denominated
   // in its account's currency (derived from the FK, not stored).
   const draftCurrency = accounts.find((a) => a.id === draft.accountId)?.currency ?? '';
+  // The saved template behind an edit draft: its splits are live from the
+  // store, so add/update/remove below show immediately.
+  const editedTemplate = !isNew ? scheduled.find((s) => s.id === draft.id) : undefined;
+  const editedSplits = editedTemplate?.splits ?? [];
 
   const openCreate = () => { setIsNew(true); setDraft(newDraft()); setOpen(true); };
 
   const openEdit = (t: ScheduledTemplate) => {
     setIsNew(false);
     setDraft(templateToDraft(t));
+    setNewSplitAccount('');
+    setNewSplitPct('');
     setOpen(true);
   };
 
@@ -239,6 +255,14 @@ export default function ScheduledPage() {
   const pad = (n: number) => String(n).padStart(2, '0');
   const isoOf = (day: number) => `${view.y}-${pad(view.m + 1)}-${pad(day)}`;
   const occPending = scheduledPostedMap(allTxns);
+  // Detail dialog: the next occurrences of one template, its skips still in
+  // effect, and what a bare "Post now" would post. Empty until today resolves.
+  const todayIso = today ?? '';
+  const detail = detailId ? scheduled.find((s) => s.id === detailId) : undefined;
+  const detailSkips = detail ? scheduledSkips[detail.id] : undefined;
+  const detailUpcoming = detail && todayIso ? upcomingOccurrences(detail, occPending, detailSkips, todayIso) : [];
+  const detailSkipped = detail ? activeSkips(detail, occPending, detailSkips) : [];
+  const detailPostTarget = detail && todayIso ? resumeOccurrence(detail, occPending, detailSkips, todayIso) : null;
   const occStatus = (templateId: string, day: number): 'pending' | 'done' | 'upcoming' => {
     const v = occPending.get(`${templateId}|${isoOf(day)}`);
     return v === undefined ? 'upcoming' : v ? 'pending' : 'done';
@@ -368,6 +392,7 @@ export default function ScheduledPage() {
                   key={item.id}
                   item={item}
                   status={occStatus(item.id, item.day)}
+                  onOpen={() => setDetailId(item.id)}
                   onEdit={openEdit}
                   onDelete={() => { deleteScheduled(item.id); toast.success(t('toasts.deleted'), { description: item.name }); }}
                 />
@@ -385,6 +410,7 @@ export default function ScheduledPage() {
                     key={item.id}
                     item={item}
                     status={occStatus(item.id, item.day)}
+                    onOpen={() => setDetailId(item.id)}
                     onEdit={openEdit}
                     onDelete={() => { deleteScheduled(item.id); toast.success(t('toasts.deleted'), { description: item.name }); }}
                   />
@@ -416,6 +442,7 @@ export default function ScheduledPage() {
                   installmentPaid: item.installmentPaid ?? 0,
                 }}
                 status={occStatus(item.id, listDay(item))}
+                onOpen={() => setDetailId(item.id)}
                 onEdit={openEdit}
                 onDelete={() => { deleteScheduled(item.id); toast.success('Scheduled item deleted', { description: item.name }); }}
               />
@@ -423,6 +450,76 @@ export default function ScheduledPage() {
         )}
       </div>
       </div>
+
+      <Dialog open={!!detail} onOpenChange={(o) => { if (!o) setDetailId(null); }}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{detail?.name}</DialogTitle>
+          </DialogHeader>
+          {detail && (
+            <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
+              <div className="flex items-center justify-between gap-3">
+                <div className="min-w-0">
+                  <div className="text-[12px] font-medium">{t('detail.postNow')}</div>
+                  <div className="text-muted-foreground truncate text-[11px]">
+                    {detailPostTarget ? t('detail.postTarget', { date: detailPostTarget }) : t('detail.nothingToPost')}
+                  </div>
+                </div>
+                <Button
+                  size="sm"
+                  disabled={!detailPostTarget}
+                  onClick={() => {
+                    if (!detailPostTarget) return;
+                    postScheduled(detail.id, detailPostTarget, detailPostTarget);
+                    toast.success(t('toasts.posted'), { description: detail.name });
+                  }}
+                >
+                  {t('detail.postNow')}
+                </Button>
+              </div>
+              <div className="flex flex-col gap-1.5">
+                <div className="text-muted-foreground font-mono text-[10px] tracking-wider uppercase">{t('detail.upcoming')}</div>
+                {detailUpcoming.length === 0 ? (
+                  <div className="text-muted-foreground text-[12px]">{t('detail.noUpcoming')}</div>
+                ) : detailUpcoming.map((o) => (
+                  <div key={o.date} className="border-border flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5">
+                    <span className="font-mono text-[12px] tabular-nums">{o.date}</span>
+                    <div className="flex items-center gap-2">
+                      <span className="text-muted-foreground text-[10px] uppercase">
+                        {o.status === 'upcoming' ? t('detail.statusUpcoming') : o.status === 'pending' ? t('detail.statusPending') : t('detail.statusDone')}
+                      </span>
+                      {o.status === 'upcoming' && (
+                        <Button
+                          variant="outline" size="sm" className="h-6 px-2 text-[11px]"
+                          onClick={() => skipScheduledOccurrence(detail.id, o.date)}
+                        >
+                          {t('detail.skip')}
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
+              </div>
+              {detailSkipped.length > 0 && (
+                <div className="flex flex-col gap-1.5">
+                  <div className="text-muted-foreground font-mono text-[10px] tracking-wider uppercase">{t('detail.skipped')}</div>
+                  {detailSkipped.map((d) => (
+                    <div key={d} className="border-border flex items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-1.5">
+                      <span className="font-mono text-[12px] tabular-nums line-through">{d}</span>
+                      <Button
+                        variant="outline" size="sm" className="h-6 px-2 text-[11px]"
+                        onClick={() => unskipScheduledOccurrence(detail.id, d)}
+                      >
+                        {t('detail.unskip')}
+                      </Button>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -507,6 +604,64 @@ export default function ScheduledPage() {
                 </SelectContent>
               </Select>
             </div>
+            {!isNew && draft.type === 'income' && (
+              <div className="flex flex-col gap-1.5">
+                <Label>{t('form.splits')}</Label>
+                {editedSplits.map((sp, i) => (
+                  <div key={`${sp.accountId}-${i}`} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
+                    <span className="truncate text-[12px]">{sp.account || sp.accountId}</span>
+                    <Input
+                      type="number" inputMode="decimal" min={0} max={100} defaultValue={String(sp.pct)}
+                      aria-label={t('form.splitPctAria', { account: sp.account })}
+                      className="h-8 text-right font-mono text-[12px]"
+                      onBlur={(e) => {
+                        const pct = Number(e.target.value);
+                        if (!Number.isFinite(pct) || pct === sp.pct) return;
+                        updateScheduledSplit(draft.id, i, pct);
+                      }}
+                    />
+                    <Button
+                      variant="ghost" size="icon" className="text-muted-foreground size-8"
+                      aria-label={t('form.splitRemoveAria', { account: sp.account })}
+                      onClick={() => removeScheduledSplit(draft.id, i)}
+                    >
+                      <Trash size={14} />
+                    </Button>
+                  </div>
+                ))}
+                <div className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
+                  <Select value={newSplitAccount} onValueChange={setNewSplitAccount}>
+                    <SelectTrigger className="h-8 w-full" aria-label={t('form.splitAccount')}>
+                      <SelectValue placeholder={t('form.selectAccount')} />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {accounts.filter((a) => a.ledgerId === activeId).map((a) => (
+                        <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  <Input
+                    type="number" inputMode="decimal" min={0} max={100} value={newSplitPct}
+                    onChange={(e) => setNewSplitPct(e.target.value)} placeholder="%"
+                    aria-label={t('form.splitPct')} className="h-8 text-right font-mono text-[12px]"
+                  />
+                  <Button
+                    variant="outline" size="icon" className="size-8" aria-label={t('form.splitAdd')}
+                    disabled={!newSplitAccount}
+                    onClick={() => {
+                      const acct = accounts.find((a) => a.id === newSplitAccount);
+                      if (!acct) return;
+                      addScheduledSplit(draft.id, acct.id, acct.name, Number(newSplitPct) || 0);
+                      setNewSplitAccount('');
+                      setNewSplitPct('');
+                    }}
+                  >
+                    <Plus size={14} />
+                  </Button>
+                </div>
+                <p className="text-muted-foreground text-[11px]">{t('form.splitsHint')}</p>
+              </div>
+            )}
             <div className="flex flex-col gap-1.5">
               <Label>{t('form.date')}</Label>
               <Input type="datetime-local" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
@@ -647,9 +802,10 @@ function buildDotsByDay(items: ScheduledTemplate[], viewYear: number, viewMonth:
   return map;
 }
 
-function ScheduledCard({ item, status = 'upcoming', onEdit, onDelete }: {
+function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: {
   item: CalendarItem;
   status?: 'pending' | 'done' | 'upcoming';
+  onOpen: () => void;
   onEdit: (t: ScheduledTemplate) => void;
   onDelete: () => void;
 }) {
@@ -668,35 +824,37 @@ function ScheduledCard({ item, status = 'upcoming', onEdit, onDelete }: {
       })();
   return (
     <div className="bg-card border-border flex items-center gap-3.5 rounded-xl border p-3.5">
-      <div className="w-11 shrink-0 text-center">
-        <div className="text-muted-foreground font-mono text-[9px] tracking-wide uppercase">{freqLabel}</div>
-        <div className="mt-0.5 font-serif text-[22px] leading-none -tracking-[0.4px]">{item.day}</div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-center gap-2">
-          <span className="text-sm font-medium">{item.name}</span>
-          <StatusBadge status={status} />
+      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
+        <div className="w-11 shrink-0 text-center">
+          <div className="text-muted-foreground font-mono text-[9px] tracking-wide uppercase">{freqLabel}</div>
+          <div className="mt-0.5 font-serif text-[22px] leading-none -tracking-[0.4px]">{item.day}</div>
         </div>
-        <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
-          <span className="size-1.5 rounded-full" style={{ background: item.color }} />
-          {tForm(`types.${item.type as 'expense' | 'income' | 'transfer'}`)}
-          {item.category ? <> · {categories.find(c => c.id === item.category)?.name ?? item.category}</> : null}
-          {item.account ? <> · {item.account}</> : null}
-          {item.autoPost ? <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px] text-secondary-foreground">{tCard('autoChip')}</span> : null}
-          {item.installmentTotal != null && (
-            <span
-              className={cn(
-                'rounded px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px]',
-                (item.installmentPaid ?? 0) >= item.installmentTotal
-                  ? 'bg-success/10 text-success'
-                  : 'bg-secondary text-secondary-foreground',
-              )}
-            >
-              {item.installmentPaid ?? 0}/{item.installmentTotal}
-            </span>
-          )}
+        <div className="min-w-0 flex-1">
+          <div className="flex items-center gap-2">
+            <span className="text-sm font-medium">{item.name}</span>
+            <StatusBadge status={status} />
+          </div>
+          <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
+            <span className="size-1.5 rounded-full" style={{ background: item.color }} />
+            {tForm(`types.${item.type as 'expense' | 'income' | 'transfer'}`)}
+            {item.category ? <> · {categories.find(c => c.id === item.category)?.name ?? item.category}</> : null}
+            {item.account ? <> · {item.account}</> : null}
+            {item.autoPost ? <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px] text-secondary-foreground">{tCard('autoChip')}</span> : null}
+            {item.installmentTotal != null && (
+              <span
+                className={cn(
+                  'rounded px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px]',
+                  (item.installmentPaid ?? 0) >= item.installmentTotal
+                    ? 'bg-success/10 text-success'
+                    : 'bg-secondary text-secondary-foreground',
+                )}
+              >
+                {item.installmentPaid ?? 0}/{item.installmentTotal}
+              </span>
+            )}
+          </div>
         </div>
-      </div>
+      </button>
       <Money
         value={item.amount ?? 0}
         className={cn('text-sm font-medium', (item.amount ?? 0) > 0 ? 'text-success' : 'text-foreground')}
