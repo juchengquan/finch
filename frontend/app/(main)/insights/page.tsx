@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Money, BarChart, AreaChart, CalendarHeatmap, Sankey } from '@/components/primitives';
 import { MobilePage } from '@/components/mobile-page';
 import { PageHeader } from '@/components/ui/page-header';
+import { PillGroup } from '@/components/ui/pill-group';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
 import {
@@ -198,12 +199,12 @@ export default function InsightsPage() {
         <PageHeader
           label={momPct == null ? t('headers.yourSpending') : momPct <= 0 ? t('headers.lessThanLast') : t('headers.moreThanLast')}
           value={
-            <span className="font-serif text-[60px] leading-none -tracking-[2px]">
+            <span className="font-sans text-[60px] leading-none -tracking-[2px]">
               {momPct == null ? fmt(curSpend) : `${momPct <= 0 ? '↓' : '↑'} ${Math.abs(momPct)}%`}
             </span>
           }
           sublabel={
-            <span className="text-secondary-foreground font-serif text-base italic">
+            <span className="text-secondary-foreground font-sans text-base italic">
               {momPct == null ? t('headers.thisMonth') : t('headers.thanLastMonth')}
             </span>
           }
@@ -212,23 +213,15 @@ export default function InsightsPage() {
 
       <div className="px-5 pb-[120px]">
         {/* Trends / Breakdown view toggle (Insights + the former Reports page). */}
-        <div role="tablist" aria-label={t('viewToggleAria')} className="bg-secondary mb-4 flex gap-1 rounded-full p-1">
-          {VIEW_IDS.map((v) => (
-            <button
-              key={v}
-              type="button"
-              role="tab"
-              aria-selected={view === v}
-              onClick={() => setView(v)}
-              className={cn(
-                'h-8 flex-1 rounded-full text-xs font-medium transition-colors',
-                view === v ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-              )}
-            >
-              {t(`views.${v}`)}
-            </button>
-          ))}
-        </div>
+        <PillGroup
+          aria-label={t('viewToggleAria')}
+          items={VIEW_IDS.map((v) => ({ id: v, label: t(`views.${v}`) }))}
+          value={view}
+          onChange={setView}
+          stretch
+          className="mb-4 flex gap-1 p-1"
+          itemClassName="h-8 text-xs font-medium"
+        />
 
         {view === 'breakdown' ? (
           // Desktop: a summary rail (picker + total + export) beside the
@@ -293,21 +286,14 @@ export default function InsightsPage() {
         <WeeklyDigestCard digest={digest} />
         <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
           <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="bg-secondary flex gap-1 rounded-full p-1">
-              {METRIC_IDS.map((m) => (
-                <button
-                  key={m}
-                  type="button"
-                  onClick={() => setMetric(m)}
-                  className={cn(
-                    'h-7 rounded-full px-3 text-xs font-medium transition-colors',
-                    metric === m ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-                  )}
-                >
-                  {t(`metrics.${m}`)}
-                </button>
-              ))}
-            </div>
+            <PillGroup
+              items={METRIC_IDS.map((m) => ({ id: m, label: t(`metrics.${m}`) }))}
+              value={metric}
+              onChange={setMetric}
+              semantics="buttons"
+              className="gap-1 p-1"
+              itemClassName="h-7 px-3 text-xs font-medium"
+            />
             <div className="flex gap-1">
               {RANGES.map((r) => (
                 <button
@@ -404,7 +390,7 @@ export default function InsightsPage() {
               </span>
             </div>
             <div className="mb-3 flex items-baseline gap-3">
-              <span className="font-serif text-3xl -tracking-[0.5px]">{fmt(forecast.projected)}</span>
+              <span className="font-sans text-3xl -tracking-[0.5px]">{fmt(forecast.projected)}</span>
               <span className="text-muted-foreground text-xs">{t('forecast.projected')}</span>
               {forecastVsPrev != null && (
                 <span
@@ -510,7 +496,7 @@ export default function InsightsPage() {
         {categoryDeltas.length > 0 && (
           <div className="mt-[22px]">
             <div className="mb-2.5 flex items-baseline justify-between">
-              <div className="font-serif text-lg italic">{t('deltas.title', { prev: fullMonth(prevMonth(month)), cur: fullMonth(month) })}</div>
+              <div className="font-sans text-lg italic">{t('deltas.title', { prev: fullMonth(prevMonth(month)), cur: fullMonth(month) })}</div>
               <span className="text-muted-foreground text-[11px]">{t('deltas.topChanges')}</span>
             </div>
             <AprVsMay data={categoryDeltas} />

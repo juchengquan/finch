@@ -106,7 +106,7 @@ export function WhatIfCard({
         {hasCuts ? (
           <>
             <div className="flex items-baseline gap-3">
-              <span className="font-serif text-2xl -tracking-[0.5px]">{fmt(monthlySave * 12)}</span>
+              <span className="font-sans text-2xl -tracking-[0.5px]">{fmt(monthlySave * 12)}</span>
               <span className="text-muted-foreground text-xs">{t('perYear')}</span>
               <span className="bg-success/10 text-success rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium">
                 {t('perMonthChip', { amount: short(monthlySave) })}

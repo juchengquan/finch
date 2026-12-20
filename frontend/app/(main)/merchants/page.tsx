@@ -142,7 +142,7 @@ export default function MerchantsPage() {
       <div className="px-5 pb-[120px] md:pb-5">
         {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-[19px] px-3.5 text-[13px]">
+          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
             <Search size={14} className="text-muted-foreground" />
             <input
               value={query}

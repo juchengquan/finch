@@ -270,7 +270,7 @@ export function RuleBuilderDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="border-border shrink-0 border-b px-5 py-4">
-          <DialogTitle className="font-serif text-xl italic">
+          <DialogTitle className="font-sans text-xl italic">
             {rule ? t('editTitle') : t('newTitle')}
           </DialogTitle>
           <DialogDescription className="sr-only">

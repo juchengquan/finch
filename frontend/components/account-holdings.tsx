@@ -62,7 +62,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const [deleteTarget, setDeleteTarget] = useState<Holding | null>(null);
 
   return (
-    <div className="bg-card border-border overflow-hidden rounded-[14px] border">
+    <div className="bg-card border-border overflow-hidden rounded-lg border">
       <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
         <div className="text-sm font-semibold">{t('headerCount', { count: rows.length })}</div>
         <Button variant="ghost" size="sm" onClick={() => setAddOpen(true)}>

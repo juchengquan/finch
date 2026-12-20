@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { Dots, Edit, Plus, Tags, Target, X } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { PillGroup } from '@/components/ui/pill-group';
 import { SearchButton } from '@/components/command-palette';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { EmptyState } from '@/components/empty-state';
@@ -208,7 +209,7 @@ export default function BudgetsPage() {
   const renderGroup = (key: string, name: string, items: BudgetRow[], groupId: string | null) => (
     <div key={key} className="mb-5">
       <div className="mb-1.5 flex items-center justify-between px-1">
-        <div className="font-serif text-lg italic">{name}</div>
+        <div className="font-sans text-lg italic">{name}</div>
         {groupId && (
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -248,21 +249,17 @@ export default function BudgetsPage() {
   return (
     <MobilePage header={<ScreenHeader title={t('title')} trailing={trailing} />}>
       <div className="flex items-center justify-between px-5 pt-1">
-        <div className="bg-secondary mb-5 inline-flex rounded-full p-1">
-          {(['expense', 'income'] as BudgetType[]).map((tv) => (
-            <button
-              key={tv}
-              type="button"
-              onClick={() => setTab(tv)}
-              className={cn(
-                'rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors',
-                tab === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t(`tabs.${tv}`)}
-            </button>
-          ))}
-        </div>
+        <PillGroup
+          items={[
+            { id: 'expense' as BudgetType, label: t('tabs.expense') },
+            { id: 'income' as BudgetType, label: t('tabs.income') },
+          ]}
+          value={tab}
+          onChange={setTab}
+          semantics="buttons"
+          className="mb-5 p-1"
+          itemClassName="px-4 py-1.5 text-[13px] font-medium"
+        />
         {/* Desktop add action: the mobile ScreenHeader (and its + button) is
             md:hidden, so surface the same menu here for md+ viewports. */}
         <DropdownMenu>

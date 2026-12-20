@@ -346,7 +346,7 @@ export default function ScheduledPage() {
           <Money
             value={netTotal}
             mono={false}
-            className="font-serif text-4xl leading-none font-normal -tracking-[1.5px] sm:text-5xl sm:-tracking-[2px]"
+            className="font-sans text-4xl leading-none font-normal -tracking-[1.5px] sm:text-5xl sm:-tracking-[2px]"
           />
           <span className="text-success text-xs whitespace-nowrap">
             {t.rich('incoming', {
@@ -365,7 +365,7 @@ export default function ScheduledPage() {
                 <SelectTrigger
                   size="sm"
                   aria-label={t('month')}
-                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-serif text-base italic shadow-none focus-visible:ring-0"
+                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-sans text-base italic shadow-none focus-visible:ring-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -379,7 +379,7 @@ export default function ScheduledPage() {
                 <SelectTrigger
                   size="sm"
                   aria-label={t('year')}
-                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-serif text-base italic shadow-none focus-visible:ring-0"
+                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-sans text-base italic shadow-none focus-visible:ring-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -898,7 +898,7 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
       <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
         <div className="w-11 shrink-0 text-center">
           <div className="text-muted-foreground font-mono text-[9px] tracking-wide uppercase">{freqLabel}</div>
-          <div className="mt-0.5 font-serif text-[22px] leading-none -tracking-[0.4px]">{item.day}</div>
+          <div className="mt-0.5 font-sans text-[22px] leading-none -tracking-[0.4px]">{item.day}</div>
         </div>
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">

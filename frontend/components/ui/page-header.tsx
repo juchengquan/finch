@@ -37,7 +37,7 @@ export function PageHeader({ label, value, sublabel, trend, borderTop = false }:
   return (
     <div className={cn('px-5 pb-[22px]', borderTop && 'border-border border-t pt-[18px]')}>
       <div className="text-muted-foreground text-[10px] tracking-wider uppercase">{label}</div>
-      <div className="text-foreground mt-1.5 font-serif text-5xl leading-none font-normal -tracking-[2px]">
+      <div className="text-foreground mt-1.5 font-sans text-5xl leading-none font-normal -tracking-[2px]">
         {value}
       </div>
       {sublabel && <div className="text-muted-foreground mt-1 text-xs">{sublabel}</div>}

@@ -8,6 +8,7 @@ import { Money } from '@/components/primitives';
 import { Bookmark, Check, Doc, Filter, Search, X } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { PillGroup } from '@/components/ui/pill-group';
 import { SearchButton } from '@/components/command-palette';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -227,21 +228,15 @@ export default function ActivityPage() {
         </div>
 
         <div className="mb-4 flex items-center gap-2">
-          <div className="bg-secondary flex flex-1 gap-1 rounded-full p-1">
-            {FILTER_IDS.map((f) => (
-              <button
-                key={f}
-                type="button"
-                onClick={() => setFilter(f)}
-                className={cn(
-                  'h-7 flex-1 rounded-full text-xs font-medium transition-colors',
-                  filter === f ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-                )}
-              >
-                {t(`filters.${f}`)}
-              </button>
-            ))}
-          </div>
+          <PillGroup
+            items={FILTER_IDS.map((f) => ({ id: f, label: t(`filters.${f}`) }))}
+            value={filter}
+            onChange={setFilter}
+            semantics="buttons"
+            stretch
+            className="flex flex-1 gap-1 p-1"
+            itemClassName="h-7 text-xs font-medium"
+          />
           <button
             type="button"
             onClick={() => setFiltersOpen((o) => !o)}

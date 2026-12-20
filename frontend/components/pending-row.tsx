@@ -95,7 +95,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
   };
 
   return (
-    <div className="border-border bg-card mb-2.5 rounded-[14px] border p-4">
+    <div className="border-border bg-card mb-2.5 rounded-lg border p-4">
       <div className="flex items-start gap-3">
         <div
           className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-semibold text-white"
@@ -148,7 +148,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
             onClick={handleConfirm}
             disabled={!canConfirm(match, resolution, newName)}
             className={cn(
-              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-[16px] text-xs font-medium transition-opacity',
+              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition-opacity',
               canConfirm(match, resolution, newName)
                 ? 'bg-foreground text-background'
                 : 'bg-foreground/30 text-background/70 cursor-not-allowed',
@@ -161,7 +161,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
             type="button"
             aria-label={t('cancelAria')}
             onClick={handleCancel}
-            className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-[16px] border"
+            className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-xl border"
           >
             <X size={12} />
           </button>

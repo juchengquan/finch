@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 import { ArrowR } from '@/components/icons';
 import { Sparkline } from '@/components/primitives';
+import { PillGroup } from '@/components/ui/pill-group';
 import { useFinanceStore } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
 import { accountForecast, type ForecastEvent } from '@/lib/select';
@@ -35,26 +36,17 @@ export function AccountForecast({ account }: { account: AccountRow }) {
   const balanceSeries = forecast.series.map((s) => s.balance);
 
   return (
-    <div className="bg-card border-border overflow-hidden rounded-[14px] border">
+    <div className="bg-card border-border overflow-hidden rounded-lg border">
       <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
         <div className="text-sm font-semibold">{t('title')}</div>
-        <div role="tablist" aria-label={t('horizonAria')} className="bg-secondary inline-flex rounded-full p-0.5 text-[11px]">
-          {HORIZONS.map((h) => (
-            <button
-              key={h}
-              type="button"
-              role="tab"
-              aria-selected={horizon === h}
-              onClick={() => setHorizon(h)}
-              className={cn(
-                'rounded-full px-2.5 py-0.5 transition-colors',
-                horizon === h ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-              )}
-            >
-              {t('horizonLabel', { days: h })}
-            </button>
-          ))}
-        </div>
+        <PillGroup
+          aria-label={t('horizonAria')}
+          items={HORIZONS.map((h) => ({ id: h, label: t('horizonLabel', { days: h }) }))}
+          value={horizon}
+          onChange={setHorizon}
+          className="p-0.5 text-[11px]"
+          itemClassName="px-2.5 py-0.5"
+        />
       </div>
 
       <div className="grid grid-cols-3 gap-3 px-[18px] py-3.5 text-[12px]">

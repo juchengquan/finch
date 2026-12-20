@@ -40,7 +40,7 @@ export function InsightCard({ insight }: InsightCardProps) {
         <Icon size={16} />
       </div>
       <div className="flex-1">
-        <div className="mb-1 font-serif text-lg -tracking-[0.2px]">{t(insight.title.key, insight.title.params)}</div>
+        <div className="mb-1 font-sans text-lg -tracking-[0.2px]">{t(insight.title.key, insight.title.params)}</div>
         <div className="text-secondary-foreground text-xs leading-relaxed">{t(insight.body.key, insight.body.params)}</div>
       </div>
     </div>

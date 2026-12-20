@@ -5,7 +5,10 @@ import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
-import { Money } from '@/components/primitives';
+import { Amount } from '@/components/ui/amount';
+import { ListCard, ListRow } from '@/components/ui/list-card';
+import { SectionHeader } from '@/components/ui/section-header';
+import { amountKindFor } from '@/lib/amount';
 import { Chev, Dots, Edit, Filter, Plus, Tags, Wallet, X } from '@/components/icons';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { MobilePage } from '@/components/mobile-page';
@@ -24,9 +27,9 @@ import { useTransactionDialog } from '@/components/transaction-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { useFinanceStore } from '@/lib/store';
 import { MOCK, CURRENCIES } from '@/lib/data';
+import { ACCOUNT_DEFAULT_HEX, ACCOUNT_SWATCH_FALLBACK_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
-import { cn } from '@/lib/utils';
 import { apiFetch } from '@/lib/api-client';
 import type { AccountRow } from '@/lib/db/domain/accounts/queries';
 
@@ -50,7 +53,6 @@ const UNGROUPED_ID = '__ungrouped__';
 function AccountGroupAccordion({
   groups,
   balanceOf,
-  fmt,
   defaultOpen,
   onEditGroup,
   onDeleteGroup,
@@ -60,7 +62,6 @@ function AccountGroupAccordion({
 }: {
   groups: GroupWithAccounts[];
   balanceOf: (id: string) => number;
-  fmt: (n: number) => string;
   defaultOpen: string[];
   onEditGroup?: (groupId: string) => void;
   onDeleteGroup?: (groupId: string) => void;
@@ -111,61 +112,74 @@ function AccountGroupAccordion({
                 ) : undefined
               }
             >
-              <div className="flex min-w-0 flex-1 items-center gap-2.5">
-                <div className="flex-1 font-serif text-lg italic -tracking-[0.2px]">{g.name}</div>
-                <span className={cn('font-mono text-[11px] tracking-[0.3px] tabular-nums', empty ? 'text-muted-foreground' : 'text-secondary-foreground')}>
-                  {empty ? '—' : `${g.accounts.length} · ${groupTotal < 0 ? '−' : ''}${fmt(Math.abs(groupTotal))}`}
-                </span>
-              </div>
+              <SectionHeader
+                className="mb-0 flex-1"
+                title={g.name}
+                figure={
+                  empty ? (
+                    '—'
+                  ) : (
+                    <>
+                      {g.accounts.length} · <Amount value={groupTotal} kind="inherit" mono className="text-[11px]" />
+                    </>
+                  )
+                }
+              />
             </AccordionTrigger>
             <AccordionContent>
               {empty && !showGhost ? (
                 <EmptyState variant="card" size="sm" title={t('emptyGroup')} />
               ) : (
-                <div className="bg-card border-border rounded-xl border">
+                <ListCard>
                   {g.accounts.map((a, i) => {
                     const bal = balanceOf(a.id);
                     return (
-                      <Link key={a.id} href={`/accounts/${a.id}`} className={cn('flex cursor-pointer items-center gap-3 p-3.5 text-inherit no-underline', i && 'border-border border-t-[0.5px]')}>
-                        <div className="size-[38px] shrink-0 rounded-lg" style={{ background: a.color }} />
-                        <div className="min-w-0 flex-1">
-                          <div className="text-sm font-medium">{a.name}</div>
-                        </div>
-                        <div className="flex items-center gap-2.5">
-                          <div className="min-w-[70px] text-right">
-                            <div className={cn('font-sans text-base font-medium leading-none tabular-nums', bal < 0 ? 'text-destructive' : 'text-foreground')}>
-                              {bal < 0 ? '−' : ''}{fmt(Math.abs(bal))}
+                      <Link key={a.id} href={`/accounts/${a.id}`} className="block text-inherit no-underline">
+                        <ListRow
+                          dividerIndex={i}
+                          className="hover:bg-secondary/40 cursor-pointer p-3.5"
+                          leading={<div className="size-[38px] shrink-0 rounded-lg" style={{ background: a.color }} />}
+                          title={a.name}
+                          trailing={
+                            <div className="flex items-center gap-2.5">
+                              <div className="min-w-[70px] text-right">
+                                <Amount
+                                  value={bal}
+                                  kind={bal < 0 ? 'expense' : 'neutral'}
+                                  mono={false}
+                                  className="text-base leading-none font-medium"
+                                />
+                              </div>
+                              <Chev size={12} className="text-muted-foreground shrink-0" />
                             </div>
-                          </div>
-                          <Chev size={12} className="text-muted-foreground shrink-0" />
-                        </div>
+                          }
+                        />
                       </Link>
                     );
                   })}
                   {showGhost && archivedInGroup.map((a, i) => (
-                    <div
+                    <ListRow
                       key={`archived-${a.id}`}
-                      className={cn(
-                        'text-muted-foreground flex items-center justify-between gap-3 p-3.5 text-sm italic opacity-60',
-                        (i > 0 || g.accounts.length > 0) && 'border-border border-t-[0.5px]',
-                      )}
-                    >
-                      <div className="min-w-0 flex-1">
-                        <div className="truncate">{a.name}</div>
-                        <div className="text-[11px] not-italic">
+                      dividerIndex={i + g.accounts.length}
+                      className="text-muted-foreground p-3.5 text-sm italic opacity-60"
+                      title={<span className="truncate">{a.name}</span>}
+                      subtitle={
+                        <span className="text-[11px] not-italic">
                           {t('archived.subtitle', { date: (a.archivedAt ?? '').slice(0, 10) })}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        className="text-foreground hover:bg-muted shrink-0 rounded-md px-2 py-1 text-xs not-italic"
-                        onClick={() => onUnarchive(a.id, a.name)}
-                      >
-                        {t('unarchive.button')}
-                      </button>
-                    </div>
+                        </span>
+                      }
+                      trailing={
+                        <button
+                          type="button"
+                          className="text-foreground hover:bg-muted shrink-0 rounded-md px-2 py-1 text-xs not-italic"
+                          onClick={() => onUnarchive(a.id, a.name)}
+                        >
+                          {t('unarchive.button')}
+                        </button>
+                      }
+                    />
                   ))}
-                </div>
+                </ListCard>
               )}
             </AccordionContent>
           </AccordionItem>
@@ -175,7 +189,7 @@ function AccountGroupAccordion({
   );
 }
 
-const EMPTY_DRAFT = { name: '', type: 'savings', group: 'cash', currency: '', openingBalance: '', color: '#3a4a5f' };
+const EMPTY_DRAFT = { name: '', type: 'savings', group: 'cash', currency: '', openingBalance: '', color: ACCOUNT_DEFAULT_HEX };
 
 const CURRENCY_CODES = Object.keys(CURRENCIES);
 
@@ -187,7 +201,7 @@ const EMPTY_GROUP_DRAFT: GroupDraft = { id: null, name: '' };
 
 export default function AccountsPage() {
   const { catById } = useLookups();
-  const { fmt, toBase } = useMoney();
+  const { toBase } = useMoney();
   const { active, activeId } = useLedger();
   const { openTransaction } = useTransactionDialog();
   const t = useTranslations('accounts');
@@ -268,7 +282,7 @@ export default function AccountsPage() {
   };
 
   const ledgerAccounts = ledgerAccountRows.length
-    ? ledgerAccountRows.map((a) => ({ id: a.id, name: a.name, color: a.color ?? '#6b7280', group: a.groupId ?? '' }))
+    ? ledgerAccountRows.map((a) => ({ id: a.id, name: a.name, color: a.color ?? ACCOUNT_SWATCH_FALLBACK_HEX, group: a.groupId ?? '' }))
     : MOCK.accounts
         .filter((a) => ((a as { ledger?: string }).ledger ?? 'personal') === activeId)
         .map((a) => ({ id: a.id, name: a.name, color: a.color, group: a.group }));
@@ -492,7 +506,6 @@ export default function AccountsPage() {
         <AccountGroupAccordion
           groups={groupedAccounts}
           balanceOf={balanceOf}
-          fmt={fmt}
           defaultOpen={DEFAULT_OPEN_GROUPS}
           onEditGroup={openEditGroup}
           onDeleteGroup={setConfirmDeleteGroupId}
@@ -505,31 +518,33 @@ export default function AccountsPage() {
       <div className="hidden px-8 pb-12 md:block">
         <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[1.7fr_1fr]">
           <div className="min-w-0">
-            <div className="mb-3 flex items-center justify-between">
-              <div className="font-serif text-lg italic">{t('allAccounts')}</div>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button size="sm" variant="outline">
-                    <Plus size={14} />
-                    {t('newButton')}
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem onSelect={() => openCreate()}>
-            <Wallet size={14} />
-                    {t('menu.newAccount')}
-                  </DropdownMenuItem>
-                  <DropdownMenuItem onSelect={() => openCreateGroup()}>
-            <Tags size={14} />
-                    {t('menu.newGroup')}
-                  </DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
-            </div>
+            <SectionHeader
+              className="mb-3"
+              title={t('allAccounts')}
+              action={
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button size="sm" variant="outline">
+                      <Plus size={14} />
+                      {t('newButton')}
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onSelect={() => openCreate()}>
+              <Wallet size={14} />
+                      {t('menu.newAccount')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onSelect={() => openCreateGroup()}>
+              <Tags size={14} />
+                      {t('menu.newGroup')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              }
+            />
             <AccountGroupAccordion
               groups={groupedAccounts}
               balanceOf={balanceOf}
-              fmt={fmt}
               defaultOpen={DEFAULT_OPEN_GROUPS}
               onEditGroup={openEditGroup}
               onDeleteGroup={setConfirmDeleteGroupId}
@@ -540,8 +555,8 @@ export default function AccountsPage() {
           </div>
 
           <aside className="min-w-0">
-            <div className="mb-3 font-serif text-lg italic">{t('recentActivity')}</div>
-            <div className="bg-card border-border overflow-hidden rounded-xl border">
+            <SectionHeader className="mb-3" title={t('recentActivity')} />
+            <ListCard>
               {[...ledgerTxns]
                 .sort((a, b) => b.date.localeCompare(a.date))
                 .slice(0, 8)
@@ -553,21 +568,30 @@ export default function AccountsPage() {
                       key={t.id}
                       type="button"
                       onClick={() => openTransaction(t.id)}
-                      className={cn('hover:bg-secondary/40 flex w-full items-center gap-3 px-4 py-3 text-left text-inherit', i && 'border-border border-t-[0.5px]')}
+                      className="hover:bg-secondary/40 block w-full text-left text-inherit"
                     >
-                      <CatBar color={cat.color} />
-                      <div className="min-w-0 flex-1">
+                      <ListRow
+                        dividerIndex={i}
+                        leading={<CatBar color={cat.color} />}
+                        trailing={
+                          <Amount
+                            value={t.amount}
+                            kind={amountKindFor(t.kind, t.amount)}
+                            signed={inc}
+                            className="shrink-0 text-[13px] font-semibold"
+                          />
+                        }
+                      >
                         <div className="flex items-center gap-1.5">
                           <span className="truncate text-sm font-medium">{t.merchant}</span>
                           {t.kind === 'refund' && <RefundBadge />}
                         </div>
                         <div className="text-muted-foreground text-xs">{t.date.replace(/-/g, '/')}{t.time ? ' ' + t.time.slice(0, 5) : ''} · {cat.name}</div>
-                      </div>
-                      <Money value={t.amount} signed={inc} className={cn('shrink-0 font-mono text-[13px] font-semibold', inc ? 'text-success' : 'text-foreground')} />
+                      </ListRow>
                     </button>
                   );
                 })}
-            </div>
+            </ListCard>
           </aside>
         </div>
       </div>

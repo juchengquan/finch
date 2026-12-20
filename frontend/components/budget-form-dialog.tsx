@@ -19,6 +19,7 @@ import {
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Switch } from '@/components/ui/switch';
+import { PillGroup } from '@/components/ui/pill-group';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore, type NewBudgetInput } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
@@ -298,24 +299,20 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
 
         <div className="flex flex-col gap-3">
           {/* Type toggle */}
-          <div className="bg-secondary inline-flex rounded-full p-1">
-            {(['expense', 'income'] as BudgetType[]).map((tv) => (
-              <button
-                key={tv}
-                type="button"
-                onClick={() => {
-                  setType(tv);
-                  if (!editing) setRecurring(tv === 'expense');
-                }}
-                className={cn(
-                  'flex-1 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors',
-                  type === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-                )}
-              >
-                {t(`types.${tv}`)}
-              </button>
-            ))}
-          </div>
+          <PillGroup
+            items={[
+              { id: 'expense' as BudgetType, label: t('types.expense') },
+              { id: 'income' as BudgetType, label: t('types.income') },
+            ]}
+            value={type}
+            onChange={(tv) => {
+              setType(tv);
+              if (!editing) setRecurring(tv === 'expense');
+            }}
+            semantics="buttons"
+            className="flex p-1"
+            itemClassName="flex-1 px-4 py-1.5 text-[13px] font-medium"
+          />
 
           <div className="flex flex-col gap-1.5">
             <Label htmlFor="b-name">{t('name')}</Label>

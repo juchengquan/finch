@@ -15,12 +15,11 @@ import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
-import { tagHex, DEFAULT_TAG_HEX } from '@/lib/colors';
+import { TAG_PALETTE, DEFAULT_TAG_HEX } from '@/lib/colors';
 import { cn } from '@/lib/utils';
 
-// Curated palette of tag colours, precomputed from the legacy hue list at the
-// standard tag lightness/chroma so the picker keeps its palette feel.
-const COLOR_CHOICES = [12, 40, 90, 160, 200, 220, 280, 320].map(tagHex);
+// The shared 8-swatch tag palette (same hexes as the native app).
+const COLOR_CHOICES = TAG_PALETTE;
 
 function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   const t = useTranslations('tags');
@@ -98,7 +97,7 @@ export default function TagsPage() {
       <div className="px-5 pb-[120px] md:pb-5">
         {/* Search + Add row (visible on both mobile and desktop, Categories-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-[19px] px-3.5 text-[13px]">
+          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
             <Search size={14} className="text-muted-foreground" />
             <input
               value={query}
@@ -140,7 +139,7 @@ export default function TagsPage() {
         </div>
 
         {list.length === 0 ? (
-          <div className="text-muted-foreground rounded-[14px] border border-dashed py-10 text-center text-sm">
+          <div className="text-muted-foreground rounded-lg border border-dashed py-10 text-center text-sm">
             {t('emptyHint')}
           </div>
         ) : filteredList.length === 0 ? (
@@ -149,7 +148,7 @@ export default function TagsPage() {
           // Desktop: cap to the viewport (below the 77px top bar + 24px shell
           // padding + 52px search row) so the list scrolls internally instead
           // of the page. Mobile keeps natural page scrolling.
-          <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-[14px] border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
+          <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
             {filteredList.map((tg) => (
               <div
                 key={tg.id}

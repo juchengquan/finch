@@ -46,12 +46,50 @@ export function oklchToHex(L: number, C: number, Hdeg: number): string {
   return `#${hex(r8)}${hex(g8)}${hex(b8)}`;
 }
 
-/** Category palette colour for a hue (0–360). */
+/** Category palette colour for a hue (0–360). Legacy seed/migration only:
+ *  the pickers now offer `CATEGORY_PALETTE` directly. */
 export const categoryHex = (hue: number) => oklchToHex(CATEGORY_L, CATEGORY_C, hue);
 
-/** Tag palette colour for a hue (0–360). */
+/** Tag palette colour for a hue (0–360). Legacy seed/migration only. */
 export const tagHex = (hue: number) => oklchToHex(TAG_L, TAG_C, hue);
 
-/** Fallback hex used when a category/tag has no colour set. */
-export const DEFAULT_CATEGORY_HEX = categoryHex(220);
-export const DEFAULT_TAG_HEX = tagHex(220);
+// The shared swatch palettes. These are the SAME eight hexes the native app
+// ships (FinchShared `CategoryPalette` / `TagPalette`), so a category or tag
+// created on either app offers the same choices. Keep the two in step: the
+// native file names this module as its parity source.
+export const CATEGORY_PALETTE = [
+  '#d16b7a',
+  '#d1714f',
+  '#ae8a0d',
+  '#31a773',
+  '#00a6ae',
+  '#00a0c5',
+  '#8085dc',
+  '#b273c0',
+] as const;
+
+export const TAG_PALETTE = [
+  '#e75572',
+  '#e65f2a',
+  '#ba8600',
+  '#00af67',
+  '#00adba',
+  '#00a5da',
+  '#7d7df9',
+  '#be64d2',
+] as const;
+
+/** Fallback hex used when a category has no colour set (native parity). */
+export const DEFAULT_CATEGORY_HEX: string = '#00a0c5';
+/** Fallback hex used when a tag has no colour set (native parity). */
+export const DEFAULT_TAG_HEX: string = '#00a5da';
+
+// Account swatches. These are deliberately not the category palette: an
+// account's colour is its own identity, and these are the values the web app
+// has always used. Named here so pages don't scatter the greys.
+/** Default swatch for a new account (the create dialog). */
+export const ACCOUNT_DEFAULT_HEX = '#3a4a5f';
+/** Swatch shown for an account row that has no colour stored. */
+export const ACCOUNT_SWATCH_FALLBACK_HEX = '#6b7280';
+/** Hero-card background for an account that has no colour stored. */
+export const ACCOUNT_CARD_FALLBACK_HEX = '#374151';

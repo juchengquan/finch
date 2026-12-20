@@ -18,6 +18,7 @@ import {
 import { MOCK, CURRENCIES, convertAmount } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
+import { PillGroup } from '@/components/ui/pill-group';
 import { useMoney } from '@/components/use-money';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
 import {
@@ -265,20 +266,18 @@ export function AddExpenseForm({
   return (
     <div className={cn('flex flex-col gap-3.5 px-5 pt-4 pb-8', className)}>
       <div className="flex justify-center pt-5">
-        <div role="tablist" aria-label={t('typeAria')} className="bg-secondary inline-flex rounded-full p-0.5 text-xs">
-          {(['expense', 'income', 'transfer'] as const).map((tv) => (
-            <button
-              key={tv}
-              type="button"
-              role="tab"
-              aria-selected={type === tv}
-              onClick={() => setType(tv)}
-              className={cn('rounded-full px-4 py-1.5 transition-colors', type === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}
-            >
-              {t(`types.${tv}`)}
-            </button>
-          ))}
-        </div>
+        <PillGroup
+          aria-label={t('typeAria')}
+          items={[
+            { id: 'expense', label: t('types.expense') },
+            { id: 'income', label: t('types.income') },
+            { id: 'transfer', label: t('types.transfer') },
+          ]}
+          value={type}
+          onChange={setType}
+          className="p-0.5"
+          itemClassName="px-4 py-1.5 text-xs"
+        />
       </div>
 
       {recents.length > 0 && (
@@ -473,7 +472,7 @@ export function AddExpenseForm({
       <button
         type="button"
         onClick={save}
-        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-[27px] text-base font-medium -tracking-[0.2px]"
+        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-full text-base font-medium -tracking-[0.2px]"
       >
         {type === 'transfer' ? t('saveButton.transfer') : type === 'income' ? t('saveButton.income') : t('saveButton.expense')}
       </button>
