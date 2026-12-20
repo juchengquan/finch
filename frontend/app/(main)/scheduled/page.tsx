@@ -67,7 +67,9 @@ interface SplitDraft {
   key: string;
   accountId: string;
   account: string;
-  pct: number;
+  /** Raw input text, parsed only on save: "33." or "" must survive typing.
+   *  amount_pct is REAL, so fractional shares are legitimate. */
+  pctText: string;
 }
 
 const nextSplitKey = (() => {
@@ -156,7 +158,7 @@ export default function ScheduledPage() {
     setIsNew(false);
     setDraft(templateToDraft(t));
     setSplitDraft(
-      (t.splits ?? []).map((sp) => ({ key: nextSplitKey(), accountId: sp.accountId, account: sp.account, pct: sp.pct })),
+      (t.splits ?? []).map((sp) => ({ key: nextSplitKey(), accountId: sp.accountId, account: sp.account, pctText: String(sp.pct) })),
     );
     setNewSplitAccount('');
     setNewSplitPct('');
@@ -222,14 +224,18 @@ export default function ScheduledPage() {
         // reconciliation and keeps the dialog open (the sync error already said
         // why); the server's state is reloaded either way.
         const baseline = editedTemplate?.splits ?? [];
+        const pctOf = (text: string) => {
+          const n = Number(text);
+          return Number.isFinite(n) ? n : 0;
+        };
         const changed = baseline.length !== splitDraft.length
-          || splitDraft.some((r, i) => r.accountId !== baseline[i]?.accountId || r.pct !== baseline[i]?.pct);
+          || splitDraft.some((r, i) => r.accountId !== baseline[i]?.accountId || pctOf(r.pctText) !== baseline[i]?.pct);
         if (draft.type === 'income' && changed) {
           for (let i = baseline.length - 1; i >= 0; i--) {
             if (!(await removeScheduledSplit(draft.id, i)).ok) return;
           }
           for (const row of splitDraft) {
-            if (!(await addScheduledSplit(draft.id, row.accountId, row.account, row.pct)).ok) return;
+            if (!(await addScheduledSplit(draft.id, row.accountId, row.account, pctOf(row.pctText))).ok) return;
           }
         }
         updateScheduled(draft.id, {
@@ -674,12 +680,12 @@ export default function ScheduledPage() {
                   <div key={sp.key} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
                     <span className="truncate text-[12px]">{sp.account || sp.accountId}</span>
                     <Input
-                      type="number" inputMode="decimal" min={0} max={100} value={String(sp.pct)}
+                      type="number" inputMode="decimal" min={0} max={100} value={sp.pctText}
                       aria-label={t('form.splitPctAria', { account: sp.account })}
                       className="h-8 text-right font-mono text-[12px]"
                       onChange={(e) => {
-                        const pct = Number(e.target.value);
-                        setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pct: Number.isFinite(pct) ? pct : 0 } : r)));
+                        const pctText = e.target.value;
+                        setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pctText } : r)));
                       }}
                     />
                     <Button
@@ -715,7 +721,7 @@ export default function ScheduledPage() {
                       if (!acct) return;
                       setSplitDraft((rows) => [
                         ...rows,
-                        { key: nextSplitKey(), accountId: acct.id, account: acct.name, pct: Number(newSplitPct) || 0 },
+                        { key: nextSplitKey(), accountId: acct.id, account: acct.name, pctText: newSplitPct },
                       ]);
                       setNewSplitAccount('');
                       setNewSplitPct('');
