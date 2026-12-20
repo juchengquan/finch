@@ -1,6 +1,6 @@
 // ISO 4217 minor units — mirror of FinchCore's Currencies.minorUnitExceptions.
 // The two tables are pinned together by a parity fixture (export-fixtures.ts →
-// ios/FinchCore/Tests/ParityTests/Fixtures/currency-minor-units.json); change
+// contract/fixtures/parity/currency-minor-units.json); change
 // one side without the other and CurrencyParityTests goes red.
 //
 // Only the exceptions are listed; absence means 2, the ISO default. Codes are

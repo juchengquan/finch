@@ -76,8 +76,8 @@ async function editPack(file: string, edit: (dbFile: string) => Promise<void>, e
   await fs.writeFile(file, bytes);
 }
 
-const PARITY = 'ios/FinchCore/Tests/ParityTests/Fixtures';
-const APP = 'ios/FinchApp/Tests/FinchAppTests/Fixtures/roundtrip';
+const PARITY = 'contract/fixtures/parity';
+const APP = 'contract/fixtures/roundtrip';
 
 test('two exports in a row write byte-identical files', async () => {
   const second = path.join(scratch, 'second');

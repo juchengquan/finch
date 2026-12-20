@@ -9,10 +9,11 @@
 //
 // Run from frontend/:  bun scripts/export-fixtures.ts [output-root]
 //
-// `output-root` defaults to the repo root, so the files land where the iOS
-// tests read them. Another root gets the same layout under it
-// (`<root>/ios/FinchCore/...`); `check-fixtures.ts` exports into a temp root
-// and compares it with the committed copies.
+// `output-root` defaults to the repo root, so the files land under
+// `contract/fixtures/`, where the native repository's tests read them
+// (synced by contract/tools/sync-ios.ts). Another root gets the same layout
+// under it; `check-fixtures.ts` exports into a temp root and compares it with
+// the committed copies.
 //
 // Two runs give byte-identical files: the export runs on a fixed clock and a
 // counter id source (`withFixtureDeterminism` below), and the zip entries of
@@ -59,13 +60,13 @@ import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 // The repo root: scripts/ lives at frontend/scripts, two levels down.
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 
-// The two fixture dirs under an output root (single spelling, repo-root `ios/`):
-// `parity` is what the FinchCore ParityTests target reads, `app` the FinchApp
-// test target's round-trip packs.
+// The two fixture dirs under an output root (single spelling, under the shared
+// format's `contract/`): `parity` is what the FinchCore ParityTests target
+// reads in finch-ios, `app` the FinchApp test target's round-trip packs.
 interface OutDirs { parity: string; app: string }
 const outDirs = (root: string): OutDirs => ({
-  parity: path.join(root, 'ios', 'FinchCore', 'Tests', 'ParityTests', 'Fixtures'),
-  app: path.join(root, 'ios', 'FinchApp', 'Tests', 'FinchAppTests', 'Fixtures', 'roundtrip'),
+  parity: path.join(root, 'contract', 'fixtures', 'parity'),
+  app: path.join(root, 'contract', 'fixtures', 'roundtrip'),
 });
 
 // ───────────────────────── determinism ─────────────────────────
