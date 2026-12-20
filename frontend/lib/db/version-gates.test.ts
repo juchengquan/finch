@@ -36,7 +36,7 @@ import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/
 // checked and upgraded on one staged copy that is then swapped in. Part A's
 // fixtures (shared with FinchCore) are run through each path.
 
-const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/version-probe');
 const ERAS = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/eras');
 
 interface Expected {

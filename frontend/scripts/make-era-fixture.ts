@@ -29,7 +29,7 @@ export const ERA_COMMIT = '95a6fe529e20ec7bfbd20ae08e652428c85a3473';
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 export const ERA_FIXTURE = path.join(
   REPO_ROOT,
-  'ios/FinchCore/Tests/FinchCoreTests/Eras/web-2026-06-14-per-ledger-merchants.sqlite3',
+  'contract/fixtures/web-era/web-2026-06-14-per-ledger-merchants.sqlite3',
 );
 
 const RUNNER = `

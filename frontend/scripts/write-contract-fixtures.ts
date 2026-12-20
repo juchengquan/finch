@@ -2,6 +2,8 @@
 // the contract's committed fixtures (plans/2026-12-15-contract-and-versions-design.md
 // §5.1.1, §5.3):
 //   contract/fixtures/dump-vector.dump                the dump of dump-vector.sql;
+//   contract/fixtures/rederive-sql.json               the web's REDERIVE_SQL, for FinchCore;
+//   contract/fixtures/count-keys.json                 the web's CONTRACT_COUNT_KEYS, for FinchCore;
 //   contract/fixtures/eras/<era>.web-post-frozen.sqlite3
 //                                                     R from the web's frozen list;
 //   contract/fixtures/eras/<era>.<post-frozen>.after.dump
@@ -35,14 +37,25 @@ import {
   type Manifest,
 } from '@/lib/db/core/contract-eras';
 import { CONTRACT_STEPS } from '@/lib/db/core/contract.generated';
+import { REDERIVE_SQL } from '@/lib/db/core/contract-dump';
+import { CONTRACT_COUNT_KEYS } from '@/lib/db/core/contract-shape';
 import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/lib/db/core/contract-shape';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
+const REDERIVE_SQL_FILE = path.join(REPO_ROOT, 'contract/fixtures/rederive-sql.json');
+const COUNT_KEYS_FILE = path.join(REPO_ROOT, 'contract/fixtures/count-keys.json');
 const rel = (f: string) => path.relative(REPO_ROOT, f);
 
 async function main(): Promise<void> {
   await fs.writeFile(DUMP_VECTOR_FILE, await dumpVector());
   console.log(`write-contract-fixtures: wrote ${rel(DUMP_VECTOR_FILE)}`);
+  // The re-derive's statements, for FinchCore's ContractDumpTests: it compares
+  // them to its own, and finch-ios has no web source to read them from.
+  await fs.writeFile(REDERIVE_SQL_FILE, JSON.stringify(REDERIVE_SQL, null, 2) + '\n');
+  console.log(`write-contract-fixtures: wrote ${rel(REDERIVE_SQL_FILE)}`);
+  // The count keys, for FinchCore's ContractShapeTests (see REDERIVE_SQL above).
+  await fs.writeFile(COUNT_KEYS_FILE, JSON.stringify(CONTRACT_COUNT_KEYS, null, 2) + '\n');
+  console.log(`write-contract-fixtures: wrote ${rel(COUNT_KEYS_FILE)}`);
   const manifest: Manifest = { comment: MANIFEST_COMMENT, now: HARNESS_NOW, instance_id: HARNESS_INSTANCE_ID, eras: {} };
   for (const era of await eraNames()) {
     // Rewritten only when its content changed: the same rows give different bytes on

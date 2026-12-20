@@ -9,7 +9,7 @@
 // then turns what it found into admit or refuse.
 //
 // FinchCore's `VersionProbe` is the same check; the fixtures in
-// ios/FinchCore/Tests/FinchCoreTests/VersionProbe hold both to the same answers.
+// contract/fixtures/version-probe hold both to the same answers.
 //
 // server.ts runs it first in `open()` and on every import path (design §2.2).
 

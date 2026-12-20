@@ -24,7 +24,7 @@ import type { Exec } from './core/repo';
 // The fixture comes from that era's own code (scripts/make-era-fixture.ts).
 const FIXTURE = path.join(
   import.meta.dir, '..', '..', '..',
-  'ios/FinchCore/Tests/FinchCoreTests/Eras/web-2026-06-14-per-ledger-merchants.sqlite3',
+  'contract/fixtures/web-era/web-2026-06-14-per-ledger-merchants.sqlite3',
 );
 
 let tmpDir: string;

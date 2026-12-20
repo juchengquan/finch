@@ -36,7 +36,7 @@ import { BASELINE_DDL, BASELINE_VERSION } from '@/lib/db/core/contract.generated
 import { buildPack } from '@/lib/db/core/pack';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
-export const PROBE_FIXTURES = path.join(REPO_ROOT, 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+export const PROBE_FIXTURES = path.join(REPO_ROOT, 'contract/fixtures/version-probe');
 
 /** One second past FROZEN_VERSION: a version for the malformed and lowered cases,
  *  whose answers don't depend on the reader. */

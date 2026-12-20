@@ -31,7 +31,7 @@ import { errorResponse } from '@/lib/api-error';
 import * as server from '@/lib/db/core/server';
 import { GET as exportRoute } from '@/app/api/export/route';
 
-const FIXTURES = path.resolve('..', 'ios/FinchCore/Tests/FinchCoreTests/VersionProbe');
+const FIXTURES = path.resolve('..', 'contract/fixtures/version-probe');
 
 interface Expected {
   databases: Record<string, { probe: unknown; admit: { admit?: true; refuse?: string } }>;
