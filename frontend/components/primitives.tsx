@@ -57,24 +57,78 @@ interface BarChartProps {
   highlight?: string;
   muted?: string;
   className?: string;
+  /** Per-bar fill overrides (e.g. over-budget red); fall back to highlight/muted. */
+  barColors?: string[];
+  /** Per-bar opacity overrides; default 1. */
+  barOpacities?: number[];
+  /** Accessible labels used when the bars are interactive (`onBarTap`). */
+  barLabels?: string[];
+  /** Pressed state per bar (exposed as aria-pressed when interactive). */
+  barSelected?: boolean[];
+  /** When provided, each bar becomes a keyboard-focusable button. */
+  onBarTap?: (index: number) => void;
 }
 
-export function BarChart({ values, labels, width = 280, height = 80, color = 'var(--foreground)', highlight = 'var(--primary)', muted = 'var(--border)', className }: BarChartProps) {
+export function BarChart({ values, labels, width = 280, height = 80, color = 'var(--foreground)', highlight = 'var(--primary)', muted = 'var(--border)', className, barColors, barOpacities, barLabels, barSelected, onBarTap }: BarChartProps) {
   const max = Math.max(...values, 1);
   const n = values.length;
   const gap = 4;
   const bw = (width - gap * (n - 1)) / n;
 
   return (
-    <svg aria-hidden width={width} height={height + 14} viewBox={`0 0 ${width} ${height + 14}`} className={className} preserveAspectRatio="none">
+    <svg
+      aria-hidden={onBarTap ? undefined : true}
+      role={onBarTap ? 'group' : undefined}
+      width={width}
+      height={height + 14}
+      viewBox={`0 0 ${width} ${height + 14}`}
+      className={className}
+      preserveAspectRatio={onBarTap ? 'xMidYMid meet' : 'none'}
+    >
       {values.map((v, i) => {
-        const h = (v / max) * height;
+        const h = (Math.max(0, Math.min(v, max)) / max) * height;
         const x = i * (bw + gap);
         const isLast = i === n - 1;
-        return (
-          <g key={i}>
-            <rect x={x} y={height - h} width={bw} height={h} style={{ fill: isLast ? highlight : muted }} rx={1.5} />
+        const fill = barColors?.[i] ?? (isLast ? highlight : muted);
+        const opacity = barOpacities?.[i] ?? 1;
+        const content = (
+          <>
+            {onBarTap && <rect x={x} y={0} width={bw} height={height} fill="transparent" pointerEvents="all" />}
+            <rect x={x} y={height - h} width={bw} height={h} style={{ fill, opacity }} rx={1.5} />
+            {onBarTap && (
+              <rect
+                x={x - 1}
+                y={0}
+                width={bw + 2}
+                height={height}
+                rx={2}
+                fill="none"
+                stroke="var(--ring)"
+                strokeWidth={2}
+                className="pointer-events-none opacity-0 transition-opacity group-focus-visible:opacity-100"
+              />
+            )}
             {labels && <text x={x + bw / 2} y={height + 11} fontSize="9" style={{ fill: color }} opacity="0.55" textAnchor="middle" fontFamily="inherit">{labels[i]}</text>}
+          </>
+        );
+        if (!onBarTap) return <g key={i}>{content}</g>;
+        return (
+          <g
+            key={i}
+            className="group cursor-pointer"
+            role="button"
+            tabIndex={0}
+            aria-label={barLabels?.[i] ?? `${labels?.[i] ?? i + 1}: ${values[i]}`}
+            aria-pressed={barSelected?.[i]}
+            onClick={() => onBarTap(i)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' || e.key === ' ') {
+                e.preventDefault();
+                onBarTap(i);
+              }
+            }}
+          >
+            {content}
           </g>
         );
       })}
