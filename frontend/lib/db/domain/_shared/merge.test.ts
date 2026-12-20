@@ -136,16 +136,48 @@ test('mergeCategory promotes a child to top level when its subtree would pass th
 
 test('mergeCategories validates every source before writing anything', async () => {
   const exec = await seededAndAudited();
-  const before = await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', ['food-groceries']);
+  const source = 'food-groceries';
+
+  // Give the valid source real references: a posting, a child, a budget filter
+  // and a rule action. Otherwise moving validateMerge after mergeOne would
+  // still pass, because there would be nothing to wrongly move.
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -7, merchant: 'Guard shop',
+    date: '2026-05-20', categoryId: source,
+  });
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal', name: 'Guard child', parentId: source,
+  });
+  await applyMutation(exec, 'createBudget', {
+    id: 'bgt-guard', ledgerId: 'personal', name: 'Guard budget', amount: 20,
+    categoryIds: [source], tagIds: [], counterpartyIds: [],
+  });
+  await applyMutation(exec, 'createRule', {
+    id: 'rule-guard', ledgerId: 'personal',
+    condition: { all: [{ field: 'category_id', op: 'is', value: source }] },
+    actions: [{ type: 'set_category', categoryId: source }],
+  });
+
+  const before = await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', [source]);
+  expect(before).toBeGreaterThan(0);
   const beforeTarget = await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', ['food']);
+
   const err = await refusal(applyMutation(exec, 'mergeCategories', {
-    sourceIds: ['food-groceries', 'missing-category'], targetId: 'food',
+    sourceIds: [source, 'missing-category'], targetId: 'food',
   }));
   expect(err?.code).toBe('error.notFound.category');
-  // The valid source is untouched: still there, its postings still its own.
-  expect(await n(exec, 'SELECT COUNT(*) AS n FROM categories WHERE id = ?', ['food-groceries'])).toBe(1);
-  expect(await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', ['food-groceries'])).toBe(before);
+
+  // The valid source is untouched: still there, with every reference intact.
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM categories WHERE id = ?', [source])).toBe(1);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', [source])).toBe(before);
   expect(await n(exec, 'SELECT COUNT(*) AS n FROM postings WHERE category_id = ?', ['food'])).toBe(beforeTarget);
+  const [child] = await exec("SELECT parent_id FROM categories WHERE name = 'Guard child'");
+  expect(String(child.parent_id)).toBe(source);
+  const [budget] = await exec('SELECT category_ids FROM budgets WHERE id = ?', ['bgt-guard']);
+  expect(JSON.parse(String(budget.category_ids))).toEqual([source]);
+  const [rule] = await exec('SELECT condition, actions FROM rules WHERE id = ?', ['rule-guard']);
+  expect(JSON.parse(String(rule.condition))).toEqual({ all: [{ field: 'category_id', op: 'is', value: source }] });
+  expect(JSON.parse(String(rule.actions))).toEqual([{ type: 'set_category', categoryId: source }]);
 });
 
 test('mergeCategories folds several sources into one target', async () => {
@@ -188,8 +220,11 @@ test('mergeTag moves entry_tags (dedup), budget filters and rule tag actions (de
   const exec = await seededAndAudited();
   const source = 'tag-reimburse';
   const target = 'tag-business';
-  // t03 carries BOTH tags.
+  // t03 carries BOTH tags; t02 carries ONLY the source, so deleting the
+  // INSERT OR IGNORE repoint would leave t02 untagged.
   expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id IN (?,?)', ['t03', source, target])).toBe(2);
+  await exec('INSERT INTO entry_tags (entry_id, tag_id) VALUES (?, ?)', ['t02', source]);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id IN (?,?)', ['t02', source, target])).toBe(1);
 
   await applyMutation(exec, 'createBudget', {
     id: 'bgt-tag', ledgerId: 'personal', name: 'Tag budget', amount: 50,
@@ -210,6 +245,9 @@ test('mergeTag moves entry_tags (dedup), budget filters and rule tag actions (de
 
   expect(await n(exec, 'SELECT COUNT(*) AS n FROM tags WHERE id = ?', [source])).toBe(0);
   expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id = ?', ['t03', target])).toBe(1);
+  // The source-only entry now carries the target, once.
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id = ?', ['t02', target])).toBe(1);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ?', ['t02'])).toBe(1);
   expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE tag_id = ?', [source])).toBe(0);
 
   const [budget] = await exec('SELECT tag_ids FROM budgets WHERE id = ?', ['bgt-tag']);
@@ -220,6 +258,35 @@ test('mergeTag moves entry_tags (dedup), budget filters and rule tag actions (de
     { type: 'add_tag', tagId: target },
     { type: 'remove_tag', tagId: target },
   ]);
+});
+
+test('mergeTags folds several sources into one target', async () => {
+  const exec = await seededAndAudited();
+  // t03 carries tag-reimburse, t05 carries tag-tax.
+  await applyMutation(exec, 'createBudget', {
+    id: 'bgt-tags-many', ledgerId: 'personal', name: 'Many tags budget', amount: 30,
+    categoryIds: [], tagIds: ['tag-reimburse', 'tag-tax'], counterpartyIds: [],
+  });
+  await applyMutation(exec, 'createRule', {
+    id: 'rule-tags-many', ledgerId: 'personal',
+    condition: { all: [] },
+    actions: [{ type: 'add_tag', tagId: 'tag-reimburse' }, { type: 'add_tag', tagId: 'tag-tax' }],
+  });
+
+  await applyMutation(exec, 'mergeTags', {
+    sourceIds: ['tag-reimburse', 'tag-tax'], targetId: 'tag-business',
+  });
+
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM tags WHERE id IN (?,?)', ['tag-reimburse', 'tag-tax'])).toBe(0);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE tag_id IN (?,?)', ['tag-reimburse', 'tag-tax'])).toBe(0);
+  // Both entries' references moved; t03 already had the target, so it stays once.
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id = ?', ['t05', 'tag-business'])).toBe(1);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entry_tags WHERE entry_id = ? AND tag_id = ?', ['t03', 'tag-business'])).toBe(1);
+
+  const [budget] = await exec('SELECT tag_ids FROM budgets WHERE id = ?', ['bgt-tags-many']);
+  expect(JSON.parse(String(budget.tag_ids))).toEqual(['tag-business']);
+  const [rule] = await exec('SELECT actions FROM rules WHERE id = ?', ['rule-tags-many']);
+  expect(JSON.parse(String(rule.actions))).toEqual([{ type: 'add_tag', tagId: 'tag-business' }]);
 });
 
 test('tag merge refusals: self, missing, empty list', async () => {
@@ -271,6 +338,50 @@ test('mergeCounterparty repoints entries, budget filters and rule refs; deletes 
     all: [{ field: 'counterparty_id', op: 'is', value: target }],
   });
   expect(JSON.parse(String(rule.actions))).toEqual([{ type: 'set_counterparty', counterpartyId: target }]);
+});
+
+test('mergeCounterparties folds several sources into one target', async () => {
+  const exec = await seededAndAudited();
+  const sources = ['cp-02', 'cp-04'];
+  const target = 'cp-03';
+
+  for (const id of sources) {
+    await applyMutation(exec, 'addTransaction', {
+      ledgerId: 'personal', accountId: 'chk', amount: -9, merchant: `Shop ${id}`,
+      counterpartyId: id, date: '2026-05-20',
+    });
+  }
+  await applyMutation(exec, 'createBudget', {
+    id: 'bgt-cps-many', ledgerId: 'personal', name: 'Many merchants budget', amount: 40,
+    categoryIds: [], tagIds: [], counterpartyIds: sources,
+  });
+  for (const id of sources) {
+    await applyMutation(exec, 'createRule', {
+      id: `rule-${id}`, ledgerId: 'personal',
+      condition: { all: [{ field: 'counterparty_id', op: 'is', value: id }] },
+      actions: [{ type: 'set_counterparty', counterpartyId: id }],
+    });
+  }
+
+  await applyMutation(exec, 'mergeCounterparties', { sourceIds: sources, targetId: target });
+
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM counterparties WHERE id IN (?,?)', sources)).toBe(0);
+  expect(await n(exec, 'SELECT COUNT(*) AS n FROM entries WHERE counterparty_id IN (?,?)', sources)).toBe(0);
+  // Both sources' entries moved onto the target.
+  expect(await n(exec,
+    'SELECT COUNT(*) AS n FROM entries WHERE counterparty_id = ? AND description IN (?,?)',
+    [target, 'Shop cp-02', 'Shop cp-04'],
+  )).toBe(2);
+
+  const [budget] = await exec('SELECT counterparty_ids FROM budgets WHERE id = ?', ['bgt-cps-many']);
+  expect(JSON.parse(String(budget.counterparty_ids))).toEqual([target]);
+  for (const id of sources) {
+    const [rule] = await exec('SELECT condition, actions FROM rules WHERE id = ?', [`rule-${id}`]);
+    expect(JSON.parse(String(rule.condition))).toEqual({
+      all: [{ field: 'counterparty_id', op: 'is', value: target }],
+    });
+    expect(JSON.parse(String(rule.actions))).toEqual([{ type: 'set_counterparty', counterpartyId: target }]);
+  }
 });
 
 test('merchant merge refusals: self, missing, empty list', async () => {
