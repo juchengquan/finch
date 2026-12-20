@@ -51,6 +51,16 @@
       "colorAria": "color {color}",
       "createdToast": "Category created",
       "updatedToast": "Category updated"
+    },
+    "merge": {
+      "action": "Merge…",
+      "title": "Merge categories",
+      "description": "Combine the selected categories into one. Everything filed under them moves to the survivor.",
+      "sources": "Merge these",
+      "target": "Into",
+      "noTargets": "No other category of the same type is eligible",
+      "confirm": "Merge",
+      "success": "Categories merged"
     }
   },
   "ruleDescribe": {
@@ -957,6 +967,16 @@
       "title": "Delete {name}?",
       "description": "The merchant is removed; transactions that referenced it are left untouched.",
       "deletedToast": "Merchant deleted"
+    },
+    "merge": {
+      "action": "Merge…",
+      "title": "Merge merchants",
+      "description": "Combine the selected merchants into one. Transactions, rules and budgets that named them move to the survivor.",
+      "sources": "Merge these",
+      "target": "Into",
+      "noTargets": "No other merchant is eligible",
+      "confirm": "Merge",
+      "success": "Merchants merged"
     }
   },
   "tags": {
@@ -985,6 +1005,16 @@
       "title": "Delete {name}?",
       "description": "The tag is removed from every transaction it's on. This can't be undone.",
       "deletedToast": "Tag deleted"
+    },
+    "merge": {
+      "action": "Merge…",
+      "title": "Merge tags",
+      "description": "Combine the selected tags into one. Entries carrying both end up with the survivor once.",
+      "sources": "Merge these",
+      "target": "Into",
+      "noTargets": "No other tag is eligible",
+      "confirm": "Merge",
+      "success": "Tags merged"
     }
   },
   "pendingRow": {
@@ -1564,6 +1594,7 @@
     "save": "Save",
     "delete": "Delete",
     "edit": "Edit",
+    "merge": "Merge",
     "create": "Create",
     "add": "Add",
     "back": "Back",
@@ -1695,13 +1726,25 @@
       "rule": "Rule not found",
       "parentCategory": "Parent category does not exist",
       "category": "Category does not exist",
+      "tag": "Tag does not exist",
+      "counterparty": "Merchant does not exist",
       "transaction": "Transaction not found"
     },
+    "invalidArgs": "Invalid arguments for this action",
     "category": {
       "depthCap": "Categories nest at most three levels deep",
       "selfParent": "A category cannot be its own parent",
       "underDescendant": "A category cannot be moved under its own descendant",
-      "system": "\"{name}\" is one of the ledger's own bookkeeping categories and can't be deleted or changed"
+      "system": "\"{name}\" is one of the ledger's own bookkeeping categories and can't be deleted or changed",
+      "mergeSelf": "Cannot merge a category into itself",
+      "mergeKind": "Categories must be the same type to merge",
+      "mergeDescendant": "Cannot merge a category into its own subcategory"
+    },
+    "tag": {
+      "mergeSelf": "Cannot merge a tag into itself"
+    },
+    "counterparty": {
+      "mergeSelf": "Cannot merge a merchant into itself"
     },
     "transfer": {
       "amountGt0": "Transfer amount must be greater than 0",

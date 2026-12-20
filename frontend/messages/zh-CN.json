@@ -51,6 +51,16 @@
       "colorAria": "颜色 {color}",
       "createdToast": "类别已创建",
       "updatedToast": "类别已更新"
+    },
+    "merge": {
+      "action": "合并…",
+      "title": "合并类别",
+      "description": "将选中的类别合并为一个。归类到它们下面的内容都会转到保留的类别上。",
+      "sources": "合并这些",
+      "target": "合并到",
+      "noTargets": "没有其他同类型可合并的类别",
+      "confirm": "合并",
+      "success": "类别已合并"
     }
   },
   "ruleDescribe": {
@@ -958,6 +968,16 @@
       "title": "删除 {name}?",
       "description": "此商户将被移除;引用它的交易不会被改动。",
       "deletedToast": "商户已删除"
+    },
+    "merge": {
+      "action": "合并…",
+      "title": "合并商户",
+      "description": "将选中的商户合并为一个。引用它们的交易、规则和预算都会转到保留的商户上。",
+      "sources": "合并这些",
+      "target": "合并到",
+      "noTargets": "没有其他可合并的商户",
+      "confirm": "合并",
+      "success": "商户已合并"
     }
   },
   "tags": {
@@ -986,6 +1006,16 @@
       "title": "删除 {name}?",
       "description": "此标签会从所有附带它的交易中移除。此操作不可撤销。",
       "deletedToast": "标签已删除"
+    },
+    "merge": {
+      "action": "合并…",
+      "title": "合并标签",
+      "description": "将选中的标签合并为一个。同时带有两者的记录最终只会保留一个合并后的标签。",
+      "sources": "合并这些",
+      "target": "合并到",
+      "noTargets": "没有其他可合并的标签",
+      "confirm": "合并",
+      "success": "标签已合并"
     }
   },
   "pendingRow": {
@@ -1565,6 +1595,7 @@
     "save": "保存",
     "delete": "删除",
     "edit": "编辑",
+    "merge": "合并",
     "create": "创建",
     "add": "添加",
     "back": "返回",
@@ -1696,13 +1727,25 @@
       "rule": "未找到规则",
       "parentCategory": "父类别不存在",
       "category": "类别不存在",
+      "tag": "标签不存在",
+      "counterparty": "商户不存在",
       "transaction": "未找到交易"
     },
+    "invalidArgs": "此操作的参数无效",
     "category": {
       "depthCap": "类别最多嵌套三层",
       "selfParent": "类别不能成为自己的父级",
       "underDescendant": "类别不能移动到自己的后代之下",
-      "system": "「{name}」是账本记账所需的系统类别，无法删除或更改"
+      "system": "「{name}」是账本记账所需的系统类别，无法删除或更改",
+      "mergeSelf": "不能将类别合并到自身",
+      "mergeKind": "只能合并相同类型的类别",
+      "mergeDescendant": "不能将类别合并到自己的子类别中"
+    },
+    "tag": {
+      "mergeSelf": "不能将标签合并到自身"
+    },
+    "counterparty": {
+      "mergeSelf": "不能将商户合并到自身"
     },
     "transfer": {
       "amountGt0": "转账金额必须大于 0",
