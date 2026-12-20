@@ -10,7 +10,7 @@ import type { ActionName } from './_args';
 // union so a future PR that adds/removes an action fails typecheck
 // rather than silently drifting.
 
-test('Args map has all 83 action names as keys', () => {
+test('Args map has all 84 action names as keys', () => {
   const keys = [
     'addScheduledSplit',
     'addTransaction',
@@ -73,6 +73,7 @@ test('Args map has all 83 action names as keys', () => {
     'setExchangeRate',
     'setHoldingPrice',
     'setMobileTabIds',
+    'setOpeningBalance',
     'setReviewed',
     'setTransactionSplits',
     'setTransactionTags',
@@ -97,6 +98,6 @@ test('Args map has all 83 action names as keys', () => {
     'verifyCounterparty',
   ] as const;
 
-  expect(keys.length).toBe(83);
+  expect(keys.length).toBe(84);
   expectTypeOf<ActionName>().toEqualTypeOf<(typeof keys)[number]>();
 });
