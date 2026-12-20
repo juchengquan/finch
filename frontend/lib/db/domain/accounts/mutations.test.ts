@@ -1,4 +1,4 @@
-import { test, expect } from 'bun:test';
+import { test, expect, setSystemTime } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -172,12 +172,19 @@ test('setOpeningBalance: creates an opening entry when the account never had one
   // A known-old stamp so the updated_at assertion can't pass by accident.
   await exec("UPDATE accounts SET updated_at = '2000-01-01 00:00:00' WHERE id = 'ob-new'");
 
-  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-new', amount: 125.5 });
+  // Freeze the clock so the today fallback is pinned to a literal instead of
+  // re-deriving the handler's own expression.
+  setSystemTime(new Date('2026-07-08T12:00:00Z'));
+  try {
+    await applyMutation(exec, 'setOpeningBalance', { id: 'ob-new', amount: 125.5 });
+  } finally {
+    setSystemTime();
+  }
 
   const [entry] = await exec("SELECT kind, date FROM entries WHERE id = 'open-ob-new'");
   expect(String(entry.kind)).toBe('opening');
   // No date given and none existed: today, like createAccount would have stamped.
-  expect(String(entry.date)).toBe(new Date().toISOString().slice(0, 10));
+  expect(String(entry.date)).toBe('2026-07-08');
 
   const acct = (await listAccounts(exec, 'personal')).find((a) => a.id === 'ob-new')!;
   expect(acct.balance).toBeCloseTo(125.5, 2);
@@ -230,6 +237,23 @@ test('setOpeningBalance: 0 removes the opening entry and its balance', async () 
   const acct = (await listAccounts(exec, 'personal')).find((a) => a.id === 'ob-zero')!;
   expect(acct.balance).toBeCloseTo(0, 2);
   expect(acct.openingBalance).toBeCloseTo(0, 2);
+});
+
+test('setOpeningBalance: updated_at still moves when nothing is posted (rounded to zero)', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-noop', ledgerId: 'personal', name: 'No-op opening', type: 'cash',
+    currency: 'JPY', groupId: null, openingBalance: 0, color: null,
+  });
+  await exec("UPDATE accounts SET updated_at = '2000-01-01 00:00:00' WHERE id = 'ob-noop'");
+
+  // No entry exists and JPY 0.4 rounds to 0, so no entry is posted: the only
+  // thing that can move updated_at is the handler's explicit UPDATE.
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-noop', amount: 0.4 });
+
+  expect(await exec("SELECT id FROM entries WHERE id = 'open-ob-noop'")).toHaveLength(0);
+  const [row] = await exec("SELECT updated_at FROM accounts WHERE id = 'ob-noop'");
+  expect(String(row.updated_at)).not.toBe('2000-01-01 00:00:00');
 });
 
 test('setOpeningBalance: a rounded-to-zero amount also removes the entry (JPY)', async () => {

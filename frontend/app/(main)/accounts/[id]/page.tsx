@@ -48,6 +48,7 @@ import { AccountForecast } from '@/components/account-forecast';
 import { ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
+import { roundToMinorUnits } from '@/lib/round';
 
 export default function AccountDetailPage() {
   const { catById } = useLookups();
@@ -175,8 +176,11 @@ export default function AccountDetailPage() {
     const amount = Number.parseFloat(openingAmount);
     if (!Number.isFinite(amount)) return void toast.error(t('openingDialog.amountError'));
     setOpeningBalance(accountId, amount, openingDate || undefined);
-    toast.success(amount === 0 ? t('openingDialog.removedToast') : t('openingDialog.savedToast'), {
-      description: `${name} · ${native(amount, currency)}`,
+    // The handler removes the entry when the amount rounds to zero in the
+    // account's currency (JPY 0.4), so the toast must judge it the same way.
+    const removed = roundToMinorUnits(amount, currency) === 0;
+    toast.success(removed ? t('openingDialog.removedToast') : t('openingDialog.savedToast'), {
+      description: removed ? name : `${name} · ${native(amount, currency)}`,
     });
     setOpeningOpen(false);
   };
@@ -372,7 +376,7 @@ export default function AccountDetailPage() {
 
         <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
           {row && <ReconcileStatus account={row} />}
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="outline" size="sm" onClick={openAdjust}>
               <Edit size={13} />{t('adjustBalance')}
             </Button>
