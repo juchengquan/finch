@@ -52,7 +52,7 @@ export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
       </div>
 
       <div className="mb-3 flex items-baseline gap-3">
-        <span className="font-serif text-3xl -tracking-[0.5px]">{fmt(spent)}</span>
+        <span className="font-sans text-3xl -tracking-[0.5px]">{fmt(spent)}</span>
         <span className="text-muted-foreground text-xs">{t('spent')}</span>
         {vsPrevPct != null && pctChip(vsPrevPct, t('vsLastWeek'))}
       </div>

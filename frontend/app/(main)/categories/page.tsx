@@ -50,7 +50,7 @@ import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useFinanceStore } from '@/lib/store';
-import { categoryHex, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
+import { CATEGORY_PALETTE, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import {
   categoryPath,
   resolveCategoryColor,
@@ -79,9 +79,8 @@ const ICON_FOR: Record<string, typeof Fork> = {
   chart: Chart,
   doc: Doc,
 };
-// Curated palette of category colours, precomputed from the legacy hue list at
-// the standard category lightness/chroma so the picker keeps its palette feel.
-const COLOR_CHOICES = [12, 40, 90, 160, 200, 220, 280, 320].map(categoryHex);
+// The shared 8-swatch category palette (same hexes as the native app).
+const COLOR_CHOICES = CATEGORY_PALETTE;
 
 function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
@@ -502,7 +501,7 @@ export default function CategoriesPage() {
       <div className="px-5 pb-[120px] md:pb-5">
         {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-[19px] px-3.5 text-[13px]">
+          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
             <Search size={14} className="text-muted-foreground" />
             <input
               value={query}
@@ -559,7 +558,7 @@ export default function CategoriesPage() {
         // Desktop: cap to the viewport (below the 77px top bar + 24px shell
         // padding + 52px search row) so the list scrolls internally instead
         // of the page. Mobile keeps natural page scrolling.
-        <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-[14px] border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
+        <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
           {filteredForest.flatMap(({ node: parent, children }) => {
             // While searching, a parent kept only for matching descendants is
             // forced open so the matches are visible.

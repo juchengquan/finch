@@ -15,7 +15,7 @@ export function ProfileChip({ className }: { className?: string }) {
       href="/settings"
       aria-label={tNav('settings')}
       className={cn(
-        'bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-full font-serif text-base italic',
+        'bg-primary text-primary-foreground flex size-9 items-center justify-center rounded-full font-sans text-base italic',
         className,
       )}
     >

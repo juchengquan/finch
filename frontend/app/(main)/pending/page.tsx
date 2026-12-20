@@ -31,7 +31,7 @@ export default function PendingPage() {
       <div className="px-5 pb-[120px]">
         <div className="px-1 pb-5">
           <SchemaChip label="status = pending" />
-          <div className="mt-1.5 font-serif text-[44px] leading-none tracking-[-1.6px]">
+          <div className="mt-1.5 font-sans text-[44px] leading-none tracking-[-1.6px]">
             {pending.length} <span className="text-muted-foreground italic">{t('items')}</span>
           </div>
           <div className="text-secondary-foreground mt-1.5 text-[13px]">
@@ -52,7 +52,7 @@ export default function PendingPage() {
                   confirmAllPending(activeId);
                   toast.success(t('confirmedAllToast'));
                 }}
-                className="bg-foreground text-background flex h-[38px] flex-1 items-center justify-center gap-1.5 rounded-[19px] text-xs font-medium"
+                className="bg-foreground text-background flex h-[38px] flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-medium"
               >
                 <Check size={14} />
                 {t('confirmAll')}

@@ -228,7 +228,7 @@ export default function TransfersPage() {
       <div className="px-5 pb-[120px]">
         <div className="px-1 pb-5">
           <SchemaChip label="entries" />
-          <div className="mt-1.5 font-serif text-[44px] leading-none tracking-[-1.6px]">
+          <div className="mt-1.5 font-sans text-[44px] leading-none tracking-[-1.6px]">
             {transfers.length} <span className="text-muted-foreground italic">{t('transfers')}</span>
           </div>
           <div className="text-secondary-foreground mt-1.5 text-[13px]">
@@ -247,9 +247,9 @@ export default function TransfersPage() {
         {transfers.map((tg) => (
           <div
             key={tg.id}
-            className="border-border bg-card mb-2.5 flex items-center gap-3 rounded-[14px] border p-4"
+            className="border-border bg-card mb-2.5 flex items-center gap-3 rounded-lg border p-4"
           >
-            <div className="bg-secondary text-secondary-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-[16px]">
+            <div className="bg-secondary text-secondary-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl">
               <Split size={16} strokeWidth={2} />
             </div>
             <div className="min-w-0 flex-1">

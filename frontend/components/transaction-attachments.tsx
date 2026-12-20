@@ -73,7 +73,7 @@ export function AttachmentsRow({ transactionId }: AttachmentsRowProps) {
   );
 
   return (
-    <div className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+    <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
       <span className="text-muted-foreground">{t('receipts')}</span>
       <div className="flex items-center gap-2">
         {items.length > 0 && (

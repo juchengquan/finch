@@ -166,18 +166,18 @@ export function DesktopShell({
                 {sidebarOpen ? <Menu size={16} /> : <ArrowR size={16} />}
               </span>
               {sidebarOpen && (
-                <span className="font-serif text-lg italic tracking-tight whitespace-nowrap">
+                <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
                   {brand?.label ?? tShell('brand')}
                 </span>
               )}
             </button>
           ) : (
             <div className="flex items-center gap-2.5 px-2">
-              <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-serif font-medium italic">
+              <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-sans font-medium italic">
                 {brand?.glyph ?? brand?.label?.charAt(0) ?? 'F'}
               </div>
               {sidebarOpen && (
-                <span className="font-serif text-lg italic tracking-tight whitespace-nowrap">
+                <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
                   {brand?.label ?? tShell('brand')}
                 </span>
               )}
@@ -224,7 +224,7 @@ export function DesktopShell({
                 {/* w-4 wrapper: centers the 28px avatar on the 16px icon column
                     (x=30) so it doesn't shift when the sidebar collapses. */}
                 <span className="flex w-4 shrink-0 justify-center">
-                  <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full font-serif text-sm italic">
+                  <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full font-sans text-sm italic">
                     {user.name.charAt(0)}
                   </div>
                 </span>
@@ -267,7 +267,7 @@ export function DesktopShell({
               <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
             </nav>
           ) : (
-            <div className="min-w-0 flex-1 truncate font-serif text-2xl tracking-tight">{pageTitle}</div>
+            <div className="min-w-0 flex-1 truncate font-sans text-2xl tracking-tight">{pageTitle}</div>
           )}
           <div className="flex shrink-0 items-center gap-2">
             <SearchButton />

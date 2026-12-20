@@ -298,7 +298,7 @@ function RuleDetailSheet({
     <Dialog open={!!rule} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="border-border shrink-0 border-b px-5 py-4">
-          <DialogTitle className="font-serif text-xl italic">
+          <DialogTitle className="font-sans text-xl italic">
             {rule?.name ?? t('ruleFallback')}
           </DialogTitle>
           <DialogDescription className="sr-only">{t('description')}</DialogDescription>

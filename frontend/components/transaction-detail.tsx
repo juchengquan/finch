@@ -568,12 +568,12 @@ export function TransactionDetail({
     <>
       <div className="px-6 pb-7 text-center">
         <CatBar color={cat.color} className="mx-auto mb-4 block h-1 w-10" />
-        <div className="text-muted-foreground font-serif text-[22px] italic">
+        <div className="text-muted-foreground font-sans text-[22px] italic">
           {text.label}
         </div>
-        <div className="mt-1 font-serif text-[34px] leading-none -tracking-[0.8px]">{tx.merchant}</div>
+        <div className="mt-1 font-sans text-[34px] leading-none -tracking-[0.8px]">{tx.merchant}</div>
         {text.sublabel && <div className="text-muted-foreground mt-2 text-xs">{text.sublabel}</div>}
-        <div className="mt-[18px] font-serif text-[56px] font-normal -tracking-[2px]">
+        <div className="mt-[18px] font-sans text-[56px] font-normal -tracking-[2px]">
           {fmt(Math.abs(tx.amount))}
         </div>
         <div className="text-muted-foreground mt-1.5 text-xs">
@@ -646,13 +646,13 @@ export function TransactionDetail({
         return (
           <div className="mb-4">
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-card border-border rounded-[14px] border p-4">
+              <div className="bg-card border-border rounded-lg border p-4">
                 <div className="text-muted-foreground font-mono text-[9px] tracking-[1px]">{t('fx.originalLabel', { currency: tx.currency })}</div>
-                <div className="mt-1 font-serif text-2xl">{native(Math.abs(nativeAmt), tx.currency)}</div>
+                <div className="mt-1 font-sans text-2xl">{native(Math.abs(nativeAmt), tx.currency)}</div>
               </div>
-              <div className="bg-card border-border rounded-[14px] border p-4">
+              <div className="bg-card border-border rounded-lg border p-4">
                 <div className="text-muted-foreground font-mono text-[9px] tracking-[1px]">{t('fx.baseLabel', { currency: base })}</div>
-                <div className="mt-1 font-serif text-2xl">{native(Math.abs(baseAmt), base)}</div>
+                <div className="mt-1 font-sans text-2xl">{native(Math.abs(baseAmt), base)}</div>
               </div>
             </div>
             <div className="bg-secondary text-secondary-foreground mt-2 inline-flex items-center gap-2 rounded-[12px] px-3 py-1 font-mono text-[10px] tracking-[0.5px]">
@@ -664,7 +664,7 @@ export function TransactionDetail({
       })()}
 
       {suggestion && (
-        <div className="bg-primary/5 border-primary/30 flex items-center gap-2 rounded-[14px] border px-3 py-2">
+        <div className="bg-primary/5 border-primary/30 flex items-center gap-2 rounded-lg border px-3 py-2">
           <Sparkle size={14} className="text-primary shrink-0" />
           <div className="min-w-0 flex-1 text-[12px]">
             {t.rich('ruleSuggestion.prompt', {
@@ -708,7 +708,7 @@ export function TransactionDetail({
         </div>
       )}
 
-      <div className="bg-card border-border rounded-[14px] border px-4 py-1">
+      <div className="bg-card border-border rounded-lg border px-4 py-1">
         <div className="border-border flex items-center justify-between py-2 text-[13px]">
           <span className="text-muted-foreground">{t('rows.category')}</span>
           {text.category != null ? (
@@ -764,13 +764,13 @@ export function TransactionDetail({
           { l: t('rows.status'), v: tx.pending ? t('rows.pending') : t('rows.posted') },
           { l: t('rows.note'), v: tx.note || '—' },
         ].map((r) => (
-          <div key={r.l} className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+          <div key={r.l} className="border-border flex items-center justify-between border-t py-3 text-[13px]">
             <span className="text-muted-foreground">{r.l}</span>
             <span>{r.v}</span>
           </div>
         ))}
         {!tx.pending && (
-          <div className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+          <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
             <span className="text-muted-foreground">{t('rows.review')}</span>
             <button
               type="button"
@@ -797,7 +797,7 @@ export function TransactionDetail({
       {splits.length > 0 && (
         <div className="mt-4">
           <div className="text-muted-foreground mb-2 px-1 font-mono text-[10px] tracking-wider uppercase">{t('splits.title')}</div>
-          <div className="bg-card border-border divide-border divide-y rounded-[14px] border px-4">
+          <div className="bg-card border-border divide-border divide-y rounded-lg border px-4">
             {splits.map((s) => (
               <div key={s.id} className="flex items-center justify-between py-2.5 text-[13px]">
                 <div className="flex flex-col">
@@ -816,7 +816,7 @@ export function TransactionDetail({
       {refunds.length > 0 && (
         <div className="mt-4">
           <div className="text-muted-foreground mb-2 px-1 font-mono text-[10px] tracking-wider uppercase">{t('refundSection.title')}</div>
-          <div className="bg-card border-border divide-border divide-y rounded-[14px] border px-4">
+          <div className="bg-card border-border divide-border divide-y rounded-lg border px-4">
             {refunds.map((rfd) => (
               <div key={rfd.id} className="flex items-center justify-between py-2.5 text-[13px]">
                 <span className="text-muted-foreground">{rfd.date}</span>

@@ -1,0 +1,90 @@
+// The amount grammar shared by every place that prints a figure. Kept free of
+// React so the rules are testable; components/ui/amount.tsx renders them.
+
+import { fmtNative } from '@/lib/data';
+import { MONEY_MASK } from '@/lib/use-privacy';
+
+/**
+ * What a figure means, not which colour happens to be nearby:
+ *   expense    – money out                  (negative red)
+ *   income     – money in                   (success green)
+ *   refund     – money back, not income     (chart-5 purple)
+ *   transfer   – a movement between own accounts (chart-4 blue)
+ *   adjustment – a correction              (muted grey)
+ *   neutral    – a plain balance            (foreground)
+ *   inherit    – the caller's own text colour (white on a coloured hero card)
+ */
+export type AmountKind =
+  | 'expense'
+  | 'income'
+  | 'refund'
+  | 'transfer'
+  | 'adjustment'
+  | 'neutral'
+  | 'inherit';
+
+/** Text colour per kind. Semantic Tailwind tokens only, no hexes. */
+export const AMOUNT_KIND_CLASS: Record<AmountKind, string> = {
+  expense: 'text-negative',
+  income: 'text-success',
+  refund: 'text-chart-5',
+  transfer: 'text-chart-4',
+  adjustment: 'text-muted-foreground',
+  neutral: 'text-foreground',
+  inherit: '',
+};
+
+export function amountKindClass(kind: AmountKind = 'neutral'): string {
+  return AMOUNT_KIND_CLASS[kind];
+}
+
+/**
+ * A stored transaction kind → the grammar above. Unknown or missing kinds
+ * (legacy rows, pre-hydration seeds) fall back to the value's sign.
+ */
+export function amountKindFor(kind: string | null | undefined, value: number): AmountKind {
+  switch (kind) {
+    case 'expense':
+      return 'expense';
+    case 'income':
+      return 'income';
+    case 'refund':
+      return 'refund';
+    case 'transfer':
+    case 'interledger':
+      return 'transfer';
+    case 'adjustment':
+      return 'adjustment';
+    default:
+      return value < 0 ? 'expense' : value > 0 ? 'income' : 'neutral';
+  }
+}
+
+/**
+ * The sign a figure shows: '−' for a negative value always, '+' for a
+ * positive only when `signed`, and nothing for zero (zero is never signed).
+ */
+export function amountSign(value: number, signed = false): '' | '+' | '−' {
+  if (value < 0) return '−';
+  if (value > 0 && signed) return '+';
+  return '';
+}
+
+export interface FormatAmountOptions {
+  /** The amount's own currency — no conversion happens here. */
+  currency: string;
+  signed?: boolean;
+  privacy?: boolean;
+}
+
+/**
+ * Format an amount already denominated in `currency`, masked in privacy mode.
+ * The currency formatter carries the sign (see fmtNative), so callers must not
+ * prepend one as well.
+ */
+export function formatAmount(value: number, { currency, signed, privacy }: FormatAmountOptions): string {
+  if (privacy) return MONEY_MASK;
+  // Zero is never signed, even when the caller asks for signs: fmtNative only
+  // special-cases negatives, so it would otherwise print "+$0.00".
+  return fmtNative(value, currency, { signed: signed && value !== 0 });
+}

@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
 import { Money, Sparkline } from '@/components/primitives';
+import { Amount } from '@/components/ui/amount';
 import { Check, Chev, Doc, Edit, Filter, Plus, Sync, Trash, Wallet, X } from '@/components/icons';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
@@ -14,6 +15,7 @@ import { merchantStats, anomalyScore } from '@/lib/select';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { StatusBadge } from '@/components/ui/status-badge';
+import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -38,6 +40,7 @@ import { useMoney } from '@/components/use-money';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { MOCK, convertAmount } from '@/lib/data';
+import { DEFAULT_SWATCH_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel, toDbType } from '@/lib/account-types';
@@ -87,7 +90,7 @@ export default function AccountDetailPage() {
   // has at least loaded; until then we render a quiet placeholder.
   const notFound = !row && !mock;
   const ledgerId = row?.ledgerId ?? (mock as { ledger?: string } | undefined)?.ledger ?? 'personal';
-  const cardColor = row?.color ?? mock?.color ?? '#374151';
+  const cardColor = row?.color ?? mock?.color ?? DEFAULT_SWATCH_HEX;
 
   // Transaction list and live balance come from the projected store state.
   // The posted list is confirmed-only; unconfirmed (pending) rows surface in a
@@ -293,7 +296,7 @@ export default function AccountDetailPage() {
         <div className="px-5 pb-[22px]">
           <div className="bg-card border-border mt-4 flex flex-col items-center gap-3 rounded-2xl border px-6 py-12 text-center">
             <Wallet size={28} />
-            <div className="font-serif text-xl">{t('notFoundHeader')}</div>
+            <div className="font-sans text-xl">{t('notFoundHeader')}</div>
             <p className="text-muted-foreground max-w-xs text-sm">
               {t('notFoundBody', { id: accountId })}
             </p>
@@ -325,9 +328,13 @@ export default function AccountDetailPage() {
             <div className="min-w-0">
               {/* Primary balance is in the account's own currency; the secondary
                   line converts to the display currency (hidden when they match). */}
-              <div className="font-serif text-[40px] leading-none -tracking-[1.5px] tabular-nums">
-                {native(balance, currency)}
-              </div>
+              <Amount
+                value={balance}
+                currency={currency}
+                kind="inherit"
+                mono={false}
+                className="text-[40px] leading-none -tracking-[1.5px]"
+              />
               {currency !== display && (
                 <div className="mt-1.5 text-sm text-white/70 tabular-nums">≈ {fmtFrom(balance, currency)}</div>
               )}
@@ -390,7 +397,7 @@ export default function AccountDetailPage() {
         </div>
 
         {reconcileMode && row && (
-          <div className="bg-card border-border mb-4 overflow-hidden rounded-[14px] border">
+          <div className="bg-card border-border mb-4 overflow-hidden rounded-lg border">
             <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
               <div className="text-sm font-semibold">{t('reconcileCard.title')}</div>
               <button
@@ -477,20 +484,17 @@ export default function AccountDetailPage() {
                 {addOpen ? (
                   <div className="border-border bg-secondary/40 space-y-2 rounded-lg border p-2.5">
                     <div className="flex gap-2">
-                      <div role="tablist" aria-label={t('reconcileCard.directionAria')} className="bg-secondary inline-flex rounded-full p-0.5 text-[11px]">
-                        {([['expense', true], ['income', false]] as const).map(([key, isExp]) => (
-                          <button
-                            key={key}
-                            type="button"
-                            role="tab"
-                            aria-selected={addExpense === isExp}
-                            onClick={() => setAddExpense(isExp)}
-                            className={cn('rounded-full px-2.5 py-1', addExpense === isExp ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground')}
-                          >
-                            {t(`reconcileCard.${key}`)}
-                          </button>
-                        ))}
-                      </div>
+                      <PillGroup
+                        aria-label={t('reconcileCard.directionAria')}
+                        items={[
+                          { id: 'expense', label: t('reconcileCard.expense') },
+                          { id: 'income', label: t('reconcileCard.income') },
+                        ]}
+                        value={addExpense ? 'expense' : 'income'}
+                        onChange={(id) => setAddExpense(id === 'expense')}
+                        className="p-0.5 text-[11px]"
+                        itemClassName="px-2.5 py-1"
+                      />
                     </div>
                     <Input
                       aria-label={t('reconcileCard.merchant')}
@@ -539,7 +543,7 @@ export default function AccountDetailPage() {
             clears together (§10.2(2)). Pending rows can't be cleared while
             pending, so this is the bridge. */}
         {reconcileMode && toConfirm.length > 0 && (
-          <div className="border-border mb-4 overflow-hidden rounded-[14px] border">
+          <div className="border-border mb-4 overflow-hidden rounded-lg border">
             <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
               <div className="text-sm font-semibold">{t('pending.headerReconcile', { count: toConfirm.length })}</div>
               <span className="text-muted-foreground text-[11px]">{t('pending.subReconcile')}</span>
@@ -551,7 +555,7 @@ export default function AccountDetailPage() {
               return (
                 <div
                   key={tx.id}
-                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t-[0.5px]')}
+                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t')}
                 >
                   <CatBar color={cat.color} />
                   <div className="min-w-0 flex-1">
@@ -577,7 +581,7 @@ export default function AccountDetailPage() {
         )}
 
         {toConfirm.length > 0 && !reconcileMode && (
-          <div className="border-warning/30 bg-warning/5 mb-4 overflow-hidden rounded-[14px] border">
+          <div className="border-warning/30 bg-warning/5 mb-4 overflow-hidden rounded-lg border">
             <div className="border-warning/20 flex items-center justify-between border-b px-[18px] py-3.5">
               <div className="text-sm font-semibold">{t('pending.headerNormal', { count: toConfirm.length })}</div>
               <span className="text-muted-foreground text-[11px]">{t('pending.subNormal')}</span>
@@ -589,7 +593,7 @@ export default function AccountDetailPage() {
               return (
                 <div
                   key={tx.id}
-                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t-[0.5px]')}
+                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t')}
                 >
                   <CatBar color={cat.color} />
                   <button type="button" onClick={() => openTransaction(tx.id)} className="min-w-0 flex-1 cursor-pointer text-left">
@@ -634,7 +638,7 @@ export default function AccountDetailPage() {
         )}
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr]">
-          <div className="bg-card border-border overflow-hidden rounded-[14px] border">
+          <div className="bg-card border-border overflow-hidden rounded-lg border">
             <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
               <div className="text-sm font-semibold">{t('allTransactions', { count: txs.length })}</div>
               <div className="text-muted-foreground flex cursor-pointer items-center gap-1 text-xs"><Filter size={12}/>{t('filterLabel')}</div>
@@ -655,7 +659,7 @@ export default function AccountDetailPage() {
                   aria-pressed={reconcileMode ? cleared : undefined}
                   className={cn(
                     'hover:bg-secondary/40 flex w-full cursor-pointer items-center gap-3 px-[18px] py-3 text-left',
-                    i && 'border-border border-t-[0.5px]',
+                    i && 'border-border border-t',
                     reconcileMode && cleared && 'bg-success/5',
                   )}
                 >
@@ -690,12 +694,12 @@ export default function AccountDetailPage() {
             })}
           </div>
 
-          <div className="bg-card border-border hidden rounded-[14px] border p-[18px] md:block">
+          <div className="bg-card border-border hidden rounded-lg border p-[18px] md:block">
             <div className="text-muted-foreground mb-2.5 font-mono text-[10px] tracking-[1.2px]">
               {t('detailsHeaderShort')}
             </div>
             {details.map(([l, v], i) => (
-              <div key={l} className={cn('flex justify-between py-2 text-xs', i && 'border-border border-t-[0.5px] border-dotted')}>
+              <div key={l} className={cn('flex justify-between py-2 text-xs', i && 'border-border border-t border-dotted')}>
                 <span className="text-muted-foreground">{l}</span>
                 <span className="font-mono">{v}</span>
               </div>
@@ -711,14 +715,14 @@ export default function AccountDetailPage() {
       <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
         <DialogContent className="md:hidden">
           <DialogHeader>
-            <DialogTitle className="font-serif text-xl italic">{t('detailsDialog.title')}</DialogTitle>
+            <DialogTitle className="font-sans text-xl italic">{t('detailsDialog.title')}</DialogTitle>
             <DialogDescription className="sr-only">
               {t('detailsDialog.description')}
             </DialogDescription>
           </DialogHeader>
           <div>
             {details.map(([l, v], i) => (
-              <div key={l} className={cn('flex justify-between py-2.5 text-sm', i && 'border-border border-t-[0.5px] border-dotted')}>
+              <div key={l} className={cn('flex justify-between py-2.5 text-sm', i && 'border-border border-t border-dotted')}>
                 <span className="text-muted-foreground">{l}</span>
                 <span className="font-mono">{v}</span>
               </div>

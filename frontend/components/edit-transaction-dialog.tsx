@@ -54,7 +54,7 @@ export function EditTransactionDialogProvider({ children }: { children: React.Re
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
           <DialogHeader className="border-border border-b px-5 py-4">
-            <DialogTitle className="font-serif text-xl italic">{t('title')}</DialogTitle>
+            <DialogTitle className="font-sans text-xl italic">{t('title')}</DialogTitle>
             <DialogDescription className="sr-only">{t('description')}</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">

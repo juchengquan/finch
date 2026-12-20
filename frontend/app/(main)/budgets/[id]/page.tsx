@@ -102,12 +102,12 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
             track="var(--secondary)"
           >
             <div className="text-center">
-              <div className="font-serif text-2xl leading-none">{p.pct}%</div>
+              <div className="font-sans text-2xl leading-none">{p.pct}%</div>
               <div className="text-muted-foreground text-[9px] tracking-wider">{isIncome ? t('saved') : t('used')}</div>
             </div>
           </Ring>
           <div className="min-w-0">
-            <div className="font-serif text-3xl">
+            <div className="font-sans text-3xl">
               <Money value={p.used} mono={false} />
             </div>
             <div className="text-muted-foreground mt-1 text-xs">
@@ -167,7 +167,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
 
         {history.length >= 2 && (
           <div className="mb-6">
-            <div className="mb-2 px-1 font-serif text-lg italic">{t('history.title')}</div>
+            <div className="mb-2 px-1 font-sans text-lg italic">{t('history.title')}</div>
             <div className="bg-card border-border rounded-xl border p-3">
               <BarChart
                 values={history.map((c) => (c.base > 0 ? Math.min(1, c.used / c.base) : 0))}
@@ -204,7 +204,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
         )}
 
         <div className="mb-2 flex items-baseline justify-between px-1">
-          <div className="font-serif text-lg italic">
+          <div className="font-sans text-lg italic">
             {selectedCycle ? t('history.selectedTitle') : isIncome ? t('incomeTitle') : t('transactionsTitle')}
           </div>
           <div className="flex items-baseline gap-2">

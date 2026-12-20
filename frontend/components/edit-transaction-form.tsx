@@ -15,6 +15,7 @@ import { minorUnits } from '@/lib/currency';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
+import { PillGroup } from '@/components/ui/pill-group';
 import {
   Select,
   SelectContent,
@@ -249,23 +250,17 @@ export function EditTransactionForm({
           />
         </Field>
         <Field icon="check" label={t('status')}>
-          <div role="tablist" aria-label={t('statusAria')} className="bg-secondary inline-flex rounded-full p-0.5 text-xs">
-            {(['confirmed', 'pending'] as const).map((s) => (
-              <button
-                key={s}
-                type="button"
-                role="tab"
-                aria-selected={status === s}
-                onClick={() => setStatus(s)}
-                className={cn(
-                  'rounded-full px-3 py-1 transition-colors',
-                  status === s ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
-                )}
-              >
-                {s === 'confirmed' ? t('statusPosted') : t('statusPending')}
-              </button>
-            ))}
-          </div>
+          <PillGroup
+            aria-label={t('statusAria')}
+            items={[
+              { id: 'confirmed', label: t('statusPosted') },
+              { id: 'pending', label: t('statusPending') },
+            ]}
+            value={status}
+            onChange={setStatus}
+            className="p-0.5 text-xs"
+            itemClassName="px-3 py-1"
+          />
         </Field>
         <Field icon="edit" label={t('note')}>
           <input
@@ -280,7 +275,7 @@ export function EditTransactionForm({
       <button
         type="button"
         onClick={save}
-        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-[27px] text-base font-medium -tracking-[0.2px]"
+        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-full text-base font-medium -tracking-[0.2px]"
       >
         {t('save')}
       </button>

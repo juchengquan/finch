@@ -131,7 +131,7 @@ export function LedgerSwitcher({
         </DropdownMenuTrigger>
       )}
       <DropdownMenuContent side="top" align="start" className="w-64">
-        <DropdownMenuLabel className="font-serif text-base italic">{t('header')}</DropdownMenuLabel>
+        <DropdownMenuLabel className="font-sans text-base italic">{t('header')}</DropdownMenuLabel>
         <DropdownMenuSeparator />
         {ledgers.map((l) => (
           <DropdownMenuItem

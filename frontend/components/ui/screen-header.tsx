@@ -50,7 +50,7 @@ export function ScreenHeader({ title, back = false, backHref, leading, trailing 
                 <ProfileChip className="size-11" />
               ))}
           </div>
-          <h1 className="text-foreground text-center font-serif text-lg italic tracking-tight">
+          <h1 className="text-foreground text-center font-sans text-lg italic tracking-tight">
             {title}
           </h1>
           <div className="flex min-h-11 items-center gap-2 justify-self-end">

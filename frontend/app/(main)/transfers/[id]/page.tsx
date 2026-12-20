@@ -158,15 +158,15 @@ export default function TransferDetailPage() {
         </div>
 
         <div className="px-1 pb-[22px] text-center">
-          <div className="mt-1 font-serif text-[52px] tracking-[-1.8px] leading-none">
+          <div className="mt-1 font-sans text-[52px] tracking-[-1.8px] leading-none">
             {native(fromAmount, fromCurrency)}
           </div>
           {!isOrphan && (
-            <div className="mt-1.5 font-serif text-[18px] italic text-secondary-foreground">
+            <div className="mt-1.5 font-sans text-[18px] italic text-secondary-foreground">
               {t('received', { amount: native(toAmount, toCurrency) })}
             </div>
           )}
-          <div className="mt-3.5 inline-flex items-center gap-2 rounded-[14px] bg-secondary px-3 py-1.5 font-mono text-[10px] tracking-[0.6px] text-secondary-foreground">
+          <div className="mt-3.5 inline-flex items-center gap-2 rounded-lg bg-secondary px-3 py-1.5 font-mono text-[10px] tracking-[0.6px] text-secondary-foreground">
             <Check size={12} className="text-success" strokeWidth={2} />
             {crossCurrency ? t('rateLocked', { rate, when: whenStr }) : t('posted', { when: whenStr })}
           </div>
@@ -174,11 +174,11 @@ export default function TransferDetailPage() {
 
         <div className="mb-3 hidden justify-end md:flex">{actions}</div>
 
-        <div className="mb-3 rounded-[14px] border border-border bg-card">
+        <div className="mb-3 rounded-lg border border-border bg-card">
           {isOrphan ? (
             <div className="flex items-center gap-3 p-4">
               <div className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-[16px]',
+                'flex h-8 w-8 items-center justify-center rounded-xl',
                 signedNative(half) < 0 ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
               )}>
                 {signedNative(half) < 0 ? <ArrowU size={16} strokeWidth={2} /> : <ArrowD size={16} strokeWidth={2} />}
@@ -197,7 +197,7 @@ export default function TransferDetailPage() {
           ) : (
             <>
               <div className="flex items-center gap-3 border-b border-dashed border-border p-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-destructive/10 text-destructive">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
                   <ArrowU size={16} strokeWidth={2} />
                 </div>
                 <div className="flex-1">
@@ -207,7 +207,7 @@ export default function TransferDetailPage() {
                 <div className="font-sans text-base font-medium tabular-nums text-destructive">{native(-fromAmount, fromCurrency)}</div>
               </div>
               <div className="flex items-center gap-3 p-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-success/10 text-success">
+                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-success/10 text-success">
                   <ArrowD size={16} strokeWidth={2} />
                 </div>
                 <div className="flex-1">
@@ -220,7 +220,7 @@ export default function TransferDetailPage() {
           )}
         </div>
 
-        <div className="rounded-[14px] border border-border bg-card px-4 py-1">
+        <div className="rounded-lg border border-border bg-card px-4 py-1">
           {[
             [isInter ? 'interledger_link_id' : 'transfer_group_id', isInter ? half?.interledgerLinkId ?? '—' : tf.id],
             ['amount_base',       t('amountBaseLocked', { amount: native(amountBase, base) })],
