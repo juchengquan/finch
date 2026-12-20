@@ -40,6 +40,7 @@ import { useMoney } from '@/components/use-money';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { MOCK, convertAmount } from '@/lib/data';
+import { ACCOUNT_CARD_FALLBACK_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel, toDbType } from '@/lib/account-types';
@@ -89,7 +90,7 @@ export default function AccountDetailPage() {
   // has at least loaded; until then we render a quiet placeholder.
   const notFound = !row && !mock;
   const ledgerId = row?.ledgerId ?? (mock as { ledger?: string } | undefined)?.ledger ?? 'personal';
-  const cardColor = row?.color ?? mock?.color ?? '#374151';
+  const cardColor = row?.color ?? mock?.color ?? ACCOUNT_CARD_FALLBACK_HEX;
 
   // Transaction list and live balance come from the projected store state.
   // The posted list is confirmed-only; unconfirmed (pending) rows surface in a

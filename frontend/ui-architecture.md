@@ -32,13 +32,14 @@ This is the contributor-facing reference for the post-refactor layout. The agent
 
 ##### Exception: `amount.tsx` is a formatting primitive
 
-`Amount` reads the money/currency/privacy context through
-`@/components/use-money` (a provider hook), not through the store. That is the
-same kind of exception as `apr-vs-may.tsx` reading its formatting context: it
-renders no feature UI, fetches nothing and reads no zustand slice. The sign and
-currency rules themselves live in the React-free, tested `lib/amount.ts`; the
-component only supplies context and classes. Do not copy the hook import into
-other `ui/` primitives.
+`Amount` gets its formatting context from `@/components/use-money`: the active
+ledger, display currency, privacy flag and exchange rates. That hook does read
+the rates slice from the store, so the exception is exactly one hop wide and
+deliberately narrow — `Amount` itself reads no store, holds no business logic
+and fetches nothing; it renders a figure with the classes and text that hook
+returns. The sign and currency rules live in the React-free, tested
+`lib/amount.ts`. Do not copy the hook import into other `ui/` primitives, and do
+not widen it into a direct `lib/store` read.
 
 Pure primitives — no business logic, no data fetching, no zustand reads. Composable.
 

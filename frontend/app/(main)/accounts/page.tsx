@@ -27,6 +27,7 @@ import { useTransactionDialog } from '@/components/transaction-dialog';
 import { EmptyState } from '@/components/empty-state';
 import { useFinanceStore } from '@/lib/store';
 import { MOCK, CURRENCIES } from '@/lib/data';
+import { ACCOUNT_DEFAULT_HEX, ACCOUNT_SWATCH_FALLBACK_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
 import { apiFetch } from '@/lib/api-client';
@@ -188,7 +189,7 @@ function AccountGroupAccordion({
   );
 }
 
-const EMPTY_DRAFT = { name: '', type: 'savings', group: 'cash', currency: '', openingBalance: '', color: '#3a4a5f' };
+const EMPTY_DRAFT = { name: '', type: 'savings', group: 'cash', currency: '', openingBalance: '', color: ACCOUNT_DEFAULT_HEX };
 
 const CURRENCY_CODES = Object.keys(CURRENCIES);
 
@@ -281,7 +282,7 @@ export default function AccountsPage() {
   };
 
   const ledgerAccounts = ledgerAccountRows.length
-    ? ledgerAccountRows.map((a) => ({ id: a.id, name: a.name, color: a.color ?? '#6b7280', group: a.groupId ?? '' }))
+    ? ledgerAccountRows.map((a) => ({ id: a.id, name: a.name, color: a.color ?? ACCOUNT_SWATCH_FALLBACK_HEX, group: a.groupId ?? '' }))
     : MOCK.accounts
         .filter((a) => ((a as { ledger?: string }).ledger ?? 'personal') === activeId)
         .map((a) => ({ id: a.id, name: a.name, color: a.color, group: a.group }));
