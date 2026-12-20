@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { periodOf, periodRange, nextPeriod, prevPeriod, periodLabel, type Frequency } from '@/lib/budgets/period';
+import { periodOf, periodRange, nextPeriod, prevPeriod, periodLabel, cycleLabel, type Frequency } from '@/lib/budgets/period';
 
 // Calendar-aligned anchor for the common cases.
 const ANCHOR = '2026-01-01';
@@ -97,4 +97,12 @@ test('periodLabel — anchor-shifted monthly falls back to a range label', () =>
 test('periodLabel — weekly + biweekly show date-range labels', () => {
   expect(periodLabel('2026-04-13', 'weekly', '2026-01-05')).toMatch(/Apr 13.*Apr 19/);
   expect(periodLabel('2026-01-05', 'biweekly', '2026-01-05')).toMatch(/Jan 5.*Jan 18/);
+});
+
+
+test('cycleLabel — short chart labels mirror iOS budgetCycleLabel', () => {
+  expect(cycleLabel('2026-07-01', 'monthly', 'en-US')).toBe('Jul');
+  expect(cycleLabel('2026-01-01', 'yearly', 'en-US')).toBe('Jan 2026');
+  expect(cycleLabel('2026-07-15', 'weekly', 'en-US')).toBe('7/15');
+  expect(cycleLabel('2026-07-15', 'quarterly', 'en-US')).toBe('Jul 2026');
 });

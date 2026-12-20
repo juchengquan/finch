@@ -48,6 +48,24 @@ export function prevPeriod(period: string, frequency: Frequency, anchor: string)
   return periodOf(toYmd(addDays(fromYmd(from), -1)), frequency, anchor);
 }
 
+/** Compact label for one cycle on a chart's x-axis — mirrors iOS
+ *  `AppDate.budgetCycleLabel`: month abbreviation for monthly, month + year
+ *  for quarterly/yearly, and month/day for daily/weekly/biweekly. */
+export function cycleLabel(from: string, frequency: Frequency, locale?: string): string {
+  const d = fromYmd(from);
+  switch (frequency) {
+    case 'daily':
+    case 'weekly':
+    case 'biweekly':
+      return d.toLocaleDateString(locale, { month: 'numeric', day: 'numeric' });
+    case 'quarterly':
+    case 'yearly':
+      return d.toLocaleDateString(locale, { month: 'short', year: 'numeric' });
+    default:
+      return d.toLocaleDateString(locale, { month: 'short' });
+  }
+}
+
 /** Human-readable label for a period id — for UI headers. Accepts an
  *  optional `locale` so month/day formatting follows the active UI
  *  language (defaults to undefined, which uses the runtime's default). */

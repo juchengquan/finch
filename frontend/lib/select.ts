@@ -1698,6 +1698,19 @@ export interface BudgetProgress extends CycleWindow {
   over: boolean;
 }
 
+export interface BudgetCyclePoint extends CycleWindow {
+  /** Budget-matched activity in the cycle (same predicate as budgetProgress). */
+  used: number;
+  /** The cap the cycle is judged against. Past cycles use the plain budget
+   *  amount — historical carry-forward isn't stored and can't be
+   *  reconstructed; the current cycle includes expense carry-forward so it
+   *  agrees with budgetProgress and the page header. */
+  base: number;
+  /** Whether an expense budget exceeded its cap (`used > base`). */
+  over: boolean;
+  isCurrent: boolean;
+}
+
 // Whether/how much of a transaction counts for a category filter, honouring
 // splits. Returns the signed base-currency amount that matches `matchSet`
 // (empty set = whole transaction matches — i.e. no category filter on the
@@ -1711,6 +1724,65 @@ function matchedAmount(t: Tx, matchSet: Set<string>): number {
     return sum;
   }
   return t.category != null && matchSet.has(t.category) ? t.amount : 0;
+}
+
+interface BudgetScope {
+  accountSet: Set<string> | null;
+  matchSet: Set<string>;
+  tagSet: Set<string> | null;
+  cpSet: Set<string> | null;
+}
+
+/** Resolve a budget's filter dimensions once. Categories are pre-expanded to
+ *  include every descendant; falling back to just the configured set when no
+ *  categories are passed (legacy behaviour for tests / external callers). */
+function budgetScope(
+  budget: BudgetRow,
+  categories: { id: string; parentId: string | null }[],
+): BudgetScope {
+  return {
+    accountSet: budget.accountIds.length ? new Set(budget.accountIds) : null,
+    matchSet: categories.length
+      ? expandDescendants(budget.categoryIds, categories)
+      : new Set(budget.categoryIds),
+    // Extra match dimensions (AND across dimensions, OR within, empty =
+    // unconstrained — same rule as account/category).
+    tagSet: budget.tagIds?.length ? new Set(budget.tagIds) : null,
+    cpSet: budget.counterpartyIds?.length ? new Set(budget.counterpartyIds) : null,
+  };
+}
+
+/** Everything about a transaction the budget matching predicate tests except
+ *  its date window and signed amount: ledger, pending/kind gates and filters.
+ *  Shared by budgetProgress, budgetCycleHistory and budgetMatchedTransactions. */
+function matchesBudget(t: Tx, budget: BudgetRow, scope: BudgetScope): boolean {
+  if (ledgerOf(t) !== budget.ledgerId) return false;
+  // A transfer between ledgers counts against no budget or goal (#904): it is
+  // not spending, and the rollover (budgets/rollover.ts) never counted it.
+  if (t.pending || kindOf(t) === 'adjustment' || kindOf(t) === 'interledger') return false;
+  // Transfers are excluded for expense budgets only; income goals count
+  // incoming transfer legs (positive amount) landing in a matched account.
+  if (budget.type === 'expense' && kindOf(t) === 'transfer') return false;
+  if (scope.accountSet && !scope.accountSet.has(t.account)) return false;
+  if (scope.tagSet && !(t.tags ?? []).some((x) => scope.tagSet!.has(x))) return false;
+  if (scope.cpSet && (t.counterpartyId == null || !scope.cpSet.has(t.counterpartyId))) return false;
+  return true;
+}
+
+/** Spend (expense) or earned (income) in one window under the budget's filters. */
+function usedInWindow(budget: BudgetRow, txns: Tx[], scope: BudgetScope, win: CycleWindow): number {
+  let used = 0;
+  for (const t of txns) {
+    if (!matchesBudget(t, budget, scope)) continue;
+    if (!inCycleWindow(t, win)) continue;
+    const amt = matchedAmount(t, scope.matchSet);
+    if (budget.type === 'expense') {
+      if (amt < 0) used += -amt;
+    } else if (amt > 0) {
+      used += amt;
+    }
+  }
+  return used;
 }
 
 /**
@@ -1738,18 +1810,7 @@ export function budgetProgress(
   currency = 'USD',
 ): BudgetProgress {
   const win = cycleWindow(budget.frequency, budget.startDate, today, budget.endDate, budget.isRecurring, budget.startTime ?? null);
-  const accountSet = budget.accountIds.length ? new Set(budget.accountIds) : null;
-  // Pre-expand the budget's configured category ids to include every
-  // descendant, once. Falls back to just the configured set when no
-  // categories are passed (legacy behaviour for tests / external callers).
-  const matchSet = categories.length
-    ? expandDescendants(budget.categoryIds, categories)
-    : new Set(budget.categoryIds);
-
-  // Extra match dimensions (AND across dimensions, OR within, empty =
-  // unconstrained — same rule as account/category).
-  const tagSet = budget.tagIds?.length ? new Set(budget.tagIds) : null;
-  const cpSet = budget.counterpartyIds?.length ? new Set(budget.counterpartyIds) : null;
+  const scope = budgetScope(budget, categories);
 
   // One-shot income goals seed `used` with the pre-tracking `saved` offset and
   // then accumulate real matched inflows on top. Recurring income and expense
@@ -1760,26 +1821,8 @@ export function budgetProgress(
   // offset alone. Without this, an unconstrained goal would count ALL income
   // (new goals must set ≥1 dimension; this keeps migrated/unscoped goals from
   // ballooning). Scoped goals and expense/recurring budgets run the loop.
-  const incomeUnscoped = oneShotIncome && !accountSet && matchSet.size === 0 && !tagSet && !cpSet;
-  if (!incomeUnscoped) for (const t of txns) {
-    if (ledgerOf(t) !== budget.ledgerId) continue;
-    // A transfer between ledgers counts against no budget or goal (#904): it is
-    // not spending, and the rollover (budgets/rollover.ts) never counted it.
-    if (t.pending || kindOf(t) === 'adjustment' || kindOf(t) === 'interledger') continue;
-    // Transfers are excluded for expense budgets only; income goals count
-    // incoming transfer legs (positive amount) landing in a matched account.
-    if (budget.type === 'expense' && kindOf(t) === 'transfer') continue;
-    if (!inCycleWindow(t, win)) continue;
-    if (accountSet && !accountSet.has(t.account)) continue;
-    if (tagSet && !(t.tags ?? []).some((x) => tagSet.has(x))) continue;
-    if (cpSet && (t.counterpartyId == null || !cpSet.has(t.counterpartyId))) continue;
-    const amt = matchedAmount(t, matchSet);
-    if (budget.type === 'expense') {
-      if (amt < 0) used += -amt;
-    } else if (amt > 0) {
-      used += amt;
-    }
-  }
+  const incomeUnscoped = oneShotIncome && !scope.accountSet && scope.matchSet.size === 0 && !scope.tagSet && !scope.cpSet;
+  if (!incomeUnscoped) used += usedInWindow(budget, txns, scope, win);
 
   const base = roundToMinorUnits(budget.amount + (budget.type === 'expense' ? budget.carryForward : 0), currency);
   used = roundSum(used);
@@ -1787,4 +1830,102 @@ export function budgetProgress(
   const pct = base ? Math.round((used / base) * 100) : 0;
   const over = budget.type === 'expense' && used > base;
   return { ...win, base, used, remaining, pct, over };
+}
+
+/**
+ * Spent vs cap across the trailing cycles of a recurring budget (oldest first,
+ * ending with the cycle containing `today`). Empty for one-shot budgets (no
+ * cycles) and when `today` precedes the start date. Mirrors iOS
+ * `Selectors.budgetCycleHistory`.
+ *
+ * The windows come from the same `cycleWindow` / `advance` arithmetic as the
+ * current-cycle header, so a turnover time shifts every bar exactly as it
+ * shifts the header's figures. Past cycles are judged against the plain budget
+ * amount (historical carry-forward isn't stored); the current cycle includes
+ * expense carry-forward, agreeing with `budgetProgress`.
+ */
+export function budgetCycleHistory(
+  budget: BudgetRow,
+  txns: Tx[],
+  today: string,
+  categories: { id: string; parentId: string | null }[] = [],
+  cycles = 6,
+  currency = 'USD',
+): BudgetCyclePoint[] {
+  if (!budget.isRecurring) return [];
+  const start = fromYmd(budget.startDate);
+  const now = fromYmd(today);
+  if (now < start) return [];
+
+  const turnover: string | null =
+    budget.startTime && budget.startTime !== '00:00' ? budget.startTime : null;
+  // The cycle containing `today` — same bounds as budgetProgress's header, so
+  // the last bar and the figure above it can never disagree.
+  const current = cycleWindow(
+    budget.frequency,
+    budget.startDate,
+    today,
+    budget.endDate,
+    budget.isRecurring,
+    budget.startTime ?? null,
+  );
+
+  // Enumerate windows from startDate through the one containing today, keeping
+  // only the trailing `cycles` (same guard bound as cycleWindow).
+  const windows: CycleWindow[] = [];
+  let s = start;
+  for (let guard = 0; guard < 5000; guard++) {
+    const e = advance(s, budget.frequency);
+    const from = toYmd(s);
+    const win: CycleWindow = turnover
+      ? { from, to: toYmd(e), fromTime: turnover, toTime: turnover }
+      : { from, to: toYmd(addDays(e, -1)) };
+    windows.push(win);
+    if (windows.length > cycles) windows.shift();
+    if (from === current.from) break;
+    s = e;
+  }
+
+  const scope = budgetScope(budget, categories);
+  const isExpense = budget.type === 'expense';
+  return windows.map((win, i) => {
+    const isCurrent = i === windows.length - 1;
+    const base = roundToMinorUnits(
+      budget.amount + (isCurrent && isExpense ? budget.carryForward : 0),
+      currency,
+    );
+    const used = roundSum(usedInWindow(budget, txns, scope, win));
+    return { ...win, used, base, over: isExpense && used > base, isCurrent };
+  });
+}
+
+/**
+ * The transactions a budget counts over an explicit window (same predicate as
+ * budgetProgress / budgetCycleHistory), newest first — for the budget detail
+ * page's current-cycle list and its past-cycle drill-in. Mirrors iOS
+ * `Selectors.budgetMatchedTransactions`.
+ */
+export function budgetMatchedTransactions(
+  budget: BudgetRow,
+  txns: Tx[],
+  window: CycleWindow,
+  categories: { id: string; parentId: string | null }[] = [],
+): Tx[] {
+  const scope = budgetScope(budget, categories);
+  // A one-shot goal with NO scope matches nothing (mirrors budgetProgress).
+  const incomeUnscoped =
+    budget.type === 'income' && budget.isRecurring === 0 &&
+    !scope.accountSet && scope.matchSet.size === 0 && !scope.tagSet && !scope.cpSet;
+  if (incomeUnscoped) return [];
+  const out: Tx[] = [];
+  for (const t of txns) {
+    if (!matchesBudget(t, budget, scope)) continue;
+    if (!inCycleWindow(t, window)) continue;
+    const amt = matchedAmount(t, scope.matchSet);
+    if (budget.type === 'expense' ? amt < 0 : amt > 0) out.push(t);
+  }
+  return out.sort((a, b) => {
+    if (a.date !== b.date) return a.date < b.date ? 1 : -1;
+    return (b.time ?? '').localeCompare(a.time ?? '');
+  });
 }

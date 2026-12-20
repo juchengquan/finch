@@ -7,7 +7,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAppLocale } from '@/components/i18n-provider';
 import { CatBar } from '@/components/ui/cat-bar';
-import { Money, Ring } from '@/components/primitives';
+import { BarChart, Money, Ring } from '@/components/primitives';
 import { Chev, Clock, Edit, X } from '@/components/icons';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { MobilePage } from '@/components/mobile-page';
@@ -15,9 +15,9 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
-import { budgetProgress, kindOf } from '@/lib/select';
+import { budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@/lib/select';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
-import { periodLabel, nextPeriod, type Frequency } from '@/lib/budgets/period';
+import { periodLabel, nextPeriod, cycleLabel, type Frequency } from '@/lib/budgets/period';
 import type { BudgetRow } from '@/lib/db/domain/budgets/queries';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
@@ -51,6 +51,8 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const rowLinkLabel = useRowLinkLabel();
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  // A tapped past-cycle bar on the history chart; null = the current cycle.
+  const [selectedCycleFrom, setSelectedCycleFrom] = useState<string | null>(null);
 
   const ledgerTxns = allTxns.filter((tx) => (tx.ledgerId ?? 'personal') === budget.ledgerId);
   // Local today; the latest transaction date stands in until it is known (see budgets/page.tsx).
@@ -67,26 +69,13 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
         ? 'var(--warning)'
         : 'var(--primary)';
 
-  const accountSet = new Set(budget.accountIds);
-  const categorySet = new Set(budget.categoryIds);
-  const tagSet = new Set(budget.tagIds ?? []);
-  const cpSet = new Set(budget.counterpartyIds ?? []);
-  // An unscoped one-shot goal matches nothing (mirrors budgetProgress) — else it
-  // would list all income; its progress is the saved offset alone.
-  const incomeUnscoped =
-    isIncome && budget.isRecurring === 0 && !accountSet.size && !categorySet.size && !tagSet.size && !cpSet.size;
-  // Transactions inside the cycle window that match the budget's filters. Mirrors
-  // budgetProgress: transfers are excluded for expense budgets only (income goals
-  // count incoming transfer legs); tags/merchants are AND'd across dimensions.
-  const matched = incomeUnscoped ? [] : ledgerTxns
-    .filter((tx) => !tx.pending && kindOf(tx) !== 'adjustment' && !(!isIncome && kindOf(tx) === 'transfer'))
-    .filter((tx) => tx.date >= p.from && tx.date <= p.to)
-    .filter((tx) => (accountSet.size ? accountSet.has(tx.account) : true))
-    .filter((tx) => (categorySet.size ? tx.category != null && categorySet.has(tx.category) : true))
-    .filter((tx) => (tagSet.size ? (tx.tags ?? []).some((x) => tagSet.has(x)) : true))
-    .filter((tx) => (cpSet.size ? tx.counterpartyId != null && cpSet.has(tx.counterpartyId) : true))
-    .filter((tx) => (isIncome ? tx.amount > 0 : tx.amount < 0))
-    .sort((a, b) => (a.date < b.date ? 1 : -1));
+  // Trailing cycle history for the chart; one bar per cycle, oldest first.
+  const history = budgetCycleHistory(budget, ledgerTxns, today, allCategories, 6, active.base);
+  const selectedCycle = history.find((c) => c.from === selectedCycleFrom && !c.isCurrent) ?? null;
+  // Tapping a past-cycle bar filters the transaction list to that cycle's
+  // window; the current cycle is the default.
+  const activeWindow = selectedCycle ?? p;
+  const matched = budgetMatchedTransactions(budget, ledgerTxns, activeWindow, allCategories);
 
   const chip = (label: string) => (
     <span key={label} className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-[11px]">
@@ -176,10 +165,65 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
           </div>
         )}
 
+        {history.length >= 2 && (
+          <div className="mb-6">
+            <div className="mb-2 px-1 font-serif text-lg italic">{t('history.title')}</div>
+            <div className="bg-card border-border rounded-xl border p-3">
+              <BarChart
+                values={history.map((c) => (c.base > 0 ? Math.min(1, c.used / c.base) : 0))}
+                labels={history.map((c) => cycleLabel(c.from, budget.frequency as Frequency, locale))}
+                barColors={history.map((c) => (c.over ? 'var(--destructive)' : 'var(--success)'))}
+                barOpacities={history.map((c) =>
+                  selectedCycle ? (c.from === selectedCycle.from ? 1 : 0.3) : c.isCurrent ? 0.45 : 1,
+                )}
+                barLabels={history.map((c) =>
+                  t('history.barAria', {
+                    cycle: cycleLabel(c.from, budget.frequency as Frequency, locale),
+                    used: fmt(c.used),
+                    cap: fmt(c.base),
+                  }),
+                )}
+                onBarTap={(i) => {
+                  const c = history[i];
+                  if (!c) return;
+                  setSelectedCycleFrom((cur) => (c.isCurrent || c.from === cur ? null : c.from));
+                }}
+                width={320}
+                height={110}
+                className="h-32 w-full"
+              />
+              <div className="text-muted-foreground mt-1.5 text-[10px]">
+                {t('history.caption', { count: history.length, amount: fmt(budget.amount) })}
+              </div>
+              {!selectedCycle && (
+                <div className="text-muted-foreground mt-0.5 text-[10px]">{t('history.hint')}</div>
+              )}
+            </div>
+          </div>
+        )}
+
         <div className="mb-2 flex items-baseline justify-between px-1">
-          <div className="font-serif text-lg italic">{isIncome ? t('incomeTitle') : t('transactionsTitle')}</div>
-          <span className="text-muted-foreground font-mono text-[10px] tracking-wider">{matched.length}</span>
+          <div className="font-serif text-lg italic">
+            {selectedCycle ? t('history.selectedTitle') : isIncome ? t('incomeTitle') : t('transactionsTitle')}
+          </div>
+          <div className="flex items-baseline gap-2">
+            {selectedCycle && (
+              <button
+                type="button"
+                onClick={() => setSelectedCycleFrom(null)}
+                className="text-muted-foreground hover:text-foreground text-[10px] tracking-wider uppercase"
+              >
+                {t('history.backToCurrent')}
+              </button>
+            )}
+            <span className="text-muted-foreground font-mono text-[10px] tracking-wider">{matched.length}</span>
+          </div>
         </div>
+        {selectedCycle && (
+          <div className="text-muted-foreground mb-2 px-1 text-[11px]">
+            {selectedCycle.from.replace(/-/g, '/')}–{selectedCycle.to.replace(/-/g, '/')} · {fmt(selectedCycle.used)} / {fmt(selectedCycle.base)}
+          </div>
+        )}
         <div className="bg-card border-border overflow-hidden rounded-xl border">
           {matched.length === 0 && (
             <div className="text-muted-foreground p-4 text-center text-sm">

@@ -732,6 +732,14 @@
       "transactionsTitle": "Transactions",
       "manualOnly": "Progress is tracked via manual contributions.",
       "noneInCycle": "No transactions in this cycle yet",
+      "history": {
+        "title": "History",
+        "caption": "Last {count} cycles · budget {amount}",
+        "hint": "Tap a bar to view a past cycle",
+        "barAria": "{cycle}: {used} of {cap}",
+        "selectedTitle": "Selected cycle",
+        "backToCurrent": "This cycle"
+      },
       "contributeDialog": {
         "title": "Add to {name}",
         "description": "Record a contribution toward this goal.",
