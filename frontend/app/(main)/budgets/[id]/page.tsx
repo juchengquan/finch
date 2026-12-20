@@ -183,6 +183,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
                     cap: fmt(c.base),
                   }),
                 )}
+                barSelected={history.map((c) => (selectedCycle ? c.from === selectedCycle.from : c.isCurrent))}
                 onBarTap={(i) => {
                   const c = history[i];
                   if (!c) return;
@@ -190,7 +191,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
                 }}
                 width={320}
                 height={110}
-                className="h-32 w-full"
+                className="h-32 w-full max-w-xs"
               />
               <div className="text-muted-foreground mt-1.5 text-[10px]">
                 {t('history.caption', { count: history.length, amount: fmt(budget.amount) })}
@@ -291,7 +292,7 @@ export default function BudgetDetailPage() {
   const id = params.id as string;
   const namedBudget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
   const t = useTranslations('budgets.detail');
-  if (namedBudget) return <NamedBudgetDetail budget={namedBudget} />;
+  if (namedBudget) return <NamedBudgetDetail key={namedBudget.id} budget={namedBudget} />;
   return (
     <MobilePage header={<ScreenHeader title={t('fallbackTitle')} back backHref="/budgets" />}>
       <div className="text-muted-foreground px-5 pt-16 text-center text-sm">{t('notFound')}</div>

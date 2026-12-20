@@ -1874,7 +1874,9 @@ export function budgetCycleHistory(
   // only the trailing `cycles` (same guard bound as cycleWindow).
   const windows: CycleWindow[] = [];
   let s = start;
-  for (let guard = 0; guard < 5000; guard++) {
+  // cycleWindow allows up to 5000 advances, so step 0..5000 here too — one step
+  // short would end the chart a cycle before the header on a very old budget.
+  for (let guard = 0; guard <= 5000; guard++) {
     const e = advance(s, budget.frequency);
     const from = toYmd(s);
     const win: CycleWindow = turnover
@@ -1882,7 +1884,7 @@ export function budgetCycleHistory(
       : { from, to: toYmd(addDays(e, -1)) };
     windows.push(win);
     if (windows.length > cycles) windows.shift();
-    if (from === current.from) break;
+    if (from >= current.from) break;
     s = e;
   }
 

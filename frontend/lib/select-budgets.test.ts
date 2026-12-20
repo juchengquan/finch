@@ -380,3 +380,60 @@ test('budgetMatchedTransactions returns the explicit window\'s matches, newest f
   const p = budgetProgress(b, txns, '2026-05-15');
   expect(budgetMatchedTransactions(b, txns, p).map((t) => t.id)).toEqual(['3']);
 });
+
+test('budgetCycleHistory reaches the header window at cycleWindow\'s step guard', () => {
+  // 2012-01-01 + 5000 daily steps = 2025-09-09; the chart must not stop one step early.
+  const b = budget({ frequency: 'daily', startDate: '2012-01-01', amount: 10, categoryIds: ['food'] });
+  const today = '2025-09-09';
+  const header = budgetProgress(b, [], today);
+  const history = budgetCycleHistory(b, [], today);
+  const last = history[history.length - 1];
+  expect(header.from).toBe('2025-09-09');
+  expect(last.from).toBe(header.from);
+  expect(last.isCurrent).toBe(true);
+});
+
+test('budgetCycleHistory stops at the header cycle across a turnover boundary', () => {
+  const b = budget({ frequency: 'monthly', startDate: '2026-05-01', startTime: '09:30', amount: 300 });
+  // Bare date reads as midnight — before the 09:30 turnover, so still July's cycle.
+  const before = budgetCycleHistory(b, [], '2026-08-01');
+  const beforeLast = before[before.length - 1];
+  expect(beforeLast.from).toBe('2026-07-01');
+  expect(beforeLast.isCurrent).toBe(true);
+  expect(beforeLast.from).toBe(budgetProgress(b, [], '2026-08-01').from);
+
+  // Exactly at the turnover it is August's cycle.
+  const at = budgetCycleHistory(b, [], '2026-08-01 09:30');
+  const atLast = at[at.length - 1];
+  expect(atLast.from).toBe('2026-08-01');
+  expect(atLast.isCurrent).toBe(true);
+  expect(atLast.from).toBe(budgetProgress(b, [], '2026-08-01 09:30').from);
+});
+
+test('budgetCycleHistory income goal ignores expense carry-forward', () => {
+  const b = budget({
+    type: 'income', amount: 5000, startDate: '2026-03-01', isRecurring: 1,
+    carryForward: 300, categoryIds: ['salary'],
+  });
+  const pts = budgetCycleHistory(b, [], '2026-04-10');
+  expect(pts.map((p) => p.base)).toEqual([5000, 5000]);
+});
+
+test('budgetMatchedTransactions orders newest first and enforces sign', () => {
+  const b = budget({ amount: 100, startDate: '2026-04-01', categoryIds: ['food'] });
+  const txns: Tx[] = [
+    tx({ id: 'b', amount: -20, date: '2026-04-05', time: '08:00', category: 'food' }),
+    tx({ id: 'a', amount: -30, date: '2026-04-05', time: '14:00', category: 'food' }),
+    tx({ id: 'c', amount: -10, date: '2026-04-02', time: '12:00', category: 'food' }),
+    tx({ id: 'inflow', amount: 50, date: '2026-04-06', category: 'food' }), // inflow excluded for expense
+  ];
+  const win = { from: '2026-04-01', to: '2026-04-30' };
+  expect(budgetMatchedTransactions(b, txns, win).map((t) => t.id)).toEqual(['a', 'b', 'c']);
+
+  const goal = budget({ type: 'income', amount: 500, startDate: '2026-04-01', isRecurring: 1, categoryIds: ['salary'] });
+  const incomeTxns: Tx[] = [
+    tx({ id: 'in', amount: 120, date: '2026-04-03', category: 'salary', kind: 'income' }),
+    tx({ id: 'out', amount: -40, date: '2026-04-04', category: 'salary' }), // outflow excluded for income
+  ];
+  expect(budgetMatchedTransactions(goal, incomeTxns, win).map((t) => t.id)).toEqual(['in']);
+});
