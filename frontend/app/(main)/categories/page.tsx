@@ -17,6 +17,7 @@ import {
   Home,
   Plus,
   Search,
+  Swap,
   Sync,
   Tag,
   Wallet,
@@ -45,6 +46,7 @@ import {
 } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { RowActions } from '@/components/row-actions';
+import { MergeDialog } from '@/components/merge-dialog';
 import { useFinanceStore } from '@/lib/store';
 import { categoryHex, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import {
@@ -149,6 +151,8 @@ export default function CategoriesPage() {
   const createCategory = useFinanceStore((s) => s.createCategory);
   const updateCategory = useFinanceStore((s) => s.updateCategory);
   const deleteCategory = useFinanceStore((s) => s.deleteCategory);
+  const mergeCategory = useFinanceStore((s) => s.mergeCategory);
+  const mergeCategories = useFinanceStore((s) => s.mergeCategories);
 
   const list = categories.filter((c) => c.ledgerId === activeId);
   const byId = useMemo(() => new Map(list.map((c) => [c.id, c])), [list]);
@@ -212,6 +216,11 @@ export default function CategoriesPage() {
   // Effective color: walk up the chain looking for a non-null color.
   // Falls back to the palette default when the whole chain has no colour.
   const colorOf = (c: CategoryRow) => resolveCategoryColor(c, byId) ?? DEFAULT_CATEGORY_HEX;
+
+  // Merge flow: a row's ⋯ opens it with that one source; the toolbar opens it
+  // empty and multi, so several duplicates can be folded into one survivor.
+  const [merging, setMerging] = useState<{ sourceIds: string[]; multi: boolean } | null>(null);
+  const mergeItems = list.map((c) => ({ id: c.id, label: c.name, hint: categoryPath(c, byId) }));
 
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
@@ -407,6 +416,16 @@ export default function CategoriesPage() {
             />
           </div>
           <Button
+            onClick={() => setMerging({ sourceIds: [], multi: true })}
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            aria-label={t('merge.action')}
+            title={t('merge.action')}
+          >
+            <Swap size={16} strokeWidth={2} />
+          </Button>
+          <Button
             onClick={openCreateTop}
             size="icon"
             className="rounded-full"
@@ -479,6 +498,8 @@ export default function CategoriesPage() {
                 </button>
                 <RowActions
                   onEdit={() => openEdit(parent)}
+                  onMerge={() => setMerging({ sourceIds: [parent.id], multi: false })}
+                  mergeLabel={t('merge.action')}
                   onDelete={() => {
                     deleteCategory(parent.id);
                     toast.success(t('delete.categoryToast'), {
@@ -542,6 +563,8 @@ export default function CategoriesPage() {
                   )}
                   <RowActions
                     onEdit={() => openEdit(child)}
+                    onMerge={() => setMerging({ sourceIds: [child.id], multi: false })}
+                    mergeLabel={t('merge.action')}
                     onDelete={() => {
                       deleteCategory(child.id);
                       toast.success(t('delete.subcategoryToast'), {
@@ -578,6 +601,8 @@ export default function CategoriesPage() {
                   <div className="min-w-0 flex-1 truncate text-[12px]">{g.name}</div>
                   <RowActions
                     onEdit={() => openEdit(g)}
+                    onMerge={() => setMerging({ sourceIds: [g.id], multi: false })}
+                    mergeLabel={t('merge.action')}
                     onDelete={() => { deleteCategory(g.id); toast.success(t('delete.subSubcategoryToast'), { description: g.name }); }}
                     confirmTitle={t('delete.confirmTitle', { name: g.name })}
                     confirmDescription={t('delete.grandDescription')}
@@ -593,6 +618,43 @@ export default function CategoriesPage() {
       </div>
 
       {dialog}
+
+      {merging && (
+        <MergeDialog
+          open
+          onOpenChange={(o) => !o && setMerging(null)}
+          items={mergeItems}
+          initialSourceIds={merging.sourceIds}
+          multi={merging.multi}
+          title={t('merge.title')}
+          description={t('merge.description')}
+          sourceLabel={t('merge.sources')}
+          targetLabel={t('merge.target')}
+          noTargetsHint={t('merge.noTargets')}
+          confirmLabel={t('merge.confirm')}
+          isSourceDisabled={(id, selectedIds) => {
+            const kind = selectedIds.length ? byId.get(selectedIds[0])?.type : undefined;
+            return kind != null && byId.get(id)?.type !== kind;
+          }}
+          targetOptions={(sourceIds) => {
+            const rows = sourceIds.map((id) => byId.get(id)).filter((c): c is CategoryRow => !!c);
+            const kind = rows[0]?.type;
+            if (!kind || rows.some((c) => c.type !== kind)) return [];
+            const excluded = new Set(sourceIds);
+            // A category can't be merged into its own descendant.
+            for (const c of list) if (sourceIds.some((s) => isInSubtreeOf(c.id, s))) excluded.add(c.id);
+            return list
+              .filter((c) => !excluded.has(c.id) && c.type === kind)
+              .map((c) => ({ id: c.id, label: c.name, hint: categoryPath(c, byId) }));
+          }}
+          onConfirm={(sourceIds, targetId) => {
+            if (sourceIds.length === 1) mergeCategory(sourceIds[0], targetId);
+            else mergeCategories(sourceIds, targetId);
+            toast.success(t('merge.success'));
+            setMerging(null);
+          }}
+        />
+      )}
     </MobilePage>
   );
 }

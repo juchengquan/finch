@@ -30,4 +30,32 @@ export const tagActions = (set: SetState, get: GetState) => ({
     }));
     syncMutation('deleteTag', { id });
   },
+
+  // Merge tags into `targetId`. Optimistically re-tag entries carrying the
+  // sources (deduped, so an entry with both ends up with target once); the
+  // server's re-projection lands the repointed rules/budgets too.
+  mergeTag: (sourceId: string, targetId: string): void => {
+    set((s) => ({
+      tags: s.tags.filter((t) => t.id !== sourceId),
+      transactions: s.transactions.map((t) =>
+        t.tags?.includes(sourceId)
+          ? { ...t, tags: [...new Set(t.tags.map((x) => (x === sourceId ? targetId : x)))] }
+          : t,
+      ),
+    }));
+    syncMutation('mergeTag', { sourceId, targetId });
+  },
+
+  mergeTags: (sourceIds: string[], targetId: string): void => {
+    const sources = new Set(sourceIds);
+    set((s) => ({
+      tags: s.tags.filter((t) => !sources.has(t.id)),
+      transactions: s.transactions.map((t) =>
+        t.tags?.some((x) => sources.has(x))
+          ? { ...t, tags: [...new Set(t.tags.map((x) => (sources.has(x) ? targetId : x)))] }
+          : t,
+      ),
+    }));
+    syncMutation('mergeTags', { sourceIds, targetId });
+  },
 });

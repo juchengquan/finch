@@ -66,13 +66,15 @@ export type Args = {
     splits: { categoryId: string | null; amount: number; description: string | null }[];
   };
 
-  // --- counterparties (5) ---
+  // --- counterparties (7) ---
   confirmAllPending: { ledgerId?: string };
   createCounterparty: NewCounterparty;
   updateCounterparty: { id: string; patch: CounterpartyPatch };
   deleteCounterparty: { id: string };
   verifyCounterparty: { id: string };
   unverifyCounterparty: { id: string };
+  mergeCounterparty: { sourceId: string; targetId: string };
+  mergeCounterparties: { sourceIds: string[]; targetId: string };
 
   // --- accounts (5) ---
   createAccount: NewAccount;
@@ -122,7 +124,7 @@ export type Args = {
   updateBudgetGroup: { id: string; patch: BudgetGroupPatch };
   deleteBudgetGroup: { id: string };
 
-  // --- categories (3) ---
+  // --- categories (5) ---
   createCategory: {
     name: string;
     ledgerId?: string;
@@ -133,11 +135,15 @@ export type Args = {
   };
   updateCategory: { id: string; patch: CategoryPatch };
   deleteCategory: { id: string };
+  mergeCategory: { sourceId: string; targetId: string };
+  mergeCategories: { sourceIds: string[]; targetId: string };
 
-  // --- tags (3) ---
+  // --- tags (5) ---
   createTag: { id?: string; ledgerId?: string; name: string; color?: string | null };
   updateTag: { id: string; patch: TagPatch };
   deleteTag: { id: string };
+  mergeTag: { sourceId: string; targetId: string };
+  mergeTags: { sourceIds: string[]; targetId: string };
 
   // --- rules (4) ---
   createRule: {

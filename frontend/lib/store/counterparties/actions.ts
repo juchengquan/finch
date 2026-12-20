@@ -35,4 +35,18 @@ export const counterpartyActions = (set: SetState, get: GetState) => ({
     set((s) => ({ counterparties: s.counterparties.map((c) => (c.id === id ? { ...c, verified: false } : c)) }));
     syncMutation('unverifyCounterparty', { id });
   },
+
+  // Merge merchants into `targetId`. Only the source rows are dropped here;
+  // entries/budgets/rules that named them are corrected by the server's
+  // re-projection.
+  mergeCounterparty: (sourceId: string, targetId: string): void => {
+    set((s) => ({ counterparties: s.counterparties.filter((c) => c.id !== sourceId) }));
+    syncMutation('mergeCounterparty', { sourceId, targetId });
+  },
+
+  mergeCounterparties: (sourceIds: string[], targetId: string): void => {
+    const drop = new Set(sourceIds);
+    set((s) => ({ counterparties: s.counterparties.filter((c) => !drop.has(c.id)) }));
+    syncMutation('mergeCounterparties', { sourceIds, targetId });
+  },
 });

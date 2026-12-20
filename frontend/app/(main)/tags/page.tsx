@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Plus, Search } from '@/components/icons';
+import { Plus, Search, Swap } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowActions } from '@/components/row-actions';
+import { MergeDialog } from '@/components/merge-dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { tagHex, DEFAULT_TAG_HEX } from '@/lib/colors';
@@ -45,6 +46,8 @@ export default function TagsPage() {
   const createTag = useFinanceStore((s) => s.createTag);
   const updateTag = useFinanceStore((s) => s.updateTag);
   const deleteTag = useFinanceStore((s) => s.deleteTag);
+  const mergeTag = useFinanceStore((s) => s.mergeTag);
+  const mergeTags = useFinanceStore((s) => s.mergeTags);
   const t = useTranslations('tags');
   const tCommon = useTranslations('common');
 
@@ -77,6 +80,11 @@ export default function TagsPage() {
     setEditing(null);
   };
 
+  // Merge flow: a row's ⋯ opens a pairwise merge; the toolbar opens a
+  // multi-source one (several duplicate tags into one survivor).
+  const [merging, setMerging] = useState<{ sourceIds: string[]; multi: boolean } | null>(null);
+  const mergeItems = list.map((tg) => ({ id: tg.id, label: tg.name }));
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} />}
@@ -94,6 +102,16 @@ export default function TagsPage() {
               className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
             />
           </div>
+          <Button
+            onClick={() => setMerging({ sourceIds: [], multi: true })}
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            aria-label={t('merge.action')}
+            title={t('merge.action')}
+          >
+            <Swap size={16} strokeWidth={2} />
+          </Button>
           <Button
             onClick={() => setCreateOpen(true)}
             size="icon"
@@ -128,6 +146,8 @@ export default function TagsPage() {
                 <div className="min-w-0 flex-1 text-sm font-medium">{tg.name}</div>
                 <RowActions
                   onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
+                  onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
+                  mergeLabel={t('merge.action')}
                   onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
                   confirmTitle={t('deleteConfirm.title', { name: tg.name })}
                   confirmDescription={t('deleteConfirm.description')}
@@ -189,6 +209,31 @@ export default function TagsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {merging && (
+        <MergeDialog
+          open
+          onOpenChange={(o) => !o && setMerging(null)}
+          items={mergeItems}
+          initialSourceIds={merging.sourceIds}
+          multi={merging.multi}
+          title={t('merge.title')}
+          description={t('merge.description')}
+          sourceLabel={t('merge.sources')}
+          targetLabel={t('merge.target')}
+          noTargetsHint={t('merge.noTargets')}
+          confirmLabel={t('merge.confirm')}
+          targetOptions={(sourceIds) =>
+            mergeItems.filter((item) => !sourceIds.includes(item.id))
+          }
+          onConfirm={(sourceIds, targetId) => {
+            if (sourceIds.length === 1) mergeTag(sourceIds[0], targetId);
+            else mergeTags(sourceIds, targetId);
+            toast.success(t('merge.success'));
+            setMerging(null);
+          }}
+        />
+      )}
     </MobilePage>
   );
 }

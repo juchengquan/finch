@@ -7,7 +7,8 @@ import {
   deleteCategory as qDeleteCategory,
   type CategoryPatch,
 } from './queries';
-import { assertCanBeParent, assertSubtreeFitsUnder, isInSubtreeOf } from './_depth';
+import { assertCanBeParent, assertSubtreeFitsUnder, categoryDepth, isInSubtreeOf, subtreeDepth } from './_depth';
+import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 
@@ -62,4 +63,64 @@ export const handlers = {
     await assertNotSystem(exec, id);
     await qDeleteCategory(exec, id);
   },
+  mergeCategory: async (exec, args: Args['mergeCategory']) => {
+    const sourceId = str(args.sourceId);
+    const targetId = str(args.targetId);
+    await validateMerge(exec, sourceId, targetId);
+    await mergeOne(exec, sourceId, targetId);
+    await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+  },
+  mergeCategories: async (exec, args: Args['mergeCategories']) => {
+    const sourceIds = Array.isArray(args.sourceIds) ? args.sourceIds.map(str) : [];
+    const targetId = str(args.targetId);
+    if (!sourceIds.length) {
+      throw new I18nError('error.invalidArgs', {}, 'mergeCategories requires at least one source');
+    }
+    // Validate every source before writing anything: one bad id aborts the set.
+    for (const sourceId of sourceIds) await validateMerge(exec, sourceId, targetId);
+    for (const sourceId of sourceIds) await mergeOne(exec, sourceId, targetId);
+    for (const sourceId of sourceIds) await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+  },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;
+
+/** Shared guards for one source → target merge (self, system rows, existence,
+ *  same kind, not-into-own-descendant). Read-only. Mirrors FinchCore
+ *  `Categories.validateMerge`. */
+async function validateMerge(exec: Exec, source: string, target: string): Promise<void> {
+  if (source === target) {
+    throw new I18nError('error.category.mergeSelf', {}, 'Cannot merge a category into itself');
+  }
+  await assertNotSystem(exec, source);
+  await assertNotSystem(exec, target);
+  const [s] = await exec('SELECT kind FROM categories WHERE id = ?', [source]);
+  const [t] = await exec('SELECT kind FROM categories WHERE id = ?', [target]);
+  if (!s || !t) throw new I18nError('error.notFound.category', {}, 'Category does not exist');
+  if (String(s.kind) !== String(t.kind)) {
+    throw new I18nError('error.category.mergeKind', {}, 'Categories must be the same type to merge');
+  }
+  if (await isInSubtreeOf(exec, target, source)) {
+    throw new I18nError('error.category.mergeDescendant', {}, 'Cannot merge a category into its own subcategory');
+  }
+}
+
+/** Repoint everything `source` holds onto `target` and re-parent its children
+ *  under target (top-level fallback past the depth cap). No guards, no delete:
+ *  the caller validated and deletes. Mirrors FinchCore `Categories.mergeOne`. */
+async function mergeOne(exec: Exec, source: string, target: string): Promise<void> {
+  await exec('UPDATE postings SET category_id = ? WHERE category_id = ?', [target, source]);
+  await repointRuleRefs(exec, 'categoryId', 'category_id', source, target);
+  await exec('UPDATE scheduled_templates SET category_id = ? WHERE category_id = ?', [target, source]);
+  // scheduled_splits.category_id is ON DELETE RESTRICT: repointing is what lets
+  // the caller's DELETE of `source` succeed.
+  await exec('UPDATE scheduled_splits SET category_id = ? WHERE category_id = ?', [target, source]);
+  await repointBudgetFilter(exec, 'category_ids', source, target);
+  const children = await exec('SELECT id FROM categories WHERE parent_id = ?', [source]);
+  for (const child of children) {
+    const childId = String(child.id);
+    const fits = (await categoryDepth(exec, target)) + (await subtreeDepth(exec, childId)) <= 3;
+    await exec("UPDATE categories SET parent_id = ?, updated_at = datetime('now') WHERE id = ?", [
+      fits ? target : null,
+      childId,
+    ]);
+  }
+}

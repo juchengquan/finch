@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Search } from '@/components/icons';
+import { Check, Plus, Search, Swap } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
@@ -11,6 +11,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowActions } from '@/components/row-actions';
+import { MergeDialog } from '@/components/merge-dialog';
 import { LEDGER } from '@/lib/data';
 import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
@@ -34,7 +35,7 @@ const colorFor = (id: string, name: string): string => {
   return oklchToHex(0.65, 0.2, hue);
 };
 
-function MerchantRow({ c, border, onEdit, onDelete }: { c: MerchantData; border: boolean; onEdit: () => void; onDelete: () => void }) {
+function MerchantRow({ c, border, onEdit, onMerge, onDelete }: { c: MerchantData; border: boolean; onEdit: () => void; onMerge: () => void; onDelete: () => void }) {
   const verifyCounterparty = useFinanceStore((s) => s.verifyCounterparty);
   const t = useTranslations('merchants');
 
@@ -60,6 +61,8 @@ function MerchantRow({ c, border, onEdit, onDelete }: { c: MerchantData; border:
             {c.txCount != null && <div className="text-muted-foreground font-mono text-[11px]">{c.txCount}×</div>}
             <RowActions
               onEdit={onEdit}
+              onMerge={onMerge}
+              mergeLabel={t('merge.action')}
               onDelete={onDelete}
               confirmTitle={t('deleteConfirm.title', { name: c.name })}
               confirmDescription={t('deleteConfirm.description')}
@@ -90,6 +93,8 @@ export default function MerchantsPage() {
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const updateCounterparty = useFinanceStore((s) => s.updateCounterparty);
   const deleteCounterparty = useFinanceStore((s) => s.deleteCounterparty);
+  const mergeCounterparty = useFinanceStore((s) => s.mergeCounterparty);
+  const mergeCounterparties = useFinanceStore((s) => s.mergeCounterparties);
   const [query, setQuery] = useState('');
   const t = useTranslations('merchants');
   const tCommon = useTranslations('common');
@@ -125,6 +130,11 @@ export default function MerchantsPage() {
     setEditing(null);
   };
 
+  // Merge flow: a row's ⋯ opens a pairwise merge; the toolbar opens a
+  // multi-source one (several duplicate merchants into one survivor).
+  const [merging, setMerging] = useState<{ sourceIds: string[]; multi: boolean } | null>(null);
+  const mergeItems = rows.map((c) => ({ id: c.id, label: c.name }));
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} />}
@@ -141,6 +151,16 @@ export default function MerchantsPage() {
               className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
             />
           </div>
+          <Button
+            onClick={() => setMerging({ sourceIds: [], multi: true })}
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            aria-label={t('merge.action')}
+            title={t('merge.action')}
+          >
+            <Swap size={16} strokeWidth={2} />
+          </Button>
           <Button
             onClick={() => setCreateOpen(true)}
             size="icon"
@@ -162,6 +182,7 @@ export default function MerchantsPage() {
               c={c}
               border={i > 0}
               onEdit={() => setEditing({ id: c.id, name: c.name })}
+              onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
               onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
             />
           ))}
@@ -214,6 +235,31 @@ export default function MerchantsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {merging && (
+        <MergeDialog
+          open
+          onOpenChange={(o) => !o && setMerging(null)}
+          items={mergeItems}
+          initialSourceIds={merging.sourceIds}
+          multi={merging.multi}
+          title={t('merge.title')}
+          description={t('merge.description')}
+          sourceLabel={t('merge.sources')}
+          targetLabel={t('merge.target')}
+          noTargetsHint={t('merge.noTargets')}
+          confirmLabel={t('merge.confirm')}
+          targetOptions={(sourceIds) =>
+            mergeItems.filter((item) => !sourceIds.includes(item.id))
+          }
+          onConfirm={(sourceIds, targetId) => {
+            if (sourceIds.length === 1) mergeCounterparty(sourceIds[0], targetId);
+            else mergeCounterparties(sourceIds, targetId);
+            toast.success(t('merge.success'));
+            setMerging(null);
+          }}
+        />
+      )}
     </MobilePage>
   );
 }

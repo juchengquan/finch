@@ -37,4 +37,18 @@ export const categoryActions = (set: SetState, get: GetState) => ({
     set((s) => ({ categories: s.categories.filter((c) => c.id !== id) }));
     syncMutation('deleteCategory', { id });
   },
+
+  // Merge one into `targetId`, or several at once. The optimistic update only
+  // drops the sources; everything else they referenced (postings, budgets,
+  // rules, children) comes back corrected in the server's re-projection.
+  mergeCategory: (sourceId: string, targetId: string): void => {
+    set((s) => ({ categories: s.categories.filter((c) => c.id !== sourceId) }));
+    syncMutation('mergeCategory', { sourceId, targetId });
+  },
+
+  mergeCategories: (sourceIds: string[], targetId: string): void => {
+    const drop = new Set(sourceIds);
+    set((s) => ({ categories: s.categories.filter((c) => !drop.has(c.id)) }));
+    syncMutation('mergeCategories', { sourceIds, targetId });
+  },
 });
