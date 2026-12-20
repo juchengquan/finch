@@ -83,5 +83,3 @@ export const TAG_PALETTE = [
 export const DEFAULT_CATEGORY_HEX: string = '#00a0c5';
 /** Fallback hex used when a tag has no colour set (native parity). */
 export const DEFAULT_TAG_HEX: string = '#00a5da';
-/** Fallback for rows that are neither a category nor a tag (accounts, groups). */
-export const DEFAULT_SWATCH_HEX: string = DEFAULT_CATEGORY_HEX;

@@ -5,9 +5,10 @@ import {
   amountKindFor,
   amountSign,
   formatAmount,
+  wantsSigned,
 } from '@/lib/amount';
 import { convertAmount, fmtNative } from '@/lib/data';
-import { MONEY_MASK } from '@/lib/use-privacy';
+import { MONEY_MASK } from '@/lib/money-mask';
 
 test('every amount kind has a semantic class, no hexes', () => {
   for (const cls of Object.values(AMOUNT_KIND_CLASS)) {
@@ -47,6 +48,13 @@ test('signs: negatives always, positives only when signed, zero never', () => {
   expect(amountSign(12.5, true)).toBe('+');
   expect(amountSign(0)).toBe('');
   expect(amountSign(0, true)).toBe('');
+});
+
+test('wantsSigned is the rule Amount uses: only positive, signed, non-zero', () => {
+  expect(wantsSigned(12.5)).toBe(false);
+  expect(wantsSigned(12.5, true)).toBe(true);
+  expect(wantsSigned(-12.5, true)).toBe(false); // the formatter carries the minus
+  expect(wantsSigned(0, true)).toBe(false); // deleting the zero guard fails here
 });
 
 test('formatAmount formats in the amount’s own currency (no conversion)', () => {

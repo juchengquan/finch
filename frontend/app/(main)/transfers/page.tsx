@@ -249,7 +249,7 @@ export default function TransfersPage() {
             key={tg.id}
             className="border-border bg-card mb-2.5 flex items-center gap-3 rounded-lg border p-4"
           >
-            <div className="bg-secondary text-secondary-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-xl">
+            <div className="bg-secondary text-secondary-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg">
               <Split size={16} strokeWidth={2} />
             </div>
             <div className="min-w-0 flex-1">

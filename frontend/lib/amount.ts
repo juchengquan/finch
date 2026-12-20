@@ -2,7 +2,7 @@
 // React so the rules are testable; components/ui/amount.tsx renders them.
 
 import { fmtNative } from '@/lib/data';
-import { MONEY_MASK } from '@/lib/use-privacy';
+import { MONEY_MASK } from '@/lib/money-mask';
 
 /**
  * What a figure means, not which colour happens to be nearby:
@@ -68,6 +68,14 @@ export function amountSign(value: number, signed = false): '' | '+' | '−' {
   if (value < 0) return '−';
   if (value > 0 && signed) return '+';
   return '';
+}
+
+/**
+ * Whether a positive figure should carry '+': only when the caller asked and
+ * the value is not zero. Amount uses this, so the zero rule is the tested one.
+ */
+export function wantsSigned(value: number, signed = false): boolean {
+  return amountSign(value, signed) === '+';
 }
 
 export interface FormatAmountOptions {

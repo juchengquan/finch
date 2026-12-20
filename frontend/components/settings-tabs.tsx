@@ -14,16 +14,17 @@ const TAB_KEYS = [
 export function SettingsTabs() {
   const pathname = usePathname();
   const t = useTranslations('settingsTabs');
-  const activeKey =
-    TAB_KEYS.find((tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`))?.key ??
-    TAB_KEYS[0].key;
+  // No match (e.g. /settings before its redirect lands) → no active pill.
+  const activeKey = TAB_KEYS.find(
+    (tab) => pathname === tab.href || pathname.startsWith(`${tab.href}/`),
+  )?.key;
 
   return (
     <PillGroup
       items={TAB_KEYS.map((tab) => ({ id: tab.key, label: t(tab.key), href: tab.href }))}
       value={activeKey}
-      className="mb-5"
-      itemClassName="px-4 py-1.5 text-[13px]"
+      className="mb-5 p-1"
+      itemClassName="px-4 py-1.5 text-[13px] font-medium"
     />
   );
 }

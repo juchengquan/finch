@@ -764,13 +764,13 @@ export function TransactionDetail({
           { l: t('rows.status'), v: tx.pending ? t('rows.pending') : t('rows.posted') },
           { l: t('rows.note'), v: tx.note || '—' },
         ].map((r) => (
-          <div key={r.l} className="border-border flex items-center justify-between border-t py-3 text-[13px]">
+          <div key={r.l} className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
             <span className="text-muted-foreground">{r.l}</span>
             <span>{r.v}</span>
           </div>
         ))}
         {!tx.pending && (
-          <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
+          <div className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
             <span className="text-muted-foreground">{t('rows.review')}</span>
             <button
               type="button"

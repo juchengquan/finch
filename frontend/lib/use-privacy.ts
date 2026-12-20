@@ -1,14 +1,15 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { MONEY_MASK } from '@/lib/money-mask';
 
 // Privacy mode is a client-only, per-device preference (like saved searches
 // and the locale): when on, every money formatter renders a mask instead of
 // the figure, so the app can be shown on a train without broadcasting
 // balances. Persisted to localStorage — never the DB, never exports.
 
-/** What every masked amount renders as. */
-export const MONEY_MASK = '••••';
+/** What every masked amount renders as (re-exported from lib/money-mask). */
+export { MONEY_MASK };
 
 const STORAGE_KEY = 'finch.privacy';
 

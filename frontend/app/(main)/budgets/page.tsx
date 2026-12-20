@@ -257,8 +257,8 @@ export default function BudgetsPage() {
           value={tab}
           onChange={setTab}
           semantics="buttons"
-          className="mb-5"
-          itemClassName="px-4 py-1.5 text-[13px]"
+          className="mb-5 p-1"
+          itemClassName="px-4 py-1.5 text-[13px] font-medium"
         />
         {/* Desktop add action: the mobile ScreenHeader (and its + button) is
             md:hidden, so surface the same menu here for md+ viewports. */}

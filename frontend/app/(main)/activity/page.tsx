@@ -234,8 +234,8 @@ export default function ActivityPage() {
             onChange={setFilter}
             semantics="buttons"
             stretch
-            className="flex flex-1"
-            itemClassName="h-7 text-xs"
+            className="flex flex-1 gap-1 p-1"
+            itemClassName="h-7 text-xs font-medium"
           />
           <button
             type="button"

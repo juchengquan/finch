@@ -14,7 +14,6 @@ test('one row divider rule, none above the first row', () => {
   expect(rowDivider(0)).toBe('');
   expect(rowDivider(1)).toBe(ROW_DIVIDER);
   expect(rowDivider(7)).toBe(ROW_DIVIDER);
-  expect(ROW_DIVIDER).toContain('border-t');
+  expect(ROW_DIVIDER).toContain('border-t-[0.5px]');
   expect(ROW_DIVIDER).toContain('border-border');
-  expect(ROW_DIVIDER).not.toContain('[0.5px]');
 });

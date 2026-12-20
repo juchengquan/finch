@@ -2,7 +2,7 @@
 
 import type { CSSProperties } from 'react';
 import { useMoney } from '@/components/use-money';
-import { amountKindClass, type AmountKind } from '@/lib/amount';
+import { amountKindClass, formatAmount, wantsSigned, type AmountKind } from '@/lib/amount';
 import { cn } from '@/lib/utils';
 
 export interface AmountProps {
@@ -17,7 +17,7 @@ export interface AmountProps {
    * hero card that supplies its own text colour.
    */
   kind?: AmountKind;
-  /** Show '+' on positive figures. Negatives always show '−'. */
+  /** Show '+' on positive figures. Negatives always show '−'; zero never signs. */
   signed?: boolean;
   /**
    * Format in this currency instead of converting to the display currency
@@ -35,6 +35,9 @@ export interface AmountProps {
  * kind's meaning, mono for the digits, privacy masking at the formatter.
  * `Money` in components/primitives.tsx stays for existing callers; new and
  * migrated call sites use `Amount`.
+ *
+ * The sign and currency rules are the pure, tested helpers in lib/amount.ts
+ * (wantsSigned / formatAmount); this component only supplies the context.
  */
 export function Amount({
   value,
@@ -45,11 +48,11 @@ export function Amount({
   className,
   style,
 }: AmountProps) {
-  const { fmt, native } = useMoney();
-  // Zero is never signed: the formatters only special-case negatives, so a
-  // plain `signed` would print "+$0.00".
-  const wantsSign = signed && value !== 0;
-  const text = currency ? native(value, currency, { signed: wantsSign }) : fmt(value, { signed: wantsSign });
+  const { fmt, privacy } = useMoney();
+  const sign = wantsSigned(value, signed);
+  const text = currency
+    ? formatAmount(value, { currency, signed: sign, privacy })
+    : fmt(value, { signed: sign });
 
   return (
     <span

@@ -219,8 +219,8 @@ export default function InsightsPage() {
           value={view}
           onChange={setView}
           stretch
-          className="mb-4 flex"
-          itemClassName="h-8 text-xs"
+          className="mb-4 flex gap-1 p-1"
+          itemClassName="h-8 text-xs font-medium"
         />
 
         {view === 'breakdown' ? (
@@ -291,7 +291,8 @@ export default function InsightsPage() {
               value={metric}
               onChange={setMetric}
               semantics="buttons"
-              itemClassName="h-7 px-3 text-xs"
+              className="gap-1 p-1"
+              itemClassName="h-7 px-3 text-xs font-medium"
             />
             <div className="flex gap-1">
               {RANGES.map((r) => (

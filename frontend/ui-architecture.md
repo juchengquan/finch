@@ -28,6 +28,17 @@ This is the contributor-facing reference for the post-refactor layout. The agent
 | `apr-vs-may.tsx` | `AprVsMay` | `AprVsMay.tsx` (codename dropped) |
 | `cat-dot.tsx` | `CatDot` | `primitives.tsx:262` |
 | `cat-bar.tsx` | `CatBar` | `primitives.tsx:267` |
+| `amount.tsx` | `Amount` | new (see below) |
+
+##### Exception: `amount.tsx` is a formatting primitive
+
+`Amount` reads the money/currency/privacy context through
+`@/components/use-money` (a provider hook), not through the store. That is the
+same kind of exception as `apr-vs-may.tsx` reading its formatting context: it
+renders no feature UI, fetches nothing and reads no zustand slice. The sign and
+currency rules themselves live in the React-free, tested `lib/amount.ts`; the
+component only supplies context and classes. Do not copy the hook import into
+other `ui/` primitives.
 
 Pure primitives — no business logic, no data fetching, no zustand reads. Composable.
 
@@ -62,7 +73,7 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>` (the d
 |---|---|---|
 | `components/ui/*` | `components/ui/*` | ✓ |
 | `components/ui/*` | `@/components/icons` | ✓ (typed lucide barrel is a one-off exception) |
-| `components/ui/*` | `components/*` | ✗ (primitives don't reference features) |
+| `components/ui/*` | `components/*` | ✗ (primitives don't reference features) — exception: `amount.tsx` → `use-money` (provider hook only, documented above) |
 | `components/ui/*` | `lib/store/*` | ✗ (primitives don't read state) |
 | `components/*` | `components/ui/*` | ✓ (composing primitives) |
 | `components/*` | `components/*` | ✓ (sibling feature components) |

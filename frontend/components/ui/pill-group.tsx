@@ -14,7 +14,8 @@ export interface PillGroupItem<T extends string | number> {
 
 export interface PillGroupProps<T extends string | number> {
   items: readonly PillGroupItem<T>[];
-  value: T;
+  /** Active item. Omit to render the group with no selected pill. */
+  value?: T;
   onChange?: (id: T) => void;
   'aria-label'?: string;
   /**
@@ -51,15 +52,15 @@ export function PillGroup<T extends string | number>({
   const itemClasses = (active: boolean) =>
     cn(
       PILL_RADIUS,
-      'font-medium transition-colors',
+      'transition-colors',
       stretch && 'flex-1',
-      active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground',
+      active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       itemClassName,
     );
 
   return (
     <div
-      className={cn('bg-secondary inline-flex gap-1 p-1', PILL_RADIUS, className)}
+      className={cn('bg-secondary inline-flex', PILL_RADIUS, className)}
       role={semantics === 'tabs' && !hasLinks ? 'tablist' : undefined}
       aria-label={ariaLabel}
     >

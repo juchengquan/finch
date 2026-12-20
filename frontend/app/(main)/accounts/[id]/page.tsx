@@ -40,7 +40,6 @@ import { useMoney } from '@/components/use-money';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { MOCK, convertAmount } from '@/lib/data';
-import { DEFAULT_SWATCH_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel, toDbType } from '@/lib/account-types';
@@ -90,7 +89,7 @@ export default function AccountDetailPage() {
   // has at least loaded; until then we render a quiet placeholder.
   const notFound = !row && !mock;
   const ledgerId = row?.ledgerId ?? (mock as { ledger?: string } | undefined)?.ledger ?? 'personal';
-  const cardColor = row?.color ?? mock?.color ?? DEFAULT_SWATCH_HEX;
+  const cardColor = row?.color ?? mock?.color ?? '#374151';
 
   // Transaction list and live balance come from the projected store state.
   // The posted list is confirmed-only; unconfirmed (pending) rows surface in a
@@ -322,7 +321,7 @@ export default function AccountDetailPage() {
           <span className="text-foreground">{name}</span>
         </div>
 
-        <div className="relative mb-6 overflow-hidden rounded-2xl px-7 py-5 text-white" style={{ background: cardColor }}>
+        <div className="relative mb-6 overflow-hidden rounded-xl px-7 py-5 text-white" style={{ background: cardColor }}>
           <div className="absolute -top-[60px] -right-20 size-60 rounded-full bg-white/5"/>
           <div className="relative flex items-center justify-between gap-4">
             <div className="min-w-0">
@@ -555,7 +554,7 @@ export default function AccountDetailPage() {
               return (
                 <div
                   key={tx.id}
-                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t')}
+                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t-[0.5px]')}
                 >
                   <CatBar color={cat.color} />
                   <div className="min-w-0 flex-1">
@@ -593,7 +592,7 @@ export default function AccountDetailPage() {
               return (
                 <div
                   key={tx.id}
-                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t')}
+                  className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t-[0.5px]')}
                 >
                   <CatBar color={cat.color} />
                   <button type="button" onClick={() => openTransaction(tx.id)} className="min-w-0 flex-1 cursor-pointer text-left">
@@ -659,7 +658,7 @@ export default function AccountDetailPage() {
                   aria-pressed={reconcileMode ? cleared : undefined}
                   className={cn(
                     'hover:bg-secondary/40 flex w-full cursor-pointer items-center gap-3 px-[18px] py-3 text-left',
-                    i && 'border-border border-t',
+                   i && 'border-border border-t-[0.5px]',
                     reconcileMode && cleared && 'bg-success/5',
                   )}
                 >
@@ -699,7 +698,7 @@ export default function AccountDetailPage() {
               {t('detailsHeaderShort')}
             </div>
             {details.map(([l, v], i) => (
-              <div key={l} className={cn('flex justify-between py-2 text-xs', i && 'border-border border-t border-dotted')}>
+              <div key={l} className={cn('flex justify-between py-2 text-xs', i && 'border-border border-t-[0.5px] border-dotted')}>
                 <span className="text-muted-foreground">{l}</span>
                 <span className="font-mono">{v}</span>
               </div>
@@ -722,7 +721,7 @@ export default function AccountDetailPage() {
           </DialogHeader>
           <div>
             {details.map(([l, v], i) => (
-              <div key={l} className={cn('flex justify-between py-2.5 text-sm', i && 'border-border border-t border-dotted')}>
+              <div key={l} className={cn('flex justify-between py-2.5 text-sm', i && 'border-border border-t-[0.5px] border-dotted')}>
                 <span className="text-muted-foreground">{l}</span>
                 <span className="font-mono">{v}</span>
               </div>

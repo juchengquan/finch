@@ -310,8 +310,8 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
               if (!editing) setRecurring(tv === 'expense');
             }}
             semantics="buttons"
-            className="flex"
-            itemClassName="flex-1 px-4 py-1.5 text-[13px]"
+            className="flex p-1"
+            itemClassName="flex-1 px-4 py-1.5 text-[13px] font-medium"
           />
 
           <div className="flex flex-col gap-1.5">
