@@ -62,6 +62,19 @@ interface DraftForm {
   isRecurring: boolean;
 }
 
+interface SplitDraft {
+  /** Stable across removals, so a row's inputs never inherit another's value. */
+  key: string;
+  accountId: string;
+  account: string;
+  pct: number;
+}
+
+const nextSplitKey = (() => {
+  let k = 0;
+  return () => `sp-${++k}`;
+})();
+
 const EMPTY_DRAFT: DraftForm = {
   id: '', name: '', description: '', amount: '', type: 'expense', frequency: 'monthly',
   dayOfMonth: '1', weekDay: '', accountId: '', account: '', fromAccountId: '', from: '', autoPost: false, color: '#c96442',
@@ -117,7 +130,6 @@ export default function ScheduledPage() {
   const skipScheduledOccurrence = useFinanceStore((s) => s.skipScheduledOccurrence);
   const unskipScheduledOccurrence = useFinanceStore((s) => s.unskipScheduledOccurrence);
   const addScheduledSplit = useFinanceStore((s) => s.addScheduledSplit);
-  const updateScheduledSplit = useFinanceStore((s) => s.updateScheduledSplit);
   const removeScheduledSplit = useFinanceStore((s) => s.removeScheduledSplit);
   const scheduledSkips = useFinanceStore((s) => s.scheduledSkips);
 
@@ -125,27 +137,34 @@ export default function ScheduledPage() {
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
   const [isNew, setIsNew] = useState(true);
   const [detailId, setDetailId] = useState<string | null>(null);
+  const [posting, setPosting] = useState(false);
+  const [saving, setSaving] = useState(false);
+  // Split edits are staged here and reconciled on Save, so Cancel really cancels.
+  const [splitDraft, setSplitDraft] = useState<SplitDraft[]>([]);
   const [newSplitAccount, setNewSplitAccount] = useState('');
   const [newSplitPct, setNewSplitPct] = useState('');
   // Native currency of the picked account — a template's amount is denominated
   // in its account's currency (derived from the FK, not stored).
   const draftCurrency = accounts.find((a) => a.id === draft.accountId)?.currency ?? '';
-  // The saved template behind an edit draft: its splits are live from the
-  // store, so add/update/remove below show immediately.
+  // The saved template behind an edit draft: its splits are the baseline the
+  // staged rows are reconciled against on Save.
   const editedTemplate = !isNew ? scheduled.find((s) => s.id === draft.id) : undefined;
-  const editedSplits = editedTemplate?.splits ?? [];
 
   const openCreate = () => { setIsNew(true); setDraft(newDraft()); setOpen(true); };
 
   const openEdit = (t: ScheduledTemplate) => {
     setIsNew(false);
     setDraft(templateToDraft(t));
+    setSplitDraft(
+      (t.splits ?? []).map((sp) => ({ key: nextSplitKey(), accountId: sp.accountId, account: sp.account, pct: sp.pct })),
+    );
     setNewSplitAccount('');
     setNewSplitPct('');
     setOpen(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const name = draft.name.trim();
     if (!name) return void toast.error(t('errors.nameRequired'));
     const amount = draft.amount.trim() === '' ? null : Number(draft.amount);
@@ -194,21 +213,45 @@ export default function ScheduledPage() {
       });
       toast.success(t('toasts.added'), { description: name });
     } else {
-      updateScheduled(draft.id, {
-        name,
-        description,
-        amount,
-        frequency,
-        dayOfMonth,
-        weekDay,
-        autoPost: draft.autoPost ? 1 : 0,
-        color: draft.color,
-        category,
-        endDate,
-        maxExecutions,
-        installmentTotal,
-      });
-      toast.success(t('toasts.updated'), { description: name });
+      setSaving(true);
+      try {
+        // Reconcile the staged split rows with what is saved. Replace the list
+        // (remove from the end, then add in order) so the final order is exactly
+        // what the editor showed; each call is awaited so the server's projected
+        // state settles between them instead of racing. A refusal stops the
+        // reconciliation and keeps the dialog open (the sync error already said
+        // why); the server's state is reloaded either way.
+        const baseline = editedTemplate?.splits ?? [];
+        const changed = baseline.length !== splitDraft.length
+          || splitDraft.some((r, i) => r.accountId !== baseline[i]?.accountId || r.pct !== baseline[i]?.pct);
+        if (draft.type === 'income' && changed) {
+          for (let i = baseline.length - 1; i >= 0; i--) {
+            if (!(await removeScheduledSplit(draft.id, i)).ok) return;
+          }
+          for (const row of splitDraft) {
+            if (!(await addScheduledSplit(draft.id, row.accountId, row.account, row.pct)).ok) return;
+          }
+        }
+        updateScheduled(draft.id, {
+          name,
+          description,
+          amount,
+          frequency,
+          dayOfMonth,
+          weekDay,
+          autoPost: draft.autoPost ? 1 : 0,
+          color: draft.color,
+          category,
+          endDate,
+          maxExecutions,
+          installmentTotal,
+        });
+        toast.success(t('toasts.updated'), { description: name });
+        setOpen(false);
+      } finally {
+        setSaving(false);
+      }
+      return;
     }
     setOpen(false);
   };
@@ -263,6 +306,19 @@ export default function ScheduledPage() {
   const detailUpcoming = detail && todayIso ? upcomingOccurrences(detail, occPending, detailSkips, todayIso) : [];
   const detailSkipped = detail ? activeSkips(detail, occPending, detailSkips) : [];
   const detailPostTarget = detail && todayIso ? resumeOccurrence(detail, occPending, detailSkips, todayIso) : null;
+  // Why Post now can't run: nothing left, a future target (a silent post would
+  // book it with no confirmation), a variable amount, or a transfer with no
+  // source account. A missing FX rate is only known to the server, so that one
+  // surfaces from the failed mutation instead.
+  const detailPostBlocked = !detailPostTarget
+    ? t('detail.nothingToPost')
+    : detailPostTarget > todayIso
+      ? t('detail.futureTarget', { date: detailPostTarget })
+      : detail && detail.amount == null && detail.type !== 'transfer'
+        ? t('detail.variableAmount')
+        : detail && detail.type === 'transfer' && !detail.fromAccountId
+          ? t('detail.missingAccount')
+          : null;
   const occStatus = (templateId: string, day: number): 'pending' | 'done' | 'upcoming' => {
     const v = occPending.get(`${templateId}|${isoOf(day)}`);
     return v === undefined ? 'upcoming' : v ? 'pending' : 'done';
@@ -462,16 +518,23 @@ export default function ScheduledPage() {
                 <div className="min-w-0">
                   <div className="text-[12px] font-medium">{t('detail.postNow')}</div>
                   <div className="text-muted-foreground truncate text-[11px]">
-                    {detailPostTarget ? t('detail.postTarget', { date: detailPostTarget }) : t('detail.nothingToPost')}
+                    {detailPostBlocked ?? t('detail.postTarget', { date: detailPostTarget ?? '' })}
                   </div>
                 </div>
                 <Button
                   size="sm"
-                  disabled={!detailPostTarget}
-                  onClick={() => {
-                    if (!detailPostTarget) return;
-                    postScheduled(detail.id, detailPostTarget, detailPostTarget);
-                    toast.success(t('toasts.posted'), { description: detail.name });
+                  disabled={detailPostBlocked !== null || posting}
+                  onClick={async () => {
+                    if (!detailPostTarget || detailPostBlocked || posting) return;
+                    setPosting(true);
+                    try {
+                      // Toast only once the server took it: a refused post (no
+                      // FX rate, a raced duplicate) must not claim success.
+                      const r = await postScheduled(detail.id, detailPostTarget, detailPostTarget);
+                      if (r.ok) toast.success(t('toasts.posted'), { description: detail.name });
+                    } finally {
+                      setPosting(false);
+                    }
                   }}
                 >
                   {t('detail.postNow')}
@@ -607,23 +670,22 @@ export default function ScheduledPage() {
             {!isNew && draft.type === 'income' && (
               <div className="flex flex-col gap-1.5">
                 <Label>{t('form.splits')}</Label>
-                {editedSplits.map((sp, i) => (
-                  <div key={`${sp.accountId}-${i}`} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
+                {splitDraft.map((sp) => (
+                  <div key={sp.key} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
                     <span className="truncate text-[12px]">{sp.account || sp.accountId}</span>
                     <Input
-                      type="number" inputMode="decimal" min={0} max={100} defaultValue={String(sp.pct)}
+                      type="number" inputMode="decimal" min={0} max={100} value={String(sp.pct)}
                       aria-label={t('form.splitPctAria', { account: sp.account })}
                       className="h-8 text-right font-mono text-[12px]"
-                      onBlur={(e) => {
+                      onChange={(e) => {
                         const pct = Number(e.target.value);
-                        if (!Number.isFinite(pct) || pct === sp.pct) return;
-                        updateScheduledSplit(draft.id, i, pct);
+                        setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pct: Number.isFinite(pct) ? pct : 0 } : r)));
                       }}
                     />
                     <Button
                       variant="ghost" size="icon" className="text-muted-foreground size-8"
                       aria-label={t('form.splitRemoveAria', { account: sp.account })}
-                      onClick={() => removeScheduledSplit(draft.id, i)}
+                      onClick={() => setSplitDraft((rows) => rows.filter((r) => r.key !== sp.key))}
                     >
                       <Trash size={14} />
                     </Button>
@@ -651,7 +713,10 @@ export default function ScheduledPage() {
                     onClick={() => {
                       const acct = accounts.find((a) => a.id === newSplitAccount);
                       if (!acct) return;
-                      addScheduledSplit(draft.id, acct.id, acct.name, Number(newSplitPct) || 0);
+                      setSplitDraft((rows) => [
+                        ...rows,
+                        { key: nextSplitKey(), accountId: acct.id, account: acct.name, pct: Number(newSplitPct) || 0 },
+                      ]);
                       setNewSplitAccount('');
                       setNewSplitPct('');
                     }}
@@ -734,7 +799,7 @@ export default function ScheduledPage() {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submit}>{isNew ? t('form.addButton') : tCommon('save')}</Button>
+            <Button onClick={submit} disabled={saving}>{isNew ? t('form.addButton') : tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

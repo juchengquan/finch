@@ -976,16 +976,28 @@ test('activeSkips: sorted oldest first, and a posted occurrence drops out', () =
     .toEqual(['2026-07-01']);
 });
 
-test('upcomingOccurrences: hides a skipped date and marks posted ones', () => {
+test('upcomingOccurrences: leads with the missed occurrence, hides a skipped date and marks posted ones', () => {
   const t = sched({ id: 'rent', startDate: '2026-05-01', dayOfMonth: 1 });
   const posted = new Map([['rent|2026-07-01', true]]);
-  const list = upcomingOccurrences(t, posted, ['2026-06-01'], '2026-05-15', 2);
+  const list = upcomingOccurrences(t, posted, ['2026-06-01'], '2026-05-15', 3);
+  // 05-01 is missed (the date Post now catches up); 06-01 is skipped and hidden.
   expect(list).toEqual([
+    { date: '2026-05-01', status: 'upcoming' },
     { date: '2026-07-01', status: 'pending' },
     { date: '2026-08-01', status: 'upcoming' },
   ]);
   // Once 06-01 is un-skipped it comes back.
-  expect(upcomingOccurrences(t, posted, [], '2026-05-15', 2)[0].date).toBe('2026-06-01');
+  expect(upcomingOccurrences(t, posted, [], '2026-05-15', 3).map((o) => o.date))
+    .toEqual(['2026-05-01', '2026-06-01', '2026-07-01']);
+});
+
+test('upcomingOccurrences: respects the plan caps and is empty when the plan is complete', () => {
+  const t = sched({ id: 'cap', startDate: '2026-05-01', dayOfMonth: 1, installmentTotal: 2 });
+  const posted = new Map([['cap|2026-05-01', false]]);
+  // One payment booked of two: only one more unposted occurrence is shown.
+  expect(upcomingOccurrences(t, posted, [], '2026-05-15').map((o) => o.date)).toEqual(['2026-06-01']);
+  const full = new Map([['cap|2026-05-01', false], ['cap|2026-06-01', false]]);
+  expect(upcomingOccurrences(t, full, [], '2026-05-15')).toEqual([]);
 });
 
 test('resumeOccurrence: oldest missed first, then the next due, nil when the plan is complete', () => {

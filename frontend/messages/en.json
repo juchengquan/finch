@@ -385,6 +385,9 @@
       "postNow": "Post now",
       "postTarget": "Posts {date}",
       "nothingToPost": "Nothing left to post",
+      "futureTarget": "Next occurrence is {date} (in the future)",
+      "variableAmount": "Variable amount — post it by hand",
+      "missingAccount": "This transfer is missing a source account",
       "upcoming": "Upcoming occurrences",
       "noUpcoming": "No upcoming occurrences",
       "skipped": "Skipped",
@@ -1810,6 +1813,7 @@
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",
       "notAnOccurrence": "{date} is not an occurrence of \"{name}\"",
       "skipAlreadyPosted": "\"{name}\" was already posted for {date}",
+      "alreadyPosted": "\"{name}\" was already posted for {date}",
       "missingAccount": "\"{name}\" is missing an account",
       "variableAmount": "\"{name}\" has a variable amount — add it manually",
       "noSplits": "No split amounts to post for \"{name}\""

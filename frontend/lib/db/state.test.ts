@@ -165,3 +165,23 @@ test('per-ledger display currency round-trips through app_state', async () => {
   await applyMutation(exec, 'setDisplayCurrency', { ledgerId: 'personal', currency: 'GBP' });
   expect((await projectState(exec)).displayCurrencyByLedger).toEqual({ personal: 'GBP', family: 'JPY' });
 });
+
+test('per-template scheduled skips project from app_state, sanitized and sorted', async () => {
+  const exec = await seededAndAudited();
+
+  // Unset → empty map.
+  expect((await projectState(exec)).scheduledSkips).toEqual({});
+
+  await exec(
+    "INSERT INTO app_state (key,value,created_at,updated_at) VALUES ('scheduledSkips', ?, 'x', 'x')",
+    [JSON.stringify({ b: ['2026-02-01', '2026-01-01'], a: [5, '2026-03-01', null] })],
+  );
+  expect((await projectState(exec)).scheduledSkips).toEqual({
+    a: ['2026-03-01'],
+    b: ['2026-01-01', '2026-02-01'],
+  });
+
+  // A malformed blob must not break the page.
+  await exec("UPDATE app_state SET value = 'not json' WHERE key = 'scheduledSkips'");
+  expect((await projectState(exec)).scheduledSkips).toEqual({});
+});

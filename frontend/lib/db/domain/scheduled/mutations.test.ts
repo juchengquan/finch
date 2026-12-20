@@ -293,13 +293,14 @@ test('postScheduled blocks once installmentPaid reaches installmentTotal', async
     id: 'sch-phone', name: 'Phone contract', type: 'expense', frequency: 'monthly',
     dayOfMonth: 1, accountId: 'chk', amount: 50, installmentTotal: 2,
   });
-  await applyMutation(exec, 'postScheduled', { templateId: 'sch-phone' });
+  // Distinct occurrence dates: one occurrence posts once.
+  await applyMutation(exec, 'postScheduled', { templateId: 'sch-phone', date: '2026-05-01', occurrenceDate: '2026-05-01' });
   expect(await installmentPaidOf(exec, 'sch-phone')).toBe(1);
-  await applyMutation(exec, 'postScheduled', { templateId: 'sch-phone' });
+  await applyMutation(exec, 'postScheduled', { templateId: 'sch-phone', date: '2026-06-01', occurrenceDate: '2026-06-01' });
   expect(await installmentPaidOf(exec, 'sch-phone')).toBe(2);
   // The plan is now full; a third post should be rejected.
   await expect(
-    applyMutation(exec, 'postScheduled', { templateId: 'sch-phone' }),
+    applyMutation(exec, 'postScheduled', { templateId: 'sch-phone', date: '2026-07-01', occurrenceDate: '2026-07-01' }),
   ).rejects.toThrow('finished its 2-payment plan');
 });
 
@@ -650,4 +651,38 @@ test('a .finch pack of skipped and posted data reopens and audits clean', async 
     close();
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('postScheduled refuses an occurrence that is already posted (keyed on occurrenceDate ?? date)', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'postScheduled', {
+    templateId: 'rt-spotify', date: '2026-05-22', occurrenceDate: '2026-05-22',
+  });
+  // Same occurrence, recorded under a different transaction date.
+  const err = await applyMutation(exec, 'postScheduled', {
+    templateId: 'rt-spotify', date: '2026-05-25', occurrenceDate: '2026-05-22',
+  }).catch((e) => e);
+  expect(err.code).toBe('error.scheduled.alreadyPosted');
+  expect(await exec("SELECT id FROM entries WHERE source_template_id = 'rt-spotify'")).toHaveLength(1);
+});
+
+test('deleteScheduled removes the template\'s skip list', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22'] });
+  await applyMutation(exec, 'deleteScheduled', { id: 'rt-spotify' });
+  expect((await skipsOf(exec))?.['rt-spotify']).toBeUndefined();
+});
+
+test('a malformed stored skip map is sanitized, not trusted', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO app_state (key,value,created_at,updated_at) VALUES ('scheduledSkips', ?, 'x', 'x')",
+    [JSON.stringify({ 'rt-spotify': 5, 'rt-rent': [1, '2026-05-01', null] })],
+  );
+  // Neither action may throw on the bad values.
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });
+  await applyMutation(exec, 'unskipScheduledOccurrence', { templateId: 'rt-rent', date: '2026-05-01' });
+  // The bad template value is dropped; the good date survives the round-trip.
+  expect(await skipsOf(exec)).toEqual({ 'rt-spotify': ['2026-05-22'] });
 });

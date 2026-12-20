@@ -386,6 +386,9 @@
       "postNow": "立即入账",
       "postTarget": "入账 {date}",
       "nothingToPost": "没有可入账的期次",
+      "futureTarget": "下一期是 {date}(未来日期)",
+      "variableAmount": "金额不固定 —— 请手动入账",
+      "missingAccount": "该转账缺少来源账户",
       "upcoming": "即将到期的期次",
       "noUpcoming": "没有即将到期的期次",
       "skipped": "已跳过",
@@ -1811,6 +1814,7 @@
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
       "notAnOccurrence": "{date} 不是「{name}」的期次",
       "skipAlreadyPosted": "「{name}」在 {date} 已经入账",
+      "alreadyPosted": "「{name}」在 {date} 已经入账",
       "missingAccount": "\"{name}\" 缺少账户",
       "variableAmount": "\"{name}\" 金额可变 — 请手动添加",
       "noSplits": "\"{name}\" 没有可发布的拆分金额"

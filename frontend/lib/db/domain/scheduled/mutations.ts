@@ -64,7 +64,14 @@ async function loadSkips(exec: Exec): Promise<Record<string, string[]>> {
   if (!raw) return {};
   try {
     const parsed = JSON.parse(raw) as unknown;
-    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? (parsed as Record<string, string[]>) : {};
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    // Sanitize like the projection does: a stored {"x": 5} or [1, null] must not
+    // reach `.includes` / spread as if it were a list of dates.
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (Array.isArray(v)) out[k] = v.filter((d): d is string => typeof d === 'string');
+    }
+    return out;
   } catch {
     return {}; // a malformed blob must not stop generation
   }
@@ -178,8 +185,17 @@ export const handlers = {
     }
     await qUpdateScheduled(exec, str(args.id), patch);
   },
-  deleteScheduled: (exec, args: Args['deleteScheduled']) =>
-    qDeleteScheduled(exec, str(args.id)),
+  deleteScheduled: async (exec, args: Args['deleteScheduled']) => {
+    const id = str(args.id);
+    await qDeleteScheduled(exec, id);
+    // The template's skip list goes with it (FinchCore `Scheduled.delete`
+    // removes the key too); a later template reusing the id must not inherit it.
+    const skips = await loadSkips(exec);
+    if (skips[id] !== undefined) {
+      delete skips[id];
+      await saveSkips(exec, skips);
+    }
+  },
   addScheduledSplit: async (exec, args: Args['addScheduledSplit']) => {
     const accountId = str(args.accountId).trim();
     if (!accountId) throw new I18nError('error.required.splitAccount', {}, 'A split needs an account');
@@ -215,6 +231,20 @@ export const handlers = {
     // its own cell.
     const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
     const occurrenceDate = args.occurrenceDate ? str(args.occurrenceDate) : date;
+    // One occurrence posts once. The UI can double-fire (a second click before
+    // the first reply), and resolution keys on occurrenceDate ?? date, so this
+    // is the same "already posted" test the skip handler uses.
+    const [posted] = await exec(
+      'SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ? AND COALESCE(occurrence_date, date) = ?',
+      [t.id, occurrenceDate],
+    );
+    if (Number(posted?.n ?? 0) > 0) {
+      throw new I18nError(
+        'error.scheduled.alreadyPosted',
+        { name: t.name, date: occurrenceDate },
+        `"${t.name}" was already posted for ${occurrenceDate}`,
+      );
+    }
     const desc = t.description || t.name;
     const postTime = postingTime(args.time ? str(args.time) : undefined);
 
