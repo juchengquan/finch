@@ -10,7 +10,6 @@ import path from 'node:path';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger, postEntry } from '@/lib/db/core/entries';
-import { isEntryLocked } from '@/lib/db/core/locked-entries';
 import { applySchema } from '@/lib/db/core/schema';
 import { seedDatabase } from '@/lib/db/core/seed';
 import { openDb, execFor, runOnce } from '@/lib/db/core/driver';
@@ -260,24 +259,7 @@ describe('the generic editors refuse a half', () => {
   });
 });
 
-describe('the lock', () => {
-  test('no longer holds a cross-ledger half, still holds a split purchase', async () => {
-    const { exec } = await seededDb();
-    await createPair(exec);
-    const ids = [...new Set((await halves(exec)).map((r) => r.id))];
-    for (const id of ids) expect(await isEntryLocked(exec, id)).toBe(false);
-
-    for (const id of ['grp-a', 'grp-b']) {
-      await postEntry(exec, {
-        id, ledgerId: 'personal', date: '2026-05-21', description: 'Dinner',
-        kind: 'expense', legs: [{ accountId: 'chk', amount: -10 }],
-        autoBalanceCategoryId: 'food', counterpartyId: null, skipRules: true,
-      });
-    }
-    await exec("UPDATE entries SET group_id = 'grp-1' WHERE id IN ('grp-a','grp-b')");
-    expect(await isEntryLocked(exec, 'grp-a')).toBe(true);
-  });
-
+describe('the ledger guard', () => {
   test('a ledger holding a half still refuses deletion and a base change', async () => {
     const { exec } = await seededDb();
     await createPair(exec);

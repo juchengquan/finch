@@ -3,7 +3,6 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { rebuildEntry, SPENDING_CATEGORY_LEGS_SQL, type LegInput } from '../../core/entries';
-import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { applyRules } from '@/lib/rules/engine';
 import { canRekind, pruneRulePatch } from '../../core/rule-refs';
@@ -19,7 +18,7 @@ import {
 import type { RulePatchInput } from './types';
 import type { Action, Condition, NewRule } from '@/lib/rules/types';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 
 const str = (v: unknown) => String(v);
 
@@ -63,8 +62,6 @@ export const handlers = {
       [rule.ledgerId],
     );
     let matched = 0;
-    // An entry id, not a count: the query yields one row per account leg.
-    const skippedLocked = new Set<string>();
     for (const r of entryRows) {
       const tx = {
         id: String(r.id),
@@ -84,12 +81,6 @@ export const handlers = {
       };
       const patch = applyRules(tx, [rule]);
       if (!patch.appliedRuleIds.includes(rule.id)) continue;
-      // Created on iOS and not yet changeable here (core/locked-entries.ts): the
-      // rule would rewrite it, so leave it whole and count it.
-      if (await isEntryLocked(exec, tx.id)) {
-        skippedLocked.add(tx.id);
-        continue;
-      }
       matched++;
       await pruneRulePatch(exec, patch, rule.ledgerId);
       if (patch.kind !== undefined && !(await canRekind(exec, tx.id, patch.kind))) delete patch.kind;
@@ -200,6 +191,6 @@ export const handlers = {
     }
     await markRuleApplied(exec, rule.id);
     void matched;
-    return { skippedLocked: skippedLocked.size };
+    return;
   },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;

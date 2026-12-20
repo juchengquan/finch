@@ -957,6 +957,19 @@ export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touche
   return { touchedAccountIds: ids };
 }
 
+/** A group of one is not a group (native Decision 20): after a member of a
+ *  split purchase is deleted, drop the link when at most one member is left.
+ *  Enforced at write time rather than by the audit, because `AuditProblem.code`
+ *  is the web's exact ten-code union and an eleventh would be a wire-format
+ *  change. Mirrors FinchCore `Transactions.clearGroupIfAlone`. */
+export async function clearGroupIfAlone(exec: Exec, groupId: string | null | undefined): Promise<void> {
+  if (groupId == null) return;
+  const [row] = await exec('SELECT COUNT(*) AS n FROM entries WHERE group_id = ?', [groupId]);
+  if (Number(row?.n ?? 0) <= 1) {
+    await exec('UPDATE entries SET group_id = NULL WHERE group_id = ?', [groupId]);
+  }
+}
+
 export interface EntryRef {
   entryId: string;
   postingId: string | null;

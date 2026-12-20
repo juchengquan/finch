@@ -1,21 +1,28 @@
-// A purchase split across cards (several entries tied by group_id) is locked:
-// it comes only from iOS and the web can't change its postings, accounts, date or
-// amounts, or delete it; bulk actions skip it and say how many; flag-only actions
-// (cleared, reviewed, confirm, tags) still work. A transfer between ledgers used
-// to be locked the same way; the web now writes and edits the pair (#951).
+// A purchase split across cards (several entries tied by `group_id`) is an
+// ordinary set of transactions to the web now (#953): each member edits and
+// deletes through the ordinary editors, deleting one leaves the siblings, and
+// when one member is left its group link is cleared ("a group of one is not a
+// group", native Decision 20). Only ledger-level guards remain: a ledger holding
+// one half of a cross-ledger transfer can't be deleted or rebased.
 //
-// The DB here is shaped like an iOS file: the iOS-only column is added and the
+// The DB here is shaped like an iOS file: the iOS-only columns are added and the
 // rows iOS would write are staged directly.
 
-import { test, expect, describe } from 'bun:test';
+import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
-import { postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
-import { isEntryLocked } from '@/lib/db/core/locked-entries';
+import { auditLedger, postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
 import type { Exec } from '@/lib/db/core/repo';
-import type { Condition, Action } from '@/lib/rules/types';
-
-const LOCKED = 'error.locked.iosOnly';
+import {
+  _resetServerDbForTests,
+  exportPackBytes,
+  getServerDb,
+  importPackBytes,
+  withWrite,
+} from '@/lib/db/core/server';
 
 /** The account-leg posting id — what the client sends as a Tx.id. */
 async function acctPosting(exec: Exec, entryId: string): Promise<string> {
@@ -26,10 +33,15 @@ async function acctPosting(exec: Exec, entryId: string): Promise<string> {
   return String(p.id);
 }
 
-/** A seeded DB with one of each iOS-only row:
- *  - `il-out` (personal, chk −50) / `il-in` (family, f-dbs +50): a cross-ledger transfer
- *  - `grp-a` (chk −30) / `grp-b` (cc −20): one purchase paid with two cards
- *  - `plain-1` (chk −12): an ordinary web row */
+async function groupOf(exec: Exec, entryId: string): Promise<string | null> {
+  const [row] = await exec('SELECT group_id FROM entries WHERE id = ?', [entryId]);
+  return row?.group_id == null ? null : String(row.group_id);
+}
+
+/** A seeded DB with the iOS-written shapes:
+ *  - `il-out` (personal, chk −50) / `il-in` (family, f-dbs +50): cross-ledger transfer
+ *  - `grp-a` / `grp-b` / `grp-c`: one purchase paid with three cards
+ *  - `plain-1`: an ordinary web row */
 async function iosShapedDb(): Promise<Exec> {
   const { exec } = await seededDb();
 
@@ -70,14 +82,16 @@ async function iosShapedDb(): Promise<Exec> {
   }
   await exec('PRAGMA ignore_check_constraints = OFF');
 
-  for (const [id, accountId, amount] of [['grp-a', 'chk', -30], ['grp-b', 'cc', -20]] as const) {
+  for (const [id, accountId, amount] of [
+    ['grp-a', 'chk', -30], ['grp-b', 'cc', -20], ['grp-c', 'chk', -10],
+  ] as const) {
     await postEntry(exec, {
       id, ledgerId: 'personal', date: '2026-05-21', description: 'Dinner',
       kind: 'expense', legs: [{ accountId, amount }],
       autoBalanceCategoryId: 'food', counterpartyId: null, skipRules: true,
     });
   }
-  await exec("UPDATE entries SET group_id = 'grp-1' WHERE id IN ('grp-a','grp-b')");
+  await exec("UPDATE entries SET group_id = 'grp-1' WHERE id IN ('grp-a','grp-b','grp-c')");
 
   await postEntry(exec, {
     id: 'plain-1', ledgerId: 'personal', date: '2026-05-22', description: 'Dinner',
@@ -86,185 +100,6 @@ async function iosShapedDb(): Promise<Exec> {
   });
   return exec;
 }
-
-/** entries + postings, every column, in a stable order. */
-async function snapshot(exec: Exec, entryIds?: string[]): Promise<string> {
-  const where = entryIds ? `WHERE id IN (${entryIds.map(() => '?').join(',')})` : '';
-  const pWhere = entryIds ? `WHERE entry_id IN (${entryIds.map(() => '?').join(',')})` : '';
-  const entries = await exec(`SELECT * FROM entries ${where} ORDER BY id`, entryIds ?? []);
-  const postings = await exec(`SELECT * FROM postings ${pWhere} ORDER BY id`, entryIds ?? []);
-  return JSON.stringify({ entries, postings });
-}
-
-async function expectRefused(
-  exec: Exec, action: string, args: Record<string, unknown>, code = LOCKED,
-): Promise<void> {
-  const before = await snapshot(exec);
-  let caught: unknown;
-  try {
-    await applyMutation(exec, action, args);
-  } catch (err) {
-    caught = err;
-  }
-  expect((caught as { code?: string } | undefined)?.code).toBe(code);
-  expect(await snapshot(exec)).toBe(before);
-}
-
-const LOCKED_ROWS = [
-  ['a purchase split across cards', 'grp-a'],
-] as const;
-
-describe('a cross-ledger transfer half is no longer locked (#951)', () => {
-  test('isEntryLocked is false for both halves', async () => {
-    const exec = await iosShapedDb();
-    expect(await isEntryLocked(exec, 'il-out')).toBe(false);
-    expect(await isEntryLocked(exec, 'il-in')).toBe(false);
-  });
-
-  test('deleteTransfer removes both halves, never one alone', async () => {
-    const exec = await iosShapedDb();
-    await applyMutation(exec, 'deleteTransfer', { id: await acctPosting(exec, 'il-out') });
-    expect(await exec("SELECT id FROM entries WHERE id IN ('il-out','il-in')")).toHaveLength(0);
-  });
-
-  test('updateInterledgerTransfer changes the pair', async () => {
-    const exec = await iosShapedDb();
-    await applyMutation(exec, 'updateInterledgerTransfer', {
-      id: 'il-out',
-      patch: { fromAmount: 60, toAmount: 70 },
-    });
-    const rows = await exec(
-      `SELECT p.amount FROM postings p JOIN entries e ON e.id = p.entry_id
-        WHERE e.interledger_link_id = 'link-1' AND p.account_id IS NOT NULL ORDER BY p.amount`,
-    );
-    expect(rows.map((r) => Number(r.amount))).toEqual([-60, 70]);
-  });
-});
-
-describe.each(LOCKED_ROWS)('%s is refused, and nothing changes', (_label, entryId) => {
-  test('updateTransaction, even a note-only patch', async () => {
-    const exec = await iosShapedDb();
-    const id = await acctPosting(exec, entryId);
-    await expectRefused(exec, 'updateTransaction', { id, patch: { note: 'hello' } });
-    await expectRefused(exec, 'updateTransaction', { id, patch: { amount: -99 } });
-    await expectRefused(exec, 'updateTransaction', { id, patch: { date: '2026-06-01' } });
-  });
-
-  test('updateTransaction addressed by entry id', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'updateTransaction', { id: entryId, patch: { note: 'hello' } });
-  });
-
-  test('deleteTransaction', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'deleteTransaction', { id: await acctPosting(exec, entryId) });
-  });
-
-  test('setTransactionSplits', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'setTransactionSplits', {
-      id: await acctPosting(exec, entryId),
-      splits: [],
-    });
-  });
-
-  test('deleteTransactionSkippingOccurrence', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'deleteTransactionSkippingOccurrence', {
-      id: await acctPosting(exec, entryId),
-      today: '2026-06-01',
-    });
-  });
-
-  test('updateTransfer', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'updateTransfer', {
-      id: await acctPosting(exec, entryId),
-      patch: { date: '2026-06-01' },
-    });
-  });
-
-  test('deleteTransfer', async () => {
-    const exec = await iosShapedDb();
-    await expectRefused(exec, 'deleteTransfer', { id: await acctPosting(exec, entryId) });
-  });
-});
-
-describe.each(LOCKED_ROWS)('flag-only actions still work on %s', (_label, entryId) => {
-  test('cleared, reviewed, tags, confirm', async () => {
-    const exec = await iosShapedDb();
-    const id = await acctPosting(exec, entryId);
-    await applyMutation(exec, 'setCleared', { id, cleared: true });
-    await applyMutation(exec, 'setReviewed', { id, reviewed: true });
-    await applyMutation(exec, 'setTransactionTags', { id, tagIds: [] });
-    await applyMutation(exec, 'confirmTransaction', { id });
-    const [p] = await exec('SELECT cleared_at FROM postings WHERE id = ?', [id]);
-    const [e] = await exec('SELECT reviewed_at FROM entries WHERE id = ?', [entryId]);
-    expect(p.cleared_at).not.toBeNull();
-    expect(e.reviewed_at).not.toBeNull();
-  });
-});
-
-test('bulkRecategorize changes only the unlocked rows and reports how many it skipped', async () => {
-  const exec = await iosShapedDb();
-  const lockedBefore = await snapshot(exec, ['il-out', 'grp-a']);
-  const ids = [
-    await acctPosting(exec, 'il-out'),
-    await acctPosting(exec, 'grp-a'),
-    await acctPosting(exec, 'plain-1'),
-  ];
-  const outcome = await applyMutation(exec, 'bulkRecategorize', { ids, categoryId: 'shop' });
-  // Only the split purchase is locked; the cross-ledger half is skipped like an
-  // adjustment (it books against an equity category, so there is nothing to
-  // recategorize), not counted.
-  expect(outcome.skippedLocked).toBe(1);
-  expect(await snapshot(exec, ['il-out', 'grp-a'])).toBe(lockedBefore);
-  const [cat] = await exec(
-    'SELECT category_id AS c FROM postings WHERE entry_id = ? AND account_id IS NULL',
-    ['plain-1'],
-  );
-  expect(String(cat.c)).toBe('shop');
-});
-
-test('bulkRecategorize counts a locked row once, however many of its ids are sent', async () => {
-  const exec = await iosShapedDb();
-  // The account-leg posting id and the entry id both resolve to grp-a.
-  const outcome = await applyMutation(exec, 'bulkRecategorize', {
-    ids: [await acctPosting(exec, 'grp-a'), 'grp-a'],
-    categoryId: 'shop',
-  });
-  expect(outcome.skippedLocked).toBe(1);
-});
-
-test('backfillRule skips a locked row, applies to the rest, and reports the skip', async () => {
-  const exec = await iosShapedDb();
-  const condition: Condition = { field: 'merchant', op: 'contains', value: 'Dinner' };
-  const actions: Action[] = [{ type: 'set_category', categoryId: 'shop' }];
-  await applyMutation(exec, 'createRule', {
-    id: 'r-dinner', ledgerId: 'personal', name: 'Dinner→shop', condition, actions,
-  });
-  const lockedBefore = await snapshot(exec, ['grp-a', 'grp-b']);
-  const outcome = await applyMutation(exec, 'backfillRule', { id: 'r-dinner' });
-  // grp-a and grp-b match; the interledger half is never a rule candidate.
-  expect(outcome.skippedLocked).toBe(2);
-  expect(await snapshot(exec, ['grp-a', 'grp-b'])).toBe(lockedBefore);
-  const [cat] = await exec(
-    'SELECT category_id AS c FROM postings WHERE entry_id = ? AND account_id IS NULL',
-    ['plain-1'],
-  );
-  expect(String(cat.c)).toBe('shop');
-});
-
-test('deleting a ledger that holds a cross-ledger transfer is refused', async () => {
-  const exec = await iosShapedDb();
-  await expectRefused(exec, 'deleteLedger', { id: 'family' }, 'error.locked.ledgerDelete');
-  await expectRefused(exec, 'deleteLedger', { id: 'personal' }, 'error.locked.ledgerDelete');
-});
-
-test("changing a ledger's base currency is refused while it holds locked rows", async () => {
-  const exec = await iosShapedDb();
-  await expectRefused(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'EUR' }, 'error.locked.ledgerBase');
-});
 
 /** A ledger `side` holding one split purchase (two cards, one group_id) and
  *  no cross-ledger transfer. */
@@ -283,51 +118,206 @@ async function withSplitOnlyLedger(exec: Exec): Promise<void> {
   await exec("UPDATE entries SET group_id = 'grp-side' WHERE id IN ('grp-s1','grp-s2')");
 }
 
-test("changing the base currency of a ledger holding only split purchases is refused", async () => {
-  const exec = await iosShapedDb();
-  await withSplitOnlyLedger(exec);
-  await expectRefused(exec, 'changeLedgerBase', { ledgerId: 'side', newBase: 'EUR' }, 'error.locked.ledgerBase');
-});
+/** entries + postings, every column, in a stable order. */
+async function snapshot(exec: Exec, entryIds?: string[]): Promise<string> {
+  const where = entryIds ? `WHERE id IN (${entryIds.map(() => '?').join(',')})` : '';
+  const pWhere = entryIds ? `WHERE entry_id IN (${entryIds.map(() => '?').join(',')})` : '';
+  const entries = await exec(`SELECT * FROM entries ${where} ORDER BY id`, entryIds ?? []);
+  const postings = await exec(`SELECT * FROM postings ${pWhere} ORDER BY id`, entryIds ?? []);
+  return JSON.stringify({ entries, postings });
+}
 
-test('a ledger with only split purchases (no cross-ledger transfer) can still be deleted', async () => {
-  const exec = await iosShapedDb();
-  await withSplitOnlyLedger(exec);
-  await applyMutation(exec, 'deleteLedger', { id: 'side' });
-  expect(await exec("SELECT id FROM ledgers WHERE id = 'side'")).toHaveLength(0);
-  expect(await exec("SELECT id FROM entries WHERE group_id = 'grp-side'")).toHaveLength(0);
-});
+async function expectRefused(
+  exec: Exec, action: string, args: Record<string, unknown>, code: string,
+): Promise<void> {
+  const before = await snapshot(exec);
+  let caught: unknown;
+  try {
+    await applyMutation(exec, action, args);
+  } catch (err) {
+    caught = err;
+  }
+  expect((caught as { code?: string } | undefined)?.code).toBe(code);
+  expect(await snapshot(exec)).toBe(before);
+}
 
-test('reconcileAccount with an adjustment leaves the locked rows untouched', async () => {
-  const exec = await iosShapedDb();
-  const before = await snapshot(exec, ['il-out', 'grp-a']);
-  await applyMutation(exec, 'setCleared', { id: await acctPosting(exec, 'il-out'), cleared: true });
-  const afterClear = await snapshot(exec, ['il-out', 'grp-a']);
-  await applyMutation(exec, 'reconcileAccount', {
-    accountId: 'chk', statementBalance: 1234.56, statementDate: '2026-06-01', postAdjustment: true,
+describe('a member of a grouped purchase edits like any entry (#953)', () => {
+  test('a header edit changes only that member and keeps group_id', async () => {
+    const exec = await iosShapedDb();
+    const id = await acctPosting(exec, 'grp-a');
+    await applyMutation(exec, 'updateTransaction', { id, patch: { note: 'with friends' } });
+    const [row] = await exec("SELECT notes FROM entries WHERE id = 'grp-a'");
+    expect(String(row.notes)).toBe('with friends');
+    expect(await groupOf(exec, 'grp-a')).toBe('grp-1');
+    expect(await groupOf(exec, 'grp-b')).toBe('grp-1');
   });
-  expect(await snapshot(exec, ['il-out', 'grp-a'])).toBe(afterClear);
-  expect(afterClear).not.toBe(before); // the clear itself did land
-});
 
-test('deleting an account that holds a locked row is refused by its existing guard', async () => {
-  const exec = await iosShapedDb();
-  await expectRefused(exec, 'deleteAccount', { id: 'cc' }, 'error.account.hasTransactions');
-});
+  test('a money edit rebuilds only that member and keeps group_id', async () => {
+    const exec = await iosShapedDb();
+    const id = await acctPosting(exec, 'grp-a');
+    await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -35 } });
+    expect(await groupOf(exec, 'grp-a')).toBe('grp-1');
+    const [leg] = await exec(
+      'SELECT amount FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
+      ['grp-a'],
+    );
+    expect(Number(leg.amount)).toBe(-35);
+  });
 
-describe('a row the web made is never locked', () => {
-  test('a plain row edits and deletes, and bulk recategorise skips nothing', async () => {
-    const { exec } = await seededDb();
-    await postEntry(exec, {
-      id: 'web-1', ledgerId: 'personal', date: '2026-05-22', description: 'Coffee',
-      kind: 'expense', legs: [{ accountId: 'chk', amount: -4 }],
-      autoBalanceCategoryId: 'food', counterpartyId: null, skipRules: true,
+  test('setTransactionSplits works on a member and keeps group_id', async () => {
+    const exec = await iosShapedDb();
+    const id = await acctPosting(exec, 'grp-a');
+    await applyMutation(exec, 'setTransactionSplits', {
+      id,
+      splits: [
+        { categoryId: 'food', amount: -20 },
+        { categoryId: 'shop', amount: -10 },
+      ],
     });
-    const id = await acctPosting(exec, 'web-1');
-    await applyMutation(exec, 'updateTransaction', { id, patch: { note: 'oat' } });
-    const outcome = await applyMutation(exec, 'bulkRecategorize', { ids: [id], categoryId: 'shop' });
+    expect(await groupOf(exec, 'grp-a')).toBe('grp-1');
+    const cats = await exec(
+      'SELECT category_id FROM postings WHERE entry_id = ? AND account_id IS NULL ORDER BY sort_order',
+      ['grp-a'],
+    );
+    expect(cats.map((r) => String(r.category_id))).toEqual(['food', 'shop']);
+  });
+
+  test('bulkRecategorize includes members and keeps group_id', async () => {
+    const exec = await iosShapedDb();
+    const outcome = await applyMutation(exec, 'bulkRecategorize', {
+      ids: [await acctPosting(exec, 'grp-a'), await acctPosting(exec, 'plain-1')],
+      categoryId: 'shop',
+    });
     expect(outcome.skippedLocked).toBe(0);
-    await applyMutation(exec, 'deleteTransaction', { id });
-    expect(await exec("SELECT id FROM entries WHERE id = 'web-1'")).toHaveLength(0);
-    await applyMutation(exec, 'deleteLedger', { id: 'family' });
+    for (const entryId of ['grp-a', 'plain-1']) {
+      const [cat] = await exec(
+        'SELECT category_id AS c FROM postings WHERE entry_id = ? AND account_id IS NULL',
+        [entryId],
+      );
+      expect(String(cat.c)).toBe('shop');
+    }
+    expect(await groupOf(exec, 'grp-a')).toBe('grp-1');
+  });
+});
+
+describe('deleting a grouped member (#953)', () => {
+  test('takes only that entry; the siblings keep their ids and the group', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'deleteTransaction', { id: await acctPosting(exec, 'grp-a') });
+    expect(await exec("SELECT id FROM entries WHERE id = 'grp-a'")).toHaveLength(0);
+    const left = await exec(
+      "SELECT id FROM entries WHERE group_id = 'grp-1' ORDER BY id",
+    );
+    expect(left.map((r) => String(r.id))).toEqual(['grp-b', 'grp-c']);
+  });
+
+  test('clears group_id when one member is left', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'deleteTransaction', { id: 'grp-a' });
+    expect(await groupOf(exec, 'grp-b')).toBe('grp-1');
+    await applyMutation(exec, 'deleteTransaction', { id: 'grp-b' });
+    expect(await groupOf(exec, 'grp-c')).toBeNull();
+    expect(await exec("SELECT id FROM entries WHERE id = 'grp-c'")).toHaveLength(1);
+  });
+
+  test('clears group_id when a two-member group loses one', async () => {
+    const exec = await iosShapedDb();
+    await withSplitOnlyLedger(exec);
+    await applyMutation(exec, 'deleteTransaction', { id: 'grp-s1' });
+    expect(await groupOf(exec, 'grp-s2')).toBeNull();
+  });
+});
+
+describe('ledger-level guards remain, and only for cross-ledger halves', () => {
+  test('deleting a ledger that holds a half is refused', async () => {
+    const exec = await iosShapedDb();
+    await expectRefused(exec, 'deleteLedger', { id: 'family' }, 'error.locked.ledgerDelete');
+    await expectRefused(exec, 'deleteLedger', { id: 'personal' }, 'error.locked.ledgerDelete');
+  });
+
+  test('rebasing a ledger that holds a half is refused', async () => {
+    const exec = await iosShapedDb();
+    await expectRefused(exec, 'changeLedgerBase', { ledgerId: 'personal', newBase: 'EUR' }, 'error.locked.ledgerBase');
+  });
+
+  test('a ledger with only grouped purchases can be deleted', async () => {
+    const exec = await iosShapedDb();
+    await withSplitOnlyLedger(exec);
+    await applyMutation(exec, 'deleteLedger', { id: 'side' });
+    expect(await exec("SELECT id FROM ledgers WHERE id = 'side'")).toHaveLength(0);
+    expect(await exec("SELECT id FROM entries WHERE group_id = 'grp-side'")).toHaveLength(0);
+  });
+
+  test('a ledger with only grouped purchases can be rebased, and the group survives', async () => {
+    const exec = await iosShapedDb();
+    await withSplitOnlyLedger(exec);
+    await applyMutation(exec, 'changeLedgerBase', { ledgerId: 'side', newBase: 'EUR' });
+    const rows = await exec("SELECT id, group_id FROM entries WHERE group_id = 'grp-side' ORDER BY id");
+    expect(rows.map((r) => String(r.id))).toEqual(['grp-s1', 'grp-s2']);
+    const [ledger] = await exec("SELECT base_currency FROM ledgers WHERE id = 'side'");
+    expect(String(ledger.base_currency)).toBe('EUR');
+  });
+
+  test('a cross-ledger half is still refused by the generic edit and split paths', async () => {
+    const exec = await iosShapedDb();
+    const id = await acctPosting(exec, 'il-out');
+    await expectRefused(exec, 'updateTransaction', { id, patch: { note: 'hello' } }, 'error.interledger.editAsPair');
+    await expectRefused(exec, 'setTransactionSplits', { id, splits: [] }, 'error.interledger.editAsPair');
+  });
+
+  test('deleteTransaction on a half still takes the pair', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'deleteTransaction', { id: await acctPosting(exec, 'il-out') });
+    expect(await exec("SELECT id FROM entries WHERE id IN ('il-out','il-in')")).toHaveLength(0);
+  });
+});
+
+describe('a .finch pack with a grouped purchase', () => {
+  let tmpDir: string;
+  let originalDir: string | undefined;
+  let originalInterval: string | undefined;
+
+  beforeEach(async () => {
+    originalDir = process.env.FINCH_DB_DIR;
+    originalInterval = process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
+    tmpDir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-group-pack-'));
+    process.env.FINCH_DB_DIR = tmpDir;
+    process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+    _resetServerDbForTests();
+  });
+
+  afterEach(async () => {
+    _resetServerDbForTests();
+    if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+    else process.env.FINCH_DB_DIR = originalDir;
+    if (originalInterval === undefined) delete process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
+    else process.env.FINCH_BACKUP_MIN_INTERVAL_MS = originalInterval;
+    await fs.rm(tmpDir, { recursive: true, force: true });
+  });
+
+  test('exports, reopens, and audits clean with the group intact', async () => {
+    await getServerDb();
+    await withWrite(async (exec) => {
+      for (const [id, accountId, amount] of [
+        ['pack-a', 'chk', -30], ['pack-b', 'cc', -20],
+      ] as const) {
+        await postEntry(exec, {
+          id, ledgerId: 'personal', date: '2026-05-21', description: 'Dinner',
+          kind: 'expense', legs: [{ accountId, amount }],
+          autoBalanceCategoryId: 'food', counterpartyId: null, skipRules: true,
+        });
+      }
+      await exec("UPDATE entries SET group_id = 'grp-pack' WHERE id IN ('pack-a','pack-b')");
+    });
+
+    const { bytes } = await exportPackBytes();
+    _resetServerDbForTests();
+    const result = await importPackBytes(bytes);
+    expect(result.ok).toBe(true);
+
+    const db = await getServerDb();
+    const rows = await db.exec("SELECT id FROM entries WHERE group_id = 'grp-pack' ORDER BY id");
+    expect(rows.map((r) => String(r.id))).toEqual(['pack-a', 'pack-b']);
+    expect(await auditLedger(db.exec)).toEqual([]);
   });
 });

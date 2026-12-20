@@ -1217,7 +1217,6 @@
   },
   "txnDetail": {
     "notFound": "未找到该交易",
-    "lockedNote": "这笔记录是在 iPhone 或 Mac 上的 finch 中创建的，请在那里修改。",
     "heroLabels": {
       "refundFrom": "退款来自",
       "received": "你收到来自",
@@ -1324,6 +1323,7 @@
       "interledgerHint": "另一个账本中的对应分录也会一并删除。",
       "interledgerOrphanHint": "这是跨账本转账的一侧。",
       "splitHint": "该笔交易的所有付款方式将一并删除。",
+      "groupHint": "只删除这张卡的记录，该笔消费的其他卡记录会保留。",
       "deletedToast": "交易已删除"
     }
   },
@@ -1754,9 +1754,8 @@
       "budget": "已存在同名同周期的预算。"
     },
     "locked": {
-      "iosOnly": "这条记录是在 iOS 上创建的，暂时无法在网页端修改。",
-      "ledgerDelete": "此账本包含在 iOS 上创建的跨账本转账，暂时无法在网页端删除。",
-      "ledgerBase": "此账本包含在 iOS 上创建的记录，暂时无法在网页端更改本位币。",
+      "ledgerDelete": "此账本包含跨账本转账，暂时无法在网页端删除。",
+      "ledgerBase": "此账本包含跨账本转账，暂时无法在网页端更改本位币。",
       "skipped": "{count} 条在 iOS 上创建的记录未作更改：网页端暂时无法修改它们。"
     },
     "ledgerRefused": {
