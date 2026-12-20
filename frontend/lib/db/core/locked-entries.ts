@@ -27,6 +27,10 @@ export const LOCKED_CODES = {
  *  for older clients; nothing is skipped now, so it is always 0. */
 export interface MutationOutcome {
   skippedLocked: number;
+  /** How many rows the action actually inserted, for the copy actions that
+   *  report "N added" (a deduped copy inserts fewer than it matches). Absent
+   *  for actions that don't count anything. */
+  count?: number;
 }
 
 /** Deleting a ledger deletes its half of every cross-ledger transfer and orphans

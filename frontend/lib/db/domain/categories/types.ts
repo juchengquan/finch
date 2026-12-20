@@ -14,6 +14,9 @@ export interface CategoryRow {
   icon: string | null;
   /** Hex `#rrggbb`. Use lib/colors `categoryHex(hue)` to generate from a palette hue. */
   color: string | null;
+  /** Sibling (and cross-group) ordering, as stored. Optional because the static
+   *  seed JSON predates it; the server projection always fills it. */
+  sortOrder?: number;
 }
 
 export interface CategoryTreeNode {

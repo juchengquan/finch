@@ -22,6 +22,7 @@ export async function listCategories(exec: Exec, ledgerId?: string): Promise<Cat
     type: String(r.kind),
     icon: r.icon == null ? null : String(r.icon),
     color: r.color == null ? null : String(r.color),
+    sortOrder: Number(r.sort_order ?? 0),
   }));
 }
 

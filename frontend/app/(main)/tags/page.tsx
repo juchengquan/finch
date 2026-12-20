@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Plus, Search, Swap } from '@/components/icons';
+import { Download, Plus, Search, Swap } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
@@ -12,6 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
+import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { tagHex, DEFAULT_TAG_HEX } from '@/lib/colors';
@@ -41,15 +42,17 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 export default function TagsPage() {
-  const { active, activeId } = useLedger();
+  const { active, activeId, ledgers } = useLedger();
   const tags = useFinanceStore((s) => s.tags);
   const createTag = useFinanceStore((s) => s.createTag);
   const updateTag = useFinanceStore((s) => s.updateTag);
   const deleteTag = useFinanceStore((s) => s.deleteTag);
   const mergeTag = useFinanceStore((s) => s.mergeTag);
   const mergeTags = useFinanceStore((s) => s.mergeTags);
+  const copyTags = useFinanceStore((s) => s.copyTags);
   const t = useTranslations('tags');
   const tCommon = useTranslations('common');
+  const tCopy = useTranslations('copy');
 
   const list = tags.filter((tg) => tg.ledgerId === activeId);
 
@@ -85,6 +88,9 @@ export default function TagsPage() {
   const [merging, setMerging] = useState<{ sourceIds: string[]; multi: boolean } | null>(null);
   const mergeItems = list.map((tg) => ({ id: tg.id, label: tg.name }));
 
+  const [copyOpen, setCopyOpen] = useState(false);
+  const copyItems = tags.map((tg) => ({ id: tg.id, ledgerId: tg.ledgerId, label: tg.name }));
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} />}
@@ -102,6 +108,16 @@ export default function TagsPage() {
               className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
             />
           </div>
+          <Button
+            onClick={() => setCopyOpen(true)}
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            aria-label={tCopy('actionTags')}
+            title={tCopy('actionTags')}
+          >
+            <Download size={16} strokeWidth={2} />
+          </Button>
           <Button
             onClick={() => setMerging({ sourceIds: [], multi: true })}
             size="icon"
@@ -209,6 +225,19 @@ export default function TagsPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
+
+      {copyOpen && (
+        <CopyFromLedgerDialog
+          open
+          onOpenChange={(o) => !o && setCopyOpen(false)}
+          kind="tag"
+          activeLedgerId={activeId}
+          activeLedgerName={active.name}
+          ledgers={ledgers.map((l) => ({ id: l.id, name: l.name }))}
+          items={copyItems}
+          onConfirm={(fromLedgerId, ids) => copyTags({ fromLedgerId, toLedgerId: activeId, ids })}
+        />
+      )}
 
       {merging && (
         <MergeDialog
