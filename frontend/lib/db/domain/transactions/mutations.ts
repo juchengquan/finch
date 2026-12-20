@@ -24,7 +24,6 @@ import {
   resolveEntryRef,
   recomputeAccountFromPostings,
   interledgerPair,
-  clearGroupIfAlone,
   type LegInput,
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
@@ -313,14 +312,9 @@ export const handlers = {
       const before = await txTouches(exec, target);
       const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
       // A grid member is an ordinary entry: deleting it takes only that entry
-      // (Decision 19). Remember its group first, then drop the link if it is
-      // the last-but-one (Decision 20).
-      const ref = await resolveEntryRef(exec, target);
-      const [groupRow] = ref
-        ? await exec('SELECT group_id FROM entries WHERE id = ?', [ref.entryId])
-        : [];
+      // (Decision 19); deleteEntry clears the group link if one member is left
+      // (Decision 20).
       await qDeleteTransactionRow(exec, target);
-      await clearGroupIfAlone(exec, groupRow?.group_id == null ? null : String(groupRow.group_id));
       if (before) {
         await invalidateRollover(
           exec,

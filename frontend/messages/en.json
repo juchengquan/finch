@@ -1754,8 +1754,7 @@
     },
     "locked": {
       "ledgerDelete": "This ledger has transfers to or from another ledger, so it can't be deleted on the web yet.",
-      "ledgerBase": "This ledger has transfers to or from another ledger, so its base currency can't be changed on the web.",
-      "skipped": "{count, plural, one {# entry was} other {# entries were}} created on iOS and left unchanged: the web can't change them yet."
+      "ledgerBase": "This ledger has transfers to or from another ledger, so its base currency can't be changed on the web."
     },
     "ledgerRefused": {
       "needsNewerApp": "This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.",

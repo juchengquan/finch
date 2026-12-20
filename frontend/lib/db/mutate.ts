@@ -5,7 +5,8 @@
 //
 // Wire contract:
 //   applyMutation(exec, action, args, { origin }): Promise<MutationOutcome>
-// The outcome carries how many locked rows a bulk action skipped (#864).
+// The outcome's `skippedLocked` is always 0 now (no row is locked, #953); it
+// is kept in the wire shape for older clients.
 //
 // The origin (plans/2026-12-15-contract-and-versions-design.md §7.2) says who
 // asked: the user (the default), or the app itself ('ambient'), which only

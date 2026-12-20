@@ -1755,8 +1755,7 @@
     },
     "locked": {
       "ledgerDelete": "此账本包含跨账本转账，暂时无法在网页端删除。",
-      "ledgerBase": "此账本包含跨账本转账，暂时无法在网页端更改本位币。",
-      "skipped": "{count} 条在 iOS 上创建的记录未作更改：网页端暂时无法修改它们。"
+      "ledgerBase": "此账本包含跨账本转账，暂时无法在网页端更改本位币。"
     },
     "ledgerRefused": {
       "needsNewerApp": "此账本由更新版本的 finch 保存。请更新 finch 后再打开。其中的内容未作任何更改。",

@@ -17,9 +17,9 @@ type Body = { action: string; args?: Record<string, unknown>; origin?: unknown }
 // refusal from the engine (an I18nError: unknown action, duplicate, a missing
 // field) is a 400; anything else is a 500.
 //
-// A bulk action that skipped rows created on iOS (lib/db/core/locked-entries.ts)
-// says how many in the SKIPPED_LOCKED_HEADER response header; the body stays the
-// state, the same shape as every other write.
+// The SKIPPED_LOCKED_HEADER response header is kept for wire compatibility but
+// is never set now: nothing is skipped (#953). The body stays the state, the
+// same shape as every other write.
 export async function POST(req: Request) {
   let body: Body;
   try {

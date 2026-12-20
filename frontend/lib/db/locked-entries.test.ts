@@ -16,6 +16,7 @@ import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger, postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
 import type { Exec } from '@/lib/db/core/repo';
+import type { Condition, Action } from '@/lib/rules/types';
 import {
   _resetServerDbForTests,
   exportPackBytes,
@@ -226,6 +227,53 @@ describe('deleting a grouped member (#953)', () => {
     await applyMutation(exec, 'deleteTransaction', { id: 'grp-s1' });
     expect(await groupOf(exec, 'grp-s2')).toBeNull();
   });
+
+  test('deleteTransactionSkippingOccurrence clears group_id the same way', async () => {
+    const exec = await iosShapedDb();
+    await withSplitOnlyLedger(exec);
+    await applyMutation(exec, 'deleteTransactionSkippingOccurrence', { id: 'grp-s1', today: '2026-06-01' });
+    expect(await exec("SELECT id FROM entries WHERE id = 'grp-s1'")).toHaveLength(0);
+    expect(await groupOf(exec, 'grp-s2')).toBeNull();
+  });
+
+  test('deleteTransfer on a grouped member takes only that member and clears a group of one', async () => {
+    const exec = await iosShapedDb();
+    await applyMutation(exec, 'deleteTransfer', { id: 'grp-a' });
+    expect(await exec("SELECT id FROM entries WHERE id = 'grp-a'")).toHaveLength(0);
+    expect(await exec("SELECT id FROM entries WHERE group_id = 'grp-1' ORDER BY id")).toHaveLength(2);
+    await applyMutation(exec, 'deleteTransfer', { id: 'grp-b' });
+    expect(await groupOf(exec, 'grp-c')).toBeNull();
+  });
+
+  test('deleteInterledgerTransfer on a grouped member does the same', async () => {
+    const exec = await iosShapedDb();
+    await withSplitOnlyLedger(exec);
+    await applyMutation(exec, 'deleteInterledgerTransfer', { id: 'grp-s1' });
+    expect(await exec("SELECT id FROM entries WHERE id = 'grp-s1'")).toHaveLength(0);
+    expect(await groupOf(exec, 'grp-s2')).toBeNull();
+  });
+});
+
+test('backfillRule applies to grouped members and keeps their group', async () => {
+  const exec = await iosShapedDb();
+  const condition: Condition = { field: 'merchant', op: 'contains', value: 'Dinner' };
+  const actions: Action[] = [{ type: 'set_category', categoryId: 'shop' }];
+  await applyMutation(exec, 'createRule', {
+    id: 'r-dinner', ledgerId: 'personal', name: 'Dinner→shop', condition, actions,
+  });
+  const outcome = await applyMutation(exec, 'backfillRule', { id: 'r-dinner' });
+  expect(outcome.skippedLocked).toBe(0);
+  for (const entryId of ['grp-a', 'grp-b', 'grp-c', 'plain-1']) {
+    const [cat] = await exec(
+      'SELECT category_id AS c FROM postings WHERE entry_id = ? AND account_id IS NULL',
+      [entryId],
+    );
+    expect({ entryId, cat: String(cat.c) }).toEqual({ entryId, cat: 'shop' });
+  }
+  for (const entryId of ['grp-a', 'grp-b', 'grp-c']) {
+    expect(await groupOf(exec, entryId)).toBe('grp-1');
+  }
+  expect(await groupOf(exec, 'plain-1')).toBeNull();
 });
 
 describe('ledger-level guards remain, and only for cross-ledger halves', () => {
@@ -256,6 +304,19 @@ describe('ledger-level guards remain, and only for cross-ledger halves', () => {
     expect(rows.map((r) => String(r.id))).toEqual(['grp-s1', 'grp-s2']);
     const [ledger] = await exec("SELECT base_currency FROM ledgers WHERE id = 'side'");
     expect(String(ledger.base_currency)).toBe('EUR');
+    // The postings were actually re-locked to the new base: -10 USD became
+    // about -9.20 EUR at 2026-05-21 (1 EUR ≈ 1.087 USD), not left at -10.
+    const postings = await exec(
+      `SELECT p.entry_id AS entry_id, p.account_id, p.amount, p.amount_base
+         FROM postings p JOIN entries e ON e.id = p.entry_id
+        WHERE e.group_id = 'grp-side' AND p.account_id IS NOT NULL ORDER BY p.entry_id`,
+    );
+    expect(postings).toHaveLength(2);
+    for (const p of postings) {
+      expect(Number(p.amount)).toBe(-10); // the account's own currency is unchanged
+      expect(Number(p.amount_base)).toBeCloseTo(-9.2, 1);
+    }
+    expect(await auditLedger(exec)).toEqual([]);
   });
 
   test('a cross-ledger half is still refused by the generic edit and split paths', async () => {
