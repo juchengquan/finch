@@ -951,10 +951,30 @@ export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touche
     'SELECT DISTINCT account_id AS a FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
     [entryId],
   );
+  // A grid member is deleted like any entry (Decision 19). Remember its group
+  // first so that every delete path — deleteTransaction, deleteTransfer,
+  // deleteInterledgerTransfer, … — applies "a group of one is not a group"
+  // (Decision 20) once the row is gone.
+  const [groupRow] = await exec('SELECT group_id FROM entries WHERE id = ?', [entryId]);
+  const groupId = groupRow?.group_id == null ? null : String(groupRow.group_id);
   await exec('DELETE FROM entries WHERE id = ?', [entryId]);
+  await clearGroupIfAlone(exec, groupId);
   const ids = rows.map((r) => String(r.a)).sort();
   for (const id of ids) await recomputeAccountFromPostings(exec, id);
   return { touchedAccountIds: ids };
+}
+
+/** A group of one is not a group (native Decision 20): after a member of a
+ *  split purchase is deleted, drop the link when at most one member is left.
+ *  Enforced at write time rather than by the audit, because `AuditProblem.code`
+ *  is the web's exact ten-code union and an eleventh would be a wire-format
+ *  change. Mirrors FinchCore `Transactions.clearGroupIfAlone`. */
+export async function clearGroupIfAlone(exec: Exec, groupId: string | null | undefined): Promise<void> {
+  if (groupId == null) return;
+  const [row] = await exec('SELECT COUNT(*) AS n FROM entries WHERE group_id = ?', [groupId]);
+  if (Number(row?.n ?? 0) <= 1) {
+    await exec('UPDATE entries SET group_id = NULL WHERE group_id = ?', [groupId]);
+  }
 }
 
 export interface EntryRef {

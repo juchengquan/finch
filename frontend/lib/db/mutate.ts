@@ -5,7 +5,8 @@
 //
 // Wire contract:
 //   applyMutation(exec, action, args, { origin }): Promise<MutationOutcome>
-// The outcome carries how many locked rows a bulk action skipped (#864).
+// The outcome's `skippedLocked` is always 0 now (no row is locked, #953); it
+// is kept in the wire shape for older clients.
 //
 // The origin (plans/2026-12-15-contract-and-versions-design.md §7.2) says who
 // asked: the user (the default), or the app itself ('ambient'), which only
@@ -17,7 +18,6 @@ import type { Args, ActionName } from './domain/_args';
 import { I18nError } from '@/lib/i18n-error';
 import { countingUserChange } from './core/timeline';
 import {
-  assertEntryUnlocked,
   assertLedgerDeletable,
   assertLedgerRebaseable,
   type MutationOutcome,
@@ -55,20 +55,12 @@ const ALL = {
   ...appHandlers,
 } satisfies { [K in ActionName]: (exec: Exec, args: Args[K]) => Promise<void | MutationOutcome> };
 
-// Rows iOS wrote that the web can't change yet (core/locked-entries.ts). Each
-// action here can rewrite or delete a single row's postings, accounts, date or
-// amounts, or a whole ledger, so it is refused up front — before the handler
-// writes anything. Bulk actions (bulkRecategorize, backfillRule) skip locked
-// rows themselves instead; flag-only actions (cleared, reviewed, confirm, tags)
-// are deliberately absent.
-const byId = (exec: Exec, args: Record<string, unknown>) => assertEntryUnlocked(exec, String(args.id));
+// Ledger-level guards (core/locked-entries.ts). Both actions can strand or
+// revalue the other half of a cross-ledger transfer, so they are refused up
+// front, before the handler writes anything. Individual entries are never
+// locked now (#953); the generic edit and split handlers refuse an
+// interledger half themselves.
 const LOCK_GUARDS: Partial<Record<ActionName, (exec: Exec, args: Record<string, unknown>) => Promise<void>>> = {
-  updateTransaction: byId,
-  deleteTransaction: byId,
-  setTransactionSplits: byId,
-  deleteTransactionSkippingOccurrence: byId,
-  updateTransfer: byId,
-  deleteTransfer: byId,
   deleteLedger: (exec, args) => assertLedgerDeletable(exec, String(args.id)),
   changeLedgerBase: (exec, args) => assertLedgerRebaseable(exec, String(args.ledgerId)),
 };

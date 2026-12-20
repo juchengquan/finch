@@ -1216,7 +1216,6 @@
   },
   "txnDetail": {
     "notFound": "Transaction not found",
-    "lockedNote": "Made in finch on iPhone or Mac. Change it there.",
     "heroLabels": {
       "refundFrom": "Refund from",
       "received": "You received from",
@@ -1323,6 +1322,7 @@
       "interledgerHint": "This deletes the other ledger's entry too.",
       "interledgerOrphanHint": "This is one half of a transfer between ledgers.",
       "splitHint": "This deletes every payment in this purchase.",
+      "groupHint": "Only this card's entry is deleted. The other cards in this purchase stay.",
       "deletedToast": "Transaction deleted"
     }
   },
@@ -1753,10 +1753,8 @@
       "budget": "A budget with this name and cycle already exists."
     },
     "locked": {
-      "iosOnly": "This was created on iOS and can't be changed on the web yet.",
-      "ledgerDelete": "This ledger has transfers to or from another ledger that were made on iOS, so it can't be deleted on the web yet.",
-      "ledgerBase": "This ledger has entries created on iOS, so its base currency can't be changed on the web yet.",
-      "skipped": "{count, plural, one {# entry was} other {# entries were}} created on iOS and left unchanged: the web can't change them yet."
+      "ledgerDelete": "This ledger has transfers to or from another ledger, so it can't be deleted on the web yet.",
+      "ledgerBase": "This ledger has transfers to or from another ledger, so its base currency can't be changed on the web."
     },
     "ledgerRefused": {
       "needsNewerApp": "This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.",

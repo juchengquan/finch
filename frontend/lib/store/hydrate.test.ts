@@ -21,7 +21,7 @@ mock.module('@/lib/api-client', () => ({
   }),
 }));
 
-const { syncMutation, SYNC_FAILED_EVENT, LOCKED_SKIPPED_EVENT } = await import('./hydrate');
+const { syncMutation, SYNC_FAILED_EVENT } = await import('./hydrate');
 const { useFinanceStore } = await import('./index');
 
 function nextSyncFailure(): Promise<CustomEvent> {
@@ -56,22 +56,17 @@ test('an accepted mutation replaces the store with the server state and announce
   mutateImpl = async () => serverState;
   let announced = false;
   g.window!.addEventListener(SYNC_FAILED_EVENT, () => (announced = true));
-  g.window!.addEventListener(LOCKED_SKIPPED_EVENT, () => (announced = true));
   syncMutation('setBackupRetention', { retention: 30 });
   await new Promise((r) => setTimeout(r, 10));
   expect(useFinanceStore.getState().transactions).toEqual([]);
   expect(announced).toBe(false);
 });
 
-test('a bulk change that skipped rows created on iOS says how many', async () => {
+test('a legacy skippedLocked count is ignored (nothing is locked now)', async () => {
   const serverState = { transactions: [] };
   mutateImpl = async () => serverState;
   skippedLocked = 2;
-  const skipped = new Promise<CustomEvent>((resolve) => {
-    g.window!.addEventListener(LOCKED_SKIPPED_EVENT, (e) => resolve(e as CustomEvent), { once: true });
-  });
   syncMutation('bulkRecategorize', { ids: ['a', 'b', 'c'], categoryId: 'food' });
-  const e = await skipped;
-  expect(e.detail).toEqual({ action: 'bulkRecategorize', count: 2 });
+  await new Promise((r) => setTimeout(r, 10));
   expect(useFinanceStore.getState().transactions).toEqual([]);
 });

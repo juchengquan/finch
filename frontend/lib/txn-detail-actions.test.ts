@@ -1,12 +1,8 @@
-// Which actions a transaction's detail page offers (#918). A row made only on
-// iPhone or Mac (half of a transfer between ledgers, or one card of a split
-// purchase) offers no Split, Edit, Delete or "To refund": the server refuses all
-// four. It says where to change it instead. Every other row offers what it did.
+// Which actions a transaction's detail page offers (#918, #953). Every row is
+// editable and deletable now; a grouped purchase member is an ordinary entry,
+// and a cross-ledger half is changed as a pair but cannot be split.
 
 import { test, expect, describe } from 'bun:test';
-import { createTranslator } from 'use-intl';
-import en from '@/messages/en.json';
-import zhCN from '@/messages/zh-CN.json';
 import { freshDb } from './db/core/test-utils';
 import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
 import { postSimple } from './db/core/entries';
@@ -30,37 +26,35 @@ async function rowsByEntry(): Promise<Map<string, Tx>> {
   return new Map(transactions.map((tx) => [tx.entryId!, tx]));
 }
 
-const NOTHING_CHANGES: TxnDetailActions = {
-  split: false, refund: false, toRefund: false, edit: false, delete: false, lockedNote: true,
-};
-
-// A cross-ledger half is unlocked (#951): editable and deletable, but not
-// splittable (it is one transfer leg against an equity category, not a
-// purchase), and it is neither an expense to refund nor an income to reclassify.
+// A cross-ledger half: editable and deletable, but not splittable (it is one
+// transfer leg against an equity category, not a purchase), and it is neither
+// an expense to refund nor an income to reclassify.
 const INTERLEDGER: TxnDetailActions = {
-  split: false, refund: false, toRefund: false, edit: true, delete: true, lockedNote: false,
+  split: false, refund: false, toRefund: false, edit: true, delete: true,
 };
 
-describe('a row made on iPhone or Mac', () => {
-  test('half of a transfer between ledgers offers Edit and Delete, and no lock note', async () => {
+describe('a row iOS wrote', () => {
+  test('half of a transfer between ledgers offers Edit and Delete only', async () => {
     const rows = await rowsByEntry();
     for (const id of Object.values(IOS_ROWS.halves)) {
       expect(txnDetailActions(rows.get(id)!)).toEqual(INTERLEDGER);
     }
   });
 
-  test('a card of a split purchase still offers Refund (it adds a new row), and nothing else', async () => {
+  test('a card of a split purchase offers what any expense does', async () => {
     const rows = await rowsByEntry();
     for (const id of IOS_ROWS.grid) {
-      expect(txnDetailActions(rows.get(id)!)).toEqual({ ...NOTHING_CHANGES, refund: true });
+      expect(txnDetailActions(rows.get(id)!)).toEqual({
+        split: true, refund: true, toRefund: false, edit: true, delete: true,
+      });
     }
   });
 
-  test('a split purchase paid back in, which would offer "To refund", offers it no more', async () => {
+  test('a grouped income can still be reclassified as a refund', async () => {
     const rows = await rowsByEntry();
     const income = rows.get('e-income')!;
     expect(txnDetailActions(income).toRefund).toBe(true);
-    expect(txnDetailActions({ ...income, groupId: IOS_ROWS.group })).toEqual(NOTHING_CHANGES);
+    expect(txnDetailActions({ ...income, groupId: IOS_ROWS.group }).toRefund).toBe(true);
   });
 });
 
@@ -68,28 +62,21 @@ describe('every other row offers what it did', () => {
   test('an expense: Split, Refund, Edit, Delete', async () => {
     const rows = await rowsByEntry();
     expect(txnDetailActions(rows.get(IOS_ROWS.plain)!)).toEqual({
-      split: true, refund: true, toRefund: false, edit: true, delete: true, lockedNote: false,
+      split: true, refund: true, toRefund: false, edit: true, delete: true,
     });
   });
 
   test('an income: Split, To refund, Edit, Delete', async () => {
     const rows = await rowsByEntry();
     expect(txnDetailActions(rows.get('e-income')!)).toEqual({
-      split: true, refund: false, toRefund: true, edit: true, delete: true, lockedNote: false,
+      split: true, refund: false, toRefund: true, edit: true, delete: true,
     });
   });
 
   test('a pending expense: no Refund until it posts', async () => {
     const rows = await rowsByEntry();
     expect(txnDetailActions(rows.get('e-pending')!)).toEqual({
-      split: true, refund: false, toRefund: false, edit: true, delete: true, lockedNote: false,
+      split: true, refund: false, toRefund: false, edit: true, delete: true,
     });
   });
-});
-
-test('the line says where to change it, in both languages', () => {
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const say = (locale: string, messages: Record<string, unknown>) => createTranslator({ locale, messages, namespace: 'txnDetail' } as any)('lockedNote');
-  expect(say('en', en)).toBe('Made in finch on iPhone or Mac. Change it there.');
-  expect(say('zh-CN', zhCN)).toBe('这笔记录是在 iPhone 或 Mac 上的 finch 中创建的，请在那里修改。');
 });

@@ -1,13 +1,13 @@
 // Which actions a transaction's detail page offers (#918). Pure, so a test can
 // read the page's choice without rendering it.
 //
-// A locked row (isLockedTx: made only on iPhone or Mac) offers no Split, Edit,
-// Delete or "To refund": the server refuses each of them on it
-// (lib/db/core/locked-entries.ts). The page shows `txnDetail.lockedNote` in
-// their place. Refund stays: it adds a new row and leaves the locked one alone.
+// Every row is editable and deletable now (#953): a card of a split purchase is
+// an ordinary entry, and a cross-ledger half is changed as a pair (its Edit
+// opens the Transfers page; deleting it takes both halves). A cross-ledger half
+// is not splittable: it is one transfer leg against an equity category, not a
+// purchase.
 
 import type { Tx } from '@/lib/store';
-import { isLockedTx } from '@/lib/locked-tx';
 
 export interface TxnDetailActions {
   split: boolean;
@@ -17,25 +17,19 @@ export interface TxnDetailActions {
   toRefund: boolean;
   edit: boolean;
   delete: boolean;
-  /** Show the line saying the row is changed on iPhone or Mac. */
-  lockedNote: boolean;
 }
 
 export function txnDetailActions(tx: Tx): TxnDetailActions {
-  const locked = isLockedTx(tx);
   // Only confirmed, non-transfer expenses can be refunded.
   const refund = !tx.pending && !tx.transferGroupId && (tx.kind === 'expense' || (tx.kind == null && tx.amount < 0));
   // An income can be reclassified as a refund of a prior expense; transfers and
   // already-typed non-income rows can't.
   const toRefund = !tx.transferGroupId && (tx.kind === 'income' || (tx.kind == null && tx.amount > 0));
   return {
-    // A cross-ledger half is one transfer leg, not a purchase: there is
-    // nothing to split it into. It can be edited and deleted like any row.
-    split: !locked && tx.kind !== 'interledger',
+    split: tx.kind !== 'interledger',
     refund,
-    toRefund: toRefund && !locked,
-    edit: !locked,
-    delete: !locked,
-    lockedNote: locked,
+    toRefund,
+    edit: true,
+    delete: true,
   };
 }

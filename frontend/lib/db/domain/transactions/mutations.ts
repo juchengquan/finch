@@ -27,7 +27,7 @@ import {
   type LegInput,
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
-import { isEntryLocked, type MutationOutcome } from '../../core/locked-entries';
+import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
@@ -238,19 +238,11 @@ export const handlers = {
     const cats = new Set<string>();
     if (categoryId) cats.add(categoryId);
     let earliest = '';
-    // An entry id, not a count: a posting id and its entry id name the same row.
-    const skippedLocked = new Set<string>();
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
       if (!ref) continue;
       const { entryId } = ref;
-      // Created on iOS and not yet changeable here (core/locked-entries.ts):
-      // skip it and count it, so the batch still applies to the rest.
-      if (await isEntryLocked(exec, entryId)) {
-        skippedLocked.add(entryId);
-        continue;
-      }
 
       const [entry] = await exec('SELECT date, kind FROM entries WHERE id = ?', [entryId]);
       if (!entry) continue;
@@ -309,7 +301,7 @@ export const handlers = {
     if (cats.size > 0 && earliest) {
       await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [] }, earliest);
     }
-    return { skippedLocked: skippedLocked.size };
+    return;
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
     const id = str(args.id);
@@ -319,6 +311,9 @@ export const handlers = {
     for (const target of pair.length ? pair : [id]) {
       const before = await txTouches(exec, target);
       const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
+      // A grid member is an ordinary entry: deleting it takes only that entry
+      // (Decision 19); deleteEntry clears the group link if one member is left
+      // (Decision 20).
       await qDeleteTransactionRow(exec, target);
       if (before) {
         await invalidateRollover(

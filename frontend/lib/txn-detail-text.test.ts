@@ -115,28 +115,29 @@ describe('every other row reads as before', () => {
 
 });
 
-// A split purchase (one entry per card, tied by group_id) is made only on
-// iPhone or Mac, and the server refuses to change its category (#918), so its
-// category line is the category's name, not a picker.
+// A split purchase (one entry per card, tied by group_id) is editable on the
+// web now (#953), so a card reads like any ordinary row: its link label says it
+// is part of one purchase, and its category stays a picker (or, across several
+// categories, the page's "Split across N categories" line).
 describe('a row of a split purchase', () => {
-  test('says so under its name, and names its category as text', async () => {
+  test('says so under its name, and its category stays a picker', async () => {
     const texts = await textsByEntry('en', en);
-    expect(texts.get('g-a')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: 'Food' });
-    expect(texts.get('g-b')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: 'Transport' });
+    expect(texts.get('g-a')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: null });
+    expect(texts.get('g-b')).toEqual({ label: 'You spent at', sublabel: 'Part of one purchase', category: null });
   });
 
-  test('with no category says Uncategorized, in either language', async () => {
+  test('with no category its category stays a picker too', async () => {
     const t = translators('en', en);
     const { exec } = await freshDb();
     await stageIosRowsScenario(exec);
     const { transactions } = await projectState(exec);
     const card = { ...transactions.find((tx) => tx.entryId === 'g-a')!, category: null };
-    expect(txnDetailText(card, null, null, t.detail, t.link).category).toBe('Uncategorized');
+    expect(txnDetailText(card, null, null, t.detail, t.link).category).toBeNull();
     const zh = translators('zh-CN', zhCN);
-    expect(txnDetailText(card, null, null, zh.detail, zh.link).category).toBe(zhCN.txnDetail.rows.uncategorized);
+    expect(txnDetailText(card, null, null, zh.detail, zh.link).category).toBeNull();
   });
 
-  test('across several categories says how many, as an unlocked split row does', async () => {
+  test('across several categories leaves the split summary to the page, as an ordinary split row does', async () => {
     const { exec } = await freshDb();
     await stageIosRowsScenario(exec);
     await postEntry(exec, {
@@ -149,7 +150,6 @@ describe('a row of a split purchase', () => {
     const card = transactions.find((tx) => tx.entryId === 'g-c')!;
     expect(card.splits).toHaveLength(2);
     const t = translators('en', en);
-    expect(txnDetailText(card, null, categoryNamer(categories)(card), t.detail, t.link).category)
-      .toBe('Split across 2 categories');
+    expect(txnDetailText(card, null, categoryNamer(categories)(card), t.detail, t.link).category).toBeNull();
   });
 });

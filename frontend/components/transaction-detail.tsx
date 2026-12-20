@@ -637,9 +637,6 @@ export function TransactionDetail({
             <span className="text-[10px] font-medium">{t('actions.delete')}</span>
           </button>}
         </div>}
-        {actions.lockedNote && (
-          <p className="text-muted-foreground text-center text-[12px]">{t('lockedNote')}</p>
-        )}
       </div>
 
       {tx.currency && tx.currency !== base && tx.nativeAmount != null && (() => {
@@ -922,9 +919,12 @@ export function TransactionDetail({
                 ? ` ${t(interledgerPartner ? 'deleteDialog.interledgerHint' : 'deleteDialog.interledgerOrphanHint')}`
                 : tx.transferGroupId
                   ? ` ${t('deleteDialog.transferHint')}`
-                  : (tx.accountLegCount ?? 1) > 1
-                    ? ` ${t('deleteDialog.splitHint')}`
-                    : ''}
+                  : tx.groupId
+                    // A grid member is its own transaction: the siblings stay.
+                    ? ` ${t('deleteDialog.groupHint')}`
+                    : (tx.accountLegCount ?? 1) > 1
+                      ? ` ${t('deleteDialog.splitHint')}`
+                      : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

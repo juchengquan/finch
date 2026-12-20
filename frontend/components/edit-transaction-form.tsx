@@ -15,7 +15,6 @@ import { minorUnits } from '@/lib/currency';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
-import { isLockedTx } from '@/lib/locked-tx';
 import {
   Select,
   SelectContent,
@@ -69,7 +68,6 @@ export function EditTransactionForm({
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const { openMerchantPicker } = useMerchantPicker();
   const t = useTranslations('editTxnForm');
-  const tDetail = useTranslations('txnDetail');
 
   const tx = allTxns.find((tx2) => tx2.id === txId);
 
@@ -109,15 +107,6 @@ export function EditTransactionForm({
       <div className="text-muted-foreground py-20 text-center text-sm">{t('notFound')}</div>
     );
   }
-  // The detail page offers no Edit on a row made on iPhone or Mac (#918), and
-  // the server refuses the save; should the form open on one anyway, it says
-  // where to change it instead of offering a save that fails.
-  if (isLockedTx(tx)) {
-    return (
-      <div className="text-muted-foreground px-5 py-20 text-center text-sm">{tDetail('lockedNote')}</div>
-    );
-  }
-
   // Currency follows the selected account. An account's currency is fixed at
   // creation (see AccountPatch in lib/db/domain/accounts/types), so the form shows the new
   // account's currency the moment the user picks it.
