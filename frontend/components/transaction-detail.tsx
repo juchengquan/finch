@@ -551,6 +551,12 @@ export function TransactionDetail({
   // Delete or "To refund", and says where to change it (#918).
   const actions = txnDetailActions(tx);
   const anyAction = actions.split || actions.refund || actions.toRefund || actions.edit || actions.delete;
+  // The delete of a cross-ledger half takes the partner entry too, but only
+  // when there still is one: an orphan half is deleted alone.
+  const interledgerPartner = tx.kind === 'interledger' && tx.interledgerLinkId
+    ? allTxns.find((t) =>
+        t.interledgerLinkId === tx.interledgerLinkId && (t.entryId ?? t.id) !== (tx.entryId ?? tx.id))
+    : undefined;
 
   // A row that is itself a refund links back to its original via refundedTransactionId.
   const isRefund = tx.kind === 'refund';
@@ -913,7 +919,7 @@ export function TransactionDetail({
             <DialogDescription>
               {t('deleteDialog.description', { merchant: tx.merchant, amount: fmt(Math.abs(tx.amount)) })}
               {tx.kind === 'interledger'
-                ? ` ${t('deleteDialog.interledgerHint')}`
+                ? ` ${t(interledgerPartner ? 'deleteDialog.interledgerHint' : 'deleteDialog.interledgerOrphanHint')}`
                 : tx.transferGroupId
                   ? ` ${t('deleteDialog.transferHint')}`
                   : (tx.accountLegCount ?? 1) > 1

@@ -1321,6 +1321,7 @@
       "description": "{merchant} · {amount} will be permanently removed. This can't be undone.",
       "transferHint": "This deletes both sides of the transfer.",
       "interledgerHint": "This deletes the other ledger's entry too.",
+      "interledgerOrphanHint": "This is one half of a transfer between ledgers.",
       "splitHint": "This deletes every payment in this purchase.",
       "deletedToast": "Transaction deleted"
     }

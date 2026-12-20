@@ -197,6 +197,19 @@ describe('update', () => {
     expect(await auditLedger(exec)).toEqual([]);
   });
 
+  test('a runtime null time/note/date is treated as absent, never stored as "null"', async () => {
+    const { exec } = await seededDb();
+    await createPair(exec, { time: '10:00', note: 'kept' });
+    const before = await halves(exec);
+    await applyMutation(exec, 'updateInterledgerTransfer', {
+      id: before[0].id,
+      patch: { time: null, note: null, date: null },
+    });
+    const after = await halves(exec);
+    expect(after.map((r) => [r.date, r.time, r.notes])).toEqual(before.map((r) => [r.date, r.time, r.notes]));
+    expect(after.every((r) => r.time === '10:00' && r.notes === 'kept')).toBe(true);
+  });
+
   test('refuses an id that is not half of a cross-ledger transfer', async () => {
     const { exec } = await seededDb();
     await expect(

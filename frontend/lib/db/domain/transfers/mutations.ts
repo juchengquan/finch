@@ -265,10 +265,11 @@ export const handlers = {
           { categoryId: category, amountBase: -conv.amountBase },
         ];
       }
-      if (patch.date !== undefined) ep.date = str(patch.date);
-      // Absent means no change, as in the native sheet (nil).
-      if (patch.time !== undefined) ep.time = str(patch.time);
-      if (patch.note !== undefined) ep.notes = str(patch.note);
+      // Absent (or a runtime null) means no change, as in the native sheet
+      // (nil). `str` would turn null into the literal "null".
+      if (patch.date != null) ep.date = str(patch.date);
+      if (patch.time != null) ep.time = str(patch.time);
+      if (patch.note != null) ep.notes = str(patch.note);
       await rebuildEntry(exec, half.entryId, ep);
     }
   },

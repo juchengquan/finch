@@ -1322,6 +1322,7 @@
       "description": "{merchant} · {amount} 将被永久删除。此操作不可撤销。",
       "transferHint": "转账的两条记录将一并删除。",
       "interledgerHint": "另一个账本中的对应分录也会一并删除。",
+      "interledgerOrphanHint": "这是跨账本转账的一侧。",
       "splitHint": "该笔交易的所有付款方式将一并删除。",
       "deletedToast": "交易已删除"
     }
