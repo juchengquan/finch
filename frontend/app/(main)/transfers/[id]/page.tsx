@@ -74,21 +74,26 @@ export default function TransferDetailPage() {
   const both = [half, partner].filter((tx): tx is Tx => tx != null);
   const outTx = both.find((tx) => signedNative(tx) < 0);
   const inTx = both.find((tx) => signedNative(tx) > 0);
+  // Partner already gone (an older file whose ledger delete took it): show the
+  // half alone, never a made-up 0 on the other side.
+  const isOrphan = isInter && !partner;
   const accountName = (accountId?: string) =>
     accountId ? accountRows.find((a) => a.id === accountId)?.name ?? '—' : '—';
   const ledgerName = (ledgerId?: string) =>
     ledgerId ? ledgerRows.find((l) => l.id === ledgerId)?.name ?? ledgerId : '—';
   const currencyOf = (tx?: Tx) =>
     tx?.currency ?? (tx ? accountRows.find((a) => a.id === tx.account)?.currency : undefined) ?? 'USD';
+  const halfCurrency = currencyOf(half);
+  const halfAmount = Math.abs(signedNative(half));
 
-  const fromAmount = isInter ? Math.abs(signedNative(outTx)) : tf.amount; // native, sent
-  const toAmount = isInter ? Math.abs(signedNative(inTx)) : tf.toAmount; // native, received
-  const fromCurrency = isInter ? currencyOf(outTx) : tf.fromCurrency;
-  const toCurrency = isInter ? currencyOf(inTx) : tf.toCurrency;
-  const fromName = isInter ? accountName(outTx?.account) : tf.fromName;
-  const toName = isInter ? accountName(inTx?.account) : tf.toName;
-  const fromLedger = isInter ? ledgerName(outTx?.ledgerId) : active.name;
-  const toLedger = isInter ? ledgerName(inTx?.ledgerId) : active.name;
+  const fromAmount = isInter ? (isOrphan ? halfAmount : Math.abs(signedNative(outTx))) : tf.amount; // native, sent
+  const toAmount = isInter ? (isOrphan ? halfAmount : Math.abs(signedNative(inTx))) : tf.toAmount; // native, received
+  const fromCurrency = isInter ? (isOrphan ? halfCurrency : currencyOf(outTx)) : tf.fromCurrency;
+  const toCurrency = isInter ? (isOrphan ? halfCurrency : currencyOf(inTx)) : tf.toCurrency;
+  const fromName = isInter ? (isOrphan ? accountName(half?.account) : accountName(outTx?.account)) : tf.fromName;
+  const toName = isInter ? (isOrphan ? accountName(half?.account) : accountName(inTx?.account)) : tf.toName;
+  const fromLedger = isInter ? (isOrphan ? ledgerName(half?.ledgerId) : ledgerName(outTx?.ledgerId)) : active.name;
+  const toLedger = isInter ? (isOrphan ? ledgerName(half?.ledgerId) : ledgerName(inTx?.ledgerId)) : active.name;
   const crossCurrency = fromCurrency !== toCurrency;
   // The locked rate is implied by the two amounts (same-currency ⇒ 1).
   const rate = crossCurrency && fromAmount ? Math.round((toAmount / fromAmount) * 1e6) / 1e6 : 1;
@@ -110,8 +115,10 @@ export default function TransferDetailPage() {
       fromAmount: fromValue,
       toAmount: toValue,
       date: editing.date,
-      time: editing.time || null,
-      note: editing.note.trim() || null,
+      // Absent, not null: the native sheet treats nil as "no change", so an
+      // empty field leaves the stored value alone.
+      time: editing.time || undefined,
+      note: editing.note.trim() || undefined,
     });
     toast.success(tTransfer('editDialog.updatedToast'));
     setEditing(null);
@@ -119,7 +126,8 @@ export default function TransferDetailPage() {
 
   const actions = isInter ? (
     <RowActions
-      onEdit={() => setEditing({
+      // An orphan has no pair to edit; the server would refuse it.
+      onEdit={isOrphan ? undefined : () => setEditing({
         fromAmount: String(fromAmount),
         toAmount: String(toAmount),
         date: tf.date,
@@ -132,7 +140,9 @@ export default function TransferDetailPage() {
         router.push('/transfers');
       }}
       confirmTitle={tTransfer('row.deleteTitle')}
-      confirmDescription={tTransfer('row.deleteDescription', { from: fromName ?? '—', to: toName ?? '—' })}
+      confirmDescription={isOrphan
+        ? tTransfer('row.deleteOrphanDescription', { account: fromName ?? '—' })
+        : tTransfer('row.deleteDescription', { from: fromName ?? '—', to: toName ?? '—' })}
     />
   ) : undefined;
 
@@ -151,9 +161,11 @@ export default function TransferDetailPage() {
           <div className="mt-1 font-serif text-[52px] tracking-[-1.8px] leading-none">
             {native(fromAmount, fromCurrency)}
           </div>
-          <div className="mt-1.5 font-serif text-[18px] italic text-secondary-foreground">
-            {t('received', { amount: native(toAmount, toCurrency) })}
-          </div>
+          {!isOrphan && (
+            <div className="mt-1.5 font-serif text-[18px] italic text-secondary-foreground">
+              {t('received', { amount: native(toAmount, toCurrency) })}
+            </div>
+          )}
           <div className="mt-3.5 inline-flex items-center gap-2 rounded-[14px] bg-secondary px-3 py-1.5 font-mono text-[10px] tracking-[0.6px] text-secondary-foreground">
             <Check size={12} className="text-success" strokeWidth={2} />
             {crossCurrency ? t('rateLocked', { rate, when: whenStr }) : t('posted', { when: whenStr })}
@@ -163,26 +175,49 @@ export default function TransferDetailPage() {
         <div className="mb-3 hidden justify-end md:flex">{actions}</div>
 
         <div className="mb-3 rounded-[14px] border border-border bg-card">
-          <div className="flex items-center gap-3 border-b border-dashed border-border p-4">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-destructive/10 text-destructive">
-              <ArrowU size={16} strokeWidth={2} />
+          {isOrphan ? (
+            <div className="flex items-center gap-3 p-4">
+              <div className={cn(
+                'flex h-8 w-8 items-center justify-center rounded-[16px]',
+                signedNative(half) < 0 ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
+              )}>
+                {signedNative(half) < 0 ? <ArrowU size={16} strokeWidth={2} /> : <ArrowD size={16} strokeWidth={2} />}
+              </div>
+              <div className="flex-1">
+                <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('halfLine', { ledger: fromLedger.toUpperCase() })}</div>
+                <div className="mt-0.5 text-sm font-medium">{fromName ?? '—'}</div>
+              </div>
+              <div className={cn(
+                'font-sans text-base font-medium tabular-nums',
+                signedNative(half) < 0 ? 'text-destructive' : 'text-success',
+              )}>
+                {native(signedNative(half), halfCurrency, { signed: true })}
+              </div>
             </div>
-            <div className="flex-1">
-              <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('fromLine', { ledger: fromLedger.toUpperCase() })}</div>
-              <div className="mt-0.5 text-sm font-medium">{fromName ?? '—'}</div>
-            </div>
-            <div className="font-sans text-base font-medium tabular-nums text-destructive">{native(-fromAmount, fromCurrency)}</div>
-          </div>
-          <div className="flex items-center gap-3 p-4">
-            <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-success/10 text-success">
-              <ArrowD size={16} strokeWidth={2} />
-            </div>
-            <div className="flex-1">
-              <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('toLine', { ledger: toLedger.toUpperCase() })}</div>
-              <div className="mt-0.5 text-sm font-medium">{toName ?? '—'}</div>
-            </div>
-            <div className="font-sans text-base font-medium tabular-nums text-success">{native(toAmount, toCurrency, { signed: true })}</div>
-          </div>
+          ) : (
+            <>
+              <div className="flex items-center gap-3 border-b border-dashed border-border p-4">
+                <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-destructive/10 text-destructive">
+                  <ArrowU size={16} strokeWidth={2} />
+                </div>
+                <div className="flex-1">
+                  <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('fromLine', { ledger: fromLedger.toUpperCase() })}</div>
+                  <div className="mt-0.5 text-sm font-medium">{fromName ?? '—'}</div>
+                </div>
+                <div className="font-sans text-base font-medium tabular-nums text-destructive">{native(-fromAmount, fromCurrency)}</div>
+              </div>
+              <div className="flex items-center gap-3 p-4">
+                <div className="flex h-8 w-8 items-center justify-center rounded-[16px] bg-success/10 text-success">
+                  <ArrowD size={16} strokeWidth={2} />
+                </div>
+                <div className="flex-1">
+                  <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('toLine', { ledger: toLedger.toUpperCase() })}</div>
+                  <div className="mt-0.5 text-sm font-medium">{toName ?? '—'}</div>
+                </div>
+                <div className="font-sans text-base font-medium tabular-nums text-success">{native(toAmount, toCurrency, { signed: true })}</div>
+              </div>
+            </>
+          )}
         </div>
 
         <div className="rounded-[14px] border border-border bg-card px-4 py-1">

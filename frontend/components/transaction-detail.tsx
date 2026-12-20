@@ -1,6 +1,7 @@
 'use client';
 
 import { useMemo, useState } from 'react';
+import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
@@ -503,6 +504,7 @@ export function TransactionDetail({
   const [refundOpen, setRefundOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
   const { openEditTransaction } = useEditTransaction();
+  const router = useRouter();
   const rowLinkLabel = useRowLinkLabel();
 
   // Category options come from the projected store, scoped to this tx's ledger.
@@ -609,7 +611,11 @@ export function TransactionDetail({
           )}
           {actions.edit && <button
             type="button"
-            onClick={() => openEditTransaction(tx.id)}
+            // A cross-ledger half is edited as a pair, on the Transfers page:
+            // the generic form would rewrite one book only (#951).
+            onClick={() => (tx.kind === 'interledger'
+              ? router.push(`/transfers/${tx.entryId ?? tx.id}`)
+              : openEditTransaction(tx.id))}
             className="border-border text-foreground hover:border-primary flex h-[60px] flex-1 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border transition-colors"
             aria-label={t('actions.editAria')}
           >
@@ -906,11 +912,13 @@ export function TransactionDetail({
             <DialogTitle>{t('deleteDialog.title')}</DialogTitle>
             <DialogDescription>
               {t('deleteDialog.description', { merchant: tx.merchant, amount: fmt(Math.abs(tx.amount)) })}
-              {tx.transferGroupId
-                ? ` ${t('deleteDialog.transferHint')}`
-                : (tx.accountLegCount ?? 1) > 1
-                  ? ` ${t('deleteDialog.splitHint')}`
-                  : ''}
+              {tx.kind === 'interledger'
+                ? ` ${t('deleteDialog.interledgerHint')}`
+                : tx.transferGroupId
+                  ? ` ${t('deleteDialog.transferHint')}`
+                  : (tx.accountLegCount ?? 1) > 1
+                    ? ` ${t('deleteDialog.splitHint')}`
+                    : ''}
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>

@@ -43,7 +43,7 @@ export const transferActions = (set: SetState, get: GetState) => ({
 
   updateInterledgerTransfer: (
     id: string,
-    patch: { fromAmount?: number; toAmount?: number; date?: string; time?: string | null; note?: string | null },
+    patch: { fromAmount?: number; toAmount?: number; date?: string; time?: string; note?: string },
   ): void => {
     syncMutation('updateInterledgerTransfer', { id, patch });
   },

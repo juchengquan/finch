@@ -62,6 +62,8 @@ export interface InterledgerTransferPatch {
    *  `fromAmount` changes: follows the transfer's existing implied rate. */
   toAmount?: number;
   date?: string;
-  time?: string | null;
-  note?: string | null;
+  /** Absent leaves it as it is (the native sheet sends nil for no change). */
+  time?: string;
+  /** Absent leaves it as it is. */
+  note?: string;
 }

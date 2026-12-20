@@ -266,8 +266,9 @@ export const handlers = {
         ];
       }
       if (patch.date !== undefined) ep.date = str(patch.date);
-      if (patch.time !== undefined) ep.time = patch.time == null ? null : str(patch.time);
-      if (patch.note !== undefined) ep.notes = patch.note == null ? null : str(patch.note);
+      // Absent means no change, as in the native sheet (nil).
+      if (patch.time !== undefined) ep.time = str(patch.time);
+      if (patch.note !== undefined) ep.notes = str(patch.note);
       await rebuildEntry(exec, half.entryId, ep);
     }
   },

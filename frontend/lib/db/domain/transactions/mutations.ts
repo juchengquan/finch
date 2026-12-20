@@ -36,6 +36,23 @@ type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void
 
 const str = (v: unknown) => String(v);
 
+/** A cross-ledger half is one side of a pair: a generic edit of it would
+ *  rewrite one book and leave the other saying something else (each half
+ *  balances alone, so the audit would not even catch it). The pair has its own
+ *  action, which changes both halves together (#951). */
+async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
+  const ref = await resolveEntryRef(exec, id);
+  if (!ref) return;
+  const [row] = await exec('SELECT kind FROM entries WHERE id = ?', [ref.entryId]);
+  if (row && String(row.kind) === 'interledger') {
+    throw new I18nError(
+      'error.interledger.editAsPair',
+      {},
+      'This is one half of a transfer between ledgers. Edit it from the Transfers page.',
+    );
+  }
+}
+
 export const handlers = {
   addTransaction: async (exec, args: Args['addTransaction']) => {
     const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
@@ -82,6 +99,7 @@ export const handlers = {
   },
   updateTransaction: async (exec, args: Args['updateTransaction']) => {
     const id = str(args.id);
+    await refuseInterledgerEdit(exec, id);
     const before = await txTouches(exec, id);
     // Wrapped like the add path: editing an entry into an exact duplicate of
     // another trips the UNIQUE dedup index, and that should read as "this looks
@@ -365,6 +383,10 @@ export const handlers = {
   },
   setTransactionSplits: async (exec, args: Args['setTransactionSplits']) => {
     const txId = str(args.id);
+    // The split rebuild would point plain category legs at the interledger
+    // equity category, a shape the audit rejects (and the native import gate
+    // then refuses the user's own backup).
+    await refuseInterledgerEdit(exec, txId);
     const rawSplits = Array.isArray(args.splits) ? (args.splits as unknown[]) : [];
     type SplitInput = { categoryId: string | null; amount: number; description: string | null };
     const splits: SplitInput[] = rawSplits.map((s) => {

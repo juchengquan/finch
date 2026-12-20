@@ -225,6 +225,28 @@ describe('delete', () => {
   });
 });
 
+describe('the generic editors refuse a half', () => {
+  test('updateTransaction points at the pair action and changes nothing', async () => {
+    const { exec } = await seededDb();
+    await createPair(exec);
+    const before = await halves(exec);
+    const out = accountLegs(before).find((r) => r.amount < 0)!;
+    await expect(
+      applyMutation(exec, 'updateTransaction', { id: out.pid, patch: { note: 'one side only' } }),
+    ).rejects.toMatchObject({ code: 'error.interledger.editAsPair' });
+    expect(await halves(exec)).toEqual(before);
+  });
+
+  test('setTransactionSplits refuses too', async () => {
+    const { exec } = await seededDb();
+    await createPair(exec);
+    const out = accountLegs(await halves(exec)).find((r) => r.amount < 0)!;
+    await expect(
+      applyMutation(exec, 'setTransactionSplits', { id: out.pid, splits: [] }),
+    ).rejects.toMatchObject({ code: 'error.interledger.editAsPair' });
+  });
+});
+
 describe('the lock', () => {
   test('no longer holds a cross-ledger half, still holds a split purchase', async () => {
     const { exec } = await seededDb();
@@ -253,7 +275,10 @@ describe('the lock', () => {
   });
 });
 
-test('a .finch pack of a web-created pair reopens and audits clean', async () => {
+// A web round-trip only: the pair survives export and reopen and still audits.
+// Native acceptance (FinchCore's import gate) is finch-ios's check, on the same
+// shared contract.
+test('a .finch pack of a web-created pair reopens in the web engine and audits clean', async () => {
   const dir = await mkdtemp(path.join(os.tmpdir(), 'finch-il-'));
   const file = path.join(dir, 'live.sqlite3');
   const snapshot = path.join(dir, 'snapshot.sqlite3');

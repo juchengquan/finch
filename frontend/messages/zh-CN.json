@@ -288,6 +288,7 @@
       "deletedToast": "转账已删除",
       "deleteTitle": "删除此转账?",
       "deleteDescription": "将删除两侧({from} → {to})并恢复账户余额。",
+      "deleteOrphanDescription": "将删除 {account} 中的这条分录。它的另一侧已不存在。",
       "betweenLedgers": "跨账本"
     },
     "newDialog": {
@@ -317,6 +318,7 @@
       "posted": "已入账 · {when}",
       "fromLine": "从 · {ledger} 账本",
       "toLine": "到 · {ledger} 账本",
+      "halfLine": "分录 · {ledger} 账本",
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1(同币种)",
       "amountBaseLocked": "{amount}(已锁定)",
@@ -1319,6 +1321,7 @@
       "title": "删除该交易?",
       "description": "{merchant} · {amount} 将被永久删除。此操作不可撤销。",
       "transferHint": "转账的两条记录将一并删除。",
+      "interledgerHint": "另一个账本中的对应分录也会一并删除。",
       "splitHint": "该笔交易的所有付款方式将一并删除。",
       "deletedToast": "交易已删除"
     }
@@ -1683,7 +1686,8 @@
       "template": "未找到模板",
       "rule": "未找到规则",
       "parentCategory": "父类别不存在",
-      "category": "类别不存在"
+      "category": "类别不存在",
+      "transaction": "未找到交易"
     },
     "category": {
       "depthCap": "类别最多嵌套三层",
@@ -1696,6 +1700,10 @@
       "sameAccount": "请选择两个不同的账户",
       "receivedGt0": "收到金额必须大于 0",
       "sameCurrencyMismatch": "同币种转账金额必须相等"
+    },
+    "interledger": {
+      "sameLedger": "两个账户在同一个账本中 — 请使用普通转账",
+      "editAsPair": "这是跨账本转账的一侧,请在转账页面修改整笔转账。"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
