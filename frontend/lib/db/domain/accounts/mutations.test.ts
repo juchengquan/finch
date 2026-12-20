@@ -1,7 +1,15 @@
 import { test, expect } from 'bun:test';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited } from '@/lib/db/core/test-utils';
 import { handlers as accountsHandlers } from './mutations';
+import { auditLedger, ensureSystemCategories } from '@/lib/db/core/entries';
+import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
+import { openDb, execFor } from '@/lib/db/core/driver';
+import { SCHEMA_VERSION } from '@/lib/db/core/schema';
+import { I18nError } from '@/lib/i18n-error';
 import {
   listAccounts, netWorth, updateAccount, createAccount,
   archiveAccount, listArchivedAccounts, unarchiveAccount,
@@ -15,7 +23,7 @@ test('accounts/mutations owns only accounts-only actions — no accountGroup dup
   // shadowed by) the canonical version. Keeping the surfaces disjoint
   // guarantees the 3 actions resolve to accountGroups/ and nowhere else.
   expect(Object.keys(accountsHandlers).sort()).toEqual(
-    ['archiveAccount', 'createAccount', 'deleteAccount', 'unarchiveAccount', 'updateAccount'].sort(),
+    ['archiveAccount', 'createAccount', 'deleteAccount', 'setOpeningBalance', 'unarchiveAccount', 'updateAccount'].sort(),
   );
 });
 
@@ -151,4 +159,154 @@ test('unarchiveAccount: nonexistent id is a silent no-op (no throw, no rows chan
   // Seeded DB carries a known set of accounts; we only assert the count is
   // unchanged by the no-op call (no spurious insert or delete).
   expect(Number(r.n)).toBeGreaterThan(0);
+});
+
+// --- setOpeningBalance (native parity: FinchCore Accounts.setOpening) ------
+
+test('setOpeningBalance: creates an opening entry when the account never had one', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-new', ledgerId: 'personal', name: 'No opening', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 0, color: null,
+  });
+  // A known-old stamp so the updated_at assertion can't pass by accident.
+  await exec("UPDATE accounts SET updated_at = '2000-01-01 00:00:00' WHERE id = 'ob-new'");
+
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-new', amount: 125.5 });
+
+  const [entry] = await exec("SELECT kind, date FROM entries WHERE id = 'open-ob-new'");
+  expect(String(entry.kind)).toBe('opening');
+  // No date given and none existed: today, like createAccount would have stamped.
+  expect(String(entry.date)).toBe(new Date().toISOString().slice(0, 10));
+
+  const acct = (await listAccounts(exec, 'personal')).find((a) => a.id === 'ob-new')!;
+  expect(acct.balance).toBeCloseTo(125.5, 2);
+  expect(acct.openingBalance).toBeCloseTo(125.5, 2);
+
+  const [row] = await exec("SELECT updated_at FROM accounts WHERE id = 'ob-new'");
+  expect(String(row.updated_at)).not.toBe('2000-01-01 00:00:00');
+});
+
+test('setOpeningBalance: changes the amount, keeps the entry date, and the balance follows', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-date', ledgerId: 'personal', name: 'Dated opening', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 1000, openingDate: '2026-01-02', color: null,
+  });
+
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-date', amount: 250 });
+
+  const [entry] = await exec("SELECT date FROM entries WHERE id = 'open-ob-date'");
+  expect(String(entry.date)).toBe('2026-01-02');
+  const acct = (await listAccounts(exec, 'personal')).find((a) => a.id === 'ob-date')!;
+  expect(acct.balance).toBeCloseTo(250, 2);
+  expect(acct.openingBalance).toBeCloseTo(250, 2);
+});
+
+test('setOpeningBalance: an explicit date wins over the entry date', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-explicit', ledgerId: 'personal', name: 'Explicit date', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 1000, openingDate: '2026-01-02', color: null,
+  });
+
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-explicit', amount: 300, date: '2026-03-04' });
+
+  const [entry] = await exec("SELECT date FROM entries WHERE id = 'open-ob-explicit'");
+  expect(String(entry.date)).toBe('2026-03-04');
+});
+
+test('setOpeningBalance: 0 removes the opening entry and its balance', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-zero', ledgerId: 'personal', name: 'Removable opening', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 1000, openingDate: '2026-01-02', color: null,
+  });
+
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-zero', amount: 0 });
+
+  const entries = await exec("SELECT id FROM entries WHERE id = 'open-ob-zero'");
+  expect(entries).toHaveLength(0);
+  const acct = (await listAccounts(exec, 'personal')).find((a) => a.id === 'ob-zero')!;
+  expect(acct.balance).toBeCloseTo(0, 2);
+  expect(acct.openingBalance).toBeCloseTo(0, 2);
+});
+
+test('setOpeningBalance: a rounded-to-zero amount also removes the entry (JPY)', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-jpy', ledgerId: 'personal', name: 'Yen opening', type: 'cash',
+    currency: 'JPY', groupId: null, openingBalance: 1000, openingDate: '2026-01-02', color: null,
+  });
+
+  // JPY has no minor unit: 0.4 rounds to 0, so nothing is re-posted.
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-jpy', amount: 0.4 });
+
+  expect(await exec("SELECT id FROM entries WHERE id = 'open-ob-jpy'")).toHaveLength(0);
+});
+
+test('setOpeningBalance: posts a balanced entry against the opening category and audits clean', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-audit', ledgerId: 'personal', name: 'Audit opening', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 1000, openingDate: '2026-01-02', color: null,
+  });
+
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-audit', amount: 250 });
+
+  const sys = await ensureSystemCategories(exec, 'personal');
+  const postings = await exec(
+    "SELECT category_id, amount_base FROM postings WHERE entry_id = 'open-ob-audit'",
+  );
+  expect(postings.some((p) => String(p.category_id) === sys.opening)).toBe(true);
+  const sum = postings.reduce((s, p) => s + Number(p.amount_base), 0);
+  expect(sum).toBeCloseTo(0, 6);
+  expect(await auditLedger(exec)).toEqual([]);
+});
+
+test('setOpeningBalance: an unknown account is refused', async () => {
+  const exec = await seededAndAudited();
+  const err = await applyMutation(exec, 'setOpeningBalance', { id: 'nope', amount: 1 })
+    .then(() => null, (e) => e);
+  expect(err).toBeInstanceOf(I18nError);
+  expect((err as I18nError).code).toBe('error.notFound.account');
+});
+
+test('setOpeningBalance: the ledger reopens from a .finch pack and audits clean', async () => {
+  const exec = await seededAndAudited();
+  await createAccount(exec, {
+    id: 'ob-pack', ledgerId: 'personal', name: 'Packed opening', type: 'cash',
+    currency: 'USD', groupId: null, openingBalance: 100, openingDate: '2026-01-02', color: null,
+  });
+  await applyMutation(exec, 'setOpeningBalance', { id: 'ob-pack', amount: 42.5 });
+
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'finch-opening-pack-'));
+  try {
+    const snapshot = path.join(dir, 'snapshot.sqlite3');
+    await exec(`VACUUM INTO '${snapshot.replace(/'/g, "''")}'`);
+    const dbBytes = new Uint8Array(await readFile(snapshot));
+    const { bytes } = await buildPack({
+      dbBytes,
+      attachmentFiles: [],
+      meta: {
+        appVersion: 'test',
+        schemaVersion: SCHEMA_VERSION,
+        exportedAt: new Date().toISOString(),
+        rowCounts: {},
+      },
+    });
+    const parsed = await parsePack(bytes);
+    const extracted = await extractPack(parsed, path.join(dir, 'staged'));
+    const driver = await openDb(extracted.dbPath);
+    try {
+      const reopened = execFor(driver);
+      expect(await auditLedger(reopened)).toEqual([]);
+      const [acct] = await reopened('SELECT current_balance FROM accounts WHERE id = ?', ['ob-pack']);
+      expect(Number(acct.current_balance)).toBeCloseTo(42.5, 2);
+    } finally {
+      driver.close();
+    }
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 });

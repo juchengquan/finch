@@ -44,6 +44,12 @@ export const accountActions = (set: SetState, get: GetState) => ({
     syncMutation('updateAccount', { id, patch });
   },
 
+  /** Rewrites the account's `open-<id>` entry. `date` omitted keeps the
+   *  entry's existing date (today when it never had one). */
+  setOpeningBalance: (id: string, amount: number, date?: string): void => {
+    syncMutation('setOpeningBalance', { id, amount, ...(date ? { date } : {}) });
+  },
+
   archiveAccount: (id: string): void => {
     set((s) => ({ accounts: s.accounts.filter((a) => a.id !== id) }));
     syncMutation('archiveAccount', { id });

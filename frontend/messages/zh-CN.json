@@ -801,6 +801,7 @@
       "fxLoss": "汇兑损失 {amount}",
       "holdingsLine": "+ 持仓 {holdings} · 合计 {total}",
       "adjustBalance": "调整余额",
+      "openingBalance": "期初余额",
       "reconcile": "对账",
       "details": {
         "type": "类型",
@@ -843,6 +844,16 @@
         "targetError": "请输入目标余额",
         "alreadyAtToast": "已经等于该值 —— 无需调整",
         "adjustedToast": "余额已调整"
+      },
+      "openingDialog": {
+        "title": "{name} 的期初余额",
+        "description": "这是该账户历史记录的起点金额。保存会重写期初分录,余额也随之变化。设为 0 可删除期初分录。",
+        "amount": "金额({currency})",
+        "dateOptional": "截至日期(可选)",
+        "dateHint": "留空则保留期初分录现有的日期(没有分录时使用今天)。",
+        "amountError": "请输入期初金额",
+        "savedToast": "期初余额已更新",
+        "removedToast": "期初余额已删除"
       },
       "reconcileCard": {
         "title": "对账单核对",

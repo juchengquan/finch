@@ -800,6 +800,7 @@
       "fxLoss": "FX loss {amount}",
       "holdingsLine": "+ {holdings} in holdings · total {total}",
       "adjustBalance": "Adjust balance",
+      "openingBalance": "Opening balance",
       "reconcile": "Reconcile",
       "details": {
         "type": "Type",
@@ -842,6 +843,16 @@
         "targetError": "Enter a target balance",
         "alreadyAtToast": "Already at this balance — nothing to adjust",
         "adjustedToast": "Balance adjusted"
+      },
+      "openingDialog": {
+        "title": "Opening balance for {name}",
+        "description": "The starting figure this account's history is built on. Saving rewrites the opening entry, so the balance moves with it. Set it to 0 to remove the opening entry.",
+        "amount": "Amount ({currency})",
+        "dateOptional": "As of (optional)",
+        "dateHint": "Leave empty to keep the opening entry's current date (today when there is none).",
+        "amountError": "Enter an opening amount",
+        "savedToast": "Opening balance updated",
+        "removedToast": "Opening balance removed"
       },
       "reconcileCard": {
         "title": "Reconcile to statement",

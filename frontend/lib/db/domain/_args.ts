@@ -76,9 +76,10 @@ export type Args = {
   mergeCounterparty: { sourceId: string; targetId: string };
   mergeCounterparties: { sourceIds: string[]; targetId: string };
 
-  // --- accounts (5) ---
+  // --- accounts (6) ---
   createAccount: NewAccount;
   updateAccount: { id: string; patch: AccountPatch };
+  setOpeningBalance: { id: string; amount: number; date?: string };
   archiveAccount: { id: string };
   unarchiveAccount: { id: string };
   deleteAccount: { id: string };

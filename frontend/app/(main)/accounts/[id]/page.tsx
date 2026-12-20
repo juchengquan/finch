@@ -71,6 +71,7 @@ export default function AccountDetailPage() {
   const updateAccount = useFinanceStore((s) => s.updateAccount);
   const archiveAccount = useFinanceStore((s) => s.archiveAccount);
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
+  const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
   // Half of a transfer between ledgers, or part of a split purchase (#905, #908).
@@ -114,6 +115,9 @@ export default function AccountDetailPage() {
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
+  const [openingOpen, setOpeningOpen] = useState(false);
+  const [openingAmount, setOpeningAmount] = useState('');
+  const [openingDate, setOpeningDate] = useState('');
   const [draft, setDraft] = useState({ name: '', type: 'savings' });
   // Reconcile-to-statement session state. Only one account-detail page is in
   // reconcile mode at a time; entering mode swaps the truncated transaction
@@ -157,6 +161,24 @@ export default function AccountDetailPage() {
     setAdjustTarget(String(balance));
     setAdjustNote('');
     setAdjustOpen(true);
+  };
+
+  const openOpening = () => {
+    // The opening entry's amount, not the whole balance (which includes every
+    // transaction). Blank when the account has no opening entry.
+    setOpeningAmount(row?.openingBalance ? String(row.openingBalance) : '');
+    setOpeningDate('');
+    setOpeningOpen(true);
+  };
+
+  const submitOpening = () => {
+    const amount = Number.parseFloat(openingAmount);
+    if (!Number.isFinite(amount)) return void toast.error(t('openingDialog.amountError'));
+    setOpeningBalance(accountId, amount, openingDate || undefined);
+    toast.success(amount === 0 ? t('openingDialog.removedToast') : t('openingDialog.savedToast'), {
+      description: `${name} · ${native(amount, currency)}`,
+    });
+    setOpeningOpen(false);
   };
 
   // Reconcile session handlers — entering/exiting and finalising.
@@ -353,6 +375,9 @@ export default function AccountDetailPage() {
           <div className="flex gap-2">
             <Button variant="outline" size="sm" onClick={openAdjust}>
               <Edit size={13} />{t('adjustBalance')}
+            </Button>
+            <Button variant="outline" size="sm" onClick={openOpening}>
+              <Wallet size={13} />{t('openingBalance')}
             </Button>
             <Button variant="outline" size="sm" onClick={openReconcile} disabled={reconcileMode}>
               <Check size={13} />{t('reconcile')}
@@ -809,6 +834,46 @@ export default function AccountDetailPage() {
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={submitAdjust}>{t('adjustDialog.submit')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog open={openingOpen} onOpenChange={setOpeningOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('openingDialog.title', { name })}</DialogTitle>
+            <DialogDescription>
+              {t('openingDialog.description')}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
+              <Input
+                id="opening-amount"
+                type="number"
+                inputMode="decimal"
+                value={openingAmount}
+                onChange={(e) => setOpeningAmount(e.target.value)}
+                autoFocus
+              />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <Label htmlFor="opening-date">{t('openingDialog.dateOptional')}</Label>
+              <Input
+                id="opening-date"
+                type="date"
+                value={openingDate}
+                onChange={(e) => setOpeningDate(e.target.value)}
+              />
+              <p className="text-muted-foreground text-[11px]">{t('openingDialog.dateHint')}</p>
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{tCommon('cancel')}</Button>
+            </DialogClose>
+            <Button onClick={submitOpening}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

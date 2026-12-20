@@ -3,6 +3,8 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { isAccountType } from '@/lib/account-types';
 import { newId } from '../_shared/ids';
+import { roundToMinorUnits } from '@/lib/round';
+import { deleteEntry, postOpening } from '../../core/entries';
 import {
   createAccount as qCreateAccount,
   updateAccount as qUpdateAccount,
@@ -49,6 +51,29 @@ export const handlers = {
       throw new I18nError('error.account.unknownType', { type: String(patch.type) }, `Unknown account type "${patch.type}"`);
     }
     await qUpdateAccount(exec, str(args.id), patch);
+  },
+  // Set/replace/remove the opening entry after creation. Mirrors FinchCore's
+  // `Accounts.setOpening`: delete the `open-<id>` entry, re-post it when the
+  // amount rounds to non-zero, and keep the old date unless one is given.
+  setOpeningBalance: async (exec, args: Args['setOpeningBalance']) => {
+    const id = str(args.id);
+    const amount = Number(args.amount);
+    if (!Number.isFinite(amount)) throw new I18nError('error.invalidArgs', {}, 'Invalid arguments for this action');
+    const [acct] = await exec('SELECT ledger_id, currency FROM accounts WHERE id = ?', [id]);
+    if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+    const ledgerId = String(acct.ledger_id);
+    const entryId = `open-${id}`;
+    const [existing] = await exec('SELECT date FROM entries WHERE id = ?', [entryId]);
+    const existingDate = existing?.date == null ? null : String(existing.date);
+    if (existingDate != null) await deleteEntry(exec, entryId);
+    if (roundToMinorUnits(amount, String(acct.currency)) !== 0) {
+      // An explicit date wins; otherwise keep the opening entry's date, and
+      // only fall back to today for an account that never had one. Editing
+      // just the amount must not silently re-date the entry to now.
+      const date = args.date ? str(args.date) : existingDate ?? new Date().toISOString().slice(0, 10);
+      await postOpening(exec, { ledgerId, accountId: id, amount, date });
+    }
+    await exec("UPDATE accounts SET updated_at = datetime('now') WHERE id = ?", [id]);
   },
   archiveAccount: (exec, args: Args['archiveAccount']) =>
     qArchiveAccount(exec, str(args.id)),
