@@ -34,12 +34,14 @@ test('useFinanceStore exposes all expected action names', () => {
     'createScheduled',
     'createTag',
     'createTransfer',
+    'createInterledgerTransfer',
     'deleteAccountGroup',
     'deleteBudgetGroup',
     'deleteCategory',
     'deleteCounterparty',
     'deleteExchangeRate',
     'deleteHolding',
+    'deleteInterledgerTransfer',
     'deleteLedger',
     'deleteRule',
     'deleteScheduled',
@@ -73,6 +75,7 @@ test('useFinanceStore exposes all expected action names', () => {
     'updateCategory',
     'updateCounterparty',
     'updateHolding',
+    'updateInterledgerTransfer',
     'updateLedger',
     'updateRule',
     'updateScheduled',
@@ -87,5 +90,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(72);
+  expect(expected.length).toBe(75);
 });

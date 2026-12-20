@@ -34,11 +34,18 @@ const NOTHING_CHANGES: TxnDetailActions = {
   split: false, refund: false, toRefund: false, edit: false, delete: false, lockedNote: true,
 };
 
+// A cross-ledger half is unlocked (#951): editable and deletable, but not
+// splittable (it is one transfer leg against an equity category, not a
+// purchase), and it is neither an expense to refund nor an income to reclassify.
+const INTERLEDGER: TxnDetailActions = {
+  split: false, refund: false, toRefund: false, edit: true, delete: true, lockedNote: false,
+};
+
 describe('a row made on iPhone or Mac', () => {
-  test('half of a transfer between ledgers offers none of the four, and says where to change it', async () => {
+  test('half of a transfer between ledgers offers Edit and Delete, and no lock note', async () => {
     const rows = await rowsByEntry();
     for (const id of Object.values(IOS_ROWS.halves)) {
-      expect(txnDetailActions(rows.get(id)!)).toEqual(NOTHING_CHANGES);
+      expect(txnDetailActions(rows.get(id)!)).toEqual(INTERLEDGER);
     }
   });
 

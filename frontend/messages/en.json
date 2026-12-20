@@ -287,6 +287,7 @@
       "deletedToast": "Transfer deleted",
       "deleteTitle": "Delete this transfer?",
       "deleteDescription": "Removes both legs ({from} → {to}) and restores the account balances.",
+      "deleteOrphanDescription": "Removes this entry from {account}. Its other half is already gone.",
       "betweenLedgers": "Between ledgers"
     },
     "newDialog": {
@@ -304,7 +305,9 @@
         "sameAccount": "Pick two different accounts",
         "received": "Enter a valid received amount"
       },
-      "createdToast": "Transfer created"
+      "createdToast": "Transfer created",
+      "crossLedgerDescription": "Move money between two ledgers. Each side is booked in its own ledger.",
+      "noteOptional": "Note (optional)"
     },
     "detail": {
       "title": "Transfer",
@@ -314,10 +317,12 @@
       "posted": "POSTED · {when}",
       "fromLine": "FROM · {ledger} LEDGER",
       "toLine": "TO · {ledger} LEDGER",
+      "halfLine": "ENTRY · {ledger} LEDGER",
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1 (same currency)",
       "amountBaseLocked": "{amount} (locked)",
-      "explainer": "The exchange rate is locked at import time. Both transactions share amount_base so reports across ledgers stay consistent."
+      "explainer": "The exchange rate is locked at import time. Both transactions share amount_base so reports across ledgers stay consistent.",
+      "interledgerExplainer": "A transfer between ledgers is two complete entries, one per ledger, each balanced against that ledger's interledger equity category and tied by one link id. Editing or deleting either half changes both."
     },
     "editDialog": {
       "title": "Edit transfer",
@@ -332,7 +337,8 @@
         "sent": "Enter a sent amount",
         "received": "Enter a received amount"
       },
-      "updatedToast": "Transfer updated"
+      "updatedToast": "Transfer updated",
+      "interledgerDescription": "Adjust either amount, the date or the note. Both halves change together."
     }
   },
   "scheduled": {
@@ -1314,6 +1320,8 @@
       "title": "Delete transaction?",
       "description": "{merchant} · {amount} will be permanently removed. This can't be undone.",
       "transferHint": "This deletes both sides of the transfer.",
+      "interledgerHint": "This deletes the other ledger's entry too.",
+      "interledgerOrphanHint": "This is one half of a transfer between ledgers.",
       "splitHint": "This deletes every payment in this purchase.",
       "deletedToast": "Transaction deleted"
     }
@@ -1678,7 +1686,8 @@
       "template": "Template not found",
       "rule": "Rule not found",
       "parentCategory": "Parent category does not exist",
-      "category": "Category does not exist"
+      "category": "Category does not exist",
+      "transaction": "Transaction not found"
     },
     "category": {
       "depthCap": "Categories nest at most three levels deep",
@@ -1691,6 +1700,10 @@
       "sameAccount": "Pick two different accounts",
       "receivedGt0": "Received amount must be greater than 0",
       "sameCurrencyMismatch": "Same-currency transfer amounts must match"
+    },
+    "interledger": {
+      "sameLedger": "Both accounts are in the same ledger — use an ordinary transfer",
+      "editAsPair": "This is one half of a transfer between ledgers. Edit it from the Transfers page."
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",

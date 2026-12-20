@@ -288,6 +288,7 @@
       "deletedToast": "转账已删除",
       "deleteTitle": "删除此转账?",
       "deleteDescription": "将删除两侧({from} → {to})并恢复账户余额。",
+      "deleteOrphanDescription": "将删除 {account} 中的这条分录。它的另一侧已不存在。",
       "betweenLedgers": "跨账本"
     },
     "newDialog": {
@@ -305,7 +306,9 @@
         "sameAccount": "请选择两个不同的账户",
         "received": "请输入有效的收到金额"
       },
-      "createdToast": "转账已创建"
+      "createdToast": "转账已创建",
+      "crossLedgerDescription": "在两个账本之间调拨。每一侧都记在自己的账本里。",
+      "noteOptional": "备注(可选)"
     },
     "detail": {
       "title": "转账",
@@ -315,10 +318,12 @@
       "posted": "已入账 · {when}",
       "fromLine": "从 · {ledger} 账本",
       "toLine": "到 · {ledger} 账本",
+      "halfLine": "分录 · {ledger} 账本",
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1(同币种)",
       "amountBaseLocked": "{amount}(已锁定)",
-      "explainer": "汇率在导入时即锁定。两笔交易共用 amount_base,使跨账本报表保持一致。"
+      "explainer": "汇率在导入时即锁定。两笔交易共用 amount_base,使跨账本报表保持一致。",
+      "interledgerExplainer": "跨账本转账是两条完整的分录,每个账本一条,各自以本账本的跨账本权益类别平账,并由同一个关联 id 绑定。修改或删除任意一侧都会同时改动两侧。"
     },
     "editDialog": {
       "title": "编辑转账",
@@ -333,7 +338,8 @@
         "sent": "请输入发出金额",
         "received": "请输入收到金额"
       },
-      "updatedToast": "转账已更新"
+      "updatedToast": "转账已更新",
+      "interledgerDescription": "调整金额、日期或备注。两侧会一起更新。"
     }
   },
   "scheduled": {
@@ -1315,6 +1321,8 @@
       "title": "删除该交易?",
       "description": "{merchant} · {amount} 将被永久删除。此操作不可撤销。",
       "transferHint": "转账的两条记录将一并删除。",
+      "interledgerHint": "另一个账本中的对应分录也会一并删除。",
+      "interledgerOrphanHint": "这是跨账本转账的一侧。",
       "splitHint": "该笔交易的所有付款方式将一并删除。",
       "deletedToast": "交易已删除"
     }
@@ -1679,7 +1687,8 @@
       "template": "未找到模板",
       "rule": "未找到规则",
       "parentCategory": "父类别不存在",
-      "category": "类别不存在"
+      "category": "类别不存在",
+      "transaction": "未找到交易"
     },
     "category": {
       "depthCap": "类别最多嵌套三层",
@@ -1692,6 +1701,10 @@
       "sameAccount": "请选择两个不同的账户",
       "receivedGt0": "收到金额必须大于 0",
       "sameCurrencyMismatch": "同币种转账金额必须相等"
+    },
+    "interledger": {
+      "sameLedger": "两个账户在同一个账本中 — 请使用普通转账",
+      "editAsPair": "这是跨账本转账的一侧,请在转账页面修改整笔转账。"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",

@@ -23,6 +23,7 @@ import {
   rebuildEntry,
   resolveEntryRef,
   recomputeAccountFromPostings,
+  interledgerPair,
   type LegInput,
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
@@ -34,6 +35,23 @@ import { nowIso } from '../_shared/clock';
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
+
+/** A cross-ledger half is one side of a pair: a generic edit of it would
+ *  rewrite one book and leave the other saying something else (each half
+ *  balances alone, so the audit would not even catch it). The pair has its own
+ *  action, which changes both halves together (#951). */
+async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
+  const ref = await resolveEntryRef(exec, id);
+  if (!ref) return;
+  const [row] = await exec('SELECT kind FROM entries WHERE id = ?', [ref.entryId]);
+  if (row && String(row.kind) === 'interledger') {
+    throw new I18nError(
+      'error.interledger.editAsPair',
+      {},
+      'This is one half of a transfer between ledgers. Edit it from the Transfers page.',
+    );
+  }
+}
 
 export const handlers = {
   addTransaction: async (exec, args: Args['addTransaction']) => {
@@ -81,6 +99,7 @@ export const handlers = {
   },
   updateTransaction: async (exec, args: Args['updateTransaction']) => {
     const id = str(args.id);
+    await refuseInterledgerEdit(exec, id);
     const before = await txTouches(exec, id);
     // Wrapped like the add path: editing an entry into an exact duplicate of
     // another trips the UNIQUE dedup index, and that should read as "this looks
@@ -236,9 +255,11 @@ export const handlers = {
       const [entry] = await exec('SELECT date, kind FROM entries WHERE id = ?', [entryId]);
       if (!entry) continue;
       // An opening balance or adjustment books against the ledger's own equity
-      // category; it has no spending category to change. Skip it, like a split:
-      // the rebuild below would refuse the shape and abort the whole batch.
-      if (entry.kind === 'opening' || entry.kind === 'adjustment') continue;
+      // category; it has no spending category to change. A cross-ledger half is
+      // the same shape (one account leg against an equity category), now that
+      // the web can write it. Skip it, like a split: the rebuild below would
+      // refuse the shape and abort the whole batch.
+      if (entry.kind === 'opening' || entry.kind === 'adjustment' || entry.kind === 'interledger') continue;
       const d = String(entry.date ?? '');
       if (d && (!earliest || d < earliest)) earliest = d;
 
@@ -292,17 +313,22 @@ export const handlers = {
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
     const id = str(args.id);
-    const before = await txTouches(exec, id);
-    const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, id);
-    await qDeleteTransactionRow(exec, id);
-    if (before) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: before.categoryIds, accountIds: [before.accountId] },
-        before.date,
-      );
+    // A cross-ledger half is half of one thing: deleting it deletes its partner
+    // too, or the survivor would claim money came from nowhere (#951).
+    const pair = await interledgerPair(exec, id);
+    for (const target of pair.length ? pair : [id]) {
+      const before = await txTouches(exec, target);
+      const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
+      await qDeleteTransactionRow(exec, target);
+      if (before) {
+        await invalidateRollover(
+          exec,
+          { categoryIds: before.categoryIds, accountIds: [before.accountId] },
+          before.date,
+        );
+      }
+      await unlinkAttachmentFiles(attachmentPaths);
     }
-    await unlinkAttachmentFiles(attachmentPaths);
     return;
   },
   removeAttachment: async (exec, args: Args['removeAttachment']) => {
@@ -357,6 +383,10 @@ export const handlers = {
   },
   setTransactionSplits: async (exec, args: Args['setTransactionSplits']) => {
     const txId = str(args.id);
+    // The split rebuild would point plain category legs at the interledger
+    // equity category, a shape the audit rejects (and the native import gate
+    // then refuses the user's own backup).
+    await refuseInterledgerEdit(exec, txId);
     const rawSplits = Array.isArray(args.splits) ? (args.splits as unknown[]) : [];
     type SplitInput = { categoryId: string | null; amount: number; description: string | null };
     const splits: SplitInput[] = rawSplits.map((s) => {

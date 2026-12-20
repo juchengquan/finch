@@ -1495,7 +1495,7 @@ export function netWorthByAccountType(
  *
  *  A transfer between ledgers is listed too, marked `betweenLedgers` (#904). Only
  *  this ledger's half is in its books, so its row is that half alone: this
- *  ledger's account on one side, and on the other the name iOS stamped on the
+ *  ledger's account on one side, and on the other the name stamped on the
  *  half when it was written ("Family · Joint", the other ledger and account), with
  *  no account id. Both amounts are this half's own figure, in its account's
  *  currency; what the other ledger received or sent is in the other ledger. */

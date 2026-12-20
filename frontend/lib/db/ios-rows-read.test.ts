@@ -141,10 +141,10 @@ test('the CSV export names an interledger half by its kind', async () => {
   expect(half.amount).toBe(-100);
 });
 
-test('reading interledger rows does not make them writable', () => {
-  // Checked by `tsc`: the web's write path and the rules engine's kinds stay
-  // without 'interledger' (contract design §8.3), though `Tx['kind']` has it.
-  // @ts-expect-error postEntry can't write an interledger half
+test('reading interledger rows keeps the rules engine off them', () => {
+  // Checked by `tsc`: the rules engine's kinds stay without 'interledger',
+  // though the entry write path and `Tx['kind']` now have it (the web can
+  // create the pair: domain/transfers/mutations.ts).
   const entryKind: EntryKind = 'interledger';
   // @ts-expect-error a rule can't test for or set it either
   const ruleKind: TxKind = 'interledger';

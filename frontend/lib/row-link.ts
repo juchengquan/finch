@@ -1,7 +1,7 @@
 // What a transaction row says about the rows it is tied to (#905). Two links:
-//   - half of a transfer between ledgers (`interledgerLinkId`, written only by
-//     iOS): names the other ledger, and the direction the money went (just
-//     "between ledgers" when the other half is gone);
+//   - half of a transfer between ledgers (`interledgerLinkId`): names the other
+//     ledger, and the direction the money went (just "between ledgers" when the
+//     other half is gone);
 //   - a purchase split across cards: one row per card. Either one entry with a
 //     leg per card (`accountLegCount > 1`, which the web writes too, #908) or an
 //     iOS grid, one entry per card tied by `groupId`. Never a transfer, though it
