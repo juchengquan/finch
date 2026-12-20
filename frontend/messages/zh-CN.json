@@ -1,4 +1,20 @@
 {
+  "copy": {
+    "actionCategories": "从其他账本复制类别…",
+    "actionTags": "从其他账本复制标签…",
+    "titleCategories": "复制类别",
+    "titleTags": "复制标签",
+    "descriptionCategories": "从其他账本复制类别到 {ledger}。已存在的同名项会直接复用，不会重复。",
+    "descriptionTags": "从其他账本复制标签到 {ledger}。已存在的同名项会直接复用，不会重复。",
+    "from": "来源账本",
+    "items": "选择要复制的内容",
+    "allHint": "不勾选任何项即复制全部。",
+    "noItems": "该账本没有可复制的内容。",
+    "noSource": "没有其他账本可供复制。",
+    "confirm": "复制",
+    "addedCategory": "{count, plural, =0 {没有新增} other {新增 # 个类别}}",
+    "addedTag": "{count, plural, =0 {没有新增} other {新增 # 个标签}}"
+  },
   "categories": {
     "title": "类别",
     "searchAria": "搜索类别",
@@ -16,6 +32,7 @@
     "newSubSubAria": "在 {name} 下新建三级类别",
     "newSubTitle": "新建子类",
     "newSubSubTitle": "新建三级类别",
+    "dragHint": "拖动行可排序;拖到行中间可嵌套到该行下。",
     "types": {
       "expense": "支出",
       "income": "收入",

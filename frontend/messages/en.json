@@ -1,4 +1,20 @@
 {
+  "copy": {
+    "actionCategories": "Copy categories from another ledger…",
+    "actionTags": "Copy tags from another ledger…",
+    "titleCategories": "Copy categories",
+    "titleTags": "Copy tags",
+    "descriptionCategories": "Copy categories from another ledger into {ledger}. Existing matches are reused, so nothing is duplicated.",
+    "descriptionTags": "Copy tags from another ledger into {ledger}. Existing matches are reused, so nothing is duplicated.",
+    "from": "From ledger",
+    "items": "Choose what to copy",
+    "allHint": "Leave everything unticked to copy all of them.",
+    "noItems": "This ledger has nothing to copy.",
+    "noSource": "There is no other ledger to copy from.",
+    "confirm": "Copy",
+    "addedCategory": "{count, plural, =0 {Nothing new to add} one {# category added} other {# categories added}}",
+    "addedTag": "{count, plural, =0 {Nothing new to add} one {# tag added} other {# tags added}}"
+  },
   "categories": {
     "title": "Categories",
     "searchAria": "Search categories",
@@ -16,6 +32,7 @@
     "newSubSubAria": "New sub-subcategory under {name}",
     "newSubTitle": "New subcategory",
     "newSubSubTitle": "New sub-subcategory",
+    "dragHint": "Drag a row to reorder; drop on its middle to nest it there.",
     "types": {
       "expense": "expense",
       "income": "income",

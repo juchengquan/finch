@@ -11,6 +11,7 @@ import {
   ChevD,
   Coins,
   Doc,
+  Download,
   Film,
   Fork,
   Heart,
@@ -47,6 +48,7 @@ import {
 import { useLedger } from '@/components/ledger-provider';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
+import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useFinanceStore } from '@/lib/store';
 import { categoryHex, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import {
@@ -55,6 +57,7 @@ import {
   type CategoryRow,
 } from '@/lib/db/domain/categories/queries';
 import { cn } from '@/lib/utils';
+import { categoryDropMoves, type DropPosition, type ReorderRow } from '@/lib/category-reorder';
 
 const TYPES = ['expense', 'income'] as const;
 const ICON_CHOICES = ['fork', 'home', 'car', 'bag', 'film', 'heart', 'sync', 'tag', 'coins', 'wallet', 'chart', 'doc'] as const;
@@ -144,17 +147,28 @@ const EMPTY_DRAFT: CatDraft = {
 };
 
 export default function CategoriesPage() {
-  const { active, activeId } = useLedger();
+  const { active, activeId, ledgers } = useLedger();
   const t = useTranslations('categories');
   const tCommon = useTranslations('common');
+  const tCopy = useTranslations('copy');
   const categories = useFinanceStore((s) => s.categories);
   const createCategory = useFinanceStore((s) => s.createCategory);
   const updateCategory = useFinanceStore((s) => s.updateCategory);
   const deleteCategory = useFinanceStore((s) => s.deleteCategory);
   const mergeCategory = useFinanceStore((s) => s.mergeCategory);
   const mergeCategories = useFinanceStore((s) => s.mergeCategories);
+  const setCategoryOrder = useFinanceStore((s) => s.setCategoryOrder);
+  const copyCategories = useFinanceStore((s) => s.copyCategories);
 
-  const list = categories.filter((c) => c.ledgerId === activeId);
+  // sort_order is the display order (the server lists it that way). Sorting here
+  // too keeps the drag math correct if a slice arrives out of order.
+  const list = useMemo(
+    () =>
+      categories
+        .filter((c) => c.ledgerId === activeId)
+        .sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0) || a.name.localeCompare(b.name)),
+    [categories, activeId],
+  );
   const byId = useMemo(() => new Map(list.map((c) => [c.id, c])), [list]);
   // 3-level forest (CATEGORIES_LEVEL3_PLAN §5.2). Each top-level node has
   // its subcategories; each subcategory has its sub-subcategories.
@@ -216,6 +230,73 @@ export default function CategoriesPage() {
   // Effective color: walk up the chain looking for a non-null color.
   // Falls back to the palette default when the whole chain has no colour.
   const colorOf = (c: CategoryRow) => resolveCategoryColor(c, byId) ?? DEFAULT_CATEGORY_HEX;
+
+  // Drag reorder: one drop becomes one setCategoryOrder batch (the drop math
+  // lives in lib/category-reorder.ts, a port of the native CategoryReorder).
+  const [dragging, setDragging] = useState<string | null>(null);
+  const [dropAt, setDropAt] = useState<{ id: string; position: DropPosition } | null>(null);
+  const [copyOpen, setCopyOpen] = useState(false);
+  const reorderRows: ReorderRow[] = useMemo(
+    () => list.map((c) => ({ id: c.id, parentId: c.parentId, sortOrder: c.sortOrder ?? 0 })),
+    [list],
+  );
+  const dropPositionAt = (e: React.DragEvent<HTMLElement>): DropPosition => {
+    const rect = e.currentTarget.getBoundingClientRect();
+    const y = rect.height ? (e.clientY - rect.top) / rect.height : 0.5;
+    return y < 0.3 ? 'before' : y > 0.7 ? 'after' : 'into';
+  };
+  const dragProps = (id: string) => ({
+    draggable: !q,
+    onDragStart: (e: React.DragEvent<HTMLElement>) => {
+      setDragging(id);
+      e.dataTransfer.effectAllowed = 'move';
+      e.dataTransfer.setData('text/plain', id);
+    },
+    onDragEnd: () => {
+      setDragging(null);
+      setDropAt(null);
+    },
+    onDragOver: (e: React.DragEvent<HTMLElement>) => {
+      if (!dragging || dragging === id) return;
+      e.preventDefault();
+      const position = dropPositionAt(e);
+      setDropAt((prev) => (prev?.id === id && prev.position === position ? prev : { id, position }));
+    },
+    onDragLeave: (e: React.DragEvent<HTMLElement>) => {
+      if (e.currentTarget.contains(e.relatedTarget as Node)) return;
+      setDropAt((prev) => (prev?.id === id ? null : prev));
+    },
+    onDrop: (e: React.DragEvent<HTMLElement>) => {
+      e.preventDefault();
+      if (dragging) {
+        const moves = categoryDropMoves(dragging, dropPositionAt(e), id, reorderRows);
+        if (moves.length) setCategoryOrder(moves);
+      }
+      setDragging(null);
+      setDropAt(null);
+    },
+  });
+  const dropClass = (id: string) =>
+    dropAt?.id !== id
+      ? ''
+      : dropAt.position === 'before'
+        ? 'border-t-2 border-foreground'
+        : dropAt.position === 'after'
+          ? 'border-b-2 border-foreground'
+          : 'bg-secondary/60 ring-2 ring-foreground/40 ring-inset';
+  // Copy dialog items: every ledger's categories (the dialog filters by source),
+  // with the full path as the hint.
+  const allById = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
+  const copyItems = useMemo(
+    () =>
+      categories.map((c) => ({
+        id: c.id,
+        ledgerId: c.ledgerId,
+        label: c.name,
+        hint: categoryPath(c, allById),
+      })),
+    [categories, allById],
+  );
 
   // Merge flow: a row's ⋯ opens it with that one source; the toolbar opens it
   // empty and multi, so several duplicates can be folded into one survivor.
@@ -416,6 +497,16 @@ export default function CategoriesPage() {
             />
           </div>
           <Button
+            onClick={() => setCopyOpen(true)}
+            size="icon"
+            variant="outline"
+            className="rounded-full"
+            aria-label={tCopy('actionCategories')}
+            title={tCopy('actionCategories')}
+          >
+            <Download size={16} strokeWidth={2} />
+          </Button>
+          <Button
             onClick={() => setMerging({ sourceIds: [], multi: true })}
             size="icon"
             variant="outline"
@@ -435,6 +526,10 @@ export default function CategoriesPage() {
             <Plus size={16} strokeWidth={2} />
           </Button>
         </div>
+
+        {list.length > 1 && !q && (
+          <div className="text-muted-foreground mb-3 hidden text-xs md:block">{t('dragHint')}</div>
+        )}
 
         {forest.length === 0 ? (
           <EmptyState
@@ -459,7 +554,8 @@ export default function CategoriesPage() {
             const parentRow = (
               <div
                 key={parent.id}
-                className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/50"
+                className={cn('flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(parent.id))}
+                {...dragProps(parent.id)}
               >
                 <div
                   className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg text-white"
@@ -527,7 +623,8 @@ export default function CategoriesPage() {
               const childRow = (
                 <div
                   key={child.id}
-                  className="flex items-center gap-2 py-2 pr-3 pl-12 transition-colors hover:bg-secondary/50"
+                  className={cn('flex items-center gap-2 py-2 pr-3 pl-12 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(child.id))}
+                  {...dragProps(child.id)}
                 >
                   <div
                     className="flex size-6 flex-shrink-0 items-center justify-center rounded-md text-white"
@@ -587,7 +684,8 @@ export default function CategoriesPage() {
               const grandRows = grand.map((g) => (
                 <div
                   key={g.id}
-                  className="flex items-center gap-2 py-1.5 pr-3 pl-20 transition-colors hover:bg-secondary/50"
+                  className={cn('flex items-center gap-2 py-1.5 pr-3 pl-20 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(g.id))}
+                  {...dragProps(g.id)}
                 >
                   <div
                     className="flex size-5 flex-shrink-0 items-center justify-center rounded-md text-white"
@@ -618,6 +716,21 @@ export default function CategoriesPage() {
       </div>
 
       {dialog}
+
+      {copyOpen && (
+        <CopyFromLedgerDialog
+          open
+          onOpenChange={(o) => !o && setCopyOpen(false)}
+          kind="category"
+          activeLedgerId={activeId}
+          activeLedgerName={active.name}
+          ledgers={ledgers.map((l) => ({ id: l.id, name: l.name }))}
+          items={copyItems}
+          onConfirm={(fromLedgerId, ids) =>
+            copyCategories({ fromLedgerId, toLedgerId: activeId, ids })
+          }
+        />
+      )}
 
       {merging && (
         <MergeDialog

@@ -1,4 +1,5 @@
 import type { Exec } from '../../core/repo';
+import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
@@ -9,7 +10,7 @@ import {
 import type { TagPatch } from './types';
 import { repointBudgetFilter, repointTagRuleActions } from '../_shared/merge-refs';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
 
@@ -53,6 +54,10 @@ export const handlers = {
     for (const sourceId of sourceIds) await mergeOne(exec, sourceId, targetId);
     for (const sourceId of sourceIds) await exec('DELETE FROM tags WHERE id = ?', [sourceId]);
   },
+  copyTags: async (exec, args: Args['copyTags']) => ({
+    skippedLocked: 0,
+    count: await copyTagsReturningCount(exec, args),
+  }),
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;
 
 /** Guards for one source → target merge: not-self, both exist. Read-only.
@@ -79,4 +84,36 @@ async function mergeOne(exec: Exec, source: string, target: string): Promise<voi
   );
   await repointBudgetFilter(exec, 'tag_ids', source, target);
   await repointTagRuleActions(exec, source, target);
+}
+
+
+/** Additively copy tags from one ledger to another, deduping by lowercased
+ *  name. `ids` (optional) restricts to those source tags. Returns how many
+ *  rows were actually INSERTED: existing matches are reused, not duplicated.
+ *  The dedup set is updated as rows are inserted, so two source tags differing
+ *  only in case ("Food"/"food") collapse to one insert instead of both
+ *  clearing a snapshot taken before the loop. Mirrors FinchCore
+ *  `Tags.copyTagsReturningCount`. */
+async function copyTagsReturningCount(exec: Exec, args: Args['copyTags']): Promise<number> {
+  const from = str(args.fromLedgerId);
+  const to = str(args.toLedgerId);
+  const want = args.ids ? new Set(args.ids.map(str)) : null;
+  const existing = new Set(
+    (await exec('SELECT lower(name) AS name FROM tags WHERE ledger_id = ?', [to])).map((r) =>
+      String(r.name),
+    ),
+  );
+  let added = 0;
+  for (const row of await exec('SELECT id, name, color FROM tags WHERE ledger_id = ?', [from])) {
+    if (want && !want.has(String(row.id))) continue;
+    const name = String(row.name).trim();
+    if (!name || existing.has(name.toLowerCase())) continue;
+    await exec(
+      "INSERT INTO tags (id,ledger_id,name,color,created_at,updated_at) VALUES (?,?,?,?,datetime('now'),datetime('now'))",
+      [newId('tag'), to, name, row.color == null ? null : String(row.color)],
+    );
+    existing.add(name.toLowerCase());
+    added++;
+  }
+  return added;
 }

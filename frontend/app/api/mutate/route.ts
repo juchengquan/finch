@@ -3,6 +3,7 @@ import { withWrite } from '@/lib/db/core/server';
 import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
 import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
+import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -43,6 +44,7 @@ export async function POST(req: Request) {
     });
     const res = NextResponse.json(state);
     if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));
+    if (outcome.count !== undefined) res.headers.set(MUTATION_COUNT_HEADER, String(outcome.count));
     return res;
   } catch (err) {
     console.error(`POST /api/mutate (${body.action}) failed`, err);

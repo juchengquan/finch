@@ -58,4 +58,8 @@ export const tagActions = (set: SetState, get: GetState) => ({
     }));
     syncMutation('mergeTags', { sourceIds, targetId });
   },
+
+  // Additive copy from another ledger; resolves with how many tags were added.
+  copyTags: (input: { fromLedgerId: string; toLedgerId: string; ids?: string[] }) =>
+    syncMutation('copyTags', input),
 });

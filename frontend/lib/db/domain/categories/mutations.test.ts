@@ -1,6 +1,12 @@
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
+import { openDb, execFor } from '@/lib/db/core/driver';
+import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
+import { auditLedger } from '@/lib/db/core/entries';
+import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
 import { I18nError } from '@/lib/i18n-error';
 import { listCategories, monthlyByCategory, categorySpend } from '@/lib/db/queries/categories';
 
@@ -239,4 +245,157 @@ test('a system category (opening balance, adjustment, fx) cannot be deleted, re-
   expect((await exec("SELECT id FROM categories WHERE ledger_id = 'personal' AND system IS NOT NULL")).length).toBe(sys.length);
   // Renaming one is still fine.
   await applyMutation(exec, 'updateCategory', { id: String(sys[0].id), patch: { name: 'Starting balances' } });
+});
+
+// --- setCategoryOrder -------------------------------------------------------
+
+test('setCategoryOrder applies every move in one batch (parent + sort order)', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'setCategoryOrder', {
+    moves: [
+      { id: 'food-groceries', parentId: 'rent', sortOrder: 7 },
+      { id: 'food-coffee', parentId: 'rent', sortOrder: 8 },
+    ],
+  });
+  const rows = await exec(
+    "SELECT id, parent_id, sort_order FROM categories WHERE id IN ('food-groceries','food-coffee') ORDER BY id",
+  );
+  expect(rows).toEqual([
+    { id: 'food-coffee', parent_id: 'rent', sort_order: 8 },
+    { id: 'food-groceries', parent_id: 'rent', sort_order: 7 },
+  ]);
+});
+
+test('setCategoryOrder: the first invalid move leaves every row unchanged', async () => {
+  const exec = await seededAndAudited();
+  const snapshot = () =>
+    exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
+  const before = await snapshot();
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [
+        // Valid on its own: Groceries moves under Rent.
+        { id: 'food-groceries', parentId: 'rent', sortOrder: 4 },
+        // Invalid: Food cannot move under its own descendant.
+        { id: 'food', parentId: 'food-coffee', sortOrder: 0 },
+      ],
+    }),
+  ).rejects.toThrow(/descendant/i);
+  expect(await snapshot()).toEqual(before);
+});
+
+test('setCategoryOrder: a system row can be reordered among siblings but not re-parented', async () => {
+  const exec = await seededAndAudited();
+  const [sys] = await exec("SELECT id, parent_id FROM categories WHERE system = 'opening' LIMIT 1");
+  const sysId = String(sys.id);
+  expect(sys.parent_id).toBeNull();
+
+  // Same parent (null) + a new sort order: allowed.
+  await applyMutation(exec, 'setCategoryOrder', {
+    moves: [{ id: sysId, parentId: null, sortOrder: 42 }],
+  });
+  const [after] = await exec('SELECT parent_id, sort_order FROM categories WHERE id = ?', [sysId]);
+  expect(after).toEqual({ parent_id: null, sort_order: 42 });
+
+  // Changing its parent: refused.
+  await expect(
+    applyMutation(exec, 'setCategoryOrder', {
+      moves: [{ id: sysId, parentId: 'food', sortOrder: 0 }],
+    }),
+  ).rejects.toThrow(/bookkeeping/i);
+  const [unchanged] = await exec('SELECT parent_id, sort_order FROM categories WHERE id = ?', [sysId]);
+  expect(unchanged).toEqual({ parent_id: null, sort_order: 42 });
+});
+
+// --- copyCategories ---------------------------------------------------------
+
+test('copyCategories preserves the tree, reuses existing matches and returns a count', async () => {
+  const exec = await seededAndAudited();
+  // The target already has the top-level category under the same name.
+  await exec(
+    "INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at) VALUES ('fam-food','family',NULL,'Food & Dining','expense',0,datetime('now'),datetime('now'))",
+  );
+  const systemBefore = Number(
+    (await exec("SELECT count(*) AS n FROM categories WHERE ledger_id = 'family' AND system IS NOT NULL"))[0].n,
+  );
+
+  const first = await applyMutation(exec, 'copyCategories', {
+    fromLedgerId: 'personal',
+    toLedgerId: 'family',
+  });
+  expect(first.count).toBeGreaterThan(0);
+
+  // No duplicate top-level Food & Dining; its children attached to the existing one.
+  const foods = await exec(
+    "SELECT id FROM categories WHERE ledger_id = 'family' AND name = 'Food & Dining'",
+  );
+  expect(foods.map((r) => String(r.id))).toEqual(['fam-food']);
+  const [restaurants] = await exec(
+    "SELECT parent_id FROM categories WHERE ledger_id = 'family' AND name = 'Restaurants'",
+  );
+  expect(restaurants.parent_id).toBe('fam-food');
+  // System rows are never copied.
+  expect(
+    Number((await exec("SELECT count(*) AS n FROM categories WHERE ledger_id = 'family' AND system IS NOT NULL"))[0].n),
+  ).toBe(systemBefore);
+
+  // Idempotent: everything matches now, so nothing new is inserted.
+  const again = await applyMutation(exec, 'copyCategories', {
+    fromLedgerId: 'personal',
+    toLedgerId: 'family',
+  });
+  expect(again.count).toBe(0);
+});
+
+test('copyCategories with ids pulls in the ancestors', async () => {
+  const exec = await seededAndAudited();
+  const result = await applyMutation(exec, 'copyCategories', {
+    fromLedgerId: 'personal',
+    toLedgerId: 'family',
+    ids: ['food-coffee'],
+  });
+  expect(result.count).toBe(2); // Coffee + its ancestor Food & Dining
+  const [food] = await exec(
+    "SELECT id FROM categories WHERE ledger_id = 'family' AND name = 'Food & Dining'",
+  );
+  const [coffee] = await exec(
+    "SELECT parent_id FROM categories WHERE ledger_id = 'family' AND name = 'Coffee & Drinks'",
+  );
+  expect(coffee.parent_id).toBe(food.id);
+});
+
+test('a .finch pack of copied data reopens and audits clean', async () => {
+  const { exec, driver, close } = await seededDb();
+  const root = await mkdtemp(path.join(os.tmpdir(), 'finch-copy-pack-'));
+  try {
+    await applyMutation(exec, 'copyCategories', { fromLedgerId: 'personal', toLedgerId: 'family' });
+    await applyMutation(exec, 'copyTags', { fromLedgerId: 'personal', toLedgerId: 'family' });
+
+    const dbPath = path.join(root, 'copy.sqlite3');
+    driver.prepare('VACUUM INTO ?').run(dbPath);
+    const dbBytes = new Uint8Array(await readFile(dbPath));
+    const { bytes } = await buildPack({
+      dbBytes,
+      attachmentFiles: [],
+      meta: {
+        appVersion: 'test',
+        schemaVersion: '2026-12-20T00:00:00Z',
+        exportedAt: new Date().toISOString(),
+        rowCounts: {},
+      },
+    });
+
+    const dest = path.join(root, 'extract');
+    await mkdir(dest, { recursive: true });
+    const extracted = await extractPack(await parsePack(bytes), dest);
+    const reopened = await openDb(extracted.dbPath);
+    try {
+      expect(await auditLedger(execFor(reopened))).toEqual([]);
+    } finally {
+      reopened.close();
+    }
+  } finally {
+    close();
+    await rm(root, { recursive: true, force: true });
+  }
 });

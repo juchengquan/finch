@@ -97,5 +97,8 @@ export async function applyMutation(
   // rollover and updated_at stamp withWrite runs after it.
   const run = (): Promise<void | MutationOutcome> => handler(exec, args as never);
   const outcome = origin === 'user' ? await countingUserChange(exec, run) : await run();
-  return { skippedLocked: outcome?.skippedLocked ?? 0 };
+  return {
+    skippedLocked: outcome?.skippedLocked ?? 0,
+    ...(outcome?.count !== undefined ? { count: outcome.count } : {}),
+  };
 }

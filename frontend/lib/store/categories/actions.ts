@@ -51,4 +51,24 @@ export const categoryActions = (set: SetState, get: GetState) => ({
     set((s) => ({ categories: s.categories.filter((c) => !drop.has(c.id)) }));
     syncMutation('mergeCategories', { sourceIds, targetId });
   },
+
+  // One drag = one action: every parent/sort-order move lands together (the
+  // server validates the batch and writes it atomically). The optimistic update
+  // applies the same moves so the list settles immediately.
+  setCategoryOrder: (moves: { id: string; parentId: string | null; sortOrder: number }[]): void => {
+    const byId = new Map(moves.map((m) => [m.id, m]));
+    set((s) => ({
+      categories: s.categories.map((c) => {
+        const m = byId.get(c.id);
+        return m ? { ...c, parentId: m.parentId, sortOrder: m.sortOrder } : c;
+      }),
+    }));
+    syncMutation('setCategoryOrder', { moves });
+  },
+
+  // Additive copy from another ledger. No optimistic rows: dedup and the
+  // generated ids are the server's, so the projection that comes back is the
+  // truth. Resolves with how many rows were actually added.
+  copyCategories: (input: { fromLedgerId: string; toLedgerId: string; ids?: string[] }) =>
+    syncMutation('copyCategories', input),
 });

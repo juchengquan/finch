@@ -125,7 +125,7 @@ export type Args = {
   updateBudgetGroup: { id: string; patch: BudgetGroupPatch };
   deleteBudgetGroup: { id: string };
 
-  // --- categories (5) ---
+  // --- categories (7) ---
   createCategory: {
     name: string;
     ledgerId?: string;
@@ -138,13 +138,18 @@ export type Args = {
   deleteCategory: { id: string };
   mergeCategory: { sourceId: string; targetId: string };
   mergeCategories: { sourceIds: string[]; targetId: string };
+  setCategoryOrder: {
+    moves: { id: string; parentId: string | null; sortOrder: number }[];
+  };
+  copyCategories: { fromLedgerId: string; toLedgerId: string; ids?: string[] };
 
-  // --- tags (5) ---
+  // --- tags (6) ---
   createTag: { id?: string; ledgerId?: string; name: string; color?: string | null };
   updateTag: { id: string; patch: TagPatch };
   deleteTag: { id: string };
   mergeTag: { sourceId: string; targetId: string };
   mergeTags: { sourceIds: string[]; targetId: string };
+  copyTags: { fromLedgerId: string; toLedgerId: string; ids?: string[] };
 
   // --- rules (4) ---
   createRule: {

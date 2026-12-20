@@ -7,6 +7,7 @@ import type { DbInfoResponse } from '@/app/api/db-info/route';
 import { BASE_PATH } from '@/lib/base-path';
 import { API_REQUEST_HEADER } from '@/lib/api-guard';
 import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
+import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
 import { mutateBody, type MutateOptions } from '@/lib/mutate-body';
 
 function api(path: string) {
@@ -48,12 +49,13 @@ export async function mutate(action: string, args?: Record<string, unknown>, opt
   return (await mutateWithOutcome(action, args, opts)).state;
 }
 
-/** `mutate`, plus how many locked rows the server skipped. */
+/** `mutate`, plus how many locked rows the server skipped (legacy) and how many
+ *  rows a counting action inserted (`count`, only when the action reports one). */
 export async function mutateWithOutcome(
   action: string,
   args?: Record<string, unknown>,
   opts?: MutateOptions,
-): Promise<{ state: ProjectedState; skippedLocked: number }> {
+): Promise<{ state: ProjectedState; skippedLocked: number; count?: number }> {
   const res = await apiFetch('mutate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -61,9 +63,12 @@ export async function mutateWithOutcome(
   });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
+  const countRaw = res.headers.get(MUTATION_COUNT_HEADER);
+  const count = countRaw == null ? undefined : Number(countRaw);
   return {
     state: (await res.json()) as ProjectedState,
     skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
+    count: count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined,
   };
 }
 

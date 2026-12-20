@@ -22,6 +22,8 @@ test('useFinanceStore exposes all expected action names', () => {
     'confirmAllPending',
     'confirmPending',
     'confirmPendingWithMatch',
+    'copyCategories',
+    'copyTags',
     'createAccount',
     'createAccountGroup',
     'createBudget',
@@ -56,6 +58,7 @@ test('useFinanceStore exposes all expected action names', () => {
     'reset',
     'setBackupFrequency',
     'setBackupRetention',
+    'setCategoryOrder',
     'setCleared',
     'setDefaultLedger',
     'setDisplayCurrency',
@@ -91,5 +94,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(76);
+  expect(expected.length).toBe(79);
 });
