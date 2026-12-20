@@ -166,6 +166,6 @@ vite.config.ts.timestamp-*
 /docs/
 .superpowers/
 
-# python bytecode from ios/scripts helpers
+# python bytecode from scripts helpers
 __pycache__/
 *.pyc

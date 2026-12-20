@@ -29,8 +29,8 @@ import { PACK_DB_FILENAME, PACK_MANIFEST_FILENAME } from '@/lib/db/core/pack';
  *  output root `export-fixtures.ts` is given). Every file in them is exporter
  *  output, so a file only one side has is stale too. */
 export const FIXTURE_DIRS = [
-  'ios/FinchCore/Tests/ParityTests/Fixtures',
-  'ios/FinchApp/Tests/FinchAppTests/Fixtures/roundtrip',
+  'contract/fixtures/parity',
+  'contract/fixtures/roundtrip',
 ] as const;
 
 export const REGENERATE_COMMAND = 'cd frontend && bun scripts/export-fixtures.ts';
@@ -170,7 +170,7 @@ export function firstDifference(a: string, b: string): string {
 }
 
 /** Every committed fixture that does not match the fresh export at
- *  `freshRoot` (both roots laid out like the repo: `<root>/ios/...`). */
+ *  `freshRoot` (both roots laid out like the repo: `<root>/contract/fixtures/...`). */
 export async function staleFixtures(committedRoot: string, freshRoot: string): Promise<StaleFixture[]> {
   const stale: StaleFixture[] = [];
   for (const dir of FIXTURE_DIRS) {
