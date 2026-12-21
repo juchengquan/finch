@@ -682,11 +682,11 @@ export async function updateTransaction(
     nativeAmount = nativeTypedAmount;
     resolvedAmountBase = conv.amountBase;
     resolvedRate = conv.rate;
-    // An edited amount/currency — or a move to another account — is now in the
-    // account's currency: the old orig_* pair described the replaced figure,
-    // so clear it rather than carrying stale data over. A date-only re-lock
-    // keeps the typed figure, which is still what was entered.
-    if (patch.amount !== undefined || patch.currency !== undefined || patch.account !== undefined) {
+    // An edited amount or currency is now in the account's currency: the old
+    // orig_* pair described the replaced figure, so clear it rather than
+    // carrying stale data over. An account-only move (same currency) or a
+    // date-only re-lock keeps the typed figure, which is still what was entered.
+    if (patch.amount !== undefined || patch.currency !== undefined) {
       origAmount = null;
       origCurrency = null;
     } else {

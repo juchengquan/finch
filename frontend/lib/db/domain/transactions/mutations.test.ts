@@ -1432,6 +1432,39 @@ test('editing a foreign-currency row amount/currency clears the stale orig figur
   expect(row.orig_currency).toBeNull();
 });
 
+test('moving a foreign-currency row to another account of the same currency keeps orig', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('usd2','personal','Second USD Card','credit_card','USD',0,1,datetime('now'),datetime('now'))",
+  );
+  // An account-only move (no amount/currency in the patch) leaves the typed
+  // JPY figure in place, matching Swift's TypedAmountTests.
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { account: 'usd2' },
+  });
+  const [row] = await exec(
+    "SELECT account_id, amount, currency, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(String(row.account_id)).toBe('usd2');
+  expect(String(row.currency)).toBe('USD');
+  expect(Number(row.orig_amount)).toBe(-3820);
+  expect(String(row.orig_currency)).toBe('JPY');
+});
+
+test('a date-only edit of a foreign-currency row keeps orig', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { date: '2026-05-24' },
+  });
+  const [row] = await exec(
+    "SELECT orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(Number(row.orig_amount)).toBe(-3820);
+  expect(String(row.orig_currency)).toBe('JPY');
+});
+
 test('editing a foreign-currency row amount in its own currency refreshes orig', async () => {
   const exec = await seededAndAudited();
   await applyMutation(exec, 'updateTransaction', {
