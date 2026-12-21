@@ -76,30 +76,34 @@ export default function RootLayout({
       className={`${inter.variable} ${jetbrainsMono.variable}`}
     >
       <body className="min-h-screen font-sans antialiased">
-        <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
-          <I18nProvider>
-          <LedgerProvider>
-            <StoreHydration />
-            <SqliteBackupProvider>
-              <MerchantPickerDialogProvider>
-                {/* Edit must wrap Transaction: TransactionDialogProvider renders
-                    TransactionDetail (which calls useEditTransaction) in its own
-                    subtree, not among its children. */}
-                <EditTransactionDialogProvider>
-                  <TransactionDialogProvider>
-                    <AddExpenseDialogProvider>
-                      <CommandPaletteProvider>
-                        {children}
-                        <Toaster />
-                      </CommandPaletteProvider>
-                    </AddExpenseDialogProvider>
-                  </TransactionDialogProvider>
-                </EditTransactionDialogProvider>
-              </MerchantPickerDialogProvider>
-            </SqliteBackupProvider>
-          </LedgerProvider>
-          </I18nProvider>
-        </ThemeProvider>
+        {/* Base UI portal root: an isolated stacking context so popups always
+            paint above the page (quick start). */}
+        <div className="isolate">
+          <ThemeProvider attribute="class" defaultTheme="light" enableSystem disableTransitionOnChange>
+            <I18nProvider>
+            <LedgerProvider>
+              <StoreHydration />
+              <SqliteBackupProvider>
+                <MerchantPickerDialogProvider>
+                  {/* Edit must wrap Transaction: TransactionDialogProvider renders
+                      TransactionDetail (which calls useEditTransaction) in its own
+                      subtree, not among its children. */}
+                  <EditTransactionDialogProvider>
+                    <TransactionDialogProvider>
+                      <AddExpenseDialogProvider>
+                        <CommandPaletteProvider>
+                          {children}
+                          <Toaster />
+                        </CommandPaletteProvider>
+                      </AddExpenseDialogProvider>
+                    </TransactionDialogProvider>
+                  </EditTransactionDialogProvider>
+                </MerchantPickerDialogProvider>
+              </SqliteBackupProvider>
+            </LedgerProvider>
+            </I18nProvider>
+          </ThemeProvider>
+        </div>
       </body>
     </html>
   );
