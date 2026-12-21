@@ -1,6 +1,7 @@
 import { test, expect, beforeAll, afterEach, afterAll, mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import * as React from 'react';
+import { NextIntlClientProvider } from 'next-intl';
 
 // Other test files import Base UI before these globals exist, which caches
 // @base-ui/utils/useIsoLayoutEffect as a noop for the whole test process.
@@ -9,23 +10,20 @@ mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({
   useIsoLayoutEffect: React.useLayoutEffect,
 }));
 
-// Behavioral tests for the menu's coordination with the still-Radix Dialog
-// (#981 migrates Dialog later). The wrapper resolves a portal container from
-// the trigger, breaks Escape and outside-press ties between the two dismissal
-// layers, and returns focus to the trigger. These need a real DOM, so install
-// happy-dom before loading React DOM and the components.
+// Behavioral tests for a Base UI menu inside the Base UI Dialog (#981). The
+// menu portals into the dialog automatically through Base UI's portal context,
+// Escape and outside presses close only the topmost layer, and focus returns
+// to the trigger. These need a real DOM, so install happy-dom before loading
+// React DOM and the components.
 let win: Window;
 let createRoot: typeof import('react-dom/client').createRoot;
-let DialogPrimitive: typeof import('@radix-ui/react-dialog');
 let DropdownMenu: typeof import('@/components/ui/dropdown-menu').DropdownMenu;
 let DropdownMenuContent: typeof import('@/components/ui/dropdown-menu').DropdownMenuContent;
 let DropdownMenuItem: typeof import('@/components/ui/dropdown-menu').DropdownMenuItem;
 let DropdownMenuTrigger: typeof import('@/components/ui/dropdown-menu').DropdownMenuTrigger;
-let Dialog: typeof import('@radix-ui/react-dialog').Root;
-let Portal: typeof import('@radix-ui/react-dialog').Portal;
-let Overlay: typeof import('@radix-ui/react-dialog').Overlay;
-let Content: typeof import('@radix-ui/react-dialog').Content;
-let Title: typeof import('@radix-ui/react-dialog').Title;
+let Dialog: typeof import('@/components/ui/dialog').Dialog;
+let DialogContent: typeof import('@/components/ui/dialog').DialogContent;
+let DialogTitle: typeof import('@/components/ui/dialog').DialogTitle;
 
 const previousGlobals = new Map<string, PropertyDescriptor | undefined>();
 let previousActEnvironment: PropertyDescriptor | undefined;
@@ -83,11 +81,10 @@ beforeAll(async () => {
   };
 
   ({ createRoot } = await import('react-dom/client'));
-  DialogPrimitive = await import('@radix-ui/react-dialog');
-  ({ Root: Dialog, Portal, Overlay, Content, Title } = DialogPrimitive);
   ({ DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } = await import(
     '@/components/ui/dropdown-menu'
   ));
+  ({ Dialog, DialogContent, DialogTitle } = await import('@/components/ui/dialog'));
 });
 
 const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;
@@ -105,7 +102,15 @@ async function render(element: React.ReactElement) {
   document.body.appendChild(container);
   root = createRoot(container);
   await act(async () => {
-    root!.render(element);
+    root!.render(
+      <NextIntlClientProvider
+        locale="en"
+        messages={{ ui: { dialogClose: 'Close' } }}
+        timeZone="UTC"
+      >
+        {element}
+      </NextIntlClientProvider>,
+    );
   });
   await flush();
   return container;
@@ -153,13 +158,10 @@ function Menu({ onItemClick }: { onItemClick?: () => void }) {
 function MenuDialog({ children, open = true }: { children: React.ReactNode; open?: boolean }) {
   return (
     <Dialog open={open}>
-      <Portal>
-        <Overlay data-slot="dialog-overlay" />
-        <Content data-slot="dialog-content" aria-describedby={undefined}>
-          <Title className="sr-only">Dialog</Title>
-          {children}
-        </Content>
-      </Portal>
+      <DialogContent showCloseButton={false}>
+        <DialogTitle className="sr-only">Dialog</DialogTitle>
+        {children}
+      </DialogContent>
     </Dialog>
   );
 }
@@ -168,13 +170,10 @@ function StatefulDialog({ children }: { children: React.ReactNode }) {
   const [open, setOpen] = React.useState(true);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <Portal>
-        <Overlay data-slot="dialog-overlay" />
-        <Content data-slot="dialog-content" aria-describedby={undefined}>
-          <Title className="sr-only">Dialog</Title>
-          {children}
-        </Content>
-      </Portal>
+      <DialogContent showCloseButton={false}>
+        <DialogTitle className="sr-only">Dialog</DialogTitle>
+        {children}
+      </DialogContent>
     </Dialog>
   );
 }
@@ -217,7 +216,7 @@ async function pressOutside(target: Element) {
   await flush(20);
 }
 
-test('menu opened from inside a dialog portals its popup into the dialog content', async () => {
+test('menu opened from inside a dialog portals its popup into the dialog portal', async () => {
   await render(
     <MenuDialog>
       <Menu />
@@ -231,7 +230,14 @@ test('menu opened from inside a dialog portals its popup into the dialog content
   await flush();
   const popup = document.querySelector('[data-slot="dropdown-menu-content"]');
   expect(popup).not.toBeNull();
-  expect(dialog.contains(popup!)).toBe(true);
+  // Base UI's FloatingPortal reads its parent dialog portal from context and
+  // nests this popup's portal inside it, without an explicit container prop.
+  const dialogPortal = dialog.closest('[data-base-ui-portal]');
+  expect(dialogPortal).not.toBeNull();
+  const popupPortal = popup!.closest('[data-base-ui-portal]');
+  expect(popupPortal).not.toBeNull();
+  // The popup has its own portal wrapper, nested directly inside the dialog's.
+  expect(popupPortal !== dialogPortal && popupPortal!.parentElement === dialogPortal).toBe(true);
 });
 
 test('menu opened outside a dialog portals its popup to the document body', async () => {
@@ -278,13 +284,10 @@ test('Escape with a dialog above an open menu closes only the dialog first, then
           </DropdownMenuContent>
         </DropdownMenu>
         <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
-          <Portal>
-            <Overlay data-slot="dialog-overlay" />
-            <Content data-slot="dialog-content" aria-describedby={undefined}>
-              <Title className="sr-only">New ledger</Title>
-              <button type="button">Create</button>
-            </Content>
-          </Portal>
+          <DialogContent showCloseButton={false}>
+            <DialogTitle className="sr-only">New ledger</DialogTitle>
+            <button type="button">Create</button>
+          </DialogContent>
         </Dialog>
       </>
     );
@@ -387,13 +390,10 @@ test('menu item that opens a dialog leaves focus in the dialog', async () => {
           </DropdownMenuContent>
         </DropdownMenu>
         <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
-          <Portal>
-            <Overlay data-slot="dialog-overlay" />
-            <Content data-slot="dialog-content" aria-describedby={undefined}>
-              <Title className="sr-only">Confirm delete</Title>
-              <button type="button">Confirm</button>
-            </Content>
-          </Portal>
+          <DialogContent showCloseButton={false}>
+            <DialogTitle className="sr-only">Confirm delete</DialogTitle>
+            <button type="button">Confirm</button>
+          </DialogContent>
         </Dialog>
       </>
     );
@@ -409,26 +409,3 @@ test('menu item that opens a dialog leaves focus in the dialog', async () => {
   expect(dialog.contains(document.activeElement)).toBe(true);
 });
 
-test('returns focus to the trigger when the dialog content already holds focus as the menu closes', async () => {
-  await render(
-    <StatefulDialog>
-      <Menu />
-    </StatefulDialog>,
-  );
-  const trigger = await openMenu();
-  const dialog = document.querySelector('[data-slot="dialog-content"]') as HTMLElement;
-  // Radix Dialog's focus scope can move focus to the content while the menu
-  // popup unmounts; Base UI's focus manager would then skip the trigger
-  // unless the popup has an explicit final focus.
-  dialog.focus();
-  await flush(10);
-  const item = document.querySelector('[data-slot="dropdown-menu-item"]') as HTMLElement;
-  await act(async () => {
-    item.click();
-  });
-  await flush(30);
-
-  expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
-  expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
-  expect(document.activeElement).toBe(trigger);
-});
