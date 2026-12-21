@@ -14,6 +14,7 @@ import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
+import { isSafeAttachmentRelPath } from '@/lib/attachments/mime';
 
 /** Pack format version this build writes unless told otherwise. Bumped only on
  *  incompatible format changes. */
@@ -32,6 +33,19 @@ export const PACK_MANIFEST_FILENAME = 'manifest.json';
 
 /** Prefix every attachment entry MUST live under. Path-traversal guard. */
 export const PACK_ATTACHMENTS_PREFIX = 'attachments/';
+
+/** Default cap on a pack's total inflated size (DB + manifest + attachments),
+ *  in MB. Overridden by FINCH_IMPORT_MAX_UNCOMPRESSED_MB, next to
+ *  FINCH_IMPORT_MAX_MB (the compressed-upload cap). */
+export const DEFAULT_PACK_UNCOMPRESSED_MAX_MB = 512;
+
+/** The uncompressed budget for one pack import: 512 MB unless
+ *  FINCH_IMPORT_MAX_UNCOMPRESSED_MB names another size in MB. */
+export function importUncompressedMaxBytes(): number {
+  const v = Number(process.env.FINCH_IMPORT_MAX_UNCOMPRESSED_MB);
+  const mb = Number.isFinite(v) && v > 0 ? v : DEFAULT_PACK_UNCOMPRESSED_MAX_MB;
+  return Math.floor(mb * 1024 * 1024);
+}
 
 // ---------------------------------------------------------------------------
 // Manifest schema
@@ -199,11 +213,16 @@ export interface ParsedPack {
   manifest: PackManifest;
   /** Underlying handle, retained for `extractPack`. */
   zip: JSZip;
+  /** Bytes of manifest.json actually inflated; counted against the pack's
+   *  uncompressed budget alongside the DB and attachments. */
+  manifestBytes: number;
 }
 
 /** Open a pack and read + sanity-check the manifest. Does NOT validate
  *  per-file sha256s — that's `extractPack`'s job (it needs to decompress
- *  each entry anyway). */
+ *  each entry anyway). Declared (zip-header) sizes are checked against the
+ *  uncompressed budget before the manifest is inflated, and the total is
+ *  checked again once the manifest names the entries. */
 export async function parsePack(zipBytes: Uint8Array): Promise<ParsedPack> {
   let zip: JSZip;
   try {
@@ -214,11 +233,18 @@ export async function parsePack(zipBytes: Uint8Array): Promise<ParsedPack> {
 
   const manifestEntry = zip.file(PACK_MANIFEST_FILENAME);
   if (!manifestEntry) throw new PackError('Missing manifest.json');
+  const limitBytes = importUncompressedMaxBytes();
+  const manifestDeclared = zipEntryDeclaredSize(manifestEntry);
+  if (manifestDeclared !== null && manifestDeclared > limitBytes) throw uncompressedLimitError(limitBytes);
   let manifest: PackManifest;
+  let manifestBytes: number;
   try {
-    const text = await manifestEntry.async('string');
+    const read = await readEntryWithinBudget(zip, PACK_MANIFEST_FILENAME, limitBytes, 0);
+    manifestBytes = read.bytes.byteLength;
+    const text = Buffer.from(read.bytes).toString('utf8');
     manifest = JSON.parse(text) as PackManifest;
   } catch (err) {
+    if (err instanceof PackError) throw err;
     throw new PackError(`manifest.json is not valid JSON: ${(err as Error).message}`);
   }
 
@@ -255,6 +281,9 @@ export async function parsePack(zipBytes: Uint8Array): Promise<ParsedPack> {
     if (item.rel_path.includes('..')) {
       throw new PackError(`Attachment rel_path contains ..: ${item.rel_path}`);
     }
+    if (!isSafeAttachmentRelPath(item.rel_path)) {
+      throw new PackError(`Bad attachment rel_path: ${item.rel_path}`);
+    }
     if (typeof item.sha256 !== 'string' || item.sha256.length !== 64) {
       throw new PackError(`Bad attachment sha256: ${item.id}`);
     }
@@ -266,7 +295,20 @@ export async function parsePack(zipBytes: Uint8Array): Promise<ParsedPack> {
     }
   }
 
-  return { manifest, zip };
+  // Declared-size budget: manifest (actual) + DB + every attachment, refused
+  // before anything else is inflated. Each entry's manifest claim and zip
+  // header are both checked so neither can under-report the other.
+  let declaredTotal = manifestBytes;
+  const dbEntry = zip.file(PACK_DB_FILENAME)!;
+  const dbClaim = typeof manifest.db.byte_size === 'number' && manifest.db.byte_size >= 0 ? manifest.db.byte_size : 0;
+  declaredTotal += Math.max(zipEntryDeclaredSize(dbEntry) ?? 0, dbClaim);
+  for (const item of manifest.attachments.items) {
+    const entry = zip.file(item.rel_path)!;
+    declaredTotal += Math.max(zipEntryDeclaredSize(entry) ?? 0, item.byte_size);
+  }
+  if (declaredTotal > limitBytes) throw uncompressedLimitError(limitBytes);
+
+  return { manifest, zip, manifestBytes };
 }
 
 export interface ExtractedPack {
@@ -283,9 +325,14 @@ export interface ExtractedPack {
  *  any mismatch — the caller can swap into place only on success. */
 export async function extractPack(parsed: ParsedPack, destDir: string): Promise<ExtractedPack> {
   await mkdir(destDir, { recursive: true });
+  const limitBytes = importUncompressedMaxBytes();
+  let usedBytes = parsed.manifestBytes ?? 0;
+  if (usedBytes > limitBytes) throw uncompressedLimitError(limitBytes);
 
   // DB
-  const dbBytes = await mustRead(parsed.zip, PACK_DB_FILENAME);
+  const dbRead = await readEntryWithinBudget(parsed.zip, PACK_DB_FILENAME, limitBytes, usedBytes);
+  usedBytes = dbRead.used;
+  const dbBytes = dbRead.bytes;
   const dbSha = sha256Hex(dbBytes);
   if (dbSha !== parsed.manifest.db.sha256) {
     throw new PackError(`DB sha256 mismatch: expected ${parsed.manifest.db.sha256}, got ${dbSha}`);
@@ -302,7 +349,9 @@ export async function extractPack(parsed: ParsedPack, destDir: string): Promise<
   const attachmentsRoot = path.join(destDir, 'attachments');
   await mkdir(attachmentsRoot, { recursive: true });
   for (const item of parsed.manifest.attachments.items) {
-    const bytes = await mustRead(parsed.zip, item.rel_path);
+    const attRead = await readEntryWithinBudget(parsed.zip, item.rel_path, limitBytes, usedBytes);
+    usedBytes = attRead.used;
+    const bytes = attRead.bytes;
     const sha = sha256Hex(bytes);
     if (sha !== item.sha256) {
       throw new PackError(`Attachment ${item.id} sha256 mismatch`);
@@ -326,10 +375,105 @@ export async function extractPack(parsed: ParsedPack, destDir: string): Promise<
   return { dbPath, attachmentsDir: attachmentsRoot, manifest: parsed.manifest };
 }
 
-async function mustRead(zip: JSZip, name: string): Promise<Uint8Array> {
+// ---------------------------------------------------------------------------
+// Uncompressed budget (zip-bomb guard)
+// ---------------------------------------------------------------------------
+
+interface EntryStream {
+  on(event: 'data', cb: (chunk: Uint8Array) => void): EntryStream;
+  on(event: 'end', cb: () => void): EntryStream;
+  on(event: 'error', cb: (err: Error) => void): EntryStream;
+  resume(): EntryStream;
+  pause(): EntryStream;
+}
+
+type ZipEntryInternals = {
+  internalStream?: (type: 'uint8array') => EntryStream;
+  _data?: { uncompressedSize?: unknown };
+};
+
+/** The zip header's declared uncompressed size, when JSZip exposes it. */
+function zipEntryDeclaredSize(entry: JSZip.JSZipObject): number | null {
+  const data = (entry as unknown as ZipEntryInternals)._data;
+  if (data && typeof data.uncompressedSize === 'number' && Number.isFinite(data.uncompressedSize)) {
+    return data.uncompressedSize;
+  }
+  return null;
+}
+
+function uncompressedLimitError(limitBytes: number): PackError {
+  const mb = limitBytes / (1024 * 1024);
+  return new PackError(`Pack's uncompressed size exceeds the ${mb} MB limit.`);
+}
+
+function concatChunks(chunks: Uint8Array[], total: number): Uint8Array {
+  if (chunks.length === 0) return new Uint8Array(0);
+  if (chunks.length === 1) return chunks[0];
+  const out = new Uint8Array(total);
+  let offset = 0;
+  for (const chunk of chunks) {
+    out.set(chunk, offset);
+    offset += chunk.length;
+  }
+  return out;
+}
+
+/** Inflate one entry, refusing as soon as its bytes would take the whole pack
+ *  past the budget. Declared sizes are checked first; streaming enforces the
+ *  cap even when a header lies. */
+async function readEntryWithinBudget(
+  zip: JSZip,
+  name: string,
+  limitBytes: number,
+  usedBytes: number,
+): Promise<{ bytes: Uint8Array; used: number }> {
   const entry = zip.file(name);
   if (!entry) throw new PackError(`Missing entry: ${name}`);
-  return new Uint8Array(await entry.async('uint8array'));
+  const declared = zipEntryDeclaredSize(entry);
+  if (declared !== null && usedBytes + declared > limitBytes) throw uncompressedLimitError(limitBytes);
+
+  const internals = entry as unknown as ZipEntryInternals;
+  if (typeof internals.internalStream !== 'function') {
+    const bytes = new Uint8Array(await entry.async('uint8array'));
+    if (usedBytes + bytes.length > limitBytes) throw uncompressedLimitError(limitBytes);
+    return { bytes, used: usedBytes + bytes.length };
+  }
+
+  const stream = internals.internalStream('uint8array');
+  return new Promise((resolve, reject) => {
+    const chunks: Uint8Array[] = [];
+    let read = 0;
+    let settled = false;
+    const fail = (err: Error) => {
+      if (settled) return;
+      settled = true;
+      try {
+        stream.pause();
+      } catch {
+        // the worker may already have finished
+      }
+      reject(err);
+    };
+    stream
+      .on('data', (chunk) => {
+        if (settled) return;
+        read += chunk.length;
+        if (usedBytes + read > limitBytes) {
+          fail(uncompressedLimitError(limitBytes));
+          return;
+        }
+        chunks.push(chunk);
+      })
+      .on('error', (err) => {
+        fail(err instanceof PackError ? err : new PackError(`Could not read ${name}: ${err.message}`));
+      })
+      .on('end', () => {
+        if (settled) return;
+        settled = true;
+        resolve({ bytes: concatChunks(chunks, read), used: usedBytes + read });
+      })
+      .resume();
+  });
 }
 
 /** Recognise the first 4 bytes of a stream as either a ZIP local-file header

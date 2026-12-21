@@ -45,6 +45,44 @@ export function isAllowedHost(hostHeader: string | null, extra: readonly string[
   });
 }
 
+/** Every form of `pathname` the router might match: raw, percent-decoded
+ *  (iteratively, for double-encoding), with/without the base path, trailing
+ *  slash trimmed, and duplicate/back slashes normalised. Next matches the
+ *  decoded path in production while the proxy sees the raw one, so the guard
+ *  must test all of them. */
+function pathForms(pathname: string, basePath: string): string[] {
+  const out = new Set<string>();
+  const base = basePath.replace(/\/+$/, '');
+  const addForm = (p: string) => {
+    if (!p) return;
+    const slash = p.replace(/\\/g, '/');
+    const collapsed = slash.replace(/\/{2,}/g, '/');
+    const trimmed = collapsed.length > 1 ? collapsed.replace(/\/+$/, '') : collapsed;
+    for (const form of [p, slash, collapsed, trimmed]) {
+      out.add(form);
+      if (base && form.startsWith(`${base}/`)) out.add(form.slice(base.length));
+      else if (base && form === base) out.add('/');
+    }
+  };
+  let current = pathname;
+  for (let i = 0; i < 4; i++) {
+    addForm(current);
+    let decoded: string;
+    try {
+      decoded = decodeURIComponent(current);
+    } catch {
+      break; // malformed escape: no further form to check
+    }
+    if (decoded === current) break;
+    current = decoded;
+  }
+  return [...out];
+}
+
+function isApiPath(path: string): boolean {
+  return path === '/api' || path.startsWith('/api/');
+}
+
 /** Returns why the request is refused, or null to let it through. `pathname`
  *  is the path with or without the base path. */
 export function checkApiRequest(req: {
@@ -54,10 +92,7 @@ export function checkApiRequest(req: {
   basePath: string;
   allowedHosts?: readonly string[];
 }): ApiRejection | null {
-  const path = req.basePath && req.pathname.startsWith(`${req.basePath}/`)
-    ? req.pathname.slice(req.basePath.length)
-    : req.pathname;
-  if (!path.startsWith('/api/')) return null;
+  if (!pathForms(req.pathname, req.basePath).some(isApiPath)) return null;
 
   if (!isAllowedHost(req.headers.get('host'), req.allowedHosts)) {
     return { status: 403, error: 'Host not allowed. Add it to FINCH_ALLOWED_HOSTS to reach the API through it.' };

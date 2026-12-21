@@ -18,7 +18,6 @@ const RESET_TABLES = [
   'budgets',
   'budget_groups',
   'counterparties',
-  'transfers',
   'categories',
   'accounts',
   'account_groups',
@@ -29,6 +28,9 @@ const RESET_TABLES = [
 ];
 
 export async function resetDb(exec: Exec): Promise<void> {
+  // Sealed entries refuse posting deletes (tr_post_sealed_delete); unseal
+  // first, then clear the tables children-before-parents.
+  await exec('UPDATE entries SET sealed = 0 WHERE sealed = 1');
   for (const t of RESET_TABLES) await exec(`DELETE FROM ${t}`);
   await seedReference(exec);
   await insertTransactions(exec, transactionsData as Tx[]);

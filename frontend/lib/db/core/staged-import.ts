@@ -21,6 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { readTimeline, vecOf, type Vec } from './timeline';
 import { readMetadata } from '../queries/metadata';
 import type { DbMetadata } from '@/lib/db/domain/_app/metadata.types';
+import { isAllowedAttachmentMime, isSafeAttachmentRelPath } from '@/lib/attachments/mime';
 
 /** The staged database's name inside its staging folder (as in a pack). */
 export const STAGED_DB = 'finch.sqlite3';
@@ -118,6 +119,25 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     }
     const fkRows = await exec('PRAGMA foreign_key_check');
     if (fkRows.length > 0) throw new Error('Foreign-key check failed after migration.');
+
+    // A pack's attachment rows are served by the web app, so refuse one that
+    // carries a type other than the validated image/PDF kinds or a rel_path
+    // that could escape the attachments folder.
+    if (manifest) {
+      const rows = await exec('SELECT id, kind, mime_type, rel_path FROM entry_attachments');
+      for (const row of rows) {
+        const id = String(row.id);
+        const kind = String(row.kind);
+        const mimeType = String(row.mime_type);
+        const relPath = String(row.rel_path);
+        if (!isAllowedAttachmentMime(kind, mimeType)) {
+          throw new Error(`Pack has an attachment row (${id}) with a disallowed type: ${kind} / ${mimeType}`);
+        }
+        if (!isSafeAttachmentRelPath(relPath)) {
+          throw new Error(`Pack has an attachment row (${id}) with an unsafe rel_path: ${relPath}`);
+        }
+      }
+    }
 
     // DE §3.3: the postings must be double-entry sound, on the file that will
     // go live. The checksum proves the bytes; the audit proves the books.

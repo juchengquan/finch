@@ -31,5 +31,5 @@ export function proxy(request: NextRequest) {
   if (pathname.startsWith(CONFIGURED_BASE_PATH)) return NextResponse.next();
 
   const dest = CONFIGURED_BASE_PATH + (pathname === '/' ? '' : pathname);
-  return NextResponse.rewrite(new URL(dest, request.url));
+  return NextResponse.rewrite(new URL(dest + request.nextUrl.search, request.url));
 }
