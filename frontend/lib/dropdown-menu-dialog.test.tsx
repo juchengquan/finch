@@ -313,6 +313,15 @@ test('pressing the dialog overlay closes only the menu and returns focus to its 
   );
   const trigger = await openMenu();
   const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
+  // In a browser, Base UI clears the trigger's aria-expanded synchronously
+  // while this press is still dispatching (before it bubbles to the dialog's
+  // document listener). Mirror that here so the tie-break cannot rely on
+  // reading aria-expanded at bubble time.
+  overlay.addEventListener(
+    'pointerdown',
+    () => trigger.setAttribute('aria-expanded', 'false'),
+    { once: true },
+  );
   await pressOutside(overlay);
   await flush(30);
 
