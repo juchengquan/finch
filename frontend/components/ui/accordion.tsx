@@ -16,8 +16,79 @@ function composeClassName<State>(base: string, className: ClassNameProp<State>) 
     : cn(base, className);
 }
 
-function Accordion({ ...props }: AccordionPrimitive.Root.Props) {
-  return <AccordionPrimitive.Root data-slot="accordion" {...props} />;
+type FocusIntent = 'next' | 'prev' | 'first' | 'last';
+
+// Radix's Accordion moved focus between triggers with ArrowUp/ArrowDown
+// (wrapping around) and Home/End (plus PageUp/PageDown). Base UI 1.10 dropped
+// roving focus, so keep the old keyboard behaviour in the wrapper and leave
+// consumers unchanged.
+const FOCUS_INTENT_BY_KEY: Record<string, FocusIntent> = {
+  ArrowDown: 'next',
+  ArrowUp: 'prev',
+  Home: 'first',
+  End: 'last',
+  PageUp: 'first',
+  PageDown: 'last',
+};
+
+function handleAccordionKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
+  if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) {
+    return;
+  }
+  const intent = FOCUS_INTENT_BY_KEY[event.key];
+  if (!intent) return;
+
+  const target = event.target as HTMLElement | null;
+  if (!target || typeof target.closest !== 'function') return;
+  const trigger = target.closest<HTMLElement>('[data-slot="accordion-trigger"]');
+  if (!trigger || trigger !== target) return;
+  if (trigger.closest('[data-slot="accordion"]') !== event.currentTarget) return;
+
+  const triggers = Array.from(
+    event.currentTarget.querySelectorAll<HTMLElement>('[data-slot="accordion-trigger"]'),
+  ).filter(
+    (el) => !el.hasAttribute('disabled') && el.getAttribute('aria-disabled') !== 'true',
+  );
+  const index = triggers.indexOf(trigger);
+  if (index === -1) return;
+
+  event.preventDefault();
+
+  let candidates: HTMLElement[];
+  if (intent === 'first') {
+    candidates = triggers;
+  } else if (intent === 'last') {
+    candidates = [...triggers].reverse();
+  } else if (intent === 'next') {
+    candidates = [...triggers.slice(index + 1), ...triggers.slice(0, index)];
+  } else {
+    candidates = [
+      ...triggers.slice(0, index).reverse(),
+      ...triggers.slice(index + 1).reverse(),
+    ];
+  }
+
+  // Focus each candidate in turn; one that is hidden or otherwise not
+  // focusable leaves activeElement unchanged, so try the next one.
+  const previous = trigger.ownerDocument.activeElement;
+  for (const candidate of candidates) {
+    if (candidate === previous) return;
+    candidate.focus();
+    if (candidate.ownerDocument.activeElement !== previous) return;
+  }
+}
+
+function Accordion({ onKeyDown, ...props }: AccordionPrimitive.Root.Props) {
+  return (
+    <AccordionPrimitive.Root
+      data-slot="accordion"
+      {...props}
+      onKeyDown={(event) => {
+        handleAccordionKeyDown(event);
+        if (!event.defaultPrevented) onKeyDown?.(event);
+      }}
+    />
+  );
 }
 
 function AccordionItem({ className, ...props }: AccordionPrimitive.Item.Props) {
