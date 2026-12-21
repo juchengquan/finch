@@ -11,7 +11,7 @@ Personal finance tracker — multi-currency, multi-ledger, mobile-first with a r
 
 - **Next.js 16** (App Router, Turbopack) + **React 19**
 - **TypeScript** (strict)
-- **Tailwind CSS v4** + **shadcn/ui** (Radix-based components)
+- **Tailwind CSS v4** + **shadcn/ui** (Base UI-based components)
 - **zustand** for the client-side store
 - **SQLite** as the server-side source of truth (`better-sqlite3` under Node, `bun:sqlite` under Bun, WAL mode, file-backed)
 - **lucide-react** icons, **next-themes** (light/dark), **sonner** (toasts)

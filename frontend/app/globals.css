@@ -4,30 +4,23 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ============================================
-   Dual-matching state variants (Radix -> Base UI)
+   Base UI state variants
    ============================================
-   While the app migrates from Radix to Base UI (epic #984), components/ui/*
-   must style correctly whichever library renders the wrapper. Radix emits
-   `data-state="open|closed|checked|unchecked"`; Base UI emits boolean
+   components/ui/* style open/closed/checked state through Base UI's boolean
    attributes (`data-open`, `data-closed`, `data-checked`, `data-unchecked`,
-   `data-highlighted`, and `data-panel-open` on Accordion.Trigger). These
-   variants match either form. Drop the Radix half when the last Radix
-   package leaves package.json (#983). */
+   plus `data-panel-open` on Accordion.Trigger). These variants map them to
+   the `state-*` names the component classes use. */
 @custom-variant state-open (
-  &[data-state="open"],
   &[data-open]:not([data-open="false"]),
   &[data-panel-open]:not([data-panel-open="false"])
 );
 @custom-variant state-closed (
-  &[data-state="closed"],
   &[data-closed]:not([data-closed="false"])
 );
 @custom-variant state-checked (
-  &[data-state="checked"],
   &[data-checked]:not([data-checked="false"])
 );
 @custom-variant state-unchecked (
-  &[data-state="unchecked"],
   &[data-unchecked]:not([data-unchecked="false"])
 );
 
