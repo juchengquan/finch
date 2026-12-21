@@ -44,7 +44,7 @@ import { ACCOUNT_CARD_FALLBACK_HEX } from '@/lib/colors';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel, toDbType } from '@/lib/account-types';
-import { selectTransactions, accountBalance, balanceSeries, unrealizedFx, holdingsValueForAccount } from '@/lib/select';
+import { selectTransactions, accountBalance, balanceSeries, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
@@ -105,8 +105,14 @@ export default function AccountDetailPage() {
   const fxDelta = row && row.currency !== active.base ? unrealizedFx(row, allTxns, toBase, active.base) : 0;
   // Investment accounts have positions in `holdings` separate from cash; the
   // total account value is cash + Σ holdings_value (in the account's currency).
-  const isInvestment = (row?.type ?? (mock ? toDbType(mock.type) : '')) === 'investment';
-  const holdingsTotal = isInvestment ? holdingsValueForAccount(holdings, accountId, row?.currency ?? active.base) : 0;
+  // iOS can also record positions on a non-investment account, so the panel and
+  // the total follow actual holdings too, not just the account type.
+  const showHoldings = accountShowsHoldings(
+    row?.type ?? (mock ? toDbType(mock.type) : undefined),
+    holdings,
+    accountId,
+  );
+  const holdingsTotal = showHoldings ? holdingsValueForAccount(holdings, accountId, row?.currency ?? active.base) : 0;
   // Per-merchant stats power the inline "Unusual" badge on transaction rows.
   // One pass over the ledger's transactions per render; row lookup is O(1).
   // Computed inline (not useMemo) because the React Compiler / preserve-
@@ -343,7 +349,7 @@ export default function AccountDetailPage() {
                   {fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })}
                 </div>
               )}
-              {isInvestment && holdingsTotal > 0 && (
+              {showHoldings && holdingsTotal > 0 && (
                 <div className="mt-1.5 text-xs text-white/70 tabular-nums">
                   {t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) })}
                 </div>
@@ -625,7 +631,7 @@ export default function AccountDetailPage() {
           </div>
         )}
 
-        {isInvestment && (
+        {showHoldings && (
           <div className="mb-4">
             <AccountHoldings accountId={accountId} ledgerId={ledgerId} accountCurrency={currency} />
           </div>
