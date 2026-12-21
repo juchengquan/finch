@@ -53,6 +53,8 @@ interface BackupContextValue {
   backups: BackupEntry[];
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
+  /** A printable PDF report for one ledger over an inclusive date range. */
+  downloadPdf: (scope: { ledgerId: string; from: string; to: string }) => Promise<void>;
   /** `confirmOverwrite` once the user has seen the overwrite warning (a 409,
    *  error.importOverwrite.*) and chosen to replace the ledger anyway. */
   importFile: (file: File, opts?: OverwriteOptions) => Promise<ImportResult>;
@@ -71,6 +73,7 @@ const BackupContext = createContext<BackupContextValue>({
   backups: [],
   download: noop,
   downloadCsv: noop,
+  downloadPdf: noop,
   importFile: async () => ({ ok: true, metadata: {} as DbMetadataView, backupPath: '' }),
   backupNow: async () => ({ path: '' }),
   refreshBackups: noop,
@@ -164,6 +167,21 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     downloadBytes(bytes, suffix ? `finch-transactions-${suffix}.csv` : 'finch-transactions.csv', 'text/csv;charset=utf-8');
   }, []);
 
+  // The PDF report is per-ledger (its summary adds up in one base currency),
+  // over an inclusive date range.
+  const downloadPdf = useCallback(async (scope: { ledgerId: string; from: string; to: string }) => {
+    const params = new URLSearchParams();
+    if (scope.ledgerId) params.set('ledger', scope.ledgerId);
+    if (scope.from) params.set('from', scope.from);
+    if (scope.to) params.set('to', scope.to);
+    const res = await apiFetch(`export/report?${params.toString()}`);
+    if (!res.ok) throw new Error(`PDF export failed (${res.status})`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { downloadBytes } = await import('../lib/db/core/storage');
+    const suffix = [scope.ledgerId, scope.from || 'all', scope.to || 'all'].filter(Boolean).join('-');
+    downloadBytes(bytes, `finch-report-${suffix}.pdf`, 'application/pdf');
+  }, []);
+
   const importFile = useCallback(
     async (file: File, opts?: OverwriteOptions): Promise<ImportResult> => {
       const form = new FormData();
@@ -214,6 +232,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         backups,
         download,
         downloadCsv,
+        downloadPdf,
         importFile,
         backupNow,
         refreshBackups,

@@ -16,6 +16,9 @@ import { useAppLocale, SUPPORTED_LOCALES, type Locale } from '@/components/i18n-
 import { useBackup, isOverwriteWarning, type BackupEntry, type ImportResult, type DbMetadataView } from '@/components/sqlite-backup-provider';
 import { useFinanceStore } from '@/lib/store';
 import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Label } from '@/components/ui/label';
+import { useLedger } from '@/components/ledger-provider';
 import { toast } from 'sonner';
 import {
   Dialog,
@@ -85,6 +88,7 @@ const RETENTION_OPTIONS = [5, 10, 14, 30, 50, 100];
 export default function AccountSettingsPage() {
   const reset = useFinanceStore((s) => s.reset);
   const backup = useBackup();
+  const { active } = useLedger();
   // I18N_PLAN §4.2 — useAppLocale reads/writes the per-device locale; the
   // useTranslations namespace gives keyed strings for the rows below.
   const { locale, setLocale } = useAppLocale();
@@ -108,6 +112,16 @@ export default function AccountSettingsPage() {
   // with confirmOverwrite.
   const [overwrite, setOverwrite] = useState<{ message: string; replace: () => Promise<void> } | null>(null);
   const [busy, setBusy] = useState(false);
+  // PDF report: its own dialog and date range (defaults to this month).
+  const isoDay = (d: Date) =>
+    `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  const [pdfOpen, setPdfOpen] = useState(false);
+  const [pdfFrom, setPdfFrom] = useState(() => {
+    const now = new Date();
+    return isoDay(new Date(now.getFullYear(), now.getMonth(), 1));
+  });
+  const [pdfTo, setPdfTo] = useState(() => isoDay(new Date()));
+  const [pdfBusy, setPdfBusy] = useState(false);
   // Backup config lives in app_state — travels with the database.
   const backupConfig = useFinanceStore((s) => s.backupConfig);
   const setBackupFrequency = useFinanceStore((s) => s.setBackupFrequency);
@@ -215,6 +229,22 @@ export default function AccountSettingsPage() {
       toast.error(reasonOf(err, tBackup('backupNowToast.failure')));
     } finally {
       setBusy(false);
+    }
+  };
+
+  const onDownloadPdf = async () => {
+    if (pdfFrom > pdfTo) {
+      toast.error(tBackup('exportPdf.invalidRange'));
+      return;
+    }
+    setPdfBusy(true);
+    try {
+      await backup.downloadPdf({ ledgerId: active.id, from: pdfFrom, to: pdfTo });
+      setPdfOpen(false);
+    } catch (err) {
+      toast.error(reasonOf(err, tBackup('exportPdf.failed')));
+    } finally {
+      setPdfBusy(false);
     }
   };
 
@@ -366,6 +396,11 @@ export default function AccountSettingsPage() {
             {tBackup('exportCsv.button')}
           </Button>
         </Row>
+        <Row icon="doc" label={tBackup('exportPdf.label')}>
+          <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
+            {tBackup('exportPdf.button')}
+          </Button>
+        </Row>
         <Row icon="upload" label={tBackup('importDb.label')}>
           <input
             ref={fileInputRef}
@@ -510,6 +545,46 @@ export default function AccountSettingsPage() {
             </DialogClose>
             <Button variant="destructive" onClick={() => void overwrite?.replace()} disabled={busy}>
               {busy ? tBackup('overwrite.busy') : tBackup('overwrite.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={pdfOpen} onOpenChange={(o) => !pdfBusy && setPdfOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tBackup('exportPdf.dialogTitle')}</DialogTitle>
+            <DialogDescription>
+              {tBackup('exportPdf.dialogDescription', { ledger: active.name })}
+            </DialogDescription>
+          </DialogHeader>
+          <div className="grid grid-cols-2 gap-3">
+            <div className="grid gap-1.5">
+              <Label htmlFor="pdf-from">{tBackup('exportPdf.from')}</Label>
+              <Input
+                id="pdf-from"
+                type="date"
+                value={pdfFrom}
+                max={pdfTo}
+                onChange={(e) => setPdfFrom(e.target.value)}
+              />
+            </div>
+            <div className="grid gap-1.5">
+              <Label htmlFor="pdf-to">{tBackup('exportPdf.to')}</Label>
+              <Input
+                id="pdf-to"
+                type="date"
+                value={pdfTo}
+                min={pdfFrom}
+                onChange={(e) => setPdfTo(e.target.value)}
+              />
+            </div>
+          </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={pdfBusy}>{tCommon('cancel')}</Button>
+            </DialogClose>
+            <Button onClick={() => void onDownloadPdf()} disabled={pdfBusy}>
+              {pdfBusy ? tBackup('exportPdf.busy') : tBackup('exportPdf.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>
