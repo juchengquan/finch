@@ -14,7 +14,7 @@ import { applyRules } from '@/lib/rules/engine';
 import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { I18nError } from '@/lib/i18n-error';
 import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
 
@@ -239,7 +239,14 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         // −1000.49 / +1000.50 would be rounded to −1000 / +1001, and the two
         // sides would then differ.
         amount: carriedAmounts ? leg.amount : roundToMinorUnits(leg.amount, currency),
-        currency, amountBase: roundToMinorUnits(amountBase, base), exchangeRate,
+        currency,
+        // A carried leg whose currency IS the ledger base has no conversion to
+        // re-lock: its base figure is its amount, rate 1. Rounding it to the
+        // base's precision would turn a pre-#926 yen figure (−1000.49) into
+        // −1000 while the amount stays −1000.49, breaking I9 (#944). The exact
+        // residue this leaves is booked by appendResidue below.
+        amountBase: carriedAmounts && currency === base ? leg.amount : roundToMinorUnits(amountBase, base),
+        exchangeRate: carriedAmounts && currency === base ? 1 : exchangeRate,
         origAmount: leg.origAmount ?? null, origCurrency: leg.origCurrency ?? null,
         memo: leg.memo ?? null, clearedAt: leg.clearedAt ?? null,
       });
@@ -283,11 +290,16 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
  *  entry balances to the base currency's smallest unit (I1 — no tolerance).
  *  Every leg is already at that precision (resolveLegs), so the residue is too:
  *  a dinar ledger's one-fils residue gets its leg (#926). */
-async function appendResidue(exec: Exec, ledgerId: string, base: string, legs: ResolvedLeg[]): Promise<ResolvedLeg[]> {
-  const residue = roundToMinorUnits(legs.reduce((s, l) => s + l.amountBase, 0), base);
-  if (Math.abs(residue) >= halfMinorUnit(base)) {
+async function appendResidue(exec: Exec, ledgerId: string, base: string, legs: ResolvedLeg[], exact = false): Promise<ResolvedLeg[]> {
+  // `exact`: a carried rebuild may hold a base figure finer than the base's
+  // precision (a pre-#926 yen leg, #944). Rounding the residue would drop it
+  // and the seal trigger would refuse the entry, so book whatever roundSum
+  // leaves, sub-minor unit or not.
+  const sum = legs.reduce((s, l) => s + l.amountBase, 0);
+  const residue = exact ? roundSum(sum) : roundToMinorUnits(sum, base);
+  if (exact ? residue !== 0 : Math.abs(residue) >= halfMinorUnit(base)) {
     const sys = await ensureSystemCategories(exec, ledgerId);
-    legs.push(categoryLeg(undefined, sys.fx, roundToMinorUnits(-residue, base), base, null));
+    legs.push(categoryLeg(undefined, sys.fx, exact ? -residue : roundToMinorUnits(-residue, base), base, null));
   }
   return legs;
 }
@@ -896,7 +908,7 @@ export async function rebuildEntry(
           }
         }
       }
-      await appendResidue(exec, ledgerId, base, resolved);
+      await appendResidue(exec, ledgerId, base, resolved, carried);
       validateShape(kind, resolved, await categoryMeta(exec, resolved), carried);
       await insertPostings(exec, entryId, resolved);
       for (const l of resolved) if (l.accountId != null) touched.add(l.accountId);
