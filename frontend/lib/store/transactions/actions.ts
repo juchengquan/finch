@@ -13,7 +13,7 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, syncMutation, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
-import { r2 } from '@/lib/round';
+import { roundToMinorUnits } from '@/lib/round';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx, TxSplit, TxSplitInput } from './state';
 
@@ -307,14 +307,18 @@ export const transactionActions = (set: SetState, get: GetState) => ({
           void _drop;
           return rest;
         }
+        // Splits are in the transaction's own currency; the optimistic base
+        // figure converts them through the row's own native→base ratio, rounded
+        // to the ledger base's precision (the server projection replaces it).
         const ratio = t.amount !== 0 && t.nativeAmount != null && t.nativeAmount !== 0
           ? t.amount / t.nativeAmount
           : 1;
+        const base = get().ledgers.find((l) => l.id === t.ledgerId)?.base ?? 'USD';
         const optimistic: TxSplit[] = splits.map((sp, i) => ({
           id: `${transactionId}-s-${i}`,
           categoryId: sp.categoryId,
           amount: sp.amount,
-          amountBase: r2(sp.amount * ratio),
+          amountBase: roundToMinorUnits(sp.amount * ratio, base),
           description: sp.description ?? null,
         }));
         return { ...t, splits: optimistic };

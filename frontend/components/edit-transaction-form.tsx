@@ -10,8 +10,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chev, Check, Clock, Coins, Fork, Tag, Wallet } from '@/components/icons';
-import { CURRENCIES } from '@/lib/data';
+import { CURRENCIES, convertAmount } from '@/lib/data';
 import { minorUnits } from '@/lib/currency';
+import { roundToMinorUnits } from '@/lib/round';
+import { convertViaRates, latestRateMap } from '@/lib/fx';
+import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
@@ -40,6 +43,97 @@ const FIELD_ICON: Record<string, typeof Wallet> = {
 
 type Option = { id: string; name: string };
 
+// Static last-resort table (USD per 1 unit), mirroring the server's
+// lib/db/queries/rates.ts fallback. Used only when the projected rates table
+// has no row for a currency at all.
+const FALLBACK_USD_PER_UNIT: Record<string, number> = {
+  USD: 1,
+  EUR: 1.087,
+  GBP: 1.266,
+  JPY: 0.0064,
+  SGD: 0.741,
+  CNY: 0.138,
+};
+
+/** USD-per-1-unit of `currency` as of `date`, matching the server's
+ *  `rateToHub`: nearest non-derived row on-or-before, else nearest on-or-after,
+ *  else the static fallback; null when the currency is unknown. */
+export function hubRateAtDate(
+  rates: readonly ExchangeRate[],
+  currency: string,
+  date: string,
+): number | null {
+  if (currency === 'USD') return 1;
+  const rows = rates.filter((r) => r.currency === currency && r.source !== 'derived');
+  if (rows.length === 0) return FALLBACK_USD_PER_UNIT[currency] ?? null;
+  const before = rows
+    .filter((r) => r.date <= date)
+    .sort((a, b) => b.date.localeCompare(a.date))[0];
+  if (before) return before.rate;
+  const after = rows
+    .filter((r) => r.date >= date)
+    .sort((a, b) => a.date.localeCompare(b.date))[0];
+  return after ? after.rate : null;
+}
+
+/** Convert an amount between two currencies at a date, rounded to the target
+ *  currency's minor units (the server's `convertToBase` rule). null when a
+ *  rate is unavailable. */
+export function convertAmountAtDate(
+  amount: number,
+  from: string,
+  to: string,
+  date: string,
+  rates: readonly ExchangeRate[],
+): number | null {
+  if (from === to) return amount;
+  const rf = hubRateAtDate(rates, from, date);
+  const rt = hubRateAtDate(rates, to, date);
+  if (rf == null || rt == null || rt === 0) return null;
+  return roundToMinorUnits((amount * rf) / rt, to);
+}
+
+/** The edit form's starting amount/currency: the transaction's own currency
+ *  (its typed currency when entered in another one, else the account's), not
+ *  the account's currency alone — editing a foreign-currency row must keep the
+ *  native figure and convert on save. */
+export function initialEditMoney(
+  tx: Pick<Tx, 'amount' | 'nativeAmount' | 'currency'>,
+  accountCurrency: string,
+): { amount: string; currency: string } {
+  const currency = tx.currency ?? accountCurrency;
+  const native = tx.nativeAmount ?? tx.amount;
+  return {
+    amount: Math.abs(native).toFixed(minorUnits(currency)),
+    currency,
+  };
+}
+
+/** What the amount field becomes when the user switches to an account in
+ *  another currency: converted at the transaction's date (the rate the server
+ *  will lock on save) and shown in the new currency, editable. */
+export function convertOnAccountChange(
+  amountText: string,
+  fromCurrency: string,
+  toCurrency: string,
+  date: string,
+  rates: ExchangeRate[],
+): { amount: string; currency: string } {
+  if (fromCurrency === toCurrency) return { amount: amountText, currency: fromCurrency };
+  const value = parseFloat(amountText);
+  if (!Number.isFinite(value)) return { amount: amountText, currency: toCurrency };
+  const atDate = convertAmountAtDate(value, fromCurrency, toCurrency, date, rates);
+  let converted = atDate;
+  if (converted == null) {
+    // Same fallback chain as useMoney: latest projected rate, then the static
+    // table, so the user always sees a converted figure.
+    const latest = latestRateMap(rates);
+    const v = convertViaRates(value, fromCurrency, toCurrency, latest);
+    converted = roundToMinorUnits(v != null ? v : convertAmount(value, fromCurrency, toCurrency), toCurrency);
+  }
+  return { amount: converted.toFixed(minorUnits(toCurrency)), currency: toCurrency };
+}
+
 function Field({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
   const Glyph = FIELD_ICON[icon] ?? Wallet;
   return (
@@ -65,6 +159,7 @@ export function EditTransactionForm({
   const allTxns = useFinanceStore((s) => s.transactions);
   const storeAccts = useFinanceStore((s) => s.accounts);
   const storeCats = useFinanceStore((s) => s.categories);
+  const exchangeRates = useFinanceStore((s) => s.exchangeRates);
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const { openMerchantPicker } = useMerchantPicker();
@@ -79,6 +174,10 @@ export function EditTransactionForm({
   // means the row was deleted between the click and the form render.
   const ledgerId = tx?.ledgerId ?? 'personal';
   const initialNative = tx ? (tx.nativeAmount ?? tx.amount) : 0;
+  const txAccount = storeAccts.find((a) => a.id === tx?.account);
+  const initialMoney = tx
+    ? initialEditMoney(tx, txAccount?.currency ?? 'SGD')
+    : { amount: '0', currency: 'SGD' };
   // Labels render as the full `Parent › Child › Leaf` path, so picks read
   // unambiguously at any depth.
   const ledgerCats = storeCats.filter((c) => c.ledgerId === ledgerId);
@@ -96,10 +195,12 @@ export function EditTransactionForm({
   const [date, setDate] = useState(tx?.date ?? '');
   const [time, setTime] = useState(tx?.time ?? '');
   // The form edits the magnitude; the sign is reapplied on submit so the user
-  // never has to re-type a minus sign for an existing expense.
-  // Prefilled with the currency's own digits (#926): a 1.234-dinar amount at two
-  // decimals would read 1.23 and save back as 1.23.
-  const [amount, setAmount] = useState(() => Math.abs(initialNative).toFixed(minorUnits(tx?.currency ?? '')));
+  // never has to re-type a minus sign for an existing expense. It starts in the
+  // transaction's own currency (Tx.currency: the typed currency when entered in
+  // another one, else the account's) with that currency's own digits (#926): a
+  // 1.234-dinar amount at two decimals would read 1.23 and save back as 1.23.
+  const [amount, setAmount] = useState(initialMoney.amount);
+  const [currency, setCurrency] = useState(initialMoney.currency);
   const [status, setStatus] = useState<'pending' | 'confirmed'>(tx?.pending ? 'pending' : 'confirmed');
   const [note, setNote] = useState(tx?.note ?? '');
 
@@ -108,12 +209,21 @@ export function EditTransactionForm({
       <div className="text-muted-foreground py-20 text-center text-sm">{t('notFound')}</div>
     );
   }
-  // Currency follows the selected account. An account's currency is fixed at
-  // creation (see AccountPatch in lib/db/domain/accounts/types), so the form shows the new
-  // account's currency the moment the user picks it.
-  const acct = storeAccts.find((a) => a.id === account);
-  const accountCurrency = acct?.currency ?? tx.currency ?? 'SGD';
-  const currencySym = CURRENCIES[accountCurrency as keyof typeof CURRENCIES]?.sym ?? '$';
+  // The amount is an amount in `currency` (the transaction's own currency;
+  // switching to an account in another currency converts it). Its symbol follows.
+  const currencySym = CURRENCIES[currency as keyof typeof CURRENCIES]?.sym ?? '$';
+
+  // Changing the account to one in another currency converts the amount at the
+  // transaction's date and shows the converted figure in the new currency so it
+  // can still be edited before saving.
+  const handleAccountChange = (nextId: string) => {
+    setAccount(nextId);
+    const nextCcy = storeAccts.find((a) => a.id === nextId)?.currency;
+    if (!nextCcy || nextCcy === currency) return;
+    const converted = convertOnAccountChange(amount, currency, nextCcy, date || tx.date, exchangeRates);
+    setAmount(converted.amount);
+    setCurrency(converted.currency);
+  };
 
   const save = () => {
     const value = parseFloat(amount);
@@ -133,24 +243,20 @@ export function EditTransactionForm({
     // expenses stay negative. The user's figure is a magnitude.
     const signed = initialNative < 0 ? -value : value;
 
-    // Only include fields that actually changed. The server's `updateTransaction`
-    // is a no-op when no patch keys are set; on the client we still send the
-    // full set because the store action takes `Partial<Tx>` and the server
-    // runs the recompute path (re-projection is cheap). The reconciliation is
-    // idempotent.
+    // The form sends its full state; the server keeps a row's locked figures
+    // when the money values it restates are the row's current ones (a
+    // category-only save leaves the posting untouched) and re-locks otherwise.
+    // `amount` is the native figure in `currency`; the server converts it to
+    // the account's currency as usual and re-projects.
     const patch: Partial<Tx> = {
       merchant: merchant.trim() || tx.merchant,
       account,
       category,
       date,
       time: time || undefined,
-      // Optimistic base + native values; the server re-derives amount_base
-      // and exchange_rate against the new currency at the (possibly edited)
-      // date, then re-projects. The client-side `amount` is also overwritten
-      // by the projection when it returns.
       amount: signed,
       nativeAmount: signed,
-      currency: accountCurrency,
+      currency,
       pending: status === 'pending',
       note: note.trim() || undefined,
     };
@@ -177,7 +283,7 @@ export function EditTransactionForm({
         </Field>
         <Field icon="coins" label={t('currency')}>
           <span className="text-muted-foreground text-[15px]" title={t('currencyHint')}>
-            {accountCurrency}
+            {currency}
           </span>
         </Field>
         <Field icon="tag" label={t('merchant')}>
@@ -223,7 +329,7 @@ export function EditTransactionForm({
         <Field icon="wallet" label={t('account')}>
           <Select
             value={account}
-            onValueChange={setAccount}
+            onValueChange={handleAccountChange}
             items={Object.fromEntries(accts.map((a) => [a.id, a.name]))}
           >
             <SelectTrigger size="sm" className="border-0 shadow-none">

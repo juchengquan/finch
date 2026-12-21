@@ -8,7 +8,7 @@ import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
 import { useMerchantPicker, type MerchantResolution } from '@/components/merchant-picker-dialog';
-import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
+import { matchCounterparty, type CatalogEntry, type Match, type MatchCandidate } from '@/lib/matcher/counterparty';
 import { cn } from '@/lib/utils';
 
 import type { Tx } from '@/lib/store';
@@ -75,12 +75,13 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
   };
 
   const handleConfirm = () => {
-    if (!resolution) {
+    const resolved = pendingConfirmResolution(match, override, newName);
+    if (!resolved) {
       toast.error(t('errors.pickOrName'));
       return;
     }
-    confirmPendingWithMatch(tx.id, resolution);
-    toast.success(t('toasts.confirmed', { account: acct?.name ?? '', label: resLabel(resolution, tx.merchant) }));
+    confirmPendingWithMatch(tx.id, resolved);
+    toast.success(t('toasts.confirmed', { account: acct?.name ?? '', label: resLabel(resolved, tx.merchant) }));
   };
 
   const handleCancel = () => {
@@ -137,6 +138,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
           newName={newName}
           onNewNameChange={setNewName}
           onPick={handlePick}
+          onSelectCandidate={(c) => setOverride({ kind: 'existing', id: c.id, name: c.name })}
           onClearOverride={() => setOverride(null)}
         />
       )}
@@ -178,13 +180,16 @@ interface MerchantRowProps {
   newName: string;
   onNewNameChange: (s: string) => void;
   onPick: (seed: string) => void;
+  onSelectCandidate: (c: MatchCandidate) => void;
   onClearOverride: () => void;
 }
 
-function MerchantRow({ tx, match, resolution, newName, onNewNameChange, onPick, onClearOverride }: MerchantRowProps) {
+function MerchantRow({ tx, match, resolution, newName, onNewNameChange, onPick, onSelectCandidate, onClearOverride }: MerchantRowProps) {
   const t = useTranslations('pendingRow');
-  // If the user explicitly picked something, show that override.
-  if (resolution) {
+  // If the user explicitly picked something (or the match is a single
+  // verified/unverified candidate), show that resolution. An ambiguous match
+  // always shows its candidate chips so the user can click the one they mean.
+  if (resolution && (match.kind !== 'ambiguous' || resolution.kind === 'new')) {
     return (
       <div className="mt-3 flex items-center gap-1.5">
         <span className="text-muted-foreground text-[11px]">{t('merchantLabel')}</span>
@@ -245,25 +250,35 @@ function MerchantRow({ tx, match, resolution, newName, onNewNameChange, onPick, 
   }
 
   if (match.kind === 'ambiguous') {
+    const selectedId = resolution?.kind === 'existing' ? resolution.id : null;
     return (
       <div className="mt-3 flex flex-col gap-1.5">
         <div className="text-muted-foreground text-[11px]">{t('pickMerchant')}</div>
         <div className="flex flex-wrap gap-1.5">
-          {match.candidates.map((c) => (
-            <button
-              key={c.id}
-              type="button"
-              onClick={() => onPick(tx.merchant)}
-              className="border-border bg-secondary text-foreground hover:border-foreground/30 inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium"
-            >
-              {c.name}
-              {!c.verified && (
-                <span className="border-warning/40 text-warning rounded border px-1 py-0 font-mono text-[8px] tracking-[0.6px]">
-                  {t('ambiguousUnknown')}
-                </span>
-              )}
-            </button>
-          ))}
+          {match.candidates.map((c) => {
+            const selected = selectedId === c.id;
+            return (
+              <button
+                key={c.id}
+                type="button"
+                aria-pressed={selected}
+                onClick={() => onSelectCandidate(c)}
+                className={cn(
+                  'inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-xs font-medium',
+                  selected
+                    ? 'border-primary bg-primary/10 text-primary'
+                    : 'border-border bg-secondary text-foreground hover:border-foreground/30',
+                )}
+              >
+                {c.name}
+                {!c.verified && (
+                  <span className="border-warning/40 text-warning rounded border px-1 py-0 font-mono text-[8px] tracking-[0.6px]">
+                    {t('ambiguousUnknown')}
+                  </span>
+                )}
+              </button>
+            );
+          })}
           <button
             type="button"
             onClick={() => onPick(tx.merchant)}
@@ -295,14 +310,32 @@ function MerchantRow({ tx, match, resolution, newName, onNewNameChange, onPick, 
 
 // --- helpers ---
 
+/** The resolution the row will confirm with, or null while it is not ready.
+ *  A verified/unverified match resolves to its candidate; an ambiguous match
+ *  starts at the top candidate and a clicked chip overrides it; a no-match row
+ *  confirms as a new merchant from the typed name. */
+export function pendingConfirmResolution(
+  match: Match,
+  override: MerchantResolution | null,
+  newName: string,
+): MerchantResolution | null {
+  if (override) return override;
+  const fallback = defaultResolution(match);
+  if (fallback) return fallback;
+  if (match.kind === 'none') {
+    const name = newName.trim();
+    if (name) return { kind: 'new', name };
+  }
+  return null;
+}
+
 function defaultResolution(match: Match): MerchantResolution | null {
   if (match.kind === 'verified' || match.kind === 'unverified') {
     return { kind: 'existing', id: match.candidate.id, name: match.candidate.name };
   }
   if (match.kind === 'ambiguous') {
-    // Pre-select the top candidate — but the user can still override. The
-    // confirm button works because resolution is non-null. The chip is
-    // clickable so they can switch.
+    // Pre-select the top candidate so Confirm works immediately; the candidate
+    // chips stay visible and clicking one switches the resolution to it.
     const top = match.candidates[0];
     if (top) return { kind: 'existing', id: top.id, name: top.name };
   }
@@ -310,8 +343,7 @@ function defaultResolution(match: Match): MerchantResolution | null {
 }
 
 function canConfirm(match: Match, resolution: MerchantResolution | null, newName: string): boolean {
-  if (match.kind === 'none') return newName.trim().length > 0;
-  return resolution !== null;
+  return pendingConfirmResolution(match, resolution, newName) !== null;
 }
 
 function confirmLabelKey(match: Match, resolution: MerchantResolution | null): 'verify' | 'create' | 'default' {

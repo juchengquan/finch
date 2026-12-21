@@ -1375,3 +1375,212 @@ test('the projected state carries pendingKind (it was never selected, so always 
   expect(kindOf('Later')).toBe('upcoming');
   expect(kindOf('Now')).toBe('due');
 });
+
+test('editing a foreign-currency row category-only keeps its posting unchanged', async () => {
+  const exec = await seededAndAudited();
+  // A different rate for the same date must not move a row whose amount was
+  // not touched (the form restates every field on save).
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-05-13', currency: 'JPY', rate: 0.0080, source: 'manual' });
+  const posting = async () =>
+    (await exec(
+      "SELECT amount, currency, amount_base, exchange_rate, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+    ))[0];
+  const before = await posting();
+
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: {
+      merchant: 'Yodobashi Camera',
+      account: 'cc',
+      category: 'food',
+      date: '2026-05-13',
+      time: '16:20',
+      amount: -3820,
+      currency: 'JPY',
+      status: 'confirmed',
+      note: 'Earbuds · rate locked at import',
+    },
+  });
+
+  const after = await posting();
+  expect(Number(after.amount)).toBe(Number(before.amount));
+  expect(String(after.currency)).toBe(String(before.currency));
+  // Still the locked figure at the date's old rate, not recomputed at 0.0080.
+  expect(Number(after.amount_base)).toBe(Number(before.amount_base));
+  expect(Number(after.orig_amount)).toBe(Number(before.orig_amount));
+  expect(String(after.orig_currency)).toBe(String(before.orig_currency));
+  const [cat] = await exec(
+    "SELECT category_id FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NULL AND category_id IS NOT NULL LIMIT 1",
+  );
+  expect(String(cat.category_id)).toBe('food');
+});
+
+test('editing a foreign-currency row amount/currency clears the stale orig figures', async () => {
+  const exec = await seededAndAudited();
+  // The form now sends the account's currency when the user switches to it.
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { amount: -30, currency: 'USD' },
+  });
+  const [row] = await exec(
+    "SELECT amount, currency, amount_base, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(Number(row.amount)).toBeCloseTo(-30, 2);
+  expect(String(row.currency)).toBe('USD');
+  expect(Number(row.amount_base)).toBeCloseTo(-30, 2);
+  expect(row.orig_amount).toBeNull();
+  expect(row.orig_currency).toBeNull();
+});
+
+test('editing a foreign-currency row amount in its own currency refreshes orig', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { amount: -4000, currency: 'JPY' },
+  });
+  const [row] = await exec(
+    "SELECT amount, currency, amount_base, exchange_rate, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(Number(row.orig_amount)).toBe(-4000);
+  expect(String(row.orig_currency)).toBe('JPY');
+  // Converted into the USD account and base, not stored as $4,000.
+  expect(Number(row.amount_base)).toBeCloseTo(-26, 2);
+});
+
+test('an amount-only edit of a foreign-currency row is in the account currency and clears orig', async () => {
+  const exec = await seededAndAudited();
+  // Even an amount equal to the old typed figure is the account's currency
+  // when no currency is sent — it must not be mistaken for the unchanged row.
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { amount: -3820 },
+  });
+  const [row] = await exec(
+    "SELECT amount, currency, amount_base, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(Number(row.amount)).toBeCloseTo(-3820, 2);
+  expect(String(row.currency)).toBe('USD');
+  expect(Number(row.amount_base)).toBeCloseTo(-3820, 2);
+  expect(row.orig_amount).toBeNull();
+  expect(row.orig_currency).toBeNull();
+});
+
+test('moving a foreign-currency row to another account currency stores the converted amount and drops orig', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('eur1','personal','Euro Wallet','cash','EUR',0,1,datetime('now'),datetime('now'))",
+  );
+  // The edit form converts ¥3820 → €22.84 at the row's date and sends EUR.
+  await applyMutation(exec, 'updateTransaction', {
+    id: 't-jpy-1',
+    patch: { account: 'eur1', amount: -22.84, currency: 'EUR' },
+  });
+  const [row] = await exec(
+    "SELECT account_id, amount, currency, amount_base, orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(String(row.account_id)).toBe('eur1');
+  expect(String(row.currency)).toBe('EUR');
+  expect(Number(row.amount)).toBeCloseTo(-22.84, 2);
+  expect(Number(row.amount_base)).toBeCloseTo(-24.83, 2);
+  expect(row.orig_amount).toBeNull();
+  expect(row.orig_currency).toBeNull();
+});
+
+test('splitting a foreign-currency account transaction works in the account currency and converts to base', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('jpyw','personal','JPY Wallet','cash','JPY',0,1,datetime('now'),datetime('now'))",
+  );
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'jpyw', amount: -10000, currency: 'JPY',
+    merchant: 'Konbini', categoryId: 'food', date: '2026-05-13', skipRules: true,
+  });
+  const [{ id }] = await exec(
+    "SELECT p.id FROM postings p JOIN entries e ON e.id = p.entry_id WHERE p.account_id = 'jpyw' AND e.kind != 'opening' ORDER BY p.rowid DESC LIMIT 1",
+  );
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(id),
+    splits: [
+      { categoryId: 'food', amount: -6000, description: null },
+      { categoryId: 'shop', amount: -4000, description: null },
+    ],
+  });
+  const legs = await exec(
+    `SELECT p.category_id AS c, p.amount_base AS b FROM postings p
+      WHERE p.entry_id = (SELECT entry_id FROM postings WHERE id = ?)
+        AND p.account_id IS NULL AND p.category_id IS NOT NULL
+      ORDER BY p.sort_order`,
+    [String(id)],
+  );
+  // ¥10,000 at 0.0065 USD/JPY = $65.00 → 60/40 = $39.00 / $26.00.
+  expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 39], ['shop', 26]]);
+
+  const { projectState } = await import('@/lib/db/state');
+  const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
+  expect(tx.currency).toBe('JPY');
+  expect(tx.splits?.map((s) => s.amount)).toEqual([-6000, -4000]);
+  expect(tx.splits?.map((s) => s.amountBase)).toEqual([-39, -26]);
+});
+
+test('splitting a row entered in a foreign currency keeps orig and works in that currency', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: 't-jpy-1',
+    splits: [
+      { categoryId: 'food', amount: -2300, description: null },
+      { categoryId: 'shop', amount: -1520, description: null },
+    ],
+  });
+  const [acct] = await exec(
+    "SELECT orig_amount, orig_currency FROM postings WHERE entry_id = 't-jpy-1' AND account_id IS NOT NULL",
+  );
+  expect(Number(acct.orig_amount)).toBe(-3820);
+  expect(String(acct.orig_currency)).toBe('JPY');
+
+  const { projectState } = await import('@/lib/db/state');
+  const tx = (await projectState(exec)).transactions.find((t) => t.entryId === 't-jpy-1')!;
+  expect(tx.splits?.map((s) => s.amount)).toEqual([-2300, -1520]);
+  expect(tx.splits?.reduce((s, sp) => s + sp.amountBase, 0)).toBeCloseTo(tx.amount, 2);
+});
+
+test('editing an adjustment row rebuilds its equity side to match the new amount', async () => {
+  const exec = await seededAndAudited();
+  const before = await balanceOf(exec, 'chk');
+  await applyMutation(exec, 'adjustAccountBalance', { accountId: 'chk', targetBalance: 5000, note: 'reconcile' });
+  const [adj] = await exec(
+    "SELECT p.id AS pid FROM postings p JOIN entries e ON e.id = p.entry_id WHERE e.kind = 'adjustment' AND p.account_id = 'chk' ORDER BY p.rowid DESC LIMIT 1",
+  );
+  const id = String(adj.pid);
+  // The edit form sends category: null — an adjustment has no spending category.
+  await applyMutation(exec, 'updateTransaction', {
+    id,
+    patch: { amount: 100, currency: 'USD', account: 'chk', category: null },
+  });
+  const [row] = await exec(
+    'SELECT amount, amount_base FROM postings WHERE entry_id = (SELECT entry_id FROM postings WHERE id = ?) AND account_id IS NOT NULL',
+    [id],
+  );
+  expect(Number(row.amount)).toBeCloseTo(100, 2);
+  expect(Number(row.amount_base)).toBeCloseTo(100, 2);
+  const legs = await exec(
+    'SELECT category_id AS c, amount_base AS b FROM postings WHERE entry_id = (SELECT entry_id FROM postings WHERE id = ?) AND account_id IS NULL',
+    [id],
+  );
+  expect(legs).toHaveLength(1);
+  expect(Number(legs[0].b)).toBeCloseTo(-100, 2);
+  const [cat] = await exec('SELECT kind, system FROM categories WHERE id = ?', [String(legs[0].c)]);
+  expect(String(cat.kind)).toBe('equity');
+  expect(String(cat.system)).toBe('adjustment');
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(before + 100, 2);
+
+  await expect(
+    applyMutation(exec, 'setTransactionSplits', {
+      id,
+      splits: [
+        { categoryId: 'food', amount: 50, description: null },
+        { categoryId: 'shop', amount: 50, description: null },
+      ],
+    }),
+  ).rejects.toMatchObject({ code: 'error.split.adjustment' });
+});
+

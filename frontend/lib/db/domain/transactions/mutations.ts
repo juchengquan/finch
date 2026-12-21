@@ -415,9 +415,18 @@ export const handlers = {
           'A purchase paid from several accounts takes a single category',
         );
       }
-      // Load the account leg — forward verbatim (amounts/account don't change).
+      // An adjustment's balancing leg is the ledger's own adjustment equity
+      // category; splitting it would replace that with spending categories and
+      // break the entry shape. The detail page offers no Split on it either.
+      const [entryKindRow] = await exec('SELECT kind FROM entries WHERE id = ?', [entryId]);
+      if (entryKindRow && String(entryKindRow.kind) === 'adjustment') {
+        throw new I18nError('error.split.adjustment', {}, 'An adjustment entry cannot be split');
+      }
+      // Load the account leg — forwarded verbatim apart from the category side
+      // (amounts/account/orig fields don't change).
       const [acctLeg] = await exec(
-        `SELECT id, account_id, amount, amount_base, exchange_rate, cleared_at, memo
+        `SELECT id, account_id, amount, currency, amount_base, exchange_rate,
+                orig_amount, orig_currency, cleared_at, memo
            FROM postings WHERE entry_id = ? AND account_id IS NOT NULL LIMIT 1`,
         [entryId],
       );
@@ -430,6 +439,8 @@ export const handlers = {
             amount: Number(acctLeg.amount),
             amountBase: Number(acctLeg.amount_base),
             exchangeRate: Number(acctLeg.exchange_rate ?? 1),
+            origAmount: acctLeg.orig_amount == null ? null : Number(acctLeg.orig_amount),
+            origCurrency: acctLeg.orig_currency == null ? null : String(acctLeg.orig_currency),
             clearedAt: acctLeg.cleared_at == null ? null : String(acctLeg.cleared_at),
             memo: acctLeg.memo == null ? null : String(acctLeg.memo),
           },
@@ -443,21 +454,29 @@ export const handlers = {
           if (splits.length === 1) {
             throw new I18nError('error.split.minTwo', {}, 'Splits require at least two rows');
           }
-          // Validate that splits sum matches the account leg magnitude, to half
-          // the ledger base's smallest unit per split (#758) — the splits and
-          // the total are base amounts.
+          // Splits are in the transaction's own currency: the typed currency
+          // when it was entered in another one, else the account's — the same
+          // currency the split editor shows. Validate the sum against the
+          // account leg's amount in that currency, to half its smallest unit
+          // per split (#758), then convert each split proportionally into the
+          // ledger base for the category legs.
+          const hasTyped = acctLeg.orig_currency != null && acctLeg.orig_amount != null;
+          const splitCcy = hasTyped
+            ? String(acctLeg.orig_currency) : String(acctLeg.currency);
+          const splitTarget = Math.abs(hasTyped
+            ? Number(acctLeg.orig_amount) : Number(acctLeg.amount));
           const splitTotal = splits.reduce((acc, sp) => acc + Math.abs(sp.amount), 0);
           const [ledger] = await exec(
             'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',
             [entryId],
           );
           const base = String(ledger?.base_currency ?? 'USD');
-          const tolerance = halfMinorUnit(base);
-          if (splitTotal > 0 && Math.abs(splitTotal - totalBase) > tolerance * splits.length) {
+          const tolerance = halfMinorUnit(splitCcy);
+          if (splitTotal > 0 && Math.abs(splitTotal - splitTarget) > tolerance * splits.length) {
             throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
           }
-          // Compute base ratio: if amounts in native currency, scale to base.
-          const baseRatio = splitTotal > 0 ? totalBase / splitTotal : 1;
+          // Scale each split into the ledger base proportionally.
+          const baseRatio = splitTarget > 0 ? totalBase / splitTarget : 1;
           // Last leg absorbs rounding remainders.
           let usedBase = 0;
           for (let i = 0; i < splits.length; i++) {
