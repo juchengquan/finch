@@ -80,6 +80,7 @@
   --chart-3: #c89a3e;
   --chart-4: #6b8ab0;
   --chart-5: #8a6ba8;
+  --chart-6: #7a8f6a;
 
   --sidebar: #ece5d9;
   --sidebar-foreground: #1a1614;
@@ -139,6 +140,7 @@
   --chart-3: #d8b366;
   --chart-4: #7da0c4;
   --chart-5: #a98cc4;
+  --chart-6: #9ab38a;
 
   --sidebar: #1a1816;
   --sidebar-foreground: #f1ece2;
@@ -184,6 +186,7 @@
   --color-chart-3: var(--chart-3);
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
+  --color-chart-6: var(--chart-6);
 
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);

@@ -49,7 +49,8 @@ export interface ReportTotals {
   /** Signed: adjustment and inter-ledger legs, which move the accounts but are
    *  neither income nor expense. Zero for most ledgers. */
   adjustments: number;
-  /** income - expenses + adjustments; equals the by-account total. */
+  /** Sum of the account legs; equals the by-account total (transfer/FX
+   *  residue is reflected through the account legs, not an equity category). */
   net: number;
 }
 

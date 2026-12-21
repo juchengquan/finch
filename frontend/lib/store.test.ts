@@ -44,3 +44,16 @@ test('reset returns the server sync outcome instead of firing and forgetting', a
   expect(calls).toHaveLength(1);
   expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ action: 'reset' });
 });
+
+test('createScheduled carries the ledger id on the optimistic template', async () => {
+  const id = useFinanceStore.getState().createScheduled({
+    name: 'Rent', type: 'expense', amount: 1200, accountId: 'chk', ledgerId: 'family',
+  });
+  await new Promise((r) => setTimeout(r, 10));
+  const created = useFinanceStore.getState().scheduled.find((t) => t.id === id);
+  expect(created?.ledgerId).toBe('family');
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.action).toBe('createScheduled');
+  expect(body.args.ledgerId).toBe('family');
+});

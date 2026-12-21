@@ -19,7 +19,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
-import { activeSkips, resumeOccurrence, scheduledPostedMap, upcomingOccurrences } from '@/lib/select';
+import { activeSkips, resumeOccurrence, scheduledPostedMap, scheduledSummary, upcomingOccurrences } from '@/lib/select';
 import { parseInstallmentTotal } from '@/lib/installment';
 import { occurrenceDaysInMonth } from '@/lib/recurrence';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
@@ -27,6 +27,7 @@ import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 import { useToday } from '@/components/use-today';
+import { useMoney } from '@/components/use-money';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const WEEKDAY_LABELS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
@@ -126,10 +127,14 @@ export default function ScheduledPage() {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const t = useTranslations('scheduled');
   const tCommon = useTranslations('common');
-  const { activeId } = useLedger();
-  const scheduled = useFinanceStore((s) => s.scheduled);
+  const { active, activeId } = useLedger();
+  const allScheduled = useFinanceStore((s) => s.scheduled);
   const allTxns = useFinanceStore((s) => s.transactions);
   const accounts = useFinanceStore((s) => s.accounts);
+  const exchangeRates = useFinanceStore((s) => s.exchangeRates);
+  // Only this ledger's templates render, total and mark the calendar — the
+  // account pickers offer this ledger's accounts only.
+  const scheduled = allScheduled.filter((item) => (item.ledgerId ?? 'personal') === activeId);
   const categories = useFinanceStore((s) => s.categories);
   const createScheduled = useFinanceStore((s) => s.createScheduled);
   const updateScheduled = useFinanceStore((s) => s.updateScheduled);
@@ -151,9 +156,10 @@ export default function ScheduledPage() {
   const [splitDraft, setSplitDraft] = useState<SplitDraft[]>([]);
   const [newSplitAccount, setNewSplitAccount] = useState('');
   const [newSplitPct, setNewSplitPct] = useState('');
-  // Native currency of the picked account — a template's amount is denominated
-  // in its account's currency (derived from the FK, not stored).
-  const draftCurrency = accounts.find((a) => a.id === draft.accountId)?.currency ?? '';
+  // Native currency of the amount — a template's amount is in its account's
+  // currency, or a transfer's FROM account currency (what posting moves).
+  const amountAccountId = draft.type === 'transfer' ? draft.fromAccountId : draft.accountId;
+  const draftCurrency = accounts.find((a) => a.id === amountAccountId)?.currency ?? '';
   // The saved template behind an edit draft: its splits are the baseline the
   // staged rows are reconciled against on Save.
   const editedTemplate = !isNew ? scheduled.find((s) => s.id === draft.id) : undefined;
@@ -272,13 +278,10 @@ export default function ScheduledPage() {
     setOpen(false);
   };
 
-  const totalOutgoing = scheduled
-    .filter((t) => t.type !== 'income' && t.amount != null)
-    .reduce((s, t) => s + (t.amount ?? 0), 0);
-  const totalIncoming = scheduled
-    .filter((t) => t.type === 'income' && t.amount != null)
-    .reduce((s, t) => s + (t.amount ?? 0), 0);
-  const netTotal = totalIncoming + totalOutgoing;
+  const summary = scheduledSummary(scheduled, activeId, active.base, { accounts, rates: exchangeRates });
+  const totalOutgoing = summary.outgoing;
+  const totalIncoming = summary.incoming;
+  const netTotal = summary.net;
 
   const firstDow = new Date(view.y, view.m, 1).getDay();
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
@@ -367,17 +370,29 @@ export default function ScheduledPage() {
     >
       <div className="px-5 pb-[22px]">
         <div className="text-muted-foreground text-[10px] tracking-wider uppercase">{t('upcoming')}</div>
-        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-3 gap-y-1">
+        <div className="mt-1.5">
           <Money
             value={netTotal}
             mono={false}
             className="font-sans text-4xl leading-none font-normal -tracking-[1.5px] sm:text-5xl sm:-tracking-[2px]"
           />
-          <span className="text-success text-xs whitespace-nowrap">
-            {t.rich('incoming', {
-              amount: () => <Money value={totalIncoming} />,
-            })}
-          </span>
+          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
+            <span className="text-success whitespace-nowrap">
+              {t.rich('incoming', {
+                amount: () => <Money value={totalIncoming} />,
+              })}
+            </span>
+            <span className="text-muted-foreground whitespace-nowrap">
+              {t.rich('outgoing', {
+                amount: () => <Money value={totalOutgoing} />,
+              })}
+            </span>
+          </div>
+          {summary.skipped.length > 0 && (
+            <div className="text-warning mt-1.5 text-[11px]">
+              {t('unconverted', { names: summary.skipped.map((s) => `${s.name} (${s.currency})`).join(', ') })}
+            </div>
+          )}
         </div>
       </div>
 
@@ -946,7 +961,12 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
   onDelete: () => void;
 }) {
   const scheduled = useFinanceStore((s) => s.scheduled);
+  const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
+  const { native, base } = useMoney();
+  const tpl = scheduled.find((r) => r.id === item.id);
+  const amountAccountId = tpl?.type === 'transfer' ? (tpl?.fromAccountId ?? tpl?.accountId) : tpl?.accountId;
+  const currency = accounts.find((a) => a.id === amountAccountId)?.currency ?? base;
   const tCard = useTranslations('scheduled.card');
   const tForm = useTranslations('scheduled.form');
   const freqLabel = item.frequency === 'once'
@@ -992,14 +1012,12 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
           </div>
         </div>
       </button>
-      <Money
-        value={item.amount ?? 0}
-        className={cn('text-sm font-medium', (item.amount ?? 0) > 0 ? 'text-success' : 'text-foreground')}
-      />
+      <span className={cn('text-sm font-medium tabular-nums', (item.amount ?? 0) > 0 ? 'text-success' : 'text-foreground')}>
+        {native(item.amount ?? 0, currency)}
+      </span>
       <div className="flex items-center gap-0.5">
         <RowActions
           onEdit={() => {
-            const tpl = scheduled.find((r) => r.id === item.id);
             if (tpl) onEdit(tpl);
           }}
           onDelete={onDelete}

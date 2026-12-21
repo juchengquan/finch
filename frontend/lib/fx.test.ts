@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { latestRateMap, convertViaRates } from '@/lib/fx';
+import { latestRateMap, convertViaRates, rateToHubAt, convertAtDate, FALLBACK_USD_PER_UNIT } from '@/lib/fx';
 
 const rates = [
   { date: '2026-05-13', currency: 'SGD', rate: 0.74570, source: 'ECB' },
@@ -49,4 +49,19 @@ test('latestRateMap: a currency with only derived rows has no rate', () => {
   const m = latestRateMap([{ date: '2026-05-20', currency: 'THB', rate: 1, source: 'derived' }]);
   expect(m.has('THB')).toBe(false);
   expect(convertViaRates(100, 'THB', 'USD', m)).toBeNull();
+});
+
+test('rateToHubAt mirrors the write path: on-or-before, on-or-after, then static fallback', () => {
+  const rates = [
+    { date: '2026-05-01', currency: 'JPY', rate: 0.0060, source: 'ECB' },
+    { date: '2026-05-20', currency: 'JPY', rate: 0.0100, source: 'ECB' },
+    { date: '2026-05-10', currency: 'GBP', rate: 9, source: 'derived' },
+  ];
+  expect(rateToHubAt(rates, 'USD', '2026-05-15')).toBe(1);
+  expect(rateToHubAt(rates, 'JPY', '2026-05-15')).toBe(0.0060); // nearest on or before
+  expect(rateToHubAt(rates, 'JPY', '2026-04-01')).toBe(0.0060); // falls forward to nearest after
+  expect(rateToHubAt(rates, 'GBP', '2026-05-15')).toBe(FALLBACK_USD_PER_UNIT.GBP); // derived skipped, static used
+  expect(rateToHubAt(rates, 'KRW', '2026-05-15')).toBeNull(); // neither stored nor static
+  expect(convertAtDate(1000, 'JPY', 'USD', rates, '2026-05-20')).toBeCloseTo(10, 6);
+  expect(convertAtDate(1000, 'KRW', 'USD', rates, '2026-05-20')).toBeNull();
 });

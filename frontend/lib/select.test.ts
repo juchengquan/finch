@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
@@ -99,6 +99,40 @@ test('netWorthSeries sums mixed-currency balances in the ledger base via toBase'
   const accounts = [acct({ id: 'usd', currency: 'USD', balance: 100 }), acct({ id: 'jpy', currency: 'JPY', balance: 10000 })];
   const s = netWorthSeries([], accounts, 'personal', toJpyBase);
   expect(s[s.length - 1]).toBeCloseTo(100 + 10000 * 0.0065, 2); // ¥ converted, $ passed through
+});
+
+test('netWorthSeries ignores transactions on excluded accounts', () => {
+  const accounts = [
+    acct({ id: 'chk', balance: 1000, includeInNetWorth: 1 }),
+    acct({ id: 'cc', balance: -500, includeInNetWorth: 0 }),
+  ];
+  const txns = [
+    tx({ id: 't1', amount: -40, account: 'cc', date: '2026-05-10' }),
+  ];
+  const series = netWorthSeries(txns, accounts, 'personal');
+  expect(series).toEqual([1000]);
+});
+
+test('netWorthByMonth ignores transactions on excluded accounts', () => {
+  const accounts = [
+    acct({ id: 'chk', balance: 1000, includeInNetWorth: 1 }),
+    acct({ id: 'cc', balance: -500, includeInNetWorth: 0 }),
+  ];
+  const txns = [
+    tx({ id: 't1', amount: -40, account: 'cc', date: '2026-04-10' }),
+    tx({ id: 't2', amount: -20, account: 'cc', date: '2026-05-10' }),
+  ];
+  const out = netWorthByMonth(txns, accounts, 'personal', '2026-05', 2);
+  expect(out.map((r) => r.v)).toEqual([1000, 1000]);
+});
+
+test('netWorthSeries ignores transactions on inactive accounts', () => {
+  const accounts = [
+    acct({ id: 'chk', balance: 1000, isActive: true }),
+    acct({ id: 'old', balance: 250, isActive: false }),
+  ];
+  const txns = [tx({ id: 't1', amount: -40, account: 'old', date: '2026-05-10' })];
+  expect(netWorthSeries(txns, accounts, 'personal')).toEqual([1000]);
 });
 
 test('netWorthByMonth anchors the total in the ledger base via toBase', () => {
@@ -377,11 +411,59 @@ test('netWorthExplained returns one bucket per month over a window', () => {
   expect(series[2].income).toBe(700);
 });
 
+test('netWorthExplained ignores transactions on excluded accounts', () => {
+  const accounts = [
+    { id: 'chk', name: 'Chk', balance: 1000, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+    { id: 'cc', name: 'CC', balance: -500, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 0 } as AccountRow,
+  ];
+  const txns: Tx[] = [
+    { id: 't1', amount: 100, date: '2026-05-01', kind: 'income', ledgerId: 'personal', account: 'chk', merchant: 'Salary' } as Tx,
+    { id: 't2', amount: -50, date: '2026-05-10', kind: 'expense', ledgerId: 'personal', account: 'cc', merchant: 'Hidden' } as Tx,
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1);
+  expect(may.income).toBe(100);
+  expect(may.expense).toBe(0);
+  expect(may.fx).toBe(0);
+  expect(may.net).toBe(100);
+});
+
+test('netWorthExplained puts a single-sided (excluded-account) transfer leg in transfer, not fx', () => {
+  const accounts = [
+    { id: 'chk', name: 'Chk', balance: 1000, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+    { id: 'cc', name: 'CC', balance: -500, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 0 } as AccountRow,
+  ];
+  const txns: Tx[] = [
+    { id: 't1', entryId: 'tr', amount: -100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'chk', merchant: 'Transfer' } as Tx,
+    { id: 't2', entryId: 'tr', amount: 100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'cc', merchant: 'Transfer' } as Tx,
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1);
+  expect(may.net).toBe(-100);
+  expect(may.transfer).toBe(-100);
+  expect(may.fx).toBe(0);
+  expect(may.income).toBe(0);
+  expect(may.expense).toBe(0);
+});
+
+test('netWorthExplained keeps a cross-currency transfer residue in fx', () => {
+  const accounts: AccountRow[] = [
+    { id: 'usd', name: 'USD', balance: 1000, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+    { id: 'eur', name: 'EUR', balance: 0, currency: 'EUR', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+  ];
+  const txns: Tx[] = [
+    { id: 't1', entryId: 'tr', amount: -100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'usd', merchant: 'Transfer' } as Tx,
+    { id: 't2', entryId: 'tr', amount: 99, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'eur', merchant: 'Transfer' } as Tx,
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1);
+  expect(may.net).toBe(-1);
+  expect(may.fx).toBe(-1);
+  expect(may.transfer).toBeUndefined();
+});
+
 test('netWorthExplained keeps a dinar net and fx to the fils', () => {
   const accounts = [acct({ id: 'chk', balance: 1000.006, currency: 'BHD' })];
   const txns: Tx[] = [
-    tx({ id: 't1', amount: -0.002, date: '2026-05-10', kind: 'expense' }),
-    tx({ id: 't2', amount: -0.001, date: '2026-05-11', kind: 'transfer' }),
+    tx({ id: 't1', amount: -0.002, date: '2026-05-10', kind: 'expense', account: 'chk' }),
+    tx({ id: 't2', amount: -0.001, date: '2026-05-11', kind: 'transfer', account: 'chk' }),
   ];
   const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1, undefined, 'BHD');
   expect(may.net).toBe(-0.003); // r2 would show 0
@@ -525,6 +607,128 @@ test('monthForecast keeps a dinar run-rate to the fils and a yen one whole', () 
   expect(jpy.dailyRunRate).toBe(0);
   expect(jpy.unscheduledRest).toBe(9);
   expect(jpy.projected).toBe(10); // whole yen, not 10.33
+});
+
+test('monthForecast ignores scheduled templates from other ledgers', () => {
+  const recurring = [
+    rt({ id: 'mine', ledgerId: 'personal', amount: 100, dayOfMonth: 15, startDate: '2026-01-01' }),
+    rt({ id: 'theirs', ledgerId: 'family', amount: 500, dayOfMonth: 15, startDate: '2026-01-01' }),
+  ];
+  const f = monthForecast([], recurring, 'personal', '2026-05', '2026-05-10')!;
+  expect(f.scheduledRest).toBe(100);
+  expect(f.projected).toBe(100);
+});
+
+test('monthForecast converts a scheduled bill from its account currency to base', () => {
+  const accounts = [
+    acct({ id: 'usd', currency: 'USD' }),
+    acct({ id: 'jpy', currency: 'JPY' }),
+  ];
+  const rates = [{ date: '2026-05-01', currency: 'JPY', rate: 0.0065, source: 'ECB' }];
+  const recurring = [
+    rt({ id: 'rent', ledgerId: 'personal', accountId: 'jpy', amount: 10000, dayOfMonth: 15, startDate: '2026-01-01' }),
+    rt({ id: 'base', ledgerId: 'personal', accountId: 'usd', amount: 30, dayOfMonth: 22, startDate: '2026-01-01' }),
+  ];
+  const f = monthForecast([], recurring, 'personal', '2026-05', '2026-05-10', 'USD', { accounts, rates })!;
+  expect(f.scheduledRest).toBe(95); // 10,000 JPY × 0.0065 = 65 USD, plus 30 USD
+  expect(f.projected).toBe(95);
+  expect(f.skippedScheduled).toBeUndefined();
+});
+
+test('monthForecast skips a scheduled bill with no exchange rate and reports it', () => {
+  const accounts = [
+    acct({ id: 'usd', currency: 'USD' }),
+    acct({ id: 'krw', currency: 'KRW' }),
+  ];
+  const recurring = [
+    rt({ id: 'krw-bill', name: 'Seoul rent', ledgerId: 'personal', accountId: 'krw', amount: 500000, dayOfMonth: 15, startDate: '2026-01-01' }),
+    rt({ id: 'base', ledgerId: 'personal', accountId: 'usd', amount: 30, dayOfMonth: 22, startDate: '2026-01-01' }),
+  ];
+  const f = monthForecast([], recurring, 'personal', '2026-05', '2026-05-10', 'USD', { accounts, rates: [] })!;
+  expect(f.scheduledRest).toBe(30);
+  expect(f.projected).toBe(30);
+  expect(f.skippedScheduled).toEqual([{ id: 'krw-bill', name: 'Seoul rent', currency: 'KRW' }]);
+});
+
+test('scheduledSummary: headline is net and the parts are scoped to the ledger', () => {
+  const accounts = [acct({ id: 'chk', currency: 'USD' }), acct({ id: 'fam', ledgerId: 'family', currency: 'USD' })];
+  const rows = [
+    rt({ id: 'in', ledgerId: 'personal', type: 'income', amount: 5800 }),
+    rt({ id: 'rent', ledgerId: 'personal', type: 'expense', amount: 1850 }),
+    rt({ id: 'move', ledgerId: 'personal', type: 'transfer', amount: 800 }),
+    rt({ id: 'other', ledgerId: 'family', type: 'expense', amount: 999 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts });
+  expect(s.incoming).toBe(5800);
+  expect(s.outgoing).toBe(2650);
+  expect(s.net).toBe(3150);
+  expect(s.skipped).toEqual([]);
+});
+
+test('scheduledSummary converts each template from its account currency to ledger base', () => {
+  const accounts = [
+    acct({ id: 'usd', currency: 'USD' }),
+    acct({ id: 'jpy', currency: 'JPY' }),
+    acct({ id: 'krw', currency: 'KRW' }),
+  ];
+  const rates = [{ date: '2026-05-01', currency: 'JPY', rate: 0.0065, source: 'ECB' }];
+  const rows = [
+    rt({ id: 'pay', ledgerId: 'personal', type: 'income', accountId: 'usd', amount: 100 }),
+    rt({ id: 'tokyo', name: 'Tokyo rent', ledgerId: 'personal', accountId: 'jpy', amount: 10000 }),
+    rt({ id: 'seoul', name: 'Seoul bill', ledgerId: 'personal', accountId: 'krw', amount: 500000 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates });
+  expect(s.incoming).toBe(100);
+  expect(s.outgoing).toBe(65);
+  expect(s.net).toBe(35);
+  expect(s.skipped).toEqual([{ id: 'seoul', name: 'Seoul bill', currency: 'KRW' }]);
+});
+
+test('scheduledSummary values a transfer template in its FROM account currency', () => {
+  const accounts = [
+    acct({ id: 'usd', currency: 'USD' }),
+    acct({ id: 'jpy', currency: 'JPY' }),
+  ];
+  const rows = [
+    rt({ id: 'tr', ledgerId: 'personal', type: 'transfer', accountId: 'jpy', fromAccountId: 'usd', amount: 100 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
+  expect(s.outgoing).toBe(100); // 100 USD from the source; not 100 JPY × 0.0064
+  expect(s.net).toBe(-100);
+  expect(s.skipped).toEqual([]);
+});
+
+test('scheduledSummary falls back to the static rate table when the DB has no rows', () => {
+  const accounts = [acct({ id: 'gbp', currency: 'GBP' }), acct({ id: 'usd', currency: 'USD' })];
+  const rows = [
+    rt({ id: 'pay', ledgerId: 'personal', type: 'income', accountId: 'gbp', amount: 100 }),
+    rt({ id: 'rent', ledgerId: 'personal', type: 'expense', accountId: 'usd', amount: 20 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
+  expect(s.incoming).toBeCloseTo(126.6, 2); // 100 GBP × static 1.266
+  expect(s.outgoing).toBe(20);
+  expect(s.net).toBeCloseTo(106.6, 2);
+  expect(s.skipped).toEqual([]);
+});
+
+test('monthForecast resolves each occurrence at its own date and falls back to static rates', () => {
+  const accounts = [
+    acct({ id: 'jpy', currency: 'JPY' }),
+    acct({ id: 'gbp', currency: 'GBP' }),
+  ];
+  const rates = [
+    { date: '2026-05-01', currency: 'JPY', rate: 0.006, source: 'ECB' },
+    { date: '2026-05-20', currency: 'JPY', rate: 0.01, source: 'ECB' },
+  ];
+  const recurring = [
+    // Weekly Fridays in May after the 10th: 15, 22, 29.
+    rt({ id: 'tokyo-weekly', ledgerId: 'personal', accountId: 'jpy', amount: 1000, frequency: 'weekly', weekDay: 5, startDate: '2026-01-02' }),
+    rt({ id: 'london', ledgerId: 'personal', accountId: 'gbp', amount: 100, dayOfMonth: 22, startDate: '2026-01-01' }),
+  ];
+  const f = monthForecast([], recurring, 'personal', '2026-05', '2026-05-10', 'USD', { accounts, rates })!;
+  // JPY: 15th @ 0.006 = 6; 22nd & 29th @ 0.01 = 10 + 10; GBP: 100 × static 1.266 = 126.60.
+  expect(f.scheduledRest).toBeCloseTo(152.6, 2);
+  expect(f.skippedScheduled).toBeUndefined();
 });
 
 test('incomeCategoryFlow: ranks top expense categories and surfaces savings', () => {

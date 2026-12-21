@@ -30,21 +30,9 @@
 import { roundToMinorUnits } from '@/lib/round';
 import type { Exec } from '../core/repo';
 import { I18nError } from '@/lib/i18n-error';
+import { HUB_CURRENCY, FALLBACK_USD_PER_UNIT } from '@/lib/fx';
 
-/** The universal pivot currency. exchange_rates.rate is always vs this. */
-export const HUB_CURRENCY = 'USD';
-
-// Static last-resort map (USD per 1 unit of currency). Used only when the
-// rates table has no rows at all for a currency — keeps the app working on
-// an empty/fresh DB for these few. Any other currency has no fallback.
-const FALLBACK_USD_PER_UNIT: Record<string, number> = {
-  USD: 1,
-  EUR: 1.087,
-  GBP: 1.266,
-  JPY: 0.0064,
-  SGD: 0.741,
-  CNY: 0.138,
-};
+export { HUB_CURRENCY } from '@/lib/fx';
 
 /** The base currency a ledger's `amount_base` figures are expressed in. */
 export async function ledgerBaseCurrency(exec: Exec, ledgerId: string): Promise<string> {

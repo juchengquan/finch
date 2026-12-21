@@ -14,6 +14,7 @@
     "income": "Income",
     "expenses": "Expenses",
     "adjustments": "Adjustments",
+    "transferFx": "Transfer / FX",
     "net": "Net",
     "pendingOne": "{count} pending transaction listed below is excluded from the summary.",
     "pendingMany": "{count} pending transactions listed below are excluded from the summary.",
@@ -448,6 +449,8 @@
     "newAria": "New scheduled item",
     "upcoming": "Upcoming",
     "incoming": "+ <amount></amount> incoming",
+    "outgoing": "− <amount></amount> outgoing",
+    "unconverted": "Not included in totals — no exchange rate: {names}",
     "month": "Month",
     "year": "Year",
     "prevMonth": "Previous month",
@@ -622,7 +625,8 @@
       "vsPrev": "{dir} {pct}% vs {month}",
       "spentSoFar": "Spent so far · {amount}",
       "runRateRest": "Run-rate rest · {amount}",
-      "scheduled": "Scheduled · {amount}"
+      "scheduled": "Scheduled · {amount}",
+      "skippedScheduled": "Not included — no exchange rate: {names}"
     },
     "whatIf": {
       "title": "What if…",
@@ -655,11 +659,12 @@
     },
     "netWorthExplained": {
       "title": "Net-worth explained",
-      "subtitle": "What moved your net worth, by month — income, spending, adjustments, and FX drift.",
+      "subtitle": "What moved your net worth, by month — income, spending, transfers, adjustments, and cross-currency FX.",
       "income": "Income",
       "expense": "Expense",
+      "transfer": "Transfer",
       "adjustment": "Adjustment",
-      "fx": "FX gain/loss",
+      "fx": "Cross-currency FX",
       "interledger": "Moved between ledgers",
       "chartAria": "Net-worth movement, six months, stacked by month around the zero axis",
       "netLatest": "Last month net: {value}"

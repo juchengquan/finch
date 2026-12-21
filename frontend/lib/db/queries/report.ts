@@ -57,8 +57,9 @@ export async function transactionsReport(
   const dates = dateClause(filter, bind);
 
   // The list: one row per entry, pending included, newest last (a statement's
-  // reading order). Amount = the entry's account legs, so a transfer nets to 0
-  // and a purchase is negative cash out.
+  // reading order). Amount = the entry's account legs, so a same-currency
+  // transfer nets to 0, a cross-currency one leaves its FX residue, and a
+  // purchase is negative cash out.
   const txRows: Row[] = await exec(
     `SELECT e.id, e.date, e.time, e.kind, e.status, COALESCE(e.description, '') AS description,
             (SELECT GROUP_CONCAT(name, ', ') FROM (
@@ -119,7 +120,9 @@ export async function transactionsReport(
   );
 
   // Totals from the account legs by entry kind (netWorthExplained's shape):
-  // income is the cash that came in even when the entry has no category.
+  // income is the cash that came in even when the entry has no category. Net is
+  // derived from the account legs themselves below, so it matches By account
+  // even when a cross-currency transfer leaves an FX residue category leg.
   const kindRows: Row[] = await exec(
     `SELECT e.kind AS kind, COALESCE(SUM(p.amount_base), 0) AS amount
        FROM postings p
@@ -157,6 +160,7 @@ export async function transactionsReport(
   income = roundToMinorUnits(income, cur);
   expenses = roundToMinorUnits(expenses, cur);
   adjustments = roundToMinorUnits(adjustments, cur);
+  const net = roundToMinorUnits(byAccount.reduce((s, r) => s + r.amount, 0), cur);
 
   return {
     ledger,
@@ -170,8 +174,9 @@ export async function transactionsReport(
       income,
       expenses,
       adjustments,
-      // Equals the by-account total: every account leg is in one of the kinds.
-      net: roundToMinorUnits(income - expenses + adjustments, cur),
+      // Equals the by-account total (account legs only, FX residue included in
+      // their sum).
+      net,
     },
   };
 }

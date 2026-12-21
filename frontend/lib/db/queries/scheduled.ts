@@ -61,6 +61,7 @@ export async function listScheduled(exec: Exec, ledgerId?: string): Promise<Sche
     const splits = splitsByTemplate.get(id);
     return {
       id,
+      ledgerId: String(r.ledger_id ?? 'personal'),
       name: String(r.name ?? ''),
       description: r.description == null ? null : String(r.description),
       type: String(r.kind),
@@ -122,6 +123,7 @@ export async function getScheduled(exec: Exec, id: string): Promise<ScheduledTem
   }));
   return {
     id: String(r.id),
+    ledgerId: String(r.ledger_id ?? 'personal'),
     name: String(r.name ?? ''),
     description: r.description == null ? null : String(r.description),
     type: String(r.kind),

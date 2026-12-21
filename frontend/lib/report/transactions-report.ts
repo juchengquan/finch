@@ -10,7 +10,9 @@
 
 import { PdfDocument, PdfPage, PAGE_HEIGHT, PAGE_WIDTH } from './pdf';
 import { measureText, FontWeight } from './font';
-import { fill, reportLabels, ReportLabels } from './labels';
+import { fill, reportLabels, normalizeReportLocale, ReportLabels } from './labels';
+import { minorUnits } from '@/lib/currency';
+import { roundToMinorUnits } from '@/lib/round';
 import type { ReportSummaryRow, TransactionsReport } from '@/lib/db/domain/_app/report.types';
 
 const MARGIN = 42;
@@ -83,9 +85,15 @@ function fitText(value: string, width: number, weight: FontWeight = 'regular'): 
   return lo === 0 ? '' : `${chars.slice(0, lo).join('')}…`;
 }
 
-/** Money in the ledger's base currency, signed and grouped: "-1,234.50 USD". */
-export function formatMoney(value: number, currency: string): string {
-  const abs = Math.abs(value).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+/** Money in the ledger's base currency, signed and grouped in the active
+ *  report locale, to the currency's own minor units: "-1,234.50 USD",
+ *  "1,235 JPY", "-1,234.568 BHD". */
+export function formatMoney(value: number, currency: string, locale?: string): string {
+  const digits = minorUnits(currency);
+  const abs = Math.abs(value).toLocaleString(normalizeReportLocale(locale), {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
   return `${value < 0 ? '-' : ''}${abs} ${currency}`;
 }
 
@@ -200,11 +208,18 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
     { header: l.amount, min: 60, align: 'right' },
   ];
   const totalRows = [
-    [l.income, formatMoney(totals.income, ledger.currency)],
-    [l.expenses, formatMoney(totals.expenses, ledger.currency)],
+    [l.income, formatMoney(totals.income, ledger.currency, locale)],
+    [l.expenses, formatMoney(totals.expenses, ledger.currency, locale)],
   ];
-  if (totals.adjustments !== 0) totalRows.push([l.adjustments, formatMoney(totals.adjustments, ledger.currency)]);
-  totalRows.push([l.net, formatMoney(totals.net, ledger.currency)]);
+  if (totals.adjustments !== 0) totalRows.push([l.adjustments, formatMoney(totals.adjustments, ledger.currency, locale)]);
+  // Net is the by-account total; when a cross-currency transfer leaves FX
+  // residue the income/expense/adjustment rows do not foot to it on their own.
+  const transferFx = roundToMinorUnits(
+    totals.net - totals.income + totals.expenses - totals.adjustments,
+    ledger.currency,
+  );
+  if (transferFx !== 0) totalRows.push([l.transferFx, formatMoney(transferFx, ledger.currency, locale)]);
+  totalRows.push([l.net, formatMoney(totals.net, ledger.currency, locale)]);
   layout.table(totalsCols, totalRows);
   const pending = report.transactions.filter((t) => t.status === 'pending').length;
   if (pending > 0) {
@@ -221,7 +236,7 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
       { header: l.entries, min: 30, align: 'right' },
       { header: l.net, min: 60, align: 'right' },
     ],
-    report.byAccount.map((r) => [r.name, String(r.entries), formatMoney(r.amount, ledger.currency)]),
+    report.byAccount.map((r) => [r.name, String(r.entries), formatMoney(r.amount, ledger.currency, locale)]),
   );
 
   layout.heading(l.byCategory);
@@ -229,7 +244,7 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
     r.name,
     r.kind ?? '',
     String(r.entries),
-    formatMoney(r.amount, ledger.currency),
+    formatMoney(r.amount, ledger.currency, locale),
   ];
   layout.table(
     [
@@ -255,7 +270,7 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
       t.accounts,
       `${t.description}${t.status === 'pending' ? ` ${l.pending}` : ''}`,
       t.category || t.kind.charAt(0).toUpperCase() + t.kind.slice(1),
-      formatMoney(t.amount, ledger.currency),
+      formatMoney(t.amount, ledger.currency, locale),
     ]),
   );
 

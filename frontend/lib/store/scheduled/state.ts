@@ -21,6 +21,8 @@ export interface ScheduledSplit {
 
 export interface ScheduledTemplate {
   id: string;
+  /** Ledger this template belongs to (FK). Falsy = the default ledger, like Tx. */
+  ledgerId?: string;
   name: string;
   /** Description stamped onto posted transactions; falls back to `name`. */
   description?: string | null;

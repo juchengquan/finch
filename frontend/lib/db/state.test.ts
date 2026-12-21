@@ -42,6 +42,22 @@ test('buildState + projectState recover the persisted transactions', async () =>
   const cp04 = loaded.counterparties.find((c) => c.id === 'cp-04')!;
   expect(cp04.verified).toBe(false);
   expect(loaded.scheduled[0].splits?.[0].pct).toBe(60);
+  expect(loaded.scheduled.every((t) => t.ledgerId === 'personal')).toBe(true);
+});
+
+test('projected scheduled templates carry the ledger they belong to', async () => {
+  const { exec } = await freshDb();
+  await buildState(exec, sample);
+  await exec(
+    `INSERT INTO scheduled_templates
+       (id,ledger_id,name,kind,amount,account_id,frequency,day_of_month,start_date,auto_post,is_active,created_at,updated_at)
+     VALUES ('sch-family','family','DBS bill','expense',50,'f-dbs','monthly',1,'2026-01-01',0,1,datetime('now'),datetime('now'))`,
+  );
+  const loaded = await projectState(exec);
+  const mine = loaded.scheduled.find((t) => t.id === 'rt-rent');
+  const family = loaded.scheduled.find((t) => t.id === 'sch-family');
+  expect(mine?.ledgerId).toBe('personal');
+  expect(family?.ledgerId).toBe('family');
 });
 
 test('projected state carries accounts / categories / counterparties', async () => {

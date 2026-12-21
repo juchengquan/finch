@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { seededAndAudited, freshDb } from '@/lib/db/core/test-utils';
+import { applyMutation } from '@/lib/db/mutate';
 import { transactionsReport } from '@/lib/db/queries/report';
 import { renderTransactionsReportPdf, formatMoney, formatPeriod } from '@/lib/report/transactions-report';
 import { validatePdf } from '@/lib/report/pdf-test-utils';
@@ -115,6 +116,33 @@ test('report: renders a valid PDF for the seeded ledger and for an empty range',
   expect(emptyText).toContain('1999-01-01 to 1999-12-31');
 });
 
+test('report: a cross-currency transfer nets by account, residue included', async () => {
+  const { exec } = await freshDb();
+  await exec("INSERT INTO ledgers (id,name,base_currency,is_default,created_at,updated_at) VALUES ('l1','L','USD',1,datetime('now'),datetime('now'))");
+  await exec("INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('a1','l1','Checking','cash','USD',0,0,1,1,datetime('now'),datetime('now'))");
+  await exec("INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('a2','l1','Euro','cash','EUR',0,1,1,1,datetime('now'),datetime('now'))");
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-05-16', currency: 'EUR', rate: 1.1 });
+  await applyMutation(exec, 'createTransfer', {
+    fromAccountId: 'a1', toAccountId: 'a2', fromAmount: 100, toAmount: 90, date: '2026-05-16',
+  });
+
+  const report = await transactionsReport(exec, { ledgerId: 'l1' }, AT);
+  expect(report).not.toBeNull();
+  if (!report) return;
+  // Account legs: -100 USD out, +90 EUR = +99 USD in, so the accounts lost 1
+  // USD to the FX residue leg (which is a category leg, not an account leg).
+  const byAccount = report.byAccount.reduce((s, r) => s + r.amount, 0);
+  expect(byAccount).toBeCloseTo(-1, 6);
+  expect(report.totals.income).toBe(0);
+  expect(report.totals.expenses).toBe(0);
+  expect(report.totals.net).toBeCloseTo(-1, 6);
+
+  // The summary rows foot to Net: the transfer FX residue gets its own row.
+  const { text } = validatePdf(renderTransactionsReportPdf(report, 'en'));
+  expect(text).toContain('Transfer / FX');
+  expect(text).toContain('-1.00 USD');
+});
+
 test('report: a long amount is never truncated', () => {
   const report = fixture({
     ledger: { id: 'tokyo', name: 'Tokyo', currency: 'JPY' },
@@ -135,8 +163,8 @@ test('report: a long amount is never truncated', () => {
     totals: { income: 0, expenses: 12345678.9, adjustments: 0, net: -12345678.9 },
   });
   const { text } = validatePdf(renderTransactionsReportPdf(report));
-  expect(text).toContain('-12,345,678.90 JPY');
-  expect(text).not.toContain('-12,345,678.9...');
+  expect(text).toContain('-12,345,679 JPY');
+  expect(text).not.toContain('-12,345,679.9');
 });
 
 test('report: non-Latin names print as themselves, and labels follow the locale', () => {
@@ -179,6 +207,28 @@ test('report: non-Latin names print as themselves, and labels follow the locale'
 
   // Any other tag is English.
   expect(validatePdf(renderTransactionsReportPdf(report, 'fr-FR')).text).toContain('By account');
+});
+
+test('report: money formatting uses the currency minor units', () => {
+  expect(formatMoney(1234.5, 'JPY', 'en')).toBe('1,235 JPY');
+  expect(formatMoney(-1234.5678, 'BHD', 'en')).toBe('-1,234.568 BHD');
+  expect(formatMoney(1234.5, 'USD')).toBe('1,234.50 USD');
+  // zh-CN and en share grouping/separators; locale visibility is covered by
+  // the zh-CN PDF label assertions above.
+});
+
+test('report: a JPY PDF prints whole yen and zh-CN labels the income row', () => {
+  const report = fixture({
+    ledger: { id: 'tokyo', name: '东京', currency: 'JPY' },
+    totals: { income: 34800, expenses: 1200.4, adjustments: 0, net: 33599.6 },
+  });
+  const en = validatePdf(renderTransactionsReportPdf(report, 'en')).text;
+  expect(en).toContain('34,800 JPY');
+  expect(en).toContain('1,200 JPY');
+  expect(en).not.toContain('34,800.00 JPY');
+  const zh = validatePdf(renderTransactionsReportPdf(report, 'zh-CN')).text;
+  expect(zh).toContain('收入');
+  expect(zh).toContain('34,800 JPY');
 });
 
 test('report: formatting helpers', () => {
