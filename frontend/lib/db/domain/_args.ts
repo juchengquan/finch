@@ -183,6 +183,7 @@ export type Args = {
     color?: string | null;
     category?: string | null;
     startDate?: string;
+    startTime?: string | null;
     endDate?: string | null;
     maxExecutions?: number | null;
     installmentTotal?: number | string | null;

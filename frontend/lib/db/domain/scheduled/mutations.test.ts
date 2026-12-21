@@ -243,6 +243,37 @@ test('createScheduled inserts a template that lists and posts', async () => {
   await expect(applyMutation(exec, 'createScheduled', { name: 'Y', type: 'nope', accountId: 'cc' })).rejects.toThrow();
 });
 
+test('createScheduled and updateScheduled keep start_time through the projection', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-time', ledgerId: 'personal', name: 'Standup', type: 'expense',
+    amount: 5, frequency: 'monthly', dayOfMonth: 3, accountId: 'cc',
+    startDate: '2026-06-03', startTime: '09:30',
+  });
+  const read = async () => (await listScheduled(exec, 'personal')).find((r) => r.id === 'sch-time')!;
+  let t = await read();
+  // The date stays a date; the time lives in its own column.
+  expect(t.startDate).toBe('2026-06-03');
+  expect(t.startTime).toBe('09:30');
+
+  await applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '18:45' } });
+  t = await read();
+  expect(t.startDate).toBe('2026-06-03');
+  expect(t.startTime).toBe('18:45');
+
+  // Clearing from the form sends '', which must land as NULL (unset), not ''.
+  await applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '' } });
+  t = await read();
+  expect(t.startTime ?? null).toBe(null);
+  expect((await exec("SELECT start_time FROM scheduled_templates WHERE id = 'sch-time'"))[0].start_time).toBe(null);
+
+  // A non-time is refused rather than stored: the native app parses this column.
+  await expect(applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '9:30' } })).rejects.toThrow();
+  await expect(applyMutation(exec, 'createScheduled', {
+    name: 'Bad time', type: 'expense', frequency: 'monthly', accountId: 'cc', startTime: '25:00',
+  })).rejects.toThrow();
+});
+
 test('addScheduledSplit / removeScheduledSplit manage splits + splits_enabled', async () => {
   const exec = await seededAndAudited();
   // rt-spotify has no splits seeded.

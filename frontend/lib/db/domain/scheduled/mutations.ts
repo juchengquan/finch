@@ -27,6 +27,18 @@ type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void
 
 const str = (v: unknown) => String(v);
 
+// start_time is 'HH:mm' or NULL (unspecified). The form sends '' to clear it,
+// so an empty value normalizes to NULL rather than being stored as ''. Anything
+// else is refused: the column is shared with the native app, which parses it as
+// a time of day.
+const HHMM = /^([01]\d|2[0-3]):[0-5]\d$/;
+const startTimeOrNull = (v: unknown): string | null => {
+  const s = v == null ? '' : String(v).trim();
+  if (!s) return null;
+  if (!HHMM.test(s)) throw new I18nError('error.scheduled.timeFormat', {}, 'startTime must be HH:mm');
+  return s;
+};
+
 // The time a posting carries: an explicitly requested one, else the template's
 // intended time-of-day, else the moment it fires.
 //
@@ -172,6 +184,7 @@ export const handlers = {
       color: args.color ? str(args.color) : null,
       category: args.category ? str(args.category) : null,
       startDate: args.startDate ? str(args.startDate) : new Date().toISOString().slice(0, 10),
+      startTime: startTimeOrNull(args.startTime),
       endDate: args.endDate ? str(args.endDate) : null,
       maxExecutions: args.maxExecutions != null ? Number(args.maxExecutions) : null,
       installmentTotal: parseInstallmentTotal(args.installmentTotal),
@@ -183,6 +196,7 @@ export const handlers = {
     if ('installmentTotal' in patch) {
       patch.installmentTotal = parseInstallmentTotal(patch.installmentTotal);
     }
+    if ('startTime' in patch) patch.startTime = startTimeOrNull(patch.startTime);
     await qUpdateScheduled(exec, str(args.id), patch);
   },
   deleteScheduled: async (exec, args: Args['deleteScheduled']) => {

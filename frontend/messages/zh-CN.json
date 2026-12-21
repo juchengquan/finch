@@ -463,6 +463,7 @@
       "category": "类别",
       "categoryNone": "无",
       "date": "日期",
+      "time": "时间",
       "recurring": "重复",
       "frequency": "频率",
       "frequencies": {
@@ -1883,7 +1884,8 @@
       "alreadyPosted": "「{name}」在 {date} 已经入账",
       "missingAccount": "\"{name}\" 缺少账户",
       "variableAmount": "\"{name}\" 金额可变 — 请手动添加",
-      "noSplits": "\"{name}\" 没有可发布的拆分金额"
+      "noSplits": "\"{name}\" 没有可发布的拆分金额",
+      "timeFormat": "时间格式必须为 HH:mm"
     },
     "budget": {
       "amountGt0": "预算金额必须大于 0",

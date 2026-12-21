@@ -14,6 +14,7 @@ export interface ScheduledPatch {
   color?: string | null;
   type?: string;
   category?: string | null;
+  startTime?: string | null;
   endDate?: string | null;
   maxExecutions?: number | null;
   installmentTotal?: number | null;
@@ -35,6 +36,7 @@ export interface NewScheduled {
   color: string | null;
   category: string | null;
   startDate: string;
+  startTime: string | null;
   endDate: string | null;
   maxExecutions: number | null;
   installmentTotal: number | null;
