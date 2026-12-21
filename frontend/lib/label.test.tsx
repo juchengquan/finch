@@ -3,11 +3,13 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 
-// The Label wrapper is Base UI's Field.Label; Base UI has no standalone
-// Label, so the wrapper exports Field (Field.Root) and every Label must sit
-// inside one. Consumers that label a bare, non-field control use a plain
-// native <label> with `labelClassName` instead. These tests pin the wrapper's
-// markup, class merging, htmlFor wiring and required Field context.
+// The Label wrapper is Base UI's Field.Label when given an explicit htmlFor;
+// Base UI has no standalone Label, so a bound Label must sit inside Field
+// (Field.Root). Without htmlFor it falls back to a plain native <label> with
+// the same classes and data-slot, avoiding a generated `for` that points at
+// nothing. Consumers that label a bare, non-field control directly use a
+// plain native <label> with `labelClassName`. These tests pin the wrapper's
+// markup, class merging, htmlFor wiring and fallback.
 
 test('Field renders a div with the data-slot hook and forwards className', () => {
   const html = renderToStaticMarkup(
@@ -21,7 +23,7 @@ test('Field renders a div with the data-slot hook and forwards className', () =>
   expect(html).toContain('class="flex flex-col gap-1.5"');
 });
 
-test('Label renders a label inside Field with its base and custom classes', () => {
+test('Label without htmlFor and without a control renders a plain label with no for or generated id', () => {
   const html = renderToStaticMarkup(
     <Field>
       <Label className="text-muted-foreground text-[11px]">Name</Label>
@@ -34,22 +36,28 @@ test('Label renders a label inside Field with its base and custom classes', () =
   expect(html).toContain('group-data-[disabled=true]:pointer-events-none');
   expect(html).toContain('peer-disabled:cursor-not-allowed');
   expect(html).toContain('>Name</label>');
+
+  const labelTag = html.match(/<label[^>]*>/)?.[0] ?? '';
+  expect(labelTag).not.toContain(' for=');
+  expect(labelTag).not.toContain(' id=');
 });
 
-test('Label keeps explicit htmlFor wiring', () => {
+test('Label with htmlFor renders via Field.Label and keeps the explicit wiring', () => {
   const html = renderToStaticMarkup(
     <Field>
-      <Label htmlFor="edit-name">Name</Label>
+      <Label htmlFor="edit-name" className="text-muted-foreground">Name</Label>
       <input id="edit-name" />
     </Field>,
   );
 
   expect(html).toContain('for="edit-name"');
   expect(html).toContain('id="edit-name"');
+  expect(html).toContain('text-muted-foreground');
+  expect(html).toContain('peer-disabled:cursor-not-allowed');
 });
 
-test('Label requires a Field ancestor (Base UI Field.Label reads Field context)', () => {
-  expect(() => renderToStaticMarkup(<Label>Name</Label>)).toThrow(/Field/);
+test('Label with htmlFor requires a Field ancestor (Base UI Field.Label reads Field context)', () => {
+  expect(() => renderToStaticMarkup(<Label htmlFor="edit-name">Name</Label>)).toThrow(/Field/);
 });
 
 test('labelClassName carries the shared base label styling for plain labels', () => {

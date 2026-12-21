@@ -16,15 +16,27 @@ function Field(props: React.ComponentProps<typeof FieldPrimitive.Root>) {
   return <FieldPrimitive.Root data-slot="field" {...props} />;
 }
 
-type LabelProps = Omit<React.ComponentProps<typeof FieldPrimitive.Label>, 'className'> & {
+type LabelProps = Omit<React.ComponentProps<'label'>, 'className'> & {
   className?: string;
 };
 
-function Label({ className, ...props }: LabelProps) {
+function Label({ className, htmlFor, ...props }: LabelProps) {
+  const classes = cn(labelClassName, className);
+
+  // Without an htmlFor, Field.Label would use the field provider's generated
+  // control id for `for` (and generate an id for itself), pointing at nothing
+  // when the sibling control isn't a Base UI field control. Render a plain
+  // native label instead — no `for`, no generated id. Field.Control isn't used
+  // in this app; a control that wants association gets an explicit htmlFor.
+  if (htmlFor === undefined) {
+    return <label data-slot="label" className={classes} {...props} />;
+  }
+
   return (
     <FieldPrimitive.Label
       data-slot="label"
-      className={cn(labelClassName, className)}
+      className={classes}
+      htmlFor={htmlFor}
       {...props}
     />
   );
