@@ -204,6 +204,7 @@ export interface ApplyOptions {
  */
 export function applyRules(t: Tx, rules: Rule[], opts: ApplyOptions = {}): RulePatch {
   const patch: RulePatch = { appliedRuleIds: [] };
+  const contributions: NonNullable<RulePatch['ruleActions']> = [];
   if (opts.skipIfRuleApplied && (t.appliedRuleIds?.length ?? 0) > 0) return patch;
   for (const rule of rules) {
     if (!rule.isActive) continue;
@@ -223,9 +224,23 @@ export function applyRules(t: Tx, rules: Rule[], opts: ApplyOptions = {}): RuleP
     // is worse than one claiming none.
     if (actions.length === 0) continue;
     patch.appliedRuleIds.push(rule.id);
+    contributions.push({ ruleId: rule.id, actions });
     for (const action of actions) applyAction(patch, action);
   }
+  if (contributions.length) patch.ruleActions = contributions;
   return patch;
+}
+
+/** Narrow a patch's `appliedRuleIds` to rules with at least one action for
+ *  which `applies` is true — e.g. a `set_kind` the caller refused or a
+ *  `set_category` skipped on an already-split entry. Rules whose actions were
+ *  all dropped/no-op are not recorded. */
+export function appliedRuleIdsWhere(patch: RulePatch, applies: (a: Action) => boolean): string[] {
+  if (!patch.ruleActions) {
+    // No per-rule detail (e.g. a hand-built patch): keep the ids as given.
+    return patch.appliedRuleIds;
+  }
+  return patch.ruleActions.filter((r) => r.actions.some(applies)).map((r) => r.ruleId);
 }
 
 // Re-export the action data type so engine consumers can import from one place.

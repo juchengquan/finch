@@ -1175,7 +1175,8 @@
     },
     "toasts": {
       "confirmed": "已确认 {account} · {label}",
-      "voided": "已作废 {merchant}"
+      "voided": "已作废 {merchant}",
+      "transferConfirmed": "已确认转账"
     },
     "confirm": {
       "default": "确认",

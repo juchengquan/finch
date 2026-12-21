@@ -19,6 +19,108 @@ interface PendingRowProps {
   readOnly?: boolean;
 }
 
+export type PendingListItem =
+  | { kind: 'single'; key: string; tx: Tx }
+  | { kind: 'transfer'; key: string; legs: Tx[] };
+
+/** Group a transfer entry's account legs into one pending row; non-transfer
+ *  rows stay one item each. Input order is preserved. */
+export function groupPendingItems(txns: Tx[]): PendingListItem[] {
+  const order: Array<{ kind: 'single'; tx: Tx } | { kind: 'transfer'; key: string }> = [];
+  const groups = new Map<string, Tx[]>();
+  for (const tx of txns) {
+    if (tx.kind === 'transfer') {
+      const key = tx.entryId ?? tx.transferGroupId ?? tx.id;
+      let legs = groups.get(key);
+      if (!legs) {
+        legs = [];
+        groups.set(key, legs);
+        order.push({ kind: 'transfer', key });
+      }
+      legs.push(tx);
+    } else {
+      order.push({ kind: 'single', tx });
+    }
+  }
+  return order.map((o) => (o.kind === 'single'
+    ? { kind: 'single' as const, key: o.tx.id, tx: o.tx }
+    : { kind: 'transfer' as const, key: `transfer:${o.key}`, legs: groups.get(o.key)! }));
+}
+
+/** A pending transfer entry rendered once for both of its account legs.
+ *  Confirming is a plain status flip — no merchant matching or description
+ *  rewrite. */
+export function PendingTransferRow({ legs }: { legs: Tx[] }) {
+  const { acctById } = useLookups();
+  const { fmt } = useMoney();
+  const confirmPending = useFinanceStore((s) => s.confirmPending);
+  const cancelPending = useFinanceStore((s) => s.cancelPending);
+  const t = useTranslations('pendingRow');
+  const out = legs.find((l) => l.amount < 0) ?? legs[0];
+  const inn = legs.find((l) => l.amount > 0);
+  const fromName = acctById(out.account).name || out.account;
+  const toName = inn ? (acctById(inn.account).name || inn.account) : '';
+  const title = toName ? `${fromName} → ${toName}` : fromName;
+  const date = out.date.replace(/-/g, '/');
+
+  const handleConfirm = () => {
+    confirmPending(out.id);
+    toast.success(t('toasts.transferConfirmed'));
+  };
+  const handleCancel = () => {
+    cancelPending(out.id);
+    toast(t('toasts.voided', { merchant: title }));
+  };
+
+  return (
+    <div className="border-border bg-card mb-2.5 rounded-lg border p-4">
+      <div className="flex items-start gap-3">
+        <div
+          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-semibold text-white"
+          style={{ background: `oklch(0.65 0.2 ${hashHue(fromName)})` }}
+        >
+          {fromName.slice(0, 2).toUpperCase()}
+        </div>
+        <div className="flex-1">
+          <div className="flex items-baseline justify-between gap-2">
+            <div className="text-sm font-medium">{title}</div>
+            <div className="font-sans text-[15px] font-medium tabular-nums">
+              {fmt(Math.abs(out.amount))}
+            </div>
+          </div>
+          <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
+            {date}{out.time ? ' ' + out.time.slice(0, 5) : ''}
+          </div>
+          {out.note && (
+            <div className="bg-secondary text-secondary-foreground mt-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs">
+              <Sparkle size={13} className="text-primary" style={{ flexShrink: 0 }} />
+              {out.note}
+            </div>
+          )}
+        </div>
+      </div>
+      <div className="mt-3 flex gap-1.5">
+        <button
+          type="button"
+          onClick={handleConfirm}
+          className="bg-foreground text-background flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-medium"
+        >
+          <Check size={12} strokeWidth={2} />
+          {t('confirm.default')}
+        </button>
+        <button
+          type="button"
+          aria-label={t('cancelAria')}
+          onClick={handleCancel}
+          className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-xl border"
+        >
+          <X size={12} />
+        </button>
+      </div>
+    </div>
+  );
+}
+
 /**
  * A single pending row with merchant verification baked in.
  *

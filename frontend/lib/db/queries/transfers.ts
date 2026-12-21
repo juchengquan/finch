@@ -257,7 +257,7 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     if (patch.time !== undefined) entryPatch.time = patch.time ?? null;
     if (patch.note !== undefined) entryPatch.notes = patch.note ?? null;
 
-    await rebuildEntry(exec, entryId, entryPatch);
+    await rebuildEntry(exec, entryId, entryPatch, { skipRules: true });
     return;
   }
 
@@ -308,7 +308,7 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     ];
   }
 
-  await rebuildEntry(exec, entryId, headerPatch);
+  await rebuildEntry(exec, entryId, headerPatch, { skipRules: true });
 }
 
 /**

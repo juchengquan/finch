@@ -517,10 +517,22 @@ test('generateDueScheduled: auto_post=0 on a transfer materializes it pending to
   const chk0 = await balanceOf(exec, 'chk');
   const sav0 = await balanceOf(exec, 'sav');
   await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
-  const rows = await exec("SELECT status FROM entries WHERE source_template_id = 'sch-manual-xfer'");
+  const rows = await exec(
+    "SELECT id, status, description, counterparty_id FROM entries WHERE source_template_id = 'sch-manual-xfer'",
+  );
   expect(rows.map((r) => String(r.status))).toEqual(['pending']);
   expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0, 2);
   expect(await balanceOf(exec, 'sav')).toBeCloseTo(sav0, 2);
+  // Confirming it is a plain status flip: no merchant match/description rewrite.
+  await applyMutation(exec, 'confirmTransaction', { id: String(rows[0].id) });
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 50, 2);
+  expect(await balanceOf(exec, 'sav')).toBeCloseTo(sav0 + 50, 2);
+  const [after] = await exec(
+    "SELECT status, description, counterparty_id FROM entries WHERE source_template_id = 'sch-manual-xfer'",
+  );
+  expect(String(after.status)).toBe('confirmed');
+  expect(String(after.description)).toBe('Transfer');
+  expect(after.counterparty_id).toBeNull();
 });
 
 test('generateDueScheduled: auto_post=1 confirms the generated row and moves balances', async () => {

@@ -24,7 +24,7 @@ import * as os from 'node:os';
 import { CASES, type SelectorCase } from '@/lib/select.fixtures';
 import {
   accountBalance, selectTransactions, categorySpend, budgetProgress,
-  cycleWindow, merchantStats, anomalyScore, type MerchantStats,
+  cycleWindow, budgetCycleHistory, merchantStats, anomalyScore, type MerchantStats,
   currentMonth, prevMonth, monthlySpending, dailySpending,
   monthlyCashflow, topCategoryDeltas,
   incomeCategoryFlow, recentExpenses, findDuplicate, suggestCategory, weeklyDigest,
@@ -146,6 +146,7 @@ function runSelector(c: SelectorCase): unknown {
     case 'categorySpend':      return categorySpend(i.txns as Tx[], i.ledgerId as string, i.month as string | undefined);
     case 'budgetProgress':     return budgetProgress(i.budget as BudgetRow, i.txns as Tx[], i.today as string, i.categories as { id: string; parentId: string | null }[], i.currency as string | undefined);
     case 'cycleWindow':        return cycleWindow(i.frequency as string, i.startDate as string, i.today as string, i.endDate as string | null, i.isRecurring as number | undefined);
+    case 'budgetCycleHistory': return budgetCycleHistory(i.budget as BudgetRow, i.txns as Tx[], i.today as string, (i.categories as { id: string; parentId: string | null }[] | undefined) ?? [], i.cycles as number | undefined, i.currency as string | undefined);
     case 'merchantStats':      return merchantStats(i.txns as Tx[], i.ledgerId as string);
     case 'anomalyScore': {
       // `stats` is authored as a plain object; rebuild it into the Map the selector expects.
@@ -922,6 +923,17 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   // Two dollar cards in the dinar ledger, 10.00 / 10.004: one amount, valued
   // once (3.774 both sides), so no fx leg (it was 3.774 against 3.775).
   { action: 'createTransfer', args: { fromAccountId: 'du1', toAccountId: 'du2', fromAmount: 10, toAmount: 10.004, date: '2026-06-08' } },
+
+  // --- auto_post semantics (#1015): auto_post=1 materializes due occurrences
+  // confirmed (balances move); auto_post=0 materializes them pending. Both
+  // simple entries and transfers are pinned; the sweep date is earlier than
+  // every other active template's next uncovered occurrence so only these four
+  // templates generate here.
+  { action: 'createScheduled', args: { id: 's-auto', ledgerId: 'personal', name: 'Auto bill', type: 'expense', amount: 30, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', autoPost: true, startDate: '2026-01-01' } },
+  { action: 'createScheduled', args: { id: 's-manual', ledgerId: 'personal', name: 'Manual bill', type: 'expense', amount: 20, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', autoPost: false, startDate: '2026-01-01' } },
+  { action: 'createScheduled', args: { id: 's-auto-xfer', ledgerId: 'personal', name: 'Auto sweep', type: 'transfer', amount: 10, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: true, startDate: '2026-01-01' } },
+  { action: 'createScheduled', args: { id: 's-manual-xfer', ledgerId: 'personal', name: 'Manual sweep', type: 'transfer', amount: 15, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: false, startDate: '2026-01-01' } },
+  { action: 'generateDueScheduled', args: { today: '2026-01-05', time: '09:00' } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the

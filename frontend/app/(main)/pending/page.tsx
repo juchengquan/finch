@@ -7,7 +7,7 @@ import { MobilePage } from '@/components/mobile-page';
 import { SchemaChip } from '@/components/ui/schema-chip';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { IconButton } from '@/components/ui/icon-button';
-import { PendingRow } from '@/components/pending-row';
+import { PendingRow, PendingTransferRow, groupPendingItems } from '@/components/pending-row';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 
@@ -18,6 +18,8 @@ export default function PendingPage() {
   const t = useTranslations('pending');
 
   const pending = allTxns.filter((tx) => tx.pending && (tx.ledgerId ?? 'personal') === activeId);
+  // A transfer entry has two pending account legs; show it as one row.
+  const items = groupPendingItems(pending);
 
   return (
     <MobilePage
@@ -32,14 +34,14 @@ export default function PendingPage() {
         <div className="px-1 pb-5">
           <SchemaChip label="status = pending" />
           <div className="mt-1.5 font-sans text-[44px] leading-none tracking-[-1.6px]">
-            {pending.length} <span className="text-muted-foreground italic">{t('items')}</span>
+            {items.length} <span className="text-muted-foreground italic">{t('items')}</span>
           </div>
           <div className="text-secondary-foreground mt-1.5 text-[13px]">
             {t('intro')}
           </div>
         </div>
 
-        {pending.length === 0 ? (
+        {items.length === 0 ? (
           <div className="text-muted-foreground py-16 text-center text-sm">
             {t('empty')}
           </div>
@@ -59,9 +61,9 @@ export default function PendingPage() {
               </button>
             </div>
 
-            {pending.map((p) => (
-              <PendingRow key={p.id} tx={p} />
-            ))}
+            {items.map((item) => (item.kind === 'transfer'
+              ? <PendingTransferRow key={item.key} legs={item.legs} />
+              : <PendingRow key={item.key} tx={item.tx} />))}
           </>
         )}
       </div>

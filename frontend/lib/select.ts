@@ -2342,7 +2342,7 @@ export function budgetProgress(
  * cycles) and when `today` precedes the start date. Mirrors iOS
  * `Selectors.budgetCycleHistory`.
  *
- * The windows come from the same `cycleWindow` / `advance` arithmetic as the
+ * The windows come from the same `cycleWindow` / `periodEnd` arithmetic as the
  * current-cycle header, so a turnover time shifts every bar exactly as it
  * shifts the header's figures. Past cycles are judged against the plain budget
  * amount (historical carry-forward isn't stored); the current cycle includes

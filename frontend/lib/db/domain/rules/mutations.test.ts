@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
+import { seededDb, seededAndAudited } from '@/lib/db/core/test-utils';
+import { auditLedger } from '@/lib/db/core/entries';
 import type { Condition, Action } from '@/lib/rules/types';
 
 // backfillRule has the same LIMIT-1-rebuild hazard as setTransactionSplits and
@@ -62,7 +63,7 @@ test('backfillRule on a multi-account entry is skipped and keeps both legs', asy
 });
 
 test('backfillRule applies split and remove_tag actions and records applied_rule_ids', async () => {
-  const { exec } = await seededDb();
+  const exec = await seededAndAudited();
   const entryId = 'e-backfill-actions';
   await exec(
     `INSERT INTO entries (id,ledger_id,date,description,kind,status,confirmed_at,sealed,created_at,updated_at)
@@ -94,6 +95,7 @@ test('backfillRule applies split and remove_tag actions and records applied_rule
     id: 'r-backfill-actions', ledgerId: 'personal', name: 'Split Target', condition, actions,
   });
 
+  const balBefore = Number((await exec("SELECT current_balance AS b FROM accounts WHERE id = 'chk'"))[0].b);
   await applyMutation(exec, 'backfillRule', { id: 'r-backfill-actions' });
 
   const cats = await exec(
@@ -108,6 +110,11 @@ test('backfillRule applies split and remove_tag actions and records applied_rule
   expect(tags).toEqual([]);
   const [e] = await exec('SELECT applied_rule_ids FROM entries WHERE id = ?', [entryId]);
   expect(JSON.parse(String(e.applied_rule_ids))).toContain('r-backfill-actions');
+  // The split rewrite deletes/re-inserts postings; the balance trigger would add
+  // the account leg a second time unless the balance is recomputed.
+  const balAfter = Number((await exec("SELECT current_balance AS b FROM accounts WHERE id = 'chk'"))[0].b);
+  expect(balAfter).toBeCloseTo(balBefore, 2);
+  expect(await auditLedger(exec, 'personal')).toEqual([]);
 });
 
 test('editing a transaction runs rules flagged runOnEdit and records them once', async () => {
@@ -147,4 +154,155 @@ test('editing a transaction runs rules flagged runOnEdit and records them once',
   const [e2] = await exec('SELECT applied_rule_ids, notes FROM entries WHERE id = ?', [entryId]);
   expect(JSON.parse(String(e2.applied_rule_ids))).toEqual(['r-on-edit']);
   expect(String(e2.notes)).toBe('lunch');
+});
+
+
+test('backfillRule matches category and summed amount across a split-tender entry once', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal',
+    accounts: [{ accountId: 'chk', amount: -60 }, { accountId: 'sav', amount: -40 }],
+    currency: 'USD', amount: -100, merchant: 'Furniture', categoryId: 'food',
+    date: '2026-06-05', skipRules: true,
+  });
+  const [entry] = await exec("SELECT id FROM entries WHERE description = 'Furniture'");
+  const entryId = String(entry.id);
+  const actions: Action[] = [{ type: 'set_note', note: 'big furniture' }];
+  const condition: Condition = {
+    all: [
+      { field: 'category_id', op: 'is', value: 'food' },
+      { field: 'amount', op: 'gt', value: 80 },
+    ],
+  };
+  await applyMutation(exec, 'createRule', {
+    id: 'r-backfill-split-tender', ledgerId: 'personal', condition, actions,
+  });
+  await applyMutation(exec, 'backfillRule', { id: 'r-backfill-split-tender' });
+
+  const [row] = await exec('SELECT notes, applied_rule_ids FROM entries WHERE id = ?', [entryId]);
+  expect(String(row.notes)).toBe('big furniture');
+  expect(JSON.parse(String(row.applied_rule_ids))).toEqual(['r-backfill-split-tender']);
+  const acctLegs = await exec(
+    'SELECT amount_base FROM postings WHERE entry_id = ? AND account_id IS NOT NULL', [entryId],
+  );
+  expect(acctLegs.length).toBe(2);
+  expect(await auditLedger(exec, 'personal')).toEqual([]);
+});
+
+test('backfillRule records no applied_rule_ids when its only actions are dropped or no-ops', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -25, currency: 'USD',
+    merchant: 'Case A', categoryId: 'food', date: '2026-06-06', skipRules: true,
+  });
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -30, currency: 'USD',
+    merchant: 'Case B', categoryId: 'food', date: '2026-06-06', skipRules: true,
+  });
+  const [a] = await exec("SELECT id FROM entries WHERE description = 'Case A'");
+  const [b] = await exec("SELECT id FROM entries WHERE description = 'Case B'");
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(b.id),
+    splits: [{ categoryId: 'food', amount: -15 }, { categoryId: 'shop', amount: -15 }],
+  });
+
+  // refund on a negative account leg -> dropped by canRekind.
+  await applyMutation(exec, 'createRule', {
+    id: 'r-drop-kind', ledgerId: 'personal',
+    condition: { field: 'merchant', op: 'is', value: 'Case A' },
+    actions: [{ type: 'set_kind', kind: 'refund' }],
+  });
+  await applyMutation(exec, 'backfillRule', { id: 'r-drop-kind' });
+  const [ar] = await exec('SELECT kind, applied_rule_ids FROM entries WHERE id = ?', [String(a.id)]);
+  expect(String(ar.kind)).toBe('expense');
+  expect(ar.applied_rule_ids).toBeNull();
+
+  // set_category on an already-split entry -> skipped by applyRuleLegs.
+  await applyMutation(exec, 'createRule', {
+    id: 'r-drop-cat', ledgerId: 'personal',
+    condition: { field: 'merchant', op: 'is', value: 'Case B' },
+    actions: [{ type: 'set_category', categoryId: 'misc' }],
+  });
+  await applyMutation(exec, 'backfillRule', { id: 'r-drop-cat' });
+  const [br] = await exec('SELECT applied_rule_ids FROM entries WHERE id = ?', [String(b.id)]);
+  expect(br.applied_rule_ids).toBeNull();
+  const catLegs = await exec(
+    'SELECT category_id FROM postings WHERE entry_id = ? AND account_id IS NULL ORDER BY sort_order',
+    [String(b.id)],
+  );
+  expect(catLegs.map((r) => String(r.category_id))).toEqual(['food', 'shop']);
+  expect(await auditLedger(exec, 'personal')).toEqual([]);
+});
+
+test('edit re-runs runOnEdit but records no id for dropped/no-op actions', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -20, currency: 'USD',
+    merchant: 'Drop Kind', categoryId: 'food', date: '2026-06-07', skipRules: true,
+  });
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -40, currency: 'USD',
+    merchant: 'Split Edit', categoryId: 'food', date: '2026-06-07', skipRules: true,
+  });
+  const [dk] = await exec("SELECT id FROM entries WHERE description = 'Drop Kind'");
+  const [se] = await exec("SELECT id FROM entries WHERE description = 'Split Edit'");
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(se.id),
+    splits: [{ categoryId: 'food', amount: -20 }, { categoryId: 'shop', amount: -20 }],
+  });
+  await applyMutation(exec, 'createRule', {
+    id: 'r-edit-drop-kind', ledgerId: 'personal', runOnEdit: true,
+    condition: { field: 'merchant', op: 'is', value: 'Drop Kind' },
+    actions: [{ type: 'set_kind', kind: 'refund' }],
+  });
+  await applyMutation(exec, 'createRule', {
+    id: 'r-edit-drop-cat', ledgerId: 'personal', runOnEdit: true,
+    condition: { field: 'merchant', op: 'is', value: 'Split Edit' },
+    actions: [{ type: 'set_category', categoryId: 'misc' }],
+  });
+
+  await applyMutation(exec, 'updateTransaction', { id: String(dk.id), patch: { note: 'edited' } });
+  await applyMutation(exec, 'updateTransaction', { id: String(se.id), patch: { note: 'edited' } });
+
+  const [dkRow] = await exec('SELECT kind, applied_rule_ids FROM entries WHERE id = ?', [String(dk.id)]);
+  expect(String(dkRow.kind)).toBe('expense');
+  expect(dkRow.applied_rule_ids).toBeNull();
+  const [seRow] = await exec('SELECT applied_rule_ids FROM entries WHERE id = ?', [String(se.id)]);
+  expect(seRow.applied_rule_ids).toBeNull();
+  const catLegs = await exec(
+    'SELECT category_id FROM postings WHERE entry_id = ? AND account_id IS NULL ORDER BY sort_order',
+    [String(se.id)],
+  );
+  expect(catLegs.map((r) => String(r.category_id))).toEqual(['food', 'shop']);
+  expect(await auditLedger(exec, 'personal')).toEqual([]);
+});
+
+test('bulkRecategorize and setTransactionSplits skip runOnEdit rules', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createRule', {
+    id: 'r-bulk-note', ledgerId: 'personal', runOnEdit: true,
+    condition: { field: 'merchant', op: 'contains', value: 'Bulk' },
+    actions: [{ type: 'set_note', note: 'rule hit' }],
+  });
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -15, currency: 'USD',
+    merchant: 'Bulk One', categoryId: 'food', date: '2026-06-08', skipRules: true,
+  });
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'chk', amount: -25, currency: 'USD',
+    merchant: 'Bulk Two', categoryId: 'food', date: '2026-06-08', skipRules: true,
+  });
+  const [one] = await exec("SELECT id FROM entries WHERE description = 'Bulk One'");
+  const [two] = await exec("SELECT id FROM entries WHERE description = 'Bulk Two'");
+  await applyMutation(exec, 'bulkRecategorize', { ids: [String(one.id)], categoryId: 'shop' });
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(two.id),
+    splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'shop', amount: -15 }],
+  });
+  for (const id of [String(one.id), String(two.id)]) {
+    const [row] = await exec('SELECT notes, applied_rule_ids FROM entries WHERE id = ?', [id]);
+    expect(row.notes).toBeNull();
+    expect(row.applied_rule_ids).toBeNull();
+  }
+  expect(await auditLedger(exec, 'personal')).toEqual([]);
 });

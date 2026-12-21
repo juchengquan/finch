@@ -243,7 +243,14 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // Pending items are transactions with status='pending'. Confirming flips the
   // status (flowing into reports/balances); cancelling voids the transaction.
   confirmPending: (id: string): void => {
-    set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, pending: false } : t)) }));
+    set((s) => {
+      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
+      return {
+        transactions: s.transactions.map((t) =>
+          t.id === id || (entryId != null && t.entryId === entryId) ? { ...t, pending: false } : t,
+        ),
+      };
+    });
     syncMutation('confirmTransaction', { id });
   },
 
@@ -289,7 +296,14 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // Also skips the scheduled occurrence the row fulfilled, so the next load
   // doesn't generate it again.
   cancelPending: (id: string): void => {
-    set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
+    set((s) => {
+      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
+      return {
+        transactions: s.transactions.filter((t) =>
+          !(t.id === id || (entryId != null && t.entryId === entryId)),
+        ),
+      };
+    });
     syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 
