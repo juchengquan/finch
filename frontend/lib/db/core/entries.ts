@@ -14,7 +14,7 @@ import { applyRules } from '@/lib/rules/engine';
 import { pruneRulePatch } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { I18nError } from '@/lib/i18n-error';
 import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
 
@@ -239,7 +239,14 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         // −1000.49 / +1000.50 would be rounded to −1000 / +1001, and the two
         // sides would then differ.
         amount: carriedAmounts ? leg.amount : roundToMinorUnits(leg.amount, currency),
-        currency, amountBase: roundToMinorUnits(amountBase, base), exchangeRate,
+        currency,
+        // A carried leg whose currency IS the ledger base has no conversion to
+        // re-lock: its base figure is its amount, rate 1. Rounding it to the
+        // base's precision would turn a pre-#926 yen figure (−1000.49) into
+        // −1000 while the amount stays −1000.49, breaking I9 (#944). The exact
+        // residue this leaves is booked by appendResidue below.
+        amountBase: carriedAmounts && currency === base ? leg.amount : roundToMinorUnits(amountBase, base),
+        exchangeRate: carriedAmounts && currency === base ? 1 : exchangeRate,
         origAmount: leg.origAmount ?? null, origCurrency: leg.origCurrency ?? null,
         memo: leg.memo ?? null, clearedAt: leg.clearedAt ?? null,
       });
@@ -249,7 +256,11 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         if (!cat) throw new Error('Category not found');
         if (String(cat.ledger_id) !== ledgerId) throw new Error('Category is in a different ledger');
       }
-      legs.push(categoryLeg(leg.id, leg.categoryId, roundToMinorUnits(leg.amountBase, base), base, leg.memo ?? null));
+      // A carried rebuild keeps a category leg's stored base figure verbatim
+      // too (#944): the leg is in the ledger base, and rounding a pre-#926
+      // yen expense's 1000.49 to 1000 just to book the cent as fx loses the
+      // cent the user never edited.
+      legs.push(categoryLeg(leg.id, leg.categoryId, carriedAmounts ? leg.amountBase : roundToMinorUnits(leg.amountBase, base), base, leg.memo ?? null));
     }
   }
   // A transfer's two amounts are both what the user stated moved, so they imply
@@ -272,7 +283,12 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     const other = accountLegs.find((j) => j !== i);
     // unreachable for partnerValued, which implies two account legs
     if (accountLegs.length !== 2 || other === undefined) throw unrated?.error;
-    legs[i].amountBase = roundToMinorUnits(-legs[other].amountBase, base);
+    // A carried base-currency leg keeps its exact figure (#944): rounding the
+    // partner to the base's precision would leave that leg's sub-minor amount
+    // unbalanced and invent an fx leg for the difference. `other` is the
+    // anchor — partnerValued is never a base-currency leg, which is always
+    // rated — so roundSum pairs it with the carried base leg's exact figure.
+    legs[i].amountBase = roundSum(-legs[other].amountBase);
     legs[i].exchangeRate = legs[i].amount !== 0
       ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
   }
@@ -283,11 +299,16 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
  *  entry balances to the base currency's smallest unit (I1 — no tolerance).
  *  Every leg is already at that precision (resolveLegs), so the residue is too:
  *  a dinar ledger's one-fils residue gets its leg (#926). */
-async function appendResidue(exec: Exec, ledgerId: string, base: string, legs: ResolvedLeg[]): Promise<ResolvedLeg[]> {
-  const residue = roundToMinorUnits(legs.reduce((s, l) => s + l.amountBase, 0), base);
-  if (Math.abs(residue) >= halfMinorUnit(base)) {
+async function appendResidue(exec: Exec, ledgerId: string, base: string, legs: ResolvedLeg[], exact = false): Promise<ResolvedLeg[]> {
+  // `exact`: a carried rebuild may hold a base figure finer than the base's
+  // precision (a pre-#926 yen leg, #944). Rounding the residue would drop it
+  // and the seal trigger would refuse the entry, so book whatever roundSum
+  // leaves, sub-minor unit or not.
+  const sum = legs.reduce((s, l) => s + l.amountBase, 0);
+  const residue = exact ? roundSum(sum) : roundToMinorUnits(sum, base);
+  if (exact ? residue !== 0 : Math.abs(residue) >= halfMinorUnit(base)) {
     const sys = await ensureSystemCategories(exec, ledgerId);
-    legs.push(categoryLeg(undefined, sys.fx, roundToMinorUnits(-residue, base), base, null));
+    legs.push(categoryLeg(undefined, sys.fx, exact ? -residue : roundToMinorUnits(-residue, base), base, null));
   }
   return legs;
 }
@@ -889,14 +910,19 @@ export async function rebuildEntry(
           .filter((l) => l.accountId != null)
           .reduce((s, l) => s + l.amountBase, 0);
         const scale = oldSum !== 0 ? newSum / oldSum : 1;
-        for (const l of resolved) {
-          if (l.accountId == null) {
-            l.amountBase = roundToMinorUnits(l.amountBase * scale, base);
-            l.amount = l.amountBase; // category legs keep amount == amount_base (I9)
+        // scale 1 means the account side did not move: keep the category legs
+        // exactly. Rounding × 1 to the base's precision would strip a carried
+        // legacy cent (a pre-#926 yen expense's 1000.49, #944).
+        if (scale !== 1) {
+          for (const l of resolved) {
+            if (l.accountId == null) {
+              l.amountBase = roundToMinorUnits(l.amountBase * scale, base);
+              l.amount = l.amountBase; // category legs keep amount == amount_base (I9)
+            }
           }
         }
       }
-      await appendResidue(exec, ledgerId, base, resolved);
+      await appendResidue(exec, ledgerId, base, resolved, carried);
       validateShape(kind, resolved, await categoryMeta(exec, resolved), carried);
       await insertPostings(exec, entryId, resolved);
       for (const l of resolved) if (l.accountId != null) touched.add(l.accountId);
