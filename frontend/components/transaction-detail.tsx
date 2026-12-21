@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -8,6 +8,7 @@ import { CatBar } from '@/components/ui/cat-bar';
 import { Check, Doc, Pencil, Plus, Sparkle, Split, Sync, X } from '@/components/icons';
 import { AttachmentsRow } from '@/components/transaction-attachments';
 import { useMoney } from '@/components/use-money';
+import { useAppLocale } from '@/components/i18n-provider';
 import { MOCK } from '@/lib/data';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore, type Tx, type TxSplitInput } from '@/lib/store';
@@ -495,6 +496,7 @@ export function TransactionDetail({
   const { catById, acctById } = useLookups();
   const { fmt, base, native } = useMoney();
   const { activeId } = useLedger();
+  const { locale } = useAppLocale();
   const t = useTranslations('txnDetail');
   const tCommon = useTranslations('common');
   const tLink = useTranslations('rowLink');
@@ -515,6 +517,10 @@ export function TransactionDetail({
   const createTag = useFinanceStore((s) => s.createTag);
   const setTransactionTags = useFinanceStore((s) => s.setTransactionTags);
   const [newTag, setNewTag] = useState('');
+  const [creatingTag, setCreatingTag] = useState(false);
+  // The ref is the real double-click guard (two clicks in one frame share the
+  // same render's `creatingTag`); the state only drives the disabled UI.
+  const creatingTagRef = useRef(false);
   const [confirmDeleteOpen, setConfirmDeleteOpen] = useState(false);
   const [refundOpen, setRefundOpen] = useState(false);
   const [convertOpen, setConvertOpen] = useState(false);
@@ -547,7 +553,7 @@ export function TransactionDetail({
   const cat = catById(tx.category);
   const acct = acctById(tx.account);
   const when = new Date(`${tx.date}T${tx.time ?? '00:00'}`);
-  const whenStr = `${when.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+  const whenStr = `${when.toLocaleDateString(locale, { weekday: 'short', month: 'short', day: 'numeric' })} · ${when.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' })}`;
   const acctLabel = acct.name;
 
   const remove = () => {
@@ -854,12 +860,28 @@ export function TransactionDetail({
         const tagById = new Map(ledgerTags.map((tg) => [tg.id, tg]));
         const addTag = (id: string) => setTransactionTags(tx.id, [...applied, id]);
         const removeTag = (id: string) => setTransactionTags(tx.id, applied.filter((x) => x !== id));
-        const submitNewTag = () => {
+        const submitNewTag = async () => {
           const n = newTag.trim();
-          if (!n) return;
-          const id = createTag({ name: n, ledgerId });
-          setTransactionTags(tx.id, [...applied, id]);
-          setNewTag('');
+          if (!n || creatingTagRef.current) return;
+          creatingTagRef.current = true;
+          setCreatingTag(true);
+          try {
+            // Wait for the tag row to exist before assigning it: two
+            // unsequenced mutations can land out of order and the tag write
+            // would fail.
+            const { id, synced } = createTag({ name: n, ledgerId });
+            const res = await synced;
+            if (!res.ok) return; // keep the typed name for another try
+            // Re-read the row's tags now: `applied` is the pre-await render's
+            // snapshot, so writing [...applied, id] would revert a tag change
+            // made while the create was in flight.
+            const current = useFinanceStore.getState().transactions.find((x) => x.id === tx.id)?.tags ?? [];
+            if (!current.includes(id)) setTransactionTags(tx.id, [...current, id]);
+            setNewTag('');
+          } finally {
+            creatingTagRef.current = false;
+            setCreatingTag(false);
+          }
         };
         return (
           <div className="mt-4">
@@ -908,8 +930,9 @@ export function TransactionDetail({
                 onKeyDown={(e) => e.key === 'Enter' && submitNewTag()}
                 placeholder={t('tags.newPlaceholder')}
                 className="h-7 w-36 text-[11px]"
+                disabled={creatingTag}
               />
-              <Button size="sm" variant="outline" className="h-7" onClick={submitNewTag}>
+              <Button size="sm" variant="outline" className="h-7" onClick={submitNewTag} disabled={creatingTag}>
                 {t('tags.create')}
               </Button>
             </div>

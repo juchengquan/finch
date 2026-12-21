@@ -240,6 +240,7 @@ export const handlers = {
     if (!ids.length) return;
 
     const cats = new Set<string>();
+    const accts = new Set<string>();
     if (categoryId) cats.add(categoryId);
     let earliest = '';
 
@@ -287,6 +288,7 @@ export const handlers = {
       );
       if (!acctLeg) continue;
 
+      accts.add(String(acctLeg.account_id));
       const legs: LegInput[] = [
         {
           id: String(acctLeg.id),
@@ -303,7 +305,7 @@ export const handlers = {
     }
 
     if (cats.size > 0 && earliest) {
-      await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [] }, earliest);
+      await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [...accts] }, earliest);
     }
     return;
   },

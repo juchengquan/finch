@@ -35,6 +35,9 @@ async function assertNotSystem(exec: Exec, id: string): Promise<void> {
   }
 }
 
+const isForeignKeyError = (err: unknown): boolean =>
+  /FOREIGN KEY constraint failed/i.test(String((err as Error)?.message ?? err));
+
 export const handlers = {
   createCategory: async (exec, args: Args['createCategory']) => {
     const ledgerId = str(args.ledgerId || 'personal');
@@ -80,7 +83,14 @@ export const handlers = {
   deleteCategory: async (exec, args: Args['deleteCategory']) => {
     const id = str(args.id);
     await assertNotSystem(exec, id);
-    await qDeleteCategory(exec, id);
+    try {
+      await qDeleteCategory(exec, id);
+    } catch (err) {
+      if (isForeignKeyError(err)) {
+        throw new I18nError('error.category.inUse', {}, 'Category is in use by a scheduled split');
+      }
+      throw err;
+    }
   },
   mergeCategory: async (exec, args: Args['mergeCategory']) => {
     const sourceId = str(args.sourceId);

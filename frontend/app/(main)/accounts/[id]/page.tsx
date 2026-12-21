@@ -7,6 +7,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
 import { Money, Sparkline } from '@/components/primitives';
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
 import { Check, Chev, Doc, Edit, Filter, Plus, Sync, Trash, Wallet, X } from '@/components/icons';
 import { RefundBadge } from '@/components/ui/refund-badge';
@@ -52,9 +53,11 @@ import { ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
+import { useHydrated } from '@/components/use-hydrated';
 
 export default function AccountDetailPage() {
   const { catById } = useLookups();
+  const hydrated = useHydrated();
   const { active } = useLedger();
   const { display, fmtFrom, toBase, fmt, base, native } = useMoney();
   const params = useParams();
@@ -84,11 +87,12 @@ export default function AccountDetailPage() {
   // The projected DB row is the source of truth; the mock is a pre-hydration
   // fallback for structural fields (color, ledger).
   const row = accounts.find((a) => a.id === accountId);
-  // No real account AND no mock — the route id doesn't resolve. The store may
-  // still be hydrating on first paint though (no `accounts` yet, no `mock` for
-  // unseeded ids), so only commit to the Not-Found state once the projection
-  // has at least loaded; until then we render a quiet placeholder.
-  const notFound = !row && !mock;
+  // No real account AND no mock — the route id doesn't resolve. Only after the
+  // first server load has settled: before that the store is still the seed (a
+  // deep link to a real account would paint Not Found), so we show a
+  // placeholder until hydration finishes.
+  const notFound = hydrated && !row && !mock;
+  const loading = !hydrated && !row && !mock;
   const ledgerId = row?.ledgerId ?? (mock as { ledger?: string } | undefined)?.ledger ?? 'personal';
   const cardColor = row?.color ?? mock?.color ?? ACCOUNT_CARD_FALLBACK_HEX;
 
@@ -291,6 +295,16 @@ export default function AccountDetailPage() {
     [t('details.lastSync'), t('details.lastSyncValue')],
     [t('details.linkedSince'), t('details.linkedSinceValue')],
   ];
+
+  if (loading) {
+    return (
+      <MobilePage
+        header={<ScreenHeader title={tNav('accounts')} back={true} backHref="/accounts" trailing={<></>} />}
+      >
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
 
   if (notFound) {
     return (

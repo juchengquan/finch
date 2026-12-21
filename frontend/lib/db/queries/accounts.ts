@@ -28,9 +28,18 @@ export async function recomputeForTransaction(exec: Exec, txnId: string): Promis
   if (ref?.accountId) await recomputeAccount(exec, ref.accountId);
 }
 
-/** List accounts; pass a ledgerId to scope, or omit for all ledgers. */
-export async function listAccounts(exec: Exec, ledgerId?: string): Promise<AccountRow[]> {
-  const where = ledgerId ? 'WHERE a.ledger_id = ? AND a.is_active = 1' : 'WHERE a.is_active = 1';
+/** List accounts; pass a ledgerId to scope, or omit for all ledgers.
+ *  Archived rows are excluded unless `includeArchived` is set (the projection
+ *  asks for them so old transactions can still name their account). */
+export async function listAccounts(
+  exec: Exec,
+  ledgerId?: string,
+  opts: { includeArchived?: boolean } = {},
+): Promise<AccountRow[]> {
+  const clauses: string[] = [];
+  if (ledgerId) clauses.push('a.ledger_id = ?');
+  if (!opts.includeArchived) clauses.push('a.is_active = 1');
+  const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
   const rows = await exec(
     `SELECT a.id, a.ledger_id AS ledgerId, a.name, a.type, a.currency, a.current_balance AS balance,
             -- Opening balance projected from the opening entry's account leg (id-agnostic):
@@ -151,8 +160,8 @@ export async function updateAccount(exec: Exec, id: string, patch: AccountPatch)
   const bind: (string | number | null)[] = [];
   for (const key of Object.keys(patch) as (keyof AccountPatch)[]) {
     const value = patch[key];
+    if (value === undefined || !Object.hasOwn(PATCH_COLUMNS, key)) continue; // skip undefined + non-patchable keys (e.g. currency)
     const col = PATCH_COLUMNS[key];
-    if (value === undefined || !col) continue; // skip undefined + non-patchable keys (e.g. currency)
     sets.push(`${col} = ?`);
     bind.push(value ?? null);
   }

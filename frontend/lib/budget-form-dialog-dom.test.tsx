@@ -222,3 +222,22 @@ test('reopening the dialog loads the newly selected budget, not the previous one
   expect(nameInput().value).toBe('Dining');
   expect((document.querySelector('#b-amount') as HTMLInputElement).value).toBe('250');
 });
+
+test('a double click on Save sends the cycle change once', async () => {
+  setupStore();
+  const a = budget({ startDate: '2026-05-01' });
+  await renderDialog({ open: true, onOpenChange: () => {}, budget: a });
+  await setInputValue(document.querySelector('#b-start') as HTMLInputElement, '2026-05-15');
+  const save = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes(en.common.save));
+  expect(save).toBeTruthy();
+  // Two clicks in ONE act: no render happens between them, so only the
+  // in-flight ref (not the disabled attribute) can stop the second.
+  await act(async () => {
+    const ev = () => new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }) as unknown as Event;
+    save!.dispatchEvent(ev());
+    save!.dispatchEvent(ev());
+  });
+  await flush(60);
+  const cycleCalls = calls.filter((c) => JSON.parse(String(c.init?.body)).action === 'updateBudgetCycle');
+  expect(cycleCalls).toHaveLength(1);
+});

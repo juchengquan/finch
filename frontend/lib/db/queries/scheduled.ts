@@ -166,7 +166,7 @@ export async function updateScheduled(exec: Exec, id: string, patch: ScheduledPa
     // Skip undefined values *and* unknown keys — without the latter, a stray
     // patch key (typo, stale field name) becomes `undefined = ?` in SQL and
     // throws an unhelpful "near '=': syntax error" instead of being ignored.
-    if (!col || patch[key as keyof ScheduledPatch] === undefined) continue;
+    if (!Object.hasOwn(cols, key) || patch[key as keyof ScheduledPatch] === undefined) continue;
     sets.push(`${col} = ?`);
     bind.push(patch[key as keyof ScheduledPatch] ?? null);
   }

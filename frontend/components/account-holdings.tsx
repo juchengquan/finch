@@ -28,6 +28,7 @@ import type { Holding } from '@/lib/db/domain/holdings/types';
 import { roundToMinorUnits } from '@/lib/round';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
+import type { SyncResult } from '@/lib/store/hydrate';
 
 interface Props {
   accountId: string;
@@ -155,18 +156,22 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
       <EditHoldingDialog
         holding={editTarget}
         onClose={() => setEditTarget(null)}
-        onSave={(id, patch) => {
-          updateHolding(id, patch);
-          toast.success(t('editDialog.updatedToast', { symbol: patch.symbol ?? editTarget?.symbol ?? t('editDialog.updatedFallback') }));
+        onSave={async (id, patch) => {
+          const res = await updateHolding(id, patch);
+          if (res.ok) {
+            toast.success(t('editDialog.updatedToast', { symbol: patch.symbol ?? editTarget?.symbol ?? t('editDialog.updatedFallback') }));
+          }
+          return res;
         }}
       />
 
       <PriceDialog
         holding={priceTarget}
         onClose={() => setPriceTarget(null)}
-        onSave={(id, price, date) => {
-          setHoldingPrice(id, price, date);
-          toast.success(t('priceDialog.updatedToast'));
+        onSave={async (id, price, date) => {
+          const res = await setHoldingPrice(id, price, date);
+          if (res.ok) toast.success(t('priceDialog.updatedToast'));
+          return res;
         }}
       />
 
@@ -182,12 +187,12 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
             <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
             <Button
               variant="destructive"
-              onClick={() => {
-                if (deleteTarget) {
-                  deleteHolding(deleteTarget.id);
-                  toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
-                  setDeleteTarget(null);
-                }
+              onClick={async () => {
+                if (!deleteTarget) return;
+                const res = await deleteHolding(deleteTarget.id);
+                if (!res.ok) return;
+                toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
+                setDeleteTarget(null);
               }}
             >
               {tCommon('delete')}
@@ -228,7 +233,7 @@ function AddHoldingDialog({
   accountId: string;
   ledgerId: string;
   defaultCurrency: string;
-  onCreate: (input: AddInput) => void;
+  onCreate: (input: AddInput) => Promise<SyncResult>;
 }) {
   const t = useTranslations('holdings.addDialog');
   const tCommon = useTranslations('common');
@@ -238,6 +243,7 @@ function AddHoldingDialog({
   const [costBasis, setCostBasis] = useState('');
   const [lastPrice, setLastPrice] = useState('');
   const [lastPriceDate, setLastPriceDate] = useState(today());
+  const [saving, setSaving] = useState(false);
 
   const reset = () => {
     setSymbol('');
@@ -248,7 +254,8 @@ function AddHoldingDialog({
     setLastPriceDate(today());
   };
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const sym = symbol.trim().toUpperCase();
     if (!sym) return void toast.error(t('errors.symbol'));
     const s = parseFloat(shares);
@@ -261,20 +268,27 @@ function AddHoldingDialog({
     // across mixed currencies without conversion would silently corrupt the
     // total — see code-review finding. A foreign-currency position belongs
     // in a foreign-currency investment account.
-    onCreate({
-      accountId,
-      ledgerId,
-      symbol: sym,
-      name: name.trim() || null,
-      shares: s,
-      costBasis: c,
-      currency: defaultCurrency,
-      lastPrice: price,
-      lastPriceDate: price == null ? null : lastPriceDate,
-    });
-    toast.success(t('addedToast', { symbol: sym }));
-    reset();
-    onOpenChange(false);
+    setSaving(true);
+    try {
+      const res = await onCreate({
+        accountId,
+        ledgerId,
+        symbol: sym,
+        name: name.trim() || null,
+        shares: s,
+        costBasis: c,
+        currency: defaultCurrency,
+        lastPrice: price,
+        lastPriceDate: price == null ? null : lastPriceDate,
+      });
+      // Stay open with the typed values if the server refused it.
+      if (!res.ok) return;
+      toast.success(t('addedToast', { symbol: sym }));
+      reset();
+      onOpenChange(false);
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -326,8 +340,8 @@ function AddHoldingDialog({
           </div>
         </div>
         <DialogFooter>
-          <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
-          <Button onClick={submit}>{t('addButton')}</Button>
+          <DialogClose asChild><Button variant="outline" disabled={saving}>{tCommon('cancel')}</Button></DialogClose>
+          <Button onClick={submit} disabled={saving}>{t('addButton')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -341,7 +355,7 @@ function EditHoldingDialog({
 }: {
   holding: Holding | null;
   onClose: () => void;
-  onSave: (id: string, patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null }) => void;
+  onSave: (id: string, patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null }) => Promise<SyncResult>;
 }) {
   // Keep the dialog mounted only while there's a target — wrapping the form in
   // a child component means useState seeds from the holding's current values
@@ -362,7 +376,7 @@ function EditHoldingForm({
 }: {
   holding: Holding;
   onClose: () => void;
-  onSave: (id: string, patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null }) => void;
+  onSave: (id: string, patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null }) => Promise<SyncResult>;
 }) {
   const t = useTranslations('holdings.editDialog');
   const tAdd = useTranslations('holdings.addDialog');
@@ -371,16 +385,23 @@ function EditHoldingForm({
   const [name, setName] = useState(holding.name ?? '');
   const [shares, setShares] = useState(String(holding.shares));
   const [costBasis, setCostBasis] = useState(String(holding.costBasis));
+  const [saving, setSaving] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     const sym = symbol.trim().toUpperCase();
     if (!sym) return void toast.error(tAdd('errors.symbol'));
     const s = parseFloat(shares);
     if (!Number.isFinite(s) || s <= 0) return void toast.error(tAdd('errors.sharesGt0'));
     const c = parseFloat(costBasis);
     if (!Number.isFinite(c) || c < 0) return void toast.error(tAdd('errors.costGte0'));
-    onSave(holding.id, { symbol: sym, name: name.trim() || null, shares: s, costBasis: c });
-    onClose();
+    setSaving(true);
+    try {
+      const res = await onSave(holding.id, { symbol: sym, name: name.trim() || null, shares: s, costBasis: c });
+      if (res.ok) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -421,8 +442,8 @@ function EditHoldingForm({
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>{tCommon('cancel')}</Button>
-        <Button onClick={submit}>{tCommon('save')}</Button>
+        <Button variant="outline" onClick={onClose} disabled={saving}>{tCommon('cancel')}</Button>
+        <Button onClick={submit} disabled={saving}>{tCommon('save')}</Button>
       </DialogFooter>
     </>
   );
@@ -435,7 +456,7 @@ function PriceDialog({
 }: {
   holding: Holding | null;
   onClose: () => void;
-  onSave: (id: string, price: number | null, date: string | null) => void;
+  onSave: (id: string, price: number | null, date: string | null) => Promise<SyncResult>;
 }) {
   return (
     <Dialog open={holding != null} onOpenChange={(o) => !o && onClose()}>
@@ -453,24 +474,36 @@ function PriceForm({
 }: {
   holding: Holding;
   onClose: () => void;
-  onSave: (id: string, price: number | null, date: string | null) => void;
+  onSave: (id: string, price: number | null, date: string | null) => Promise<SyncResult>;
 }) {
   const t = useTranslations('holdings.priceDialog');
   const tCommon = useTranslations('common');
   const [price, setPrice] = useState(holding.lastPrice != null ? String(holding.lastPrice) : '');
   const [date, setDate] = useState(holding.lastPriceDate ?? today());
+  const [saving, setSaving] = useState(false);
 
-  const submit = () => {
+  const submit = async () => {
+    if (saving) return;
     if (price === '') {
-      onSave(holding.id, null, null);
-      onClose();
+      setSaving(true);
+      try {
+        const res = await onSave(holding.id, null, null);
+        if (res.ok) onClose();
+      } finally {
+        setSaving(false);
+      }
       return;
     }
     const p = parseFloat(price);
     if (!Number.isFinite(p) || p < 0) return void toast.error(t('errors.priceGte0'));
     if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return void toast.error(t('errors.validDate'));
-    onSave(holding.id, p, date);
-    onClose();
+    setSaving(true);
+    try {
+      const res = await onSave(holding.id, p, date);
+      if (res.ok) onClose();
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -494,8 +527,8 @@ function PriceForm({
         </div>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onClose}>{tCommon('cancel')}</Button>
-        <Button onClick={submit}>{tCommon('save')}</Button>
+        <Button variant="outline" onClick={onClose} disabled={saving}>{tCommon('cancel')}</Button>
+        <Button onClick={submit} disabled={saving}>{tCommon('save')}</Button>
       </DialogFooter>
     </>
   );

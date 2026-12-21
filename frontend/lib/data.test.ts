@@ -19,6 +19,12 @@ test('fmtNativeShort abbreviates thousands', () => {
   expect(fmtNativeShort(500, 'USD')).toBe('$500');
 });
 
+test('fmtNativeShort keeps the minus sign for negative amounts', () => {
+  expect(fmtNativeShort(-1234, 'USD')).toBe('−$1.2k');
+  expect(fmtNativeShort(-500, 'USD')).toBe('−$500');
+  expect(fmtNativeShort(-0, 'USD')).toBe('$0');
+});
+
 test('convertAmount converts via the USD pivot', () => {
   expect(convertAmount(135, 'SGD', 'USD')).toBeCloseTo(100, 5);
   expect(convertAmount(100, 'USD', 'USD')).toBe(100);

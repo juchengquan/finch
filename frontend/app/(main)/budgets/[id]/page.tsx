@@ -34,6 +34,8 @@ import {
 import { cn } from '@/lib/utils';
 import { useToday } from '@/components/use-today';
 import { useLedger } from '@/components/ledger-provider';
+import { useHydrated } from '@/components/use-hydrated';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const { catById, acctById } = useLookups();
@@ -55,8 +57,10 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const [selectedCycleFrom, setSelectedCycleFrom] = useState<string | null>(null);
 
   const ledgerTxns = allTxns.filter((tx) => (tx.ledgerId ?? 'personal') === budget.ledgerId);
+  const hydrated = useHydrated();
+  const localToday = useToday();
   // Local today; the latest transaction date stands in until it is known (see budgets/page.tsx).
-  const today = useToday() ?? (ledgerTxns.reduce((m, tx) => (tx.date > m ? tx.date : m), '') || '2026-05-30');
+  const today = localToday ?? (ledgerTxns.reduce((m, tx) => (tx.date > m ? tx.date : m), '') || '2026-05-30');
   const p = budgetProgress(budget, ledgerTxns, today, allCategories, active.base);
   const isIncome = budget.type === 'income';
   // Ported from iOS: 3-color banding for expense budgets (matches the budgets
@@ -82,6 +86,14 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
       {label}
     </span>
   );
+
+  if (!hydrated || localToday == null) {
+    return (
+      <MobilePage header={<ScreenHeader title={budget.name} back backHref="/budgets" />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
 
   return (
     <MobilePage header={<ScreenHeader title={budget.name} back backHref="/budgets" />}>
@@ -291,8 +303,18 @@ export default function BudgetDetailPage() {
   const params = useParams();
   const id = params.id as string;
   const namedBudget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
+  const hydrated = useHydrated();
   const t = useTranslations('budgets.detail');
   if (namedBudget) return <NamedBudgetDetail key={namedBudget.id} budget={namedBudget} />;
+  // Until the first server load settles the store is still the seed, so a
+  // deep link to a real budget would read Not Found; show a placeholder.
+  if (!hydrated) {
+    return (
+      <MobilePage header={<ScreenHeader title={t('fallbackTitle')} back backHref="/budgets" />}>
+        <PageSkeleton rows={3} />
+      </MobilePage>
+    );
+  }
   return (
     <MobilePage header={<ScreenHeader title={t('fallbackTitle')} back backHref="/budgets" />}>
       <div className="text-muted-foreground px-5 pt-16 text-center text-sm">{t('notFound')}</div>

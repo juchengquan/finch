@@ -114,7 +114,7 @@ export function RuleBuilderDialog({
   const ledgerCategories = ledgerCategoriesRaw
     .map((c) => ({ id: c.id, name: categoryPath(c, ledgerCatByIdMap) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId);
+  const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   const ledgerCounterparties = counterparties; // merchants are global
   const ledgerTags = tags.filter((t) => t.ledgerId === activeId);
 

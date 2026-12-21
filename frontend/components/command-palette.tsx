@@ -54,23 +54,24 @@ import { usePrivacy } from '@/lib/use-privacy';
 // `nav.*` for visible text; `keywords` are matching aliases — kept English
 // because they're internal search aliases, not user-facing copy.
 // `action: 'add-expense'` opens the add-expense sheet instead of navigating.
-const PAGES: { labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string; keywords: string[] }[] = [
-  { labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
-  { labelKey: 'activity', href: '/activity', icon: 'doc', keywords: ['transactions', 'feed'] },
-  { labelKey: 'budgets', href: '/budgets', icon: 'chart', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
-  { labelKey: 'insights', href: '/insights', icon: 'sparkle', keywords: ['analytics', 'reports'] },
-  { labelKey: 'scheduled', href: '/scheduled', icon: 'calendar', keywords: ['bills', 'upcoming', 'subscriptions'] },
-  { labelKey: 'add', action: 'add-expense', icon: 'plus', keywords: ['new', 'expense', 'transaction'] },
-  { labelKey: 'privacy', action: 'toggle-privacy', icon: 'eye', keywords: ['privacy', 'blur', 'hide', 'amounts', 'mask'] },
-  { labelKey: 'settings', href: '/settings', icon: 'cog', keywords: ['preferences'] },
+// One entry per destination: the same href twice listed "Scheduled" twice
+// under one key (React warned about the duplicate). `id` is the result key.
+const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string; keywords: string[] }[] = [
+  { id: 'accounts', labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
+  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'doc', keywords: ['transactions', 'feed'] },
+  { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'chart', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
+  { id: 'insights', labelKey: 'insights', href: '/insights', icon: 'sparkle', keywords: ['analytics', 'reports'] },
+  { id: 'scheduled', labelKey: 'scheduled', href: '/scheduled', icon: 'calendar', keywords: ['bills', 'upcoming', 'subscriptions', 'templates'] },
+  { id: 'add-expense', labelKey: 'add', action: 'add-expense', icon: 'plus', keywords: ['new', 'expense', 'transaction'] },
+  { id: 'privacy', labelKey: 'privacy', action: 'toggle-privacy', icon: 'eye', keywords: ['privacy', 'blur', 'hide', 'amounts', 'mask'] },
+  { id: 'settings', labelKey: 'settings', href: '/settings', icon: 'cog', keywords: ['preferences'] },
   // Ledger admin
-  { labelKey: 'pending', href: '/pending', icon: 'clock', keywords: ['confirm'] },
-  { labelKey: 'transfers', href: '/transfers', icon: 'swap', keywords: ['move'] },
-  { labelKey: 'merchants', href: '/merchants', icon: 'tag', keywords: ['counterparties'] },
-  { labelKey: 'scheduled', href: '/scheduled', icon: 'sync', keywords: ['templates'] },
-  { labelKey: 'categories', href: '/categories', icon: 'tags', keywords: [] },
-  { labelKey: 'tags', href: '/tags', icon: 'tag', keywords: [] },
-  { labelKey: 'exchangeRates', href: '/settings/ledger', icon: 'coins', keywords: ['fx', 'exchange', 'rates', 'currency'] },
+  { id: 'pending', labelKey: 'pending', href: '/pending', icon: 'clock', keywords: ['confirm'] },
+  { id: 'transfers', labelKey: 'transfers', href: '/transfers', icon: 'swap', keywords: ['move'] },
+  { id: 'merchants', labelKey: 'merchants', href: '/merchants', icon: 'tag', keywords: ['counterparties'] },
+  { id: 'categories', labelKey: 'categories', href: '/categories', icon: 'tags', keywords: [] },
+  { id: 'tags', labelKey: 'tags', href: '/tags', icon: 'tag', keywords: [] },
+  { id: 'exchangeRates', labelKey: 'exchangeRates', href: '/settings/ledger', icon: 'coins', keywords: ['fx', 'exchange', 'rates', 'currency'] },
 ];
 
 interface CommandPaletteValue {
@@ -205,7 +206,7 @@ function PaletteBody({ close }: { close: () => void }) {
     }).slice(0, q ? 8 : 8);
     for (const p of pageMatches) {
       out.push({
-        key: `page:${p.href ?? p.action}`,
+        key: `page:${p.id}`,
         group: tGroups('pages'),
         label: tNav(p.labelKey),
         icon: p.icon,
@@ -276,7 +277,7 @@ function PaletteBody({ close }: { close: () => void }) {
 
       // Accounts.
       const acctMatches = accounts
-        .filter((a) => a.ledgerId === activeId)
+        .filter((a) => a.ledgerId === activeId && a.isActive !== false)
         .filter((a) => matches(q, a.name))
         .slice(0, 5);
       for (const a of acctMatches) {

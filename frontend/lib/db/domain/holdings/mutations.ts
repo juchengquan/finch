@@ -24,10 +24,24 @@ export const handlers = {
     if (!symbol) throw new I18nError('error.required.symbol', {}, 'Symbol is required');
     if (!(shares > 0)) throw new I18nError('error.holding.sharesGt0', {}, 'Shares must be greater than 0');
     if (!(costBasis >= 0)) throw new I18nError('error.holding.costBasisGte0', {}, 'Cost basis must be 0 or greater');
+    const lastPrice = args.lastPrice == null ? null : Number(args.lastPrice);
+    if (lastPrice !== null && (!Number.isFinite(lastPrice) || lastPrice < 0)) {
+      throw new I18nError('error.holding.priceGte0', {}, 'Price must be 0 or greater');
+    }
+    const rawDate = args.lastPriceDate == null ? '' : str(args.lastPriceDate).trim();
+    if (rawDate && !/^\d{4}-\d{2}-\d{2}$/.test(rawDate)) {
+      throw new I18nError('error.fx.dateFormat', {}, 'Date must be YYYY-MM-DD');
+    }
+    const lastPriceDate = rawDate || null;
     const [acct] = await exec('SELECT type, currency, ledger_id FROM accounts WHERE id = ?', [accountId]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
     if (String(acct.type) !== 'investment') throw new I18nError('error.holding.notInvestment', {}, 'Holdings can only be added to an investment account');
-    const ledgerId = str(args.ledgerId || acct.ledger_id || 'personal');
+    // The holding lives in its account's ledger, whatever the caller sent.
+    const ledgerId = str(acct.ledger_id || 'personal');
+    const requestedLedger = args.ledgerId == null ? '' : str(args.ledgerId).trim();
+    if (requestedLedger && requestedLedger !== ledgerId) {
+      throw new I18nError('error.holding.ledgerMismatch', {}, "Holding must belong to the account's ledger");
+    }
     const accountCurrency = String(acct.currency ?? 'USD');
     const requested = args.currency ? str(args.currency).trim().toUpperCase() : accountCurrency;
     if (requested !== accountCurrency) {
@@ -43,8 +57,8 @@ export const handlers = {
       shares,
       costBasis,
       currency,
-      lastPrice: args.lastPrice == null ? null : Number(args.lastPrice),
-      lastPriceDate: args.lastPriceDate ? str(args.lastPriceDate) : null,
+      lastPrice,
+      lastPriceDate,
       notes: args.notes ? str(args.notes) : null,
     });
   },

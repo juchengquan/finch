@@ -16,6 +16,8 @@ import { LEDGER } from '@/lib/data';
 import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/components/use-hydrated';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 
 interface MerchantData {
@@ -98,13 +100,18 @@ export default function MerchantsPage() {
   const [query, setQuery] = useState('');
   const t = useTranslations('merchants');
   const tCommon = useTranslations('common');
+  const hydrated = useHydrated();
 
   // Drive the list off the projected counterparties; fall back to the static
-  // seed only until the store hydrates so the first paint isn't empty.
+  // seed only until the store hydrates so the first paint isn't empty. After
+  // that an empty list is the truth (every merchant deleted) and shows the
+  // empty state, not demo rows.
   const projected = counterparties; // merchants are global (no per-ledger filter)
   const rows: MerchantData[] = projected.length
     ? projected.map((c) => ({ id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount: MOCK_BY_ID.get(c.id)?.txCount ?? null }))
-    : LEDGER.counterparties.map((c) => ({ id: c.id, name: c.name, verified: c.verified === 1, color: oklchToHex(0.65, 0.2, c.hue), txCount: c.txCount }));
+    : hydrated
+      ? []
+      : LEDGER.counterparties.map((c) => ({ id: c.id, name: c.name, verified: c.verified === 1, color: oklchToHex(0.65, 0.2, c.hue), txCount: c.txCount }));
 
   const q = query.toLowerCase();
   const list = rows.filter((c) => !q || c.name.toLowerCase().includes(q));
@@ -176,7 +183,8 @@ export default function MerchantsPage() {
             padding + 52px search row) so the list scrolls internally instead
             of the page. Mobile keeps natural page scrolling. */}
         <div className="flex flex-col md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-          {list.map((c, i) => (
+          {!hydrated && <PageSkeleton rows={4} />}
+          {hydrated && list.map((c, i) => (
             <MerchantRow
               key={c.id}
               c={c}
@@ -186,8 +194,10 @@ export default function MerchantsPage() {
               onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
             />
           ))}
-          {list.length === 0 && (
-            <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
+          {hydrated && list.length === 0 && (
+            <div className="text-muted-foreground py-8 text-center text-sm">
+              {rows.length === 0 ? t('empty') : t('noMatches')}
+            </div>
           )}
         </div>
       </div>

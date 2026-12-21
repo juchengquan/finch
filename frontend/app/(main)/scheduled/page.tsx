@@ -303,7 +303,7 @@ export default function ScheduledPage() {
   };
   // A range centered on the current view year so the selected value is always present.
   const YEARS = Array.from({ length: 13 }, (_, i) => view.y - 6 + i);
-  const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId);
+  const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   const ledgerAccountItems = Object.fromEntries(ledgerAccounts.map((a) => [a.id, a.name]));
   const scheduleCategoryOptions = (() => {
     // Labels render as the full Parent › Child › Leaf path, so picks are

@@ -51,7 +51,13 @@ export const accountActions = (set: SetState, get: GetState) => ({
   },
 
   archiveAccount: (id: string): void => {
-    set((s) => ({ accounts: s.accounts.filter((a) => a.id !== id) }));
+    // Keep the row (flagged inactive) so old transactions can still resolve
+    // its name; active lists filter on isActive.
+    set((s) => ({
+      accounts: s.accounts.map((a) =>
+        a.id === id ? { ...a, isActive: false, archivedAt: new Date().toISOString() } : a,
+      ),
+    }));
     syncMutation('archiveAccount', { id });
   },
 

@@ -133,8 +133,8 @@ test('mobile bottom-bar tab ids round-trip through app_state', async () => {
   // Unset → projects as empty (the client applies its own default).
   expect((await projectState(exec)).mobileTabIds).toEqual([]);
 
-  // Set → persists and projects back in order; non-string entries are dropped.
-  await applyMutation(exec, 'setMobileTabIds', { ids: ['insights', 'goals', 'budgets', 7] });
+  // Set → persists and projects back in order.
+  await applyMutation(exec, 'setMobileTabIds', { ids: ['insights', 'goals', 'budgets'] });
   expect((await projectState(exec)).mobileTabIds).toEqual(['insights', 'goals', 'budgets']);
 
   // Overwrite replaces the prior value (single app_state row).

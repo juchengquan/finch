@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAppLocale } from '@/components/i18n-provider';
@@ -132,9 +132,15 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
   const [tagIds, setTagIds] = useState<Set<string>>(new Set(budget?.tagIds ?? []));
   const [counterpartyIds, setCounterpartyIds] = useState<Set<string>>(new Set(budget?.counterpartyIds ?? []));
   const [saved, setSaved] = useState(budget ? String(budget.saved) : '');
+  // In flight to the server: a second click must not interleave
+  // updateBudgetCycle -> updateBudget with a first one (or reset the cycle twice).
+  // The ref is the real guard (two clicks in one frame share the same render's
+  // `saving`); the state only drives the disabled UI.
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const ledgerAccounts = accounts
-    .filter((a) => a.ledgerId === activeId)
+    .filter((a) => a.ledgerId === activeId && a.isActive !== false)
     .map((a) => ({ id: a.id, name: a.name }));
   // Tags are ledger-scoped; merchants (counterparties) are global. Empty
   // selection means "all" (unconstrained), like the Categories/Accounts chips.
@@ -229,7 +235,8 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
     accountIds.size === 0 &&
     tagIds.size === 0 &&
     counterpartyIds.size === 0;
-  const submit = () => {
+  const submit = async () => {
+    if (savingRef.current) return;
     const n = name.trim();
     const amt = parseFloat(amount);
     if (!n) return void toast.error(t('errors.name'));
@@ -242,15 +249,21 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
     const cps = [...counterpartyIds];
     const rolloverInt = type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0;
 
+    savingRef.current = true;
+    setSaving(true);
+    try {
     if (editing && budget) {
       if (cycleChanged) {
         // Cycle change is immediate per §4a: amount carries over,
-        // pending_amount discarded, last_rolled_period reset.
-        updateBudgetCycle(budget.id, {
+        // pending_amount discarded, last_rolled_period reset. Wait for it to
+        // land before the side patch: both re-project the store, and out-of-
+        // order replies would let the earlier state overwrite the later one.
+        const cycleRes = await updateBudgetCycle(budget.id, {
           frequency,
           startDate,
           amount: amountChanged ? amt : undefined,
         });
+        if (!cycleRes.ok) return;
         // Bundle any non-cycle edits through updateBudget; the server's
         // amount-staging rule won't trigger because the patch isn't
         // amount-only.
@@ -264,7 +277,10 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
           categoryIds: JSON.stringify(cats.sort()) !== JSON.stringify([...budget.categoryIds].sort()) ? cats : undefined,
         };
         const hasSide = Object.values(sidePatch).some((v) => v !== undefined);
-        if (hasSide) updateBudget(budget.id, sidePatch);
+        if (hasSide) {
+          const sideRes = await updateBudget(budget.id, sidePatch);
+          if (!sideRes.ok) return;
+        }
         toast.success(t('toasts.cycleUpdated'), { description: `${n} · ${t(`frequencies.${frequency as Frequency}`)}` });
       } else {
         const patch = budgetEditPatch(budget, {
@@ -281,7 +297,10 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
           counterpartyIds: cps,
           saved: savedNum,
         });
-        if (Object.keys(patch).length > 0) updateBudget(budget.id, patch);
+        if (Object.keys(patch).length > 0) {
+          const res = await updateBudget(budget.id, patch);
+          if (!res.ok) return;
+        }
         const staged = Object.keys(patch).length === 1 && patch.amount !== undefined && budget.isRecurring === 1;
         toast.success(
           staged ? t('toasts.amountStaged') : t('toasts.updated'),
@@ -310,6 +329,10 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
       toast.success(t('toasts.created'), { description: n });
     }
     onOpenChange(false);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -321,7 +344,7 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
           </DialogDescription>
         </DialogHeader>
 
-        <div className="flex flex-col gap-3">
+        <fieldset disabled={saving} className="m-0 flex min-w-0 flex-col gap-3 border-0 p-0">
           {/* Type toggle */}
           <PillGroup
             items={[
@@ -454,7 +477,7 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
               )}
             </>
           )}
-        </div>
+        </fieldset>
 
         {submitHint && (
           <div className="text-muted-foreground mt-1 text-[11px]">{submitHint}</div>
@@ -464,7 +487,7 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
           <DialogClose asChild>
             <Button variant="outline">{tCommon('cancel')}</Button>
           </DialogClose>
-          <Button onClick={submit} disabled={incomeNoDimension}>
+          <Button onClick={submit} disabled={incomeNoDimension || saving}>
             {editing ? <Edit size={14} /> : <Plus size={14} />}
             {editing ? tCommon('save') : tCommon('create')}
           </Button>

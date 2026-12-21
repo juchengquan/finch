@@ -442,7 +442,8 @@
       },
       "updatedToast": "Transfer updated",
       "interledgerDescription": "Adjust either amount, the date or the note. Both halves change together."
-    }
+    },
+    "newButton": "New transfer"
   },
   "scheduled": {
     "title": "Scheduled",
@@ -705,7 +706,8 @@
       "selectAll": "Select all {total}",
       "recategorizePlaceholder": "Recategorize…",
       "regionAria": "Bulk recategorize",
-      "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
+      "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}",
+      "toggleRowAria": "Select {merchant}"
     },
     "reviewToggleShort": "Review",
     "reviewToggleAria": "Show only transactions that need review",
@@ -733,7 +735,9 @@
       "kind": {
         "transfer": "Transfer",
         "adjustment": "Adjustment"
-      }
+      },
+      "openAria": "Open {merchant}",
+      "toggleRowAria": "Select {merchant}"
     },
     "table": {
       "date": "Date",
@@ -751,7 +755,8 @@
       "namePlaceholder": "e.g. Subscriptions > $20",
       "hint": "Pinned on this device only — saved searches aren't stored in your ledger or included in exports.",
       "savedToast": "Saved \"{name}\""
-    }
+    },
+    "deletedTagChip": "Missing tag"
   },
   "budgets": {
     "title": "Budgets",
@@ -1118,7 +1123,8 @@
       "noTargets": "No other merchant is eligible",
       "confirm": "Merge",
       "success": "Merchants merged"
-    }
+    },
+    "empty": "No merchants yet"
   },
   "tags": {
     "title": "Tags",
@@ -1191,7 +1197,6 @@
   },
   "pending": {
     "title": "Pending",
-    "filterAria": "Filter",
     "items": "items",
     "intro": "Confirm them to flow into your reports and balances. Or cancel to void.",
     "empty": "All caught up — nothing pending.",
@@ -1780,7 +1785,11 @@
     "back": "Back",
     "done": "Done",
     "loading": "Loading…",
-    "moreActions": "More actions"
+    "moreActions": "More actions",
+    "uncategorized": "Uncategorized",
+    "notFoundTitle": "Page not found",
+    "notFoundBody": "That page doesn't exist.",
+    "backToAccounts": "Back to accounts"
   },
   "nav": {
     "accounts": "Accounts",
@@ -1908,7 +1917,8 @@
       "category": "Category does not exist",
       "tag": "Tag does not exist",
       "counterparty": "Merchant does not exist",
-      "transaction": "Transaction not found"
+      "transaction": "Transaction not found",
+      "budget": "Budget not found"
     },
     "invalidArgs": "Invalid arguments for this action",
     "order": {
@@ -1923,7 +1933,8 @@
       "mergeSelf": "Cannot merge a category into itself",
       "mergeKind": "Categories must be the same type to merge",
       "mergeDescendant": "Cannot merge a category into its own subcategory",
-      "otherLedger": "Category belongs to a different ledger"
+      "otherLedger": "Category belongs to a different ledger",
+      "inUse": "Category is in use by a scheduled split"
     },
     "tag": {
       "mergeSelf": "Cannot merge a tag into itself",
@@ -1940,13 +1951,22 @@
     },
     "interledger": {
       "sameLedger": "Both accounts are in the same ledger — use an ordinary transfer",
-      "editAsPair": "This is one half of a transfer between ledgers. Edit it from the Transfers page."
+      "editAsPair": "This is one half of a transfer between ledgers. Edit it from the Transfers page.",
+      "notInterledger": "Not a cross-ledger transfer"
     },
     "entry": {
-      "adjustmentCategory": "An adjustment entry has no category to change"
+      "adjustmentCategory": "An adjustment entry has no category to change",
+      "equityShape": "An interledger entry is one account leg against the interledger equity category",
+      "splitLegEdit": "Delete and re-add this purchase to change how it was paid",
+      "transferLegEdit": "Edit transfers from the Transfers screen"
     },
     "split": {
-      "adjustment": "An adjustment entry cannot be split"
+      "adjustment": "An adjustment entry cannot be split",
+      "accountsMismatch": "The account amounts add up to {total}, not {amount}",
+      "minTwo": "Splits require at least two rows",
+      "multiAccount": "A purchase paid from several accounts takes a single category",
+      "noAccount": "A transaction needs an account",
+      "sumMismatch": "Split amounts must sum to the transaction total"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",
@@ -1962,18 +1982,22 @@
       "amountGt0": "Budget amount must be greater than 0",
       "dateFormat": "startDate must be YYYY-MM-DD",
       "unknownFreq": "Unknown frequency \"{freq}\"",
-      "invalidContribution": "Invalid contribution amount"
+      "invalidContribution": "Invalid contribution amount",
+      "timeFormat": "startTime must be HH:mm"
     },
     "adjust": {
       "targetRequired": "Enter a target balance"
     },
     "reconcile": {
-      "statementBalance": "Statement balance is required"
+      "statementBalance": "Statement balance is required",
+      "timeFormat": "statementTime must be HH:mm"
     },
     "account": {
       "unknownType": "Unknown account type \"{type}\"",
       "splitTypeUnknown": "Unknown type \"{type}\"",
-      "splitFreqUnknown": "Unknown frequency \"{freq}\""
+      "splitFreqUnknown": "Unknown frequency \"{freq}\"",
+      "hasTransactions": "Account has transactions — archive it instead",
+      "inUse": "Account is in use by a scheduled item — archive it instead"
     },
     "holding": {
       "sharesGt0": "Shares must be greater than 0",
@@ -1981,7 +2005,8 @@
       "notInvestment": "Holdings can only be added to an investment account",
       "currencyMismatch": "Holding currency must match the account currency ({currency})",
       "symbolEmpty": "Symbol cannot be empty",
-      "priceGte0": "Price must be 0 or greater"
+      "priceGte0": "Price must be 0 or greater",
+      "ledgerMismatch": "Holding must belong to the account's ledger"
     },
     "fx": {
       "dateFormat": "Date must be YYYY-MM-DD",
@@ -1993,7 +2018,9 @@
       "baseISO": "base must be a 3-letter ISO code",
       "newBaseISO": "newBase must be a 3-letter ISO code",
       "duplicateId": "Ledger id already exists",
-      "nameEmpty": "Name cannot be empty"
+      "nameEmpty": "Name cannot be empty",
+      "lastLedger": "Cannot delete the last ledger",
+      "recomputeFailed": "The ledger's balances could not be recomputed ({count, plural, one {# problem} other {# problems}})"
     },
     "duplicate": {
       "txn": "This looks like a duplicate — an identical transaction already exists.",
@@ -2025,6 +2052,9 @@
       "changes": "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
       "unknown": "This ledger may have changes this backup doesn't have, and you'd lose them. Your ledger hasn't been replaced yet. Nothing in it has been changed."
     },
-    "unknownAction": "Unknown action: {action}"
+    "unknownAction": "Unknown action: {action}",
+    "attachment": {
+      "invalidKind": "Invalid attachment kind: {kind}"
+    }
   }
 }

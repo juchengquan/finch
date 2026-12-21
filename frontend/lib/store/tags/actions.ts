@@ -5,17 +5,22 @@
 // the transactions slice even though it semantically assigns tags.
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 
 export const tagActions = (set: SetState, get: GetState) => ({
-  createTag: (input: { name: string; color?: string; ledgerId?: string }): string => {
+  /** Creates the tag locally and returns its id plus the sync promise, so a
+   *  follow-up mutation that names the new tag can wait for it to land. */
+  createTag: (input: { name: string; color?: string; ledgerId?: string }): {
+    id: string;
+    synced: Promise<SyncResult>;
+  } => {
     const ledgerId = input.ledgerId ?? 'personal';
     const id = newId('tag', { long: false });
     const color = input.color ?? null;
     set((s) => ({ tags: [...s.tags, { id, ledgerId, name: input.name, color }] }));
-    syncMutation('createTag', { id, ledgerId, name: input.name, color });
-    return id;
+    const synced = syncMutation('createTag', { id, ledgerId, name: input.name, color });
+    return { id, synced };
   },
 
   updateTag: (id: string, patch: { name?: string; color?: string | null }): void => {

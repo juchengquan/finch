@@ -17,6 +17,7 @@ import { Field, Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLookups } from '@/components/use-lookups';
+import { useAppLocale } from '@/components/i18n-provider';
 import { useMediaQuery } from '@/components/use-media-query';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
@@ -67,6 +68,7 @@ export default function ActivityPage() {
   const { openTransaction } = useTransactionDialog();
   const rowLinkLabel = useRowLinkLabel();
   const ledgerTags = allTags.filter((t) => t.ledgerId === activeId);
+  const { locale } = useAppLocale();
   const ledgerCategories = allCategories.filter((c) => c.ledgerId === activeId);
 
   // Bulk-recategorize mode: a row tap toggles selection instead of opening the
@@ -114,6 +116,10 @@ export default function ActivityPage() {
   const activeRangeCount =
     (fromDate ? 1 : 0) + (toDate ? 1 : 0) + (minA != null && Number.isFinite(minA) ? 1 : 0) + (maxA != null && Number.isFinite(maxA) ? 1 : 0);
 
+  // A saved search can name a tag that no longer exists: the id would filter the
+  // list with no chip to unset it, so only a tag the ledger still has counts.
+  const activeTagFilter = tagFilter && ledgerTags.some((tg) => tg.id === tagFilter) ? tagFilter : null;
+
   // The list follows a deferred copy of the search text, so typing stays
   // responsive however many transactions there are; it catches up a beat later.
   const deferredQuery = useDeferredValue(query);
@@ -129,7 +135,7 @@ export default function ActivityPage() {
       if (filter === 'in' && t.amount <= 0) return false;
       if (filter === 'out' && t.amount >= 0) return false;
       if (deferredQuery && !txMatchesQuery(t, deferredQuery, searchNames)) return false;
-      if (tagFilter && !(t.tags ?? []).includes(tagFilter)) return false;
+      if (activeTagFilter && !(t.tags ?? []).includes(activeTagFilter)) return false;
       if (fromDate && t.date < fromDate) return false;
       if (toDate && t.date > toDate) return false;
       if (minA != null && Number.isFinite(minA) && Math.abs(t.amount) < minA) return false;
@@ -142,7 +148,7 @@ export default function ActivityPage() {
       const at = a.time ?? '';
       const bt = b.time ?? '';
       return at < bt ? 1 : at > bt ? -1 : 0;
-    }), [allTxns, activeId, filter, deferredQuery, searchNames, tagFilter, fromDate, toDate, minA, maxA, reviewOnly]);
+    }), [allTxns, activeId, filter, deferredQuery, searchNames, activeTagFilter, fromDate, toDate, minA, maxA, reviewOnly]);
 
   // Paging: the first PAGE dated rows, more on request. Rendering every row
   // (twice, once per layout) is what made a long history slow. Pending rows are
@@ -217,7 +223,7 @@ export default function ActivityPage() {
   const sectionLabel = (s: (typeof sections)[number]) =>
     s.kind === 'pending'
       ? s.pendingKind === 'upcoming' ? tBadges('upcoming') : tBadges('pending')
-      : dayHeading(s.date, today);
+      : dayHeading(s.date, today, locale);
 
   // What the row calls its category slot. A transfer or an adjustment has no
   // category by nature, and "Uncategorized" there was simply wrong (native
@@ -416,13 +422,33 @@ export default function ActivityPage() {
                 />
               </Field>
             </div>
-            {activeRangeCount > 0 && (
+            {(activeRangeCount > 0 || tagFilter) && (
               <div className="flex justify-end">
-                <Button size="sm" variant="ghost" onClick={clearRangeFilters}>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    clearRangeFilters();
+                    setTagFilter(null);
+                  }}
+                >
                   {t('filterPanel.clear')}
                 </Button>
               </div>
             )}
+          </div>
+        )}
+
+        {tagFilter && !activeTagFilter && (
+          <div className="mb-4 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              onClick={() => setTagFilter(null)}
+              className="bg-foreground text-background flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
+            >
+              {t('deletedTagChip')}
+              <X size={10} />
+            </button>
           </div>
         )}
 
@@ -594,11 +620,18 @@ export default function ActivityPage() {
                       const selected = selectedIds.has(tx.id);
                       const linkLabel = rowLinkLabel(tx);
                       const tone = amountKindFor(kindOf(tx), tx.amount);
+                      // A table row can't carry a button role without breaking the
+                      // table, so the first cell holds a real button that spans it:
+                      // keyboard and screen-reader users operate the row there, a
+                      // pointer anywhere on the row still opens it.
+                      const onActivate = () => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id));
+                      const activateLabel = selectMode
+                        ? t('selectMode.toggleRowAria', { merchant: tx.merchant })
+                        : t('row.openAria', { merchant: tx.merchant });
                       return (
                         <tr
                           key={tx.id}
-                          onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
-                          aria-pressed={selectMode ? selected : undefined}
+                          onClick={onActivate}
                           className={cn(
                             'border-border hover:bg-secondary/40 cursor-pointer border-t',
                             // The very first data row has no top border; a pending
@@ -607,8 +640,16 @@ export default function ActivityPage() {
                             selectMode && selected && 'bg-primary/5',
                           )}
                         >
-                          <td className="text-muted-foreground px-4 py-2.5 font-mono text-xs whitespace-nowrap">
-                            {whenLabel(tx.date, tx.time)}
+                          <td className="text-muted-foreground p-0 font-mono text-xs whitespace-nowrap">
+                            <button
+                              type="button"
+                              onClick={(e) => { e.stopPropagation(); onActivate(); }}
+                              aria-pressed={selectMode ? selected : undefined}
+                              aria-label={activateLabel}
+                              className="focus-ring h-full w-full px-4 py-2.5 text-left font-mono text-xs outline-none"
+                            >
+                              {whenLabel(tx.date, tx.time)}
+                            </button>
                           </td>
                           <td className="px-4 py-2.5">
                             <div className="flex items-center gap-2.5">

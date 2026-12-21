@@ -913,7 +913,7 @@ test('holdingsForAccount: filters by accountId', () => {
   expect(holdingsForAccount(hs, 'inv').map((h) => h.id)).toEqual(['a', 'b']);
 });
 
-test('investmentAccountTotal: investment → cash + holdings; non-investment → balance unchanged', () => {
+test('investmentAccountTotal: investment → cash + holdings; other types only with their own holdings', () => {
   const inv = acct({ id: 'inv', type: 'investment', balance: 500 });
   const hs = [holding({ accountId: 'inv', shares: 10, lastPrice: 250 })]; // value 2500
   expect(investmentAccountTotal(inv, hs)).toBe(3000);
@@ -921,6 +921,11 @@ test('investmentAccountTotal: investment → cash + holdings; non-investment →
   const cash = acct({ id: 'cash', type: 'savings', balance: 500 });
   // Holdings on an unrelated account aren't dragged in.
   expect(investmentAccountTotal(cash, hs)).toBe(500);
+
+  // A non-investment account that itself holds positions counts them, the same
+  // gate the holdings panel uses.
+  const own = [holding({ accountId: 'cash', shares: 4, lastPrice: 25 })]; // value 100
+  expect(investmentAccountTotal(cash, own)).toBe(600);
 });
 
 // ---------------------------------------------------------------------------
@@ -1055,6 +1060,15 @@ test('recentExpenses: ignores pending, refunds, transfers, income, and other led
   ];
   const out = recentExpenses(txns, 'personal');
   expect(out.map((r) => r.merchant)).toEqual(['Real expense']);
+});
+
+test('recentExpenses: dedupes at the currency\'s own precision, not a fixed 2 decimals', () => {
+  // Dinar amounts carry three decimals: 1.234 and 1.230 are different expenses.
+  const txns = [
+    tx({ merchant: 'Bazaar', amount: -1.234, currency: 'BHD', nativeAmount: -1.234, date: '2026-05-29' }),
+    tx({ merchant: 'Bazaar', amount: -1.230, currency: 'BHD', nativeAmount: -1.230, date: '2026-05-28' }),
+  ];
+  expect(recentExpenses(txns, 'personal').map((r) => r.amount)).toEqual([1.234, 1.23]);
 });
 
 test('recentExpenses: respects the limit parameter', () => {
@@ -1367,6 +1381,19 @@ test('merchantStats: counts only confirmed expenses, groups by counterparty FK f
   expect(stats.get('cp:cp-1')?.count).toBe(2);
   expect(stats.get('cp:cp-1')?.mean).toBe(11);
   expect(stats.size).toBe(1);
+});
+
+test('merchantStats: aggregates in the ledger base, never mixing account currencies', () => {
+  // Two cards: one bought in SGD (13.50 SGD = 10 USD in the ledger base) and one
+  // in USD (10). Both are 10 in base, so the mean is 10 — not the 11.75 average
+  // of the two unrelated native figures.
+  const txns = [
+    tx({ merchant: 'Cafe', amount: -10, nativeAmount: -13.5, currency: 'SGD', account: 'cc' }),
+    tx({ merchant: 'Cafe', amount: -10, nativeAmount: -10, currency: 'USD', account: 'cc2' }),
+  ];
+  const stats = merchantStats(txns, 'personal');
+  expect(stats.get('m:cafe')?.mean).toBe(10);
+  expect(stats.get('m:cafe')?.std).toBe(0);
 });
 
 test('merchantStats: falls back to lowercased description when no counterparty FK', () => {
@@ -1759,6 +1786,13 @@ test('dayHeading adds the year only for days outside the current year', () => {
   // No "today" (server render / unknown clock): show the year rather than guess.
   expect(dayHeading('2026-12-08')).toBe('Tue, Dec 8, 2026');
   expect(dayHeading('2026-12-08', null)).toBe('Tue, Dec 8, 2026');
+});
+
+test('dayHeading formats in the active locale', () => {
+  const zh = dayHeading('2026-12-08', '2026-12-21', 'zh-CN');
+  expect(zh).not.toBe(dayHeading('2026-12-08', '2026-12-21', 'en-US'));
+  expect(zh).toContain('12月');
+  expect(zh).toContain('8');
 });
 
 test('activitySections hoists pending rows into kind sections, due before upcoming, then day groups', () => {

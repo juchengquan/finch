@@ -79,6 +79,14 @@ export const handlers = {
     qArchiveAccount(exec, str(args.id)),
   unarchiveAccount: (exec, args: Args['unarchiveAccount']) =>
     qUnarchiveAccount(exec, str(args.id)),
-  deleteAccount: (exec, args: Args['deleteAccount']) =>
-    qDeleteAccount(exec, str(args.id)),
+  deleteAccount: async (exec, args: Args['deleteAccount']) => {
+    try {
+      await qDeleteAccount(exec, str(args.id));
+    } catch (err) {
+      if (/FOREIGN KEY constraint failed/i.test(String((err as Error)?.message ?? err))) {
+        throw new I18nError('error.account.inUse', {}, 'Account is in use by a scheduled item — archive it instead');
+      }
+      throw err;
+    }
+  },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;

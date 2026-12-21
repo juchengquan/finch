@@ -23,7 +23,9 @@ export function StatusBadge({
         'rounded px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px] uppercase',
         status === 'pending'
           ? 'bg-warning/10 text-warning'
-          : 'bg-secondary text-secondary-foreground',
+          : status === 'upcoming'
+            ? 'bg-primary/10 text-primary'
+            : 'bg-secondary text-secondary-foreground',
         className,
       )}
     >
