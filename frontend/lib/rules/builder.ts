@@ -1,12 +1,15 @@
 // Pure helpers behind the rule builder: editing the recursive condition tree
-// by path, and the draft <-> rule conversions. No React, no I/O, so the
-// round-trip behaviour (open a rule, save it untouched) is unit-testable.
+// by path, the draft <-> rule conversions, split-share maths and the live
+// preview. No React, no I/O, so the round-trip behaviour (open a rule, save it
+// untouched) and the preview are unit-testable.
 //
 // The tree is edited in place as a `Condition` (the same shape the engine
 // evaluates) rather than a lossy flat form: anything the editor does not
 // understand is still carried through a save unchanged.
 
-import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
+import { applyRules, evaluateCondition } from '@/lib/rules/engine';
+import type { Action, Condition, Leaf, Rule, RulePatch, SplitTemplate, TxKind } from '@/lib/rules/types';
+import type { Tx } from '@/lib/store';
 
 export type ConditionPath = readonly number[];
 
@@ -78,13 +81,24 @@ export function withChildren(c: GroupCondition, children: Condition[]): GroupCon
   return { not: children[0] ?? { all: [] } };
 }
 
-/** Switch a group's kind, keeping its children (`not` wraps them in one group
- *  when there are several). */
+/**
+ * Switch a group's kind, keeping its children (`not` wraps them in one group
+ * when there are several). Converting a NOT back to ALL/ANY unwraps a child
+ * that is already a group of the target kind — NOT (a OR b) becomes a OR b
+ * rather than a single-child ANY around an OR.
+ */
 export function convertGroup(c: GroupCondition, kind: GroupKind): GroupCondition {
-  const children = childrenOf(c);
-  if (kind === 'not') return { not: children.length === 1 ? children[0] : { all: children } };
-  if ('not' in c) return kind === 'all' ? { all: children } : { any: children };
-  return kind === 'all' ? { all: children } : { any: children };
+  if (kind === groupKind(c)) return c;
+  if (kind === 'not') {
+    const children = childrenOf(c);
+    return { not: children.length === 1 ? children[0] : { all: children } };
+  }
+  if ('not' in c) {
+    const inner = c.not;
+    if (isGroup(inner) && groupKind(inner) === kind) return inner as GroupCondition;
+    return kind === 'all' ? { all: [inner] } : { any: [inner] };
+  }
+  return kind === 'all' ? { all: childrenOf(c) } : { any: childrenOf(c) };
 }
 
 /** The node at `path`, or undefined if the path does not exist. */
@@ -134,7 +148,8 @@ export function wrapInGroup(root: Condition, path: ConditionPath, kind: GroupKin
 /**
  * Remove the node at `path`. Removing the only child of a NOT removes the NOT
  * itself (a NOT always wraps exactly one condition); removing the root is a
- * no-op. An emptied ALL/ANY is kept as an empty group.
+ * no-op. An emptied ALL/ANY is kept as an empty group (draftError blocks a
+ * save while one is present).
  */
 export function removeAt(root: Condition, path: ConditionPath): Condition {
   if (path.length === 0) return root;
@@ -161,8 +176,8 @@ export function countLeaves(c: Condition): number {
   return leavesOf(c).length;
 }
 
-/** Empty ALL/ANY groups evaluate as always/never; the builder flags them so
- *  the user is not surprised by a group that matches everything. */
+/** Empty ALL/ANY groups evaluate as always/never; the builder flags them and
+ *  refuses to save while one is present. */
 export function hasEmptyGroup(c: Condition): boolean {
   if (!isGroup(c)) return false;
   if (groupKind(c) !== 'not' && childrenOf(c).length === 0) return true;
@@ -219,34 +234,72 @@ export function defaultAction(type: Action['type']): Action {
 
 // ---------------------------------------------------------------------------
 // Split action
+//
+// Shares are stored as fractions of the parent amount. The editor works in
+// percentages with two decimals (a fraction to four decimals) and never
+// shows more; every rounded value comes from the same helper, so the total on
+// screen, the balance check and the stored fraction always agree.
 // ---------------------------------------------------------------------------
 
-/** A split's share as a percentage with at most one decimal. */
-export function splitPercent(s: SplitTemplate): number {
-  return Math.round(s.fraction * 1000) / 10;
+const clampPercent = (p: number) => Math.min(100, Math.max(0, p));
+
+/** A split's share as a percentage, rounded to two decimals. Accepts a whole
+ *  row or a bare fraction. */
+export function splitPercent(s: SplitTemplate | number): number {
+  const f = typeof s === 'number' ? s : s.fraction;
+  return Math.round(f * 10000) / 100;
 }
 
-/** The total of a split action's shares, as a percentage (100 = whole). */
+/** The sum of the per-row displayed percentages — the same rounded value the
+ *  total label shows and `isSplitBalanced` checks. */
 export function splitTotalPercent(splits: SplitTemplate[]): number {
-  return Math.round(splits.reduce((sum, s) => sum + s.fraction, 0) * 1000) / 10;
+  return Math.round(splits.reduce((sum, s) => sum + splitPercent(s), 0) * 100) / 100;
 }
 
-/** Shares are exact to within a rounding hair of the whole. */
+/** Shares are balanced when the displayed total is exactly 100%. */
 export function isSplitBalanced(splits: SplitTemplate[]): boolean {
-  return Math.abs(splits.reduce((sum, s) => sum + s.fraction, 0) - 1) < 1e-6;
+  return splitTotalPercent(splits) === 100;
 }
 
-/** The share a newly added row should get: whatever is left of the whole. */
+/** Percent typed in the editor -> stored fraction, clamped to 0..100 and
+ *  rounded to two decimals of percent (four of fraction). */
+export function fractionFromPercent(percent: number): number {
+  const p = Number.isFinite(percent) ? clampPercent(percent) : 0;
+  return Math.round(p * 100) / 10000;
+}
+
+/** The share left over after the existing rows, rounded like the input. */
 export function nextSplitFraction(splits: SplitTemplate[]): number {
-  const used = splits.reduce((sum, s) => sum + s.fraction, 0);
+  const used = splits.reduce((sum, s) => sum + fractionFromPercent(splitPercent(s)), 0);
   const rest = Math.round((1 - used) * 10000) / 10000;
   return rest > 0 ? rest : 0;
 }
 
-/** Percent typed in the editor -> stored fraction, clamped to 0..100. */
-export function fractionFromPercent(percent: number): number {
-  const p = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
-  return Math.round(p * 100) / 10000;
+/**
+ * Add a split row without ever creating a 0% row. If the existing shares
+ * leave something of the whole, the new row gets that remainder; if they
+ * already fill it, the largest share is halved and the new row takes half.
+ */
+export function appendSplit(splits: SplitTemplate[]): SplitTemplate[] {
+  if (splits.length === 0) return [{ fraction: 1, categoryId: null }];
+  const rest = nextSplitFraction(splits);
+  if (rest > 0) return [...splits, { fraction: rest, categoryId: null }];
+
+  let maxIndex = 0;
+  for (let i = 1; i < splits.length; i++) {
+    if (splits[i].fraction > splits[maxIndex].fraction) maxIndex = i;
+  }
+  const largest = splits[maxIndex].fraction;
+  const half = fractionFromPercent(splitPercent(largest) / 2);
+  const other = Math.round((largest - half) * 10000) / 10000;
+  // A share too small to halve keeps its row; the new one gets nothing this
+  // time rather than a 0% row that would be refused on save.
+  if (half <= 0 || other <= 0) return splits;
+  return splits.flatMap((s, i) =>
+    i === maxIndex
+      ? [{ ...s, fraction: half }, { fraction: other, categoryId: null }]
+      : [s],
+  );
 }
 
 // ---------------------------------------------------------------------------
@@ -314,14 +367,68 @@ export function draftToRuleFields(draft: RuleDraft): {
   };
 }
 
-/** First problem that would make a save meaningless, if any. */
-export function draftError(draft: RuleDraft): 'noConditions' | 'noActions' | 'splitNeedsTwo' | 'splitNotBalanced' | null {
+export type DraftError =
+  | 'noConditions'
+  | 'emptyGroup'
+  | 'noActions'
+  | 'splitNeedsTwo'
+  | 'splitZeroRow'
+  | 'splitNotBalanced'
+  | 'splitNeedsCategory';
+
+/**
+ * First problem that would make a save meaningless, if any. `original` is the
+ * stored rule when editing one: a split action left exactly as stored is not
+ * re-validated, so a rule the builder itself could not have produced (a
+ * one-row split, an uncategorized row from an older tool) still opens and
+ * saves unchanged — validation applies to a split once the draft edits it.
+ */
+export function draftError(draft: RuleDraft, original?: Rule | null): DraftError | null {
   if (countLeaves(draft.condition) === 0) return 'noConditions';
+  if (hasEmptyGroup(draft.condition)) return 'emptyGroup';
   if (draft.actions.length === 0) return 'noActions';
+  const storedSplits = (original?.actions ?? [])
+    .filter((a): a is Extract<Action, { type: 'split' }> => a.type === 'split')
+    .map((a) => JSON.stringify(a));
   for (const action of draft.actions) {
     if (action.type !== 'split') continue;
+    // Matched by value, not position: removing an earlier action shifts the
+    // split's index but has not edited the split.
+    if (storedSplits.includes(JSON.stringify(action))) continue;
     if (action.splits.length < 2) return 'splitNeedsTwo';
+    if (action.splits.some((s) => splitPercent(s) <= 0)) return 'splitZeroRow';
     if (!isSplitBalanced(action.splits)) return 'splitNotBalanced';
+    if (action.splits.some((s) => !s.categoryId)) return 'splitNeedsCategory';
   }
   return null;
+}
+
+/** Live preview over the last 100 confirmed transactions of the ledger:
+ *  the match count, the first three matches and the first match's patch. It
+ *  evaluates the draft's condition and actions — the same values
+ *  `draftToRuleFields` saves — through the engine, so the preview and what is
+ *  stored cannot disagree. */
+export function previewDraft(
+  draft: Pick<RuleDraft, 'condition' | 'actions' | 'priority'>,
+  transactions: Tx[],
+  ledgerId: string,
+): { matchCount: number; total: number; samples: Tx[]; samplePatch: RulePatch | null } {
+  const recent = transactions
+    .filter((t) => (t.ledgerId ?? 'personal') === ledgerId && !t.pending)
+    .slice(0, 100);
+  const condition = draft.condition;
+  const draftRule: Rule = {
+    id: 'preview',
+    ledgerId,
+    name: null,
+    priority: draft.priority,
+    condition,
+    actions: draft.actions,
+    isActive: true,
+    runOnEdit: false,
+    lastAppliedAt: null,
+  };
+  const matches = recent.filter((t) => evaluateCondition(t, condition));
+  const samplePatch = matches[0] ? applyRules(matches[0], [draftRule]) : null;
+  return { matchCount: matches.length, total: recent.length, samples: matches.slice(0, 3), samplePatch };
 }

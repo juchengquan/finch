@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
@@ -8,10 +8,15 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
-import { Check, X } from '@/components/icons';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { Check, Wrap, X } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
-import { applyRules, evaluateCondition } from '@/lib/rules/engine';
 import { describeCondition, describeActions } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { cn } from '@/lib/utils';
@@ -21,6 +26,7 @@ import {
   FIELD_VALUES,
   KIND_VALUES,
   addChild,
+  appendSplit,
   childrenOf,
   convertGroup,
   countLeaves,
@@ -36,17 +42,17 @@ import {
   hasEmptyGroup,
   isGroup,
   isSplitBalanced,
-  nextSplitFraction,
+  previewDraft,
   removeAt,
   replaceAt,
   splitPercent,
   splitTotalPercent,
+  wrapInGroup,
   type GroupKind,
   type RuleDraft,
   type RulePrefill,
 } from '@/lib/rules/builder';
 import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
-import type { Tx } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
 
 export type { RulePrefill } from '@/lib/rules/builder';
@@ -85,18 +91,21 @@ export function RuleBuilderDialog({
 
   const [draft, setDraft] = useState<RuleDraft>(() => draftFromRule(rule, prefill));
 
-  // Reset the draft whenever the sheet (re)opens for a different rule / new
-  // prefill. The key is "rule.id || prefill-fingerprint" so two distinct
+  // Reset the draft every time the sheet opens — for the same rule too, so
+  // Cancel discards edits — and whenever the rule / prefill changes while it
+  // is open. The key is "rule.id || prefill-fingerprint" so two distinct
   // prefills produce distinct drafts even when both are new rules.
   const prefillKey = prefill
     ? JSON.stringify({ n: prefill.name, l: prefill.leaves, a: prefill.actions })
     : '';
   const draftKey = `${rule?.id ?? ''}|${prefillKey}`;
   const [lastDraftKey, setLastDraftKey] = useState<string>(draftKey);
-  if (open && lastDraftKey !== draftKey) {
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open && (!wasOpen || lastDraftKey !== draftKey)) {
     setDraft(draftFromRule(rule, prefill));
     setLastDraftKey(draftKey);
   }
+  if (open !== wasOpen) setWasOpen(open);
 
   // Labels render as `Parent › Child › Leaf` for unambiguous depth-3
   // picks (CATEGORIES_LEVEL3_PLAN §5.1). Sorted by path so siblings cluster.
@@ -111,33 +120,13 @@ export function RuleBuilderDialog({
 
   // Live preview — runs the draft against the last 100 confirmed transactions
   // in the active ledger. Counts matches; surfaces the first three so the
-  // user can sanity-check before saving.
+  // user can sanity-check before saving. It reads the draft's own condition
+  // and actions, the same values save writes.
   const condition = draft.condition;
-  const preview = useMemo(() => {
-    const recent = transactions
-      .filter((t) => (t.ledgerId ?? 'personal') === activeId && !t.pending)
-      .slice(0, 100);
-    const draftRule: Rule = {
-      id: 'preview',
-      ledgerId: activeId,
-      name: null,
-      priority: draft.priority,
-      condition,
-      actions: draft.actions,
-      isActive: true,
-      runOnEdit: false,
-      lastAppliedAt: null,
-    };
-    const matches: Tx[] = [];
-    for (const t of recent) {
-      if (evaluateCondition(t, condition)) matches.push(t);
-    }
-    const samplePatch = matches[0] ? applyRules(matches[0], [draftRule]) : null;
-    return { matchCount: matches.length, total: recent.length, samples: matches.slice(0, 3), samplePatch };
-  }, [transactions, activeId, condition, draft.actions, draft.priority]);
+  const preview = previewDraft(draft, transactions, activeId);
 
   const save = () => {
-    const error = draftError(draft);
+    const error = draftError(draft, rule);
     if (error) {
       toast.error(t(`errors.${error}`));
       return;
@@ -347,6 +336,7 @@ function ConditionNode({ root, path, isRoot, onChange, accounts, categories, cou
           {...refs}
           onChange={update}
           onRemove={isRoot ? undefined : () => onChange(removeAt(root, path))}
+          onWrap={isRoot ? undefined : (kind) => onChange(wrapInGroup(root, path, kind))}
         />
         {isRoot && <AddConditionButtons root={root} path={path} onChange={onChange} />}
       </div>
@@ -371,6 +361,7 @@ function ConditionNode({ root, path, isRoot, onChange, accounts, categories, cou
         <span className="text-muted-foreground flex-1 text-[10px] leading-tight">
           {t(`groups.hint.${kind}`)}
         </span>
+        {!isRoot && <WrapMenu onWrap={(k) => onChange(wrapInGroup(root, path, k))} />}
         {!isRoot && (
           <button
             type="button"
@@ -428,6 +419,30 @@ function AddConditionButtons({
   );
 }
 
+/** "Wrap in group" menu on a non-root node: nests it under ALL / ANY / NOT. */
+function WrapMenu({ onWrap }: { onWrap: (kind: GroupKind) => void }) {
+  const t = useTranslations('ruleBuilder');
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <button
+          type="button"
+          aria-label={t('fieldLabels.wrapInGroupAria')}
+          title={t('fieldLabels.wrapInGroupAria')}
+          className="text-muted-foreground hover:text-foreground rounded p-1"
+        >
+          <Wrap size={14} />
+        </button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end">
+        <DropdownMenuItem onSelect={() => onWrap('all')}>{t('fieldLabels.wrapAll')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onWrap('any')}>{t('fieldLabels.wrapAny')}</DropdownMenuItem>
+        <DropdownMenuItem onSelect={() => onWrap('not')}>{t('fieldLabels.wrapNot')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
 // ---------------------------------------------------------------------------
 // Leaf editor — picks the field, op, and value type-specific input.
 // ---------------------------------------------------------------------------
@@ -440,9 +455,10 @@ interface LeafEditorProps {
   tags: { id: string; name: string }[];
   onChange: (leaf: Leaf) => void;
   onRemove?: () => void;
+  onWrap?: (kind: GroupKind) => void;
 }
 
-function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange, onRemove }: LeafEditorProps) {
+function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange, onRemove, onWrap }: LeafEditorProps) {
   const t = useTranslations('ruleBuilder');
   return (
     <div className="bg-card border-border space-y-2 rounded-lg border p-2.5">
@@ -457,6 +473,7 @@ function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange
             ))}
           </SelectContent>
         </Select>
+        {onWrap && <WrapMenu onWrap={onWrap} />}
         {onRemove && (
           <button
             type="button"
@@ -824,21 +841,10 @@ function SplitEditor({
               options={categories}
               onChange={(v) => update(i, { categoryId: v || null })}
             />
-            <div className="relative w-[72px] shrink-0">
-              <Input
-                type="number"
-                min={0}
-                max={100}
-                step={1}
-                value={splitPercent(split)}
-                aria-label={t('split.shareAria')}
-                onChange={(e) => update(i, { fraction: fractionFromPercent(Number(e.target.value)) })}
-                className="h-8 pr-5 text-[12px]"
-              />
-              <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px]">
-                %
-              </span>
-            </div>
+            <ShareInput
+              fraction={split.fraction}
+              onChange={(fraction) => update(i, { fraction })}
+            />
             <button
               type="button"
               onClick={() => onChange(splits.filter((_, j) => j !== i))}
@@ -859,7 +865,7 @@ function SplitEditor({
       <div className="flex items-center justify-between gap-2">
         <button
           type="button"
-          onClick={() => onChange([...splits, { fraction: nextSplitFraction(splits), categoryId: null }])}
+          onClick={() => onChange(appendSplit(splits))}
           className="text-primary text-[12px] underline-offset-2 hover:underline"
         >
           {t('fieldLabels.addSplit')}
@@ -868,9 +874,45 @@ function SplitEditor({
           {t('split.total', { percent: total })}
         </span>
       </div>
-      {!balanced && splits.length >= 2 && (
+      {!balanced && (
         <p className="text-warning text-[11px]">{t('split.mustTotal')}</p>
       )}
+    </div>
+  );
+}
+
+/** Percent-box for one split share. Keeps the typed text while the user is
+ *  mid-decimal ("33."), and shows the stored share rounded to the same two
+ *  decimals whenever the share changes from outside (a sibling row added). */
+function ShareInput({ fraction, onChange }: { fraction: number; onChange: (fraction: number) => void }) {
+  const t = useTranslations('ruleBuilder');
+  const show = (f: number) => String(splitPercent(f));
+  const [text, setText] = useState(() => show(fraction));
+  const [seen, setSeen] = useState(fraction);
+  if (seen !== fraction) {
+    setSeen(fraction);
+    if (fractionFromPercent(Number(text)) !== fraction) setText(show(fraction));
+  }
+  return (
+    <div className="relative w-[76px] shrink-0">
+      <Input
+        type="text"
+        inputMode="decimal"
+        value={text}
+        aria-label={t('split.shareAria')}
+        onChange={(e) => {
+          const raw = e.target.value;
+          setText(raw);
+          const n = Number(raw);
+          if (raw.trim() === '' || !Number.isFinite(n)) return;
+          onChange(fractionFromPercent(n));
+        }}
+        onBlur={() => setText(show(fraction))}
+        className="h-8 pr-5 text-[12px]"
+      />
+      <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px]">
+        %
+      </span>
     </div>
   );
 }

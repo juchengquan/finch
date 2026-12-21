@@ -82,7 +82,15 @@
     }
   },
   "ruleDescribe": {
-    "weekdays": { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat" },
+    "weekdays": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
     "fields": {
       "merchant": "merchant",
       "amount": "amount",
@@ -199,7 +207,11 @@
       "removeConditionAria": "Remove condition",
       "removeGroupAria": "Remove group",
       "removeActionAria": "Remove action",
-      "removeSplitAria": "Remove split"
+      "removeSplitAria": "Remove split",
+      "wrapInGroupAria": "Wrap in group",
+      "wrapAll": "Wrap in ALL group",
+      "wrapAny": "Wrap in ANY group",
+      "wrapNot": "Wrap in NOT"
     },
     "placeholders": {
       "text": "text",
@@ -252,7 +264,10 @@
       "noConditions": "Add at least one condition",
       "noActions": "Add at least one action",
       "splitNeedsTwo": "A split needs at least two rows",
-      "splitNotBalanced": "Split shares must total 100%"
+      "splitNotBalanced": "Split shares must total 100%",
+      "emptyGroup": "An empty group matches everything or nothing — remove it or give it a condition",
+      "splitZeroRow": "A split row cannot be 0%",
+      "splitNeedsCategory": "Pick a category for every split row"
     },
     "toasts": {
       "updated": "Rule {name} updated",

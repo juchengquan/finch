@@ -82,7 +82,15 @@
     }
   },
   "ruleDescribe": {
-    "weekdays": { "0": "日", "1": "一", "2": "二", "3": "三", "4": "四", "5": "五", "6": "六" },
+    "weekdays": {
+      "0": "日",
+      "1": "一",
+      "2": "二",
+      "3": "三",
+      "4": "四",
+      "5": "五",
+      "6": "六"
+    },
     "fields": {
       "merchant": "商户",
       "amount": "金额",
@@ -105,8 +113,7 @@
       "weekday": "周几",
       "hasTag": "含标签",
       "hasAnyTag": "含任一标签",
-      "hasAllTags": "含全部标签"
-    ,
+      "hasAllTags": "含全部标签",
       "noteContains": "备注含"
     },
     "conditions": {
@@ -200,7 +207,11 @@
       "removeConditionAria": "移除条件",
       "removeGroupAria": "移除组",
       "removeActionAria": "移除动作",
-      "removeSplitAria": "移除拆分"
+      "removeSplitAria": "移除拆分",
+      "wrapInGroupAria": "包进组",
+      "wrapAll": "包进「全部」组",
+      "wrapAny": "包进「任一」组",
+      "wrapNot": "包进「非」"
     },
     "placeholders": {
       "text": "文本",
@@ -253,7 +264,10 @@
       "noConditions": "请至少添加一个条件",
       "noActions": "请至少添加一个动作",
       "splitNeedsTwo": "拆分至少需要两行",
-      "splitNotBalanced": "拆分占比合计须为 100%"
+      "splitNotBalanced": "拆分占比合计须为 100%",
+      "emptyGroup": "空组会匹配全部或什么都不匹配 —— 请移除它或给它添加条件",
+      "splitZeroRow": "拆分行不能为 0%",
+      "splitNeedsCategory": "请为每一行拆分选择类别"
     },
     "toasts": {
       "updated": "规则 {name} 已更新",
