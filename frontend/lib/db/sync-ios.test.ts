@@ -52,6 +52,35 @@ test('sync-ios removes stale files once (from manifest and disk), treats a missi
     expect(rewritten.files[stale]).toBeUndefined();
     expect(run(target, '--status').code).toBe(0);
 
+    // A present manifest whose hashes disagree with disk is out of sync:
+    // mismatched hash, missing entry, and extra entry each count.
+    const manifestRel = 'contract/fixtures/count-keys.json';
+    const goodManifest = JSON.parse(fs.readFileSync(manifestPath, 'utf8'));
+    const staleHash = { ...goodManifest, files: { ...goodManifest.files, [manifestRel]: '0'.repeat(64) } };
+    fs.writeFileSync(manifestPath, JSON.stringify(staleHash, null, 2) + '\n');
+    const mismatched = run(target, '--status');
+    expect(mismatched.code).toBe(1);
+    expect(mismatched.out).toContain(`manifest hash mismatch ${manifestRel}`);
+
+    const missingEntry = { ...goodManifest, files: { ...goodManifest.files } };
+    delete missingEntry.files[manifestRel];
+    fs.writeFileSync(manifestPath, JSON.stringify(missingEntry, null, 2) + '\n');
+    const missing = run(target, '--status');
+    expect(missing.code).toBe(1);
+    expect(missing.out).toContain(`missing manifest entry ${manifestRel}`);
+
+    const extraEntry = { ...goodManifest, files: { ...goodManifest.files, 'contract/ghost.txt': 'deadbeef' } };
+    fs.writeFileSync(manifestPath, JSON.stringify(extraEntry, null, 2) + '\n');
+    const extra = run(target, '--status');
+    expect(extra.code).toBe(1);
+    expect(extra.out).toContain('extra manifest entry contract/ghost.txt');
+
+    // One sync rewrites the manifest; status is clean again.
+    const repaired = run(target);
+    expect(repaired.err).toBe('');
+    expect(repaired.code).toBe(0);
+    expect(run(target, '--status').code).toBe(0);
+
     // Missing manifest: even with every file identical, the target is not in sync.
     fs.rmSync(manifestPath);
     const noManifest = run(target, '--status');

@@ -94,7 +94,22 @@ function diff(target: string, planMap: Map<string, string>, have: Manifest | nul
     const full = `contract/${rel}`;
     if (full !== MANIFEST && !want.has(full)) removed.add(full);
   }
-  return { want, added, changed, removed: [...removed].sort() };
+  // A present SYNCED.json that disagrees with the files on disk (a stale hash,
+  // a listed path finch no longer carries, a missing entry) is out of sync too.
+  const manifestIssues: string[] = [];
+  if (have) {
+    const listed = have.files ?? {};
+    for (const rel of Object.keys(listed).sort()) {
+      if (!want.has(rel)) { manifestIssues.push(`extra manifest entry ${rel}`); continue; }
+      const dst = join(target, rel);
+      if (!existsSync(dst)) manifestIssues.push(`manifest entry has no file ${rel}`);
+      else if (sha256(dst) !== listed[rel]) manifestIssues.push(`manifest hash mismatch ${rel}`);
+    }
+    for (const rel of [...want.keys()].sort()) {
+      if (!(rel in listed) && existsSync(join(target, rel))) manifestIssues.push(`missing manifest entry ${rel}`);
+    }
+  }
+  return { want, added, changed, removed: [...removed].sort(), manifestIssues };
 }
 
 function main() {
@@ -117,7 +132,7 @@ function main() {
 
   const planMap = plan();
   const have = readManifest(target);
-  const { want, added, changed, removed } = diff(target, planMap, have);
+  const { want, added, changed, removed, manifestIssues } = diff(target, planMap, have);
   const total = added.length + changed.length + removed.length;
 
   if (status) {
@@ -128,9 +143,10 @@ function main() {
     for (const rel of added) console.log(`  would add     ${rel}`);
     for (const rel of changed) console.log(`  would change  ${rel}`);
     for (const rel of removed) console.log(`  would remove  ${rel}`);
+    for (const issue of manifestIssues) console.log(`  manifest      ${issue}`);
     // A target with no manifest is not in sync even when every file matches:
     // check-sync.py needs the hashes, and the next sync writes them.
-    const differences = total + (have ? 0 : 1);
+    const differences = total + (have ? 0 : 1) + manifestIssues.length;
     console.log(differences === 0 ? 'in sync' : `${differences} difference(s)`);
     process.exit(differences === 0 ? 0 : 1);
   }

@@ -1,4 +1,6 @@
 import { test, expect } from 'bun:test';
+import * as path from 'node:path';
+import { openDb, execFor } from './core/driver';
 import { migrate, SCHEMA_VERSION } from './core/schema';
 import { readMetadata, rowCounts, stampExport, CANONICAL_TABLES } from '@/lib/db/queries/metadata';
 import { computeChecksum, verifyChecksum, LEGACY_CHECKSUM_TABLES } from './core/checksum';
@@ -104,6 +106,31 @@ test('computeChecksum covers holdings, rules and budget_groups', async () => {
   h = await computeChecksum(exec);
   await exec("INSERT INTO budget_groups (id, ledger_id, name, sort_order, created_at, updated_at) VALUES ('bg-chk','personal','g',0,datetime('now'),datetime('now'))");
   expect(await computeChecksum(exec)).not.toBe(h);
+});
+
+test('LEGACY_CHECKSUM_TABLES is the frozen pre-#1018 15-table list in its original order', () => {
+  expect(LEGACY_CHECKSUM_TABLES).toEqual(CANONICAL_TABLES.slice(0, 15));
+  expect(LEGACY_CHECKSUM_TABLES).toEqual([
+    'ledgers', 'account_groups', 'accounts', 'categories', 'counterparties', 'entries', 'postings',
+    'entry_tags', 'entry_attachments', 'budgets', 'tags', 'scheduled_templates', 'scheduled_splits',
+    'exchange_rates', 'app_state',
+  ]);
+});
+
+test('an old-format 15-table checksum matches the pinned known answer on a fixed fixture DB', async () => {
+  // contract/fixtures/eras/web-2026-10-19.sqlite3 is committed and fixed. The
+  // literal digest below was computed once over the pre-#1018 15-table list;
+  // a typo in LEGACY_CHECKSUM_TABLES or its order changes it and fails here.
+  const db = await openDb(
+    path.join(import.meta.dir, '../../../contract/fixtures/eras/web-2026-10-19.sqlite3'),
+    { readonly: true, busyTimeoutMs: 1000 },
+  );
+  try {
+    expect(await computeChecksum(execFor(db), LEGACY_CHECKSUM_TABLES))
+      .toBe('60eb54aaa77ae7c808467ded1314f5bf80aa9b9b1b9ed334be6c26e2d9498944');
+  } finally {
+    db.close();
+  }
 });
 
 test('verifyChecksum accepts the 18-table checksum and the old 15-table one, and nothing else', async () => {
