@@ -2,8 +2,13 @@
 // transactions over a date range, plus the account and category summaries.
 // Amounts are in the ledger's base currency; every row here comes from the
 // entry/posting model, so nothing is double counted.
+//
+// The summaries and totals count CONFIRMED entries only (the same rule the
+// app selectors use); the transaction list keeps pending rows so they are
+// visible, flagged as pending in the report.
 
 import type { Exec, Row } from '../core/repo';
+import { roundToMinorUnits } from '@/lib/round';
 import type {
   ReportFilter,
   ReportLedger,
@@ -15,7 +20,7 @@ import type {
 const str = (v: unknown): string => (v == null ? '' : String(v));
 const amount = (v: unknown): number => Number(v ?? 0);
 
-/** The ledger's date clause, shared by the three queries. */
+/** The ledger's date clause (inclusive), shared by the queries. */
 function dateClause(filter: ReportFilter, bind: (string | number)[]): string {
   const parts: string[] = [];
   if (filter.from) {
@@ -51,6 +56,9 @@ export async function transactionsReport(
   const bind: (string | number)[] = [ledger.id];
   const dates = dateClause(filter, bind);
 
+  // The list: one row per entry, pending included, newest last (a statement's
+  // reading order). Amount = the entry's account legs, so a transfer nets to 0
+  // and a purchase is negative cash out.
   const txRows: Row[] = await exec(
     `SELECT e.id, e.date, e.time, e.kind, e.status, COALESCE(e.description, '') AS description,
             (SELECT GROUP_CONCAT(name, ', ') FROM (
@@ -84,12 +92,15 @@ export async function transactionsReport(
     };
   });
 
+  // Summaries: confirmed only, matching the app's selectors.
+  const confirmed = `${dates} AND e.status = 'confirmed'`;
+
   const accountRows: Row[] = await exec(
     `SELECT a.name AS name, COUNT(DISTINCT e.id) AS entries, COALESCE(SUM(p.amount_base), 0) AS amount
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
        JOIN accounts a ON a.id = p.account_id
-      WHERE e.ledger_id = ? AND e.kind != 'opening'${dates}
+      WHERE e.ledger_id = ? AND e.kind != 'opening'${confirmed}
       GROUP BY a.id, a.name
       ORDER BY a.name`,
     bind,
@@ -101,9 +112,20 @@ export async function transactionsReport(
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
        JOIN categories c ON c.id = p.category_id
-      WHERE e.ledger_id = ? AND e.kind != 'opening' AND c.kind != 'equity'${dates}
+      WHERE e.ledger_id = ? AND e.kind != 'opening' AND c.kind != 'equity'${confirmed}
       GROUP BY c.id, c.name, c.kind
       ORDER BY c.kind, ABS(SUM(p.amount_base)) DESC, c.name`,
+    bind,
+  );
+
+  // Totals from the account legs by entry kind (netWorthExplained's shape):
+  // income is the cash that came in even when the entry has no category.
+  const kindRows: Row[] = await exec(
+    `SELECT e.kind AS kind, COALESCE(SUM(p.amount_base), 0) AS amount
+       FROM postings p
+       JOIN entries e ON e.id = p.entry_id
+      WHERE e.ledger_id = ? AND e.kind != 'opening' AND p.account_id IS NOT NULL${confirmed}
+      GROUP BY e.kind`,
     bind,
   );
 
@@ -119,10 +141,22 @@ export async function transactionsReport(
     amount: amount(r.amount),
   }));
 
-  // Expense category legs are positive (the spend), income ones negative.
-  // `0 - x` rather than `-x` so an empty ledger gives 0, not -0.
-  const expenses = byCategory.filter((r) => r.kind === 'expense').reduce((s, r) => s + r.amount, 0);
-  const income = 0 - byCategory.filter((r) => r.kind === 'income').reduce((s, r) => s + r.amount, 0);
+  let income = 0;
+  let expenses = 0;
+  let adjustments = 0;
+  for (const r of kindRows) {
+    const kind = str(r.kind);
+    const value = amount(r.amount);
+    if (kind === 'income') income += value;
+    // The account leg is negative for a spend and positive for a refund, so
+    // subtracting nets a refund against the period's expenses.
+    else if (kind === 'expense' || kind === 'refund') expenses -= value;
+    else if (kind === 'adjustment' || kind === 'interledger') adjustments += value;
+  }
+  const cur = ledger.currency;
+  income = roundToMinorUnits(income, cur);
+  expenses = roundToMinorUnits(expenses, cur);
+  adjustments = roundToMinorUnits(adjustments, cur);
 
   return {
     ledger,
@@ -132,6 +166,12 @@ export async function transactionsReport(
     transactions,
     byAccount,
     byCategory,
-    totals: { income, expenses, net: income - expenses },
+    totals: {
+      income,
+      expenses,
+      adjustments,
+      // Equals the by-account total: every account leg is in one of the kinds.
+      net: roundToMinorUnits(income - expenses + adjustments, cur),
+    },
   };
 }

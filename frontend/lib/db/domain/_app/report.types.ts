@@ -44,8 +44,12 @@ export interface ReportSummaryRow {
 
 export interface ReportTotals {
   income: number;
+  /** Positive magnitude: spends net of refunds. */
   expenses: number;
-  /** income - expenses. */
+  /** Signed: adjustment and inter-ledger legs, which move the accounts but are
+   *  neither income nor expense. Zero for most ledgers. */
+  adjustments: number;
+  /** income - expenses + adjustments; equals the by-account total. */
   net: number;
 }
 

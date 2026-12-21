@@ -7,9 +7,12 @@ import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 // with the account and category summaries. Built from the live server DB.
 //
 // Query parameters (all optional):
-//   ledger=<id>     one ledger; omitted = the default ledger
+//   ledger=<id>     one ledger; omitted (or empty) = the default ledger
 //   from=YYYY-MM-DD inclusive start of the range
 //   to=YYYY-MM-DD   inclusive end of the range
+//
+// An empty parameter is treated as absent (`?ledger=` is not an id), while an
+// unknown ledger id is a 404.
 //
 // A hand-rolled PDF writer (lib/report/pdf.ts) keeps this dependency-free;
 // the alternative was pulling in a PDF library only to draw text and rules.
@@ -19,14 +22,22 @@ export const dynamic = 'force-dynamic';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+/** Shape AND a real calendar day: 2025-13-01 and 2025-02-30 are refused. */
+function isCalendarDate(value: string): boolean {
+  if (!ISO_DATE.test(value)) return false;
+  const [year, month, day] = value.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day));
+  return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
+}
+
 export async function GET(req: Request) {
   const url = new URL(req.url);
-  const ledgerId = url.searchParams.get('ledger') ?? undefined;
-  const from = url.searchParams.get('from') ?? undefined;
-  const to = url.searchParams.get('to') ?? undefined;
+  const ledgerId = url.searchParams.get('ledger') || undefined;
+  const from = url.searchParams.get('from') || undefined;
+  const to = url.searchParams.get('to') || undefined;
 
   for (const [name, value] of [['from', from], ['to', to]] as const) {
-    if (value !== undefined && !ISO_DATE.test(value)) {
+    if (value !== undefined && !isCalendarDate(value)) {
       return errorMessage(`Invalid ${name} date (expected YYYY-MM-DD)`, 400);
     }
   }

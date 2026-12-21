@@ -16,6 +16,8 @@ const BOTTOM = 62;
 const MONO_SIZE = 8;
 const CHAR_W = MONO_SIZE * 0.6; // Courier: 600/1000 em
 const ROW_H = MONO_SIZE + 3.4;
+/** How many characters one table line can hold inside the margins. */
+const MAX_CHARS = Math.floor((RIGHT - MARGIN) / CHAR_W);
 
 interface Column {
   header: string;
@@ -23,9 +25,32 @@ interface Column {
   align?: 'right';
 }
 
+/** Right-aligned (numeric) cells are never truncated: their column grows to
+ *  the widest value. If the line no longer fits, the space comes out of the
+ *  widest left-aligned text columns instead. */
+function fitColumns(cols: Column[], rows: string[][]): Column[] {
+  const out = cols.map((c) => ({ ...c }));
+  out.forEach((c, i) => {
+    if (c.align === 'right') {
+      c.chars = Math.max(c.chars, c.header.length, ...rows.map((r) => (r[i] ?? '').length));
+    }
+  });
+  const total = () => out.reduce((s, c) => s + c.chars, 0) + (out.length - 1);
+  const shrinkable = out
+    .map((c, i) => ({ i, chars: c.chars }))
+    .filter(({ i }) => out[i].align !== 'right')
+    .sort((a, b) => b.chars - a.chars);
+  for (const { i } of shrinkable) {
+    const over = total() - MAX_CHARS;
+    if (over <= 0) break;
+    out[i].chars -= Math.min(over, Math.max(0, out[i].chars - 12));
+  }
+  return out;
+}
+
 const pad = (value: string, chars: number, align?: 'right'): string => {
-  const v = value.length > chars ? (chars > 3 ? `${value.slice(0, chars - 3)}...` : value.slice(0, chars)) : value;
-  return align === 'right' ? v.padStart(chars) : v.padEnd(chars);
+  if (align === 'right') return value.padStart(chars);
+  return value.length > chars ? (chars > 3 ? `${value.slice(0, chars - 3)}...` : value.slice(0, chars)) : value.padEnd(chars);
 };
 
 const line = (cells: string[], cols: Column[]): string =>
@@ -82,7 +107,8 @@ class Layout {
     this.y += 12;
   }
 
-  table(cols: Column[], rows: string[][]): void {
+  table(columns: Column[], rows: string[][]): void {
+    const cols = fitColumns(columns, rows);
     this.ensure(ROW_H * 2);
     this.page.text(MARGIN, this.y, line(cols.map((c) => c.header), cols), { size: MONO_SIZE, monoBold: true });
     this.y += 2;
@@ -157,11 +183,20 @@ export function renderTransactionsReportPdf(report: TransactionsReport): Uint8Ar
     { header: 'Total', chars: 18 },
     { header: 'Amount', chars: 16, align: 'right' },
   ];
-  l.table(totalsCols, [
+  const totalRows = [
     ['Income', formatMoney(totals.income, ledger.currency)],
     ['Expenses', formatMoney(totals.expenses, ledger.currency)],
-    ['Net', formatMoney(totals.net, ledger.currency)],
-  ]);
+  ];
+  if (totals.adjustments !== 0) totalRows.push(['Adjustments', formatMoney(totals.adjustments, ledger.currency)]);
+  totalRows.push(['Net', formatMoney(totals.net, ledger.currency)]);
+  l.table(totalsCols, totalRows);
+  const pending = report.transactions.filter((t) => t.status === 'pending').length;
+  if (pending > 0) {
+    l.text(
+      `${pending} pending transaction${pending === 1 ? '' : 's'} listed below ${pending === 1 ? 'is' : 'are'} excluded from the summary.`,
+      { size: 8.5, gray: 0.45 },
+    );
+  }
 
   l.heading('By account');
   l.table(
@@ -179,7 +214,7 @@ export function renderTransactionsReportPdf(report: TransactionsReport): Uint8Ar
       t.date,
       t.accounts,
       `${t.description}${t.status === 'pending' ? ' [pending]' : ''}`,
-      t.category || t.kind,
+      t.category || t.kind.charAt(0).toUpperCase() + t.kind.slice(1),
       formatMoney(t.amount, ledger.currency),
     ]),
   );
