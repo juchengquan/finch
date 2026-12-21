@@ -1405,6 +1405,41 @@ export interface AccountForecast {
   series: { date: string; balance: number }[];
 }
 
+/** Which scheduled activity an account forecast counts. Each flag defaults to
+ *  true — the projection made before the filter existed, where every occurrence
+ *  counted whatever its state. Turn one off to leave that activity out.
+ *
+ *  An occurrence's state is read the way the scheduled list reads it
+ *  (`scheduledPostedMap` / `activeSkips`): a row the template posted wins over a
+ *  skip. A confirmed row is `posted`, a pending one `pending`, a skip with no
+ *  row is `skipped`; an occurrence with none of them is always counted.
+ *
+ *  iOS's account forecast (`ForecastActivity` in FinchCore) leaves posted and
+ *  skipped occurrences out and counts pending rows. `{ posted: false,
+ *  pending: true, skipped: false }` matches it for occurrences after today, with
+ *  one deliberate difference: iOS also emits pending rows dated on or before
+ *  today as events on their date clamped to today (they leave the balance on day
+ *  0), while this walk only projects dates strictly after today, so those rows
+ *  are only counted against a plan's caps. Keeping the pre-filter projection by
+ *  default is the reason for that difference. */
+export interface ForecastActivityFilter {
+  posted?: boolean;
+  pending?: boolean;
+  skipped?: boolean;
+}
+
+/** Ledger activity an account forecast can fold in, and which kinds to count.
+ *  Omit it entirely for the pure template walk (what the parity fixtures pin).
+ */
+export interface ForecastActivity {
+  /** Ledger rows, so occurrences they fulfil are recognised as posted/pending. */
+  txns?: Tx[];
+  /** templateId → skipped occurrence dates (app_state `scheduledSkips`). */
+  skips?: Record<string, string[]>;
+  /** Which activity to count. Every flag defaults to true. */
+  include?: ForecastActivityFilter;
+}
+
 /**
  * Project an account's balance forward over the next `horizonDays`, combining
  * the current `account.balance` with every scheduled template that touches
@@ -1428,15 +1463,24 @@ export interface AccountForecast {
  * of those, so we'd double-count.
  *
  * Pure function over inputs; no DB query, no side effects.
+ *
+ * `activity` (optional) folds in what the template walk alone cannot see: rows
+ * already posted or pending, and skipped dates. Every kind is counted unless
+ * `include` turns it off, so omitting `activity` and passing it with the
+ * defaults produce the same forecast.
  */
 export function accountForecast(
   account: AccountRow,
   scheduled: ScheduledTemplate[],
   today: string,
   horizonDays: number,
+  activity?: ForecastActivity,
 ): AccountForecast {
   const start = account.balance;
   const end = addDaysIso(today, horizonDays);
+  const include = { posted: true, pending: true, skipped: true, ...activity?.include };
+  const posted = activity ? scheduledPostedMap(activity.txns ?? []) : new Map<string, boolean>();
+  const skips = activity?.skips ?? {};
 
   // Collect every future occurrence that touches this account, sorted by date.
   const events: ForecastEvent[] = [];
@@ -1457,22 +1501,61 @@ export function accountForecast(
     // occurrencesUpTo returns dates from the template's startDate; trim to
     // the forecast window's open-end (strictly after today, through end).
     const all = occurrencesUpTo(t, end);
-    const future = all.filter((d) => d > today);
+    let future = all.filter((d) => d > today);
     if (!future.length) continue;
+
+    // Rows this template booked, and which of them the walk still shows. A
+    // posted occurrence (pending or confirmed) wins over a skip, as activeSkips
+    // does. Rows outside `future` (dated on/before today, past the horizon, or
+    // hidden by the filter) are still booked, and spend the caps below.
+    let confirmedBooked = 0;
+    let pendingBooked = 0;
+    if (activity) {
+      for (const key of posted.keys()) {
+        if (!key.startsWith(`${t.id}|`)) continue;
+        if (posted.get(key)) pendingBooked++;
+        else confirmedBooked++;
+      }
+      future = future.filter((d) => {
+        const p = posted.get(`${t.id}|${d}`);
+        if (p !== undefined) return p ? include.pending : include.posted;
+        if ((skips[t.id] ?? []).includes(d)) return include.skipped;
+        return true;
+      });
+      if (!future.length) continue;
+    }
+    const kept = new Set(future);
+    let confirmedKept = 0;
+    let pendingKept = 0;
+    if (activity) {
+      for (const key of posted.keys()) {
+        if (!key.startsWith(`${t.id}|`) || !kept.has(key.slice(t.id.length + 1))) continue;
+        if (posted.get(key)) pendingKept++;
+        else confirmedKept++;
+      }
+    }
+    const confirmedUnkept = confirmedBooked - confirmedKept;
+    const pendingUnkept = pendingBooked - pendingKept;
 
     // Respect installmentTotal: count CONFIRMED occurrences already booked
     // (mirrors the cap math in generateDueScheduled — installmentPaid is the
     // derived figure from confirmed transactions; future events can't exceed
-    // total − paid).
+    // total − paid). A pending row the walk does not show (dated on/before
+    // today) still uses a slot, as iOS counts every booked occurrence.
     let cap = future.length;
     if (t.installmentTotal != null) {
-      const remaining = Math.max(0, t.installmentTotal - (t.installmentPaid ?? 0));
+      const paid = (include.posted
+        ? (t.installmentPaid ?? 0)
+        : Math.max(t.installmentPaid ?? 0, confirmedBooked)) + pendingUnkept;
+      const remaining = Math.max(0, t.installmentTotal - paid);
       cap = Math.min(cap, remaining);
     }
     if (t.maxExecutions != null) {
-      // We don't know how many have run for max_executions (no derived count),
-      // so we can only conservatively cap at maxExecutions itself.
-      cap = Math.min(cap, t.maxExecutions);
+      // Without activity we don't know how many have run for max_executions (no
+      // derived count), so we can only conservatively cap at maxExecutions
+      // itself. With activity, the booked rows the walk does not show have run.
+      const used = confirmedUnkept + pendingUnkept;
+      cap = Math.min(cap, Math.max(0, t.maxExecutions - used));
     }
     for (let i = 0; i < cap; i++) {
       events.push({

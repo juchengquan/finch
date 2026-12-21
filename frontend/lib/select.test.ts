@@ -1,6 +1,7 @@
 import { test, expect } from 'bun:test';
 import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
@@ -936,6 +937,120 @@ test('accountForecast: installment_total caps future occurrences', () => {
   });
   const f = accountForecast(a, [plan], '2026-06-10', 365);
   expect(f.events.length).toBe(4);
+});
+
+// ---------------------------------------------------------------------------
+// accountForecast activity filter (#996): posted / pending / skipped.
+// ---------------------------------------------------------------------------
+
+const activitySched = (over: Partial<ScheduledTemplate> = {}) =>
+  sched({ id: 't-rent', type: 'expense', amount: 100, dayOfMonth: 1, startDate: '2026-01-01', ...over });
+
+// Today: Jun 10. Horizon 90d → occurrences Jul 1, Aug 1, Sep 1.
+// Jul 1 was posted (confirmed), Aug 1 is pending, Sep 1 was skipped.
+const activityTxns = (): Tx[] => [
+  tx({ id: 'e-posted', amount: -100, date: '2026-07-01', sourceTemplateId: 't-rent', occurrenceDate: '2026-07-01' }),
+  tx({ id: 'e-pending', amount: -100, date: '2026-08-01', pending: true, sourceTemplateId: 't-rent', occurrenceDate: '2026-08-01' }),
+];
+const activitySkips = { 't-rent': ['2026-09-01'] };
+
+test('accountForecast: activity filter defaults to counting everything (today’s projection)', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  const plain = accountForecast(a, [activitySched()], '2026-06-10', 90);
+  const withActivity = accountForecast(a, [activitySched()], '2026-06-10', 90, {
+    txns: activityTxns(),
+    skips: activitySkips,
+  });
+  expect(plain.events.map((e) => e.date)).toEqual(['2026-07-01', '2026-08-01', '2026-09-01']);
+  expect(withActivity).toEqual(plain);
+});
+
+const filterCases: [string, ForecastActivityFilter, string[]][] = [
+  ['posted off', { posted: false }, ['2026-08-01', '2026-09-01']],
+  ['pending off', { pending: false }, ['2026-07-01', '2026-09-01']],
+  ['skipped off', { skipped: false }, ['2026-07-01', '2026-08-01']],
+  ['posted and pending off (001)', { posted: false, pending: false }, ['2026-09-01']],
+  ['pending and skipped off (011)', { pending: false, skipped: false }, ['2026-07-01']],
+  ['posted and skipped off (100)', { posted: true, pending: true, skipped: false }, ['2026-07-01', '2026-08-01']],
+  ['posted and skipped off (iOS)', { posted: false, skipped: false }, ['2026-08-01']],
+  ['all off', { posted: false, pending: false, skipped: false }, []],
+];
+for (const [name, include, dates] of filterCases) {
+  test(`accountForecast: activity filter keeps only what is on — ${name}`, () => {
+    const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+    const f = accountForecast(a, [activitySched()], '2026-06-10', 90, {
+      txns: activityTxns(),
+      skips: activitySkips,
+      include,
+    });
+    expect(f.events.map((e) => e.date)).toEqual(dates);
+    expect(f.endingBalance).toBe(1000 - 100 * dates.length);
+  });
+}
+
+test('accountForecast: a posted occurrence wins over its skip, as activeSkips does', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  const skips = { 't-rent': ['2026-07-01', '2026-09-01'] }; // Jul 1 is both posted and skipped
+  const postingOn = accountForecast(a, [activitySched()], '2026-06-10', 90, {
+    txns: activityTxns(), skips, include: { posted: true, skipped: false },
+  });
+  const postingOff = accountForecast(a, [activitySched()], '2026-06-10', 90, {
+    txns: activityTxns(), skips, include: { posted: false },
+  });
+  expect(postingOn.events.map((e) => e.date)).toEqual(['2026-07-01', '2026-08-01']);
+  // Posted off hides Jul 1 even though it is skipped; Sep 1 (skip only) stays on.
+  expect(postingOff.events.map((e) => e.date)).toEqual(['2026-08-01', '2026-09-01']);
+});
+
+test('accountForecast: rows the filter hides still spend the plan’s caps', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  const plan = activitySched({ id: 't-plan', amount: 50, installmentTotal: 2, installmentPaid: 0 });
+  const txns = [
+    tx({ id: 'e1', amount: -50, date: '2026-07-01', sourceTemplateId: 't-plan', occurrenceDate: '2026-07-01' }),
+  ];
+  // Default: the posted occurrence is still projected, cap = total − paid = 2.
+  expect(accountForecast(a, [plan], '2026-06-10', 90, { txns }).events.length).toBe(2);
+  // Posted off: it is hidden AND counts as paid, so only one slot remains.
+  expect(
+    accountForecast(a, [plan], '2026-06-10', 90, { txns, include: { posted: false } }).events.length,
+  ).toBe(1);
+});
+
+test('accountForecast: a pending row before today still spends the installment cap', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  // 2-installment plan: April confirmed, May 25 pending (today is May 25).
+  const plan = activitySched({ id: 't-plan', amount: 50, installmentTotal: 2, installmentPaid: 1, dayOfMonth: 25, startDate: '2026-01-25' });
+  const txns = [
+    tx({ id: 'e-apr', amount: -50, date: '2026-04-25', sourceTemplateId: 't-plan', occurrenceDate: '2026-04-25' }),
+    tx({ id: 'e-may', amount: -50, date: '2026-05-25', pending: true, sourceTemplateId: 't-plan', occurrenceDate: '2026-05-25' }),
+  ];
+  const f = accountForecast(a, [plan], '2026-05-25', 60, { txns, include: { posted: false } });
+  // The pending row is not in the strictly-future walk, but it was booked:
+  // no third installment on 2026-06-25.
+  expect(f.events.map((e) => e.date)).not.toContain('2026-06-25');
+  expect(f.events.length).toBe(0);
+});
+
+test('accountForecast: maxExecutions counts a pending row the walk does not show', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  const plan = activitySched({ id: 't-once', amount: 50, maxExecutions: 1 });
+  const txns = [
+    tx({ id: 'e1', amount: -50, date: '2026-06-10', pending: true, sourceTemplateId: 't-once', occurrenceDate: '2026-06-10' }),
+  ];
+  // Today's pending row is outside the walk, but it has run: no 2026-07-01 event.
+  expect(accountForecast(a, [plan], '2026-06-10', 90, { txns }).events.length).toBe(0);
+});
+
+test('accountForecast: pending off spends the hidden row against the cap', () => {
+  const a = acct({ id: 'chk', balance: 1000, currency: 'USD' });
+  const plan = activitySched({ id: 't-plan', amount: 50, installmentTotal: 3, installmentPaid: 0 });
+  const txns = [
+    tx({ id: 'e1', amount: -50, date: '2026-07-01', pending: true, sourceTemplateId: 't-plan', occurrenceDate: '2026-07-01' }),
+  ];
+  // Hidden AND paid: two slots left over a year of occurrences.
+  expect(
+    accountForecast(a, [plan], '2026-06-10', 365, { txns, include: { pending: false } }).events.length,
+  ).toBe(2);
 });
 
 // ---------------------------------------------------------------------------
