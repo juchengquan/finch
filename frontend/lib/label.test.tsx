@@ -3,13 +3,15 @@ import * as React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 
-// The Label wrapper is Base UI's Field.Label when given an explicit htmlFor;
-// Base UI has no standalone Label, so a bound Label must sit inside Field
-// (Field.Root). Without htmlFor it falls back to a plain native <label> with
-// the same classes and data-slot, avoiding a generated `for` that points at
-// nothing. Consumers that label a bare, non-field control directly use a
-// plain native <label> with `labelClassName`. These tests pin the wrapper's
-// markup, class merging, htmlFor wiring and fallback.
+// The Label wrapper is Base UI's Field.Label inside a Field: it registers the
+// label with the field's labelable context so Base UI controls (Select,
+// Switch) get their accessible name from it. Outside a Field a label without
+// htmlFor falls back to a plain native <label> with the same classes and
+// data-slot (no generated id, no `for` pointing at nothing). Consumers that
+// label a bare, non-field control directly use a plain native <label> with
+// `labelClassName`. These tests pin the wrapper's markup, class merging,
+// htmlFor wiring and fallback; the Select/Switch accessible-name association
+// (which runs through a layout effect) is covered in label-field.test.tsx.
 
 test('Field renders a div with the data-slot hook and forwards className', () => {
   const html = renderToStaticMarkup(
@@ -23,11 +25,32 @@ test('Field renders a div with the data-slot hook and forwards className', () =>
   expect(html).toContain('class="flex flex-col gap-1.5"');
 });
 
-test('Label without htmlFor and without a control renders a plain label with no for or generated id', () => {
+test('Label inside Field without htmlFor renders via Field.Label with generated id and for', () => {
   const html = renderToStaticMarkup(
     <Field>
       <Label className="text-muted-foreground text-[11px]">Name</Label>
     </Field>,
+  );
+
+  expect(html).toContain('<label');
+  expect(html).toContain('data-slot="label"');
+  expect(html).toContain('text-muted-foreground text-[11px]');
+  expect(html).toContain('group-data-[disabled=true]:pointer-events-none');
+  expect(html).toContain('peer-disabled:cursor-not-allowed');
+  expect(html).toContain('>Name</label>');
+
+  const labelTag = html.match(/<label[^>]*>/)?.[0] ?? '';
+  // Field.Label generates its own id and binds `for` to the field provider's
+  // control id. With no Base UI control registered the `for` points at
+  // nothing (the accepted unbound-label nit); Select/Switch association is
+  // through the label id registered in the field's labelable context.
+  expect(labelTag).toContain(' for=');
+  expect(labelTag).toContain(' id=');
+});
+
+test('Label without htmlFor outside a Field renders a plain native label with no for or generated id', () => {
+  const html = renderToStaticMarkup(
+    <Label className="text-muted-foreground text-[11px]">Name</Label>,
   );
 
   expect(html).toContain('<label');

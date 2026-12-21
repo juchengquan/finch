@@ -40,3 +40,8 @@ export interface PageShellProps {
   showAdd?: boolean;
   sidebarFooter?: ReactNode;
 }
+
+// The chrome pieces (sidebar, top bar, bottom tab bar) take every PageShell
+// prop except the page children, which PageShell renders once in its stable
+// content slot.
+export type ShellChromeProps = Omit<PageShellProps, 'children'>;

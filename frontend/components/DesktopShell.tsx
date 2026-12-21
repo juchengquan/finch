@@ -1,9 +1,9 @@
 // frontend/components/DesktopShell.tsx — the desktop sidebar + top bar.
-// Extracted from PageShell.tsx (the desktop portion of the original
-// component). The sidebar (220px open / 60px collapsed) and the top
-// bar (with breadcrumb or headerTitle) are in one tree here; this tree
-// is only rendered on viewports >= 768px (gated by the PageShell
-// dispatcher, which uses useIsDesktop).
+// The two desktop-only chrome pieces of the single-render PageShell: the
+// sidebar (220px open / 60px collapsed) and the top bar (with breadcrumb or
+// headerTitle). Both are hidden below the md (768px) breakpoint by CSS; the
+// shell no longer switches trees by JS viewport, so page children keep their
+// state across the breakpoint.
 
 'use client';
 
@@ -24,7 +24,7 @@ import { SearchButton } from '@/components/command-palette';
 import { MOCK } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { PageShellProps, Tab } from './shell-types';
+import type { ShellChromeProps, Tab } from './shell-types';
 
 // Detail routes (`/<section>/<id>`) that show a breadcrumb in the desktop
 // header. The label is looked up from `nav.<section>`; `name` resolves the
@@ -60,19 +60,171 @@ const TAB_ICON: Record<string, typeof Plus> = {
   'arrow-r': ArrowR,
 };
 
-export function DesktopShell({
-  children,
+/** True when `path` is the active nav route (accounts also covers `/`, its home alias). */
+function isActivePath(pathname: string, path?: string) {
+  if (!path) return false;
+  if (path === '/accounts') return pathname === '/accounts' || pathname === '/';
+  return pathname === path || pathname.startsWith(`${path}/`);
+}
+
+// The sidebar is `hidden md:flex` (class on the aside); below 768px the
+// mobile bottom tab bar is the navigation instead.
+export function DesktopSidebar({
   tabs = [],
   navGroups = [],
-  activeTab: _activeTab,
   brand,
   user,
   sidebarOpen = true,
   onSidebarToggle,
+  sidebarFooter,
+}: ShellChromeProps) {
+  const pathname = usePathname();
+  const tNav = useTranslations('nav');
+  const tShell = useTranslations('shell');
+
+  const renderTab = (tab: Tab) => {
+    const TabIcon = TAB_ICON[tab.icon] ?? Plus;
+    return (
+      <Link
+        key={tab.id}
+        href={tab.path ?? '/'}
+        title={tab.label}
+        className={cn(
+          // Fixed h-9 (not py): icon-only rows would otherwise be ~3.5px shorter
+          // than text rows, so icons creep upward cumulatively when collapsing.
+          'flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] transition-colors',
+          isActivePath(pathname, tab.path)
+            ? 'bg-sidebar-primary text-sidebar-primary-foreground font-medium'
+            : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
+        )}
+      >
+        <span className="relative flex h-4 shrink-0 items-center">
+          <TabIcon size={16} />
+          {tab.warnDot && !isActivePath(pathname, tab.path) && (
+            <span className="bg-warning absolute -top-0.5 -right-0.5 size-2 rounded-full" />
+          )}
+        </span>
+        {sidebarOpen && <span className="whitespace-nowrap">{tab.label}</span>}
+      </Link>
+    );
+  };
+
+  return (
+    <aside
+      aria-label={tShell('primaryNav')}
+      className={cn(
+        'bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-[100dvh] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-5 transition-[width] duration-200 md:flex',
+        sidebarOpen ? 'w-[220px]' : 'w-[60px]',
+      )}
+    >
+      <div className="border-sidebar-border mb-3 border-b pb-[18px]">
+        {brand?.toggleable ? (
+          <button
+            type="button"
+            aria-label={sidebarOpen ? tShell('collapseSidebar') : tShell('expandSidebar')}
+            aria-expanded={sidebarOpen}
+            onClick={onSidebarToggle}
+            className="text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground flex w-full items-center gap-3 rounded-md px-2.5 py-2 transition-colors"
+          >
+            <span className="flex h-7 shrink-0 items-center">
+              {sidebarOpen ? <Menu size={16} /> : <ArrowR size={16} />}
+            </span>
+            {sidebarOpen && (
+              <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
+                {brand?.label ?? tShell('brand')}
+              </span>
+            )}
+          </button>
+        ) : (
+          <div className="flex items-center gap-2.5 px-2">
+            <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-sans font-medium italic">
+              {brand?.glyph ?? brand?.label?.charAt(0) ?? 'F'}
+            </div>
+            {sidebarOpen && (
+              <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
+                {brand?.label ?? tShell('brand')}
+              </span>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* overflow-x-hidden: overflow-y alone computes overflow-x to 'auto', which
+          flashes a horizontal scrollbar while the width transition runs with the
+          full-width (whitespace-nowrap) labels already rendered. */}
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto">
+        {tabs.length > 0 && <nav className="flex flex-col gap-1">{tabs.map(renderTab)}</nav>}
+
+        {navGroups.map((group) => (
+          <nav key={group.label} className="flex flex-col gap-1">
+            {/* Fixed-height in both states (label ↔ hairline) so the group's
+                icons don't jump vertically when the label unmounts. */}
+            <div className="text-muted-foreground flex h-[19px] items-center px-2.5 pb-1 text-[10px] font-medium tracking-[0.08em] uppercase">
+              {sidebarOpen ? (
+                group.label
+              ) : (
+                <span aria-hidden className="bg-sidebar-border h-px w-4" />
+              )}
+            </div>
+            {group.tabs.map(renderTab)}
+          </nav>
+        ))}
+      </div>
+
+      {sidebarFooter && <div className="mt-1">{sidebarFooter}</div>}
+
+      {user && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <button
+              type="button"
+              aria-label={tShell('accountMenu')}
+              title={sidebarOpen ? undefined : user.name}
+              // Left-anchored in both states (no justify-center): the aside's
+              // right border makes the collapsed content box 35px, so centered
+              // content lands at x=29.5 — off the icon column by half a pixel.
+              className="border-sidebar-border hover:bg-sidebar-accent mt-1 flex w-full items-center gap-2.5 border-t px-2.5 py-2 text-left transition-colors"
+            >
+              {/* w-4 wrapper: centers the 28px avatar on the 16px icon column
+                  (x=30) so it doesn't shift when the sidebar collapses. */}
+              <span className="flex w-4 shrink-0 justify-center">
+                <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full font-sans text-sm italic">
+                  {user.name.charAt(0)}
+                </div>
+              </span>
+              {sidebarOpen && (
+                <>
+                  <div className="min-w-0 flex-1 text-xs leading-tight">
+                    <div className="text-foreground truncate font-medium">{user.name}</div>
+                    <div className="text-muted-foreground text-[11px]">{user.label}</div>
+                  </div>
+                  <ChevU size={14} className="text-muted-foreground shrink-0" />
+                </>
+              )}
+            </button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent side="top" align="start" className="w-[200px]">
+            <DropdownMenuItem asChild>
+              <Link href="/settings">
+                <Cog size={16} />
+                {tNav('settings')}
+              </Link>
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      )}
+    </aside>
+  );
+}
+
+// The top bar is `hidden md:flex`; below 768px each page renders its own
+// mobile ScreenHeader (fixed, `md:hidden`) instead.
+export function DesktopTopBar({
+  tabs = [],
+  navGroups = [],
   headerTitle,
   showAdd = false,
-  sidebarFooter,
-}: PageShellProps) {
+}: ShellChromeProps) {
   const pathname = usePathname();
   const { openAddExpense } = useAddExpense();
   const accounts = useFinanceStore((s) => s.accounts);
@@ -102,192 +254,44 @@ export function DesktopShell({
         }
       : null;
 
-  const isActivePath = (path?: string) => {
-    if (!path) return false;
-    if (path === '/accounts') return pathname === '/accounts' || pathname === '/';
-    return pathname === path || pathname.startsWith(`${path}/`);
-  };
-
   // Title shown in the desktop header for top-level (non-detail) routes: the
   // matching nav item's label, else the group default passed via `headerTitle`.
-  // (The mobile shell's `activeTab`/`extraTitle` resolution isn't needed here:
-  // the desktop top bar shows `headerTitle` for top-level routes, with the
-  // breadcrumb taking over on detail routes.)
   const pageTitle =
-    [...tabs, ...navGroups.flatMap((g) => g.tabs)].find((item) => isActivePath(item.path))?.label ??
+    [...tabs, ...navGroups.flatMap((g) => g.tabs)].find((item) => isActivePath(pathname, item.path))?.label ??
     headerTitle;
 
-  const renderTab = (tab: Tab) => {
-    const TabIcon = TAB_ICON[tab.icon] ?? Plus;
-    return (
-      <Link
-        key={tab.id}
-        href={tab.path ?? '/'}
-        title={tab.label}
-        className={cn(
-          // Fixed h-9 (not py): icon-only rows would otherwise be ~3.5px shorter
-          // than text rows, so icons creep upward cumulatively when collapsing.
-          'flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] transition-colors',
-          isActivePath(tab.path)
-            ? 'bg-sidebar-primary text-sidebar-primary-foreground font-medium'
-            : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
-        )}
-      >
-        <span className="relative flex h-4 shrink-0 items-center">
-          <TabIcon size={16} />
-          {tab.warnDot && !isActivePath(tab.path) && (
-            <span className="bg-warning absolute -top-0.5 -right-0.5 size-2 rounded-full" />
-          )}
-        </span>
-        {sidebarOpen && <span className="whitespace-nowrap">{tab.label}</span>}
-      </Link>
-    );
-  };
-
   return (
-    <div className="bg-background text-foreground flex h-[100dvh] overflow-hidden font-sans">
-      <aside
-        aria-label={tShell('primaryNav')}
-        className={cn(
-          'bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-[100dvh] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-5 transition-[width] duration-200 md:flex',
-          sidebarOpen ? 'w-[220px]' : 'w-[60px]',
+    <div className="border-border hidden shrink-0 items-center justify-between gap-4 border-b px-8 py-5 md:flex">
+      {crumb ? (
+        // `min-w-0 flex-1` lets the flex container shrink past its content's
+        // natural width; `shrink-0` on the parent label + chevron keeps
+        // them whole; `truncate` on the current segment takes the spill.
+        // Without this, a long account name pushed the right-side actions
+        // onto a second row at 1024-1280px viewport widths.
+        <nav aria-label={tShell('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+          <Link href={crumb.parent} className="text-muted-foreground shrink-0 hover:text-foreground">
+            {crumb.label}
+          </Link>
+          <Chev size={11} className="text-muted-foreground shrink-0" />
+          <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
+        </nav>
+      ) : (
+        <div className="min-w-0 flex-1 truncate font-sans text-2xl tracking-tight">{pageTitle}</div>
+      )}
+      <div className="flex shrink-0 items-center gap-2">
+        <SearchButton />
+        {showAdd && (
+          <Button
+            onClick={openAddExpense}
+            size="icon"
+            aria-label={tShell('addExpense')}
+            title={tShell('addExpense')}
+            className="rounded-full"
+          >
+            <Plus size={16} strokeWidth={2} />
+          </Button>
         )}
-      >
-        <div className="border-sidebar-border mb-3 border-b pb-[18px]">
-          {brand?.toggleable ? (
-            <button
-              type="button"
-              aria-label={sidebarOpen ? tShell('collapseSidebar') : tShell('expandSidebar')}
-              aria-expanded={sidebarOpen}
-              onClick={onSidebarToggle}
-              className="text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground flex w-full items-center gap-3 rounded-md px-2.5 py-2 transition-colors"
-            >
-              <span className="flex h-7 shrink-0 items-center">
-                {sidebarOpen ? <Menu size={16} /> : <ArrowR size={16} />}
-              </span>
-              {sidebarOpen && (
-                <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
-                  {brand?.label ?? tShell('brand')}
-                </span>
-              )}
-            </button>
-          ) : (
-            <div className="flex items-center gap-2.5 px-2">
-              <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-sans font-medium italic">
-                {brand?.glyph ?? brand?.label?.charAt(0) ?? 'F'}
-              </div>
-              {sidebarOpen && (
-                <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
-                  {brand?.label ?? tShell('brand')}
-                </span>
-              )}
-            </div>
-          )}
-        </div>
-
-        {/* overflow-x-hidden: overflow-y alone computes overflow-x to 'auto', which
-            flashes a horizontal scrollbar while the width transition runs with the
-            full-width (whitespace-nowrap) labels already rendered. */}
-        <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto">
-          {tabs.length > 0 && <nav className="flex flex-col gap-1">{tabs.map(renderTab)}</nav>}
-
-          {navGroups.map((group) => (
-            <nav key={group.label} className="flex flex-col gap-1">
-              {/* Fixed-height in both states (label ↔ hairline) so the group's
-                  icons don't jump vertically when the label unmounts. */}
-              <div className="text-muted-foreground flex h-[19px] items-center px-2.5 pb-1 text-[10px] font-medium tracking-[0.08em] uppercase">
-                {sidebarOpen ? (
-                  group.label
-                ) : (
-                  <span aria-hidden className="bg-sidebar-border h-px w-4" />
-                )}
-              </div>
-              {group.tabs.map(renderTab)}
-            </nav>
-          ))}
-        </div>
-
-        {sidebarFooter && <div className="mt-1">{sidebarFooter}</div>}
-
-        {user && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={tShell('accountMenu')}
-                title={sidebarOpen ? undefined : user.name}
-                // Left-anchored in both states (no justify-center): the aside's
-                // right border makes the collapsed content box 35px, so centered
-                // content lands at x=29.5 — off the icon column by half a pixel.
-                className="border-sidebar-border hover:bg-sidebar-accent mt-1 flex w-full items-center gap-2.5 border-t px-2.5 py-2 text-left transition-colors"
-              >
-                {/* w-4 wrapper: centers the 28px avatar on the 16px icon column
-                    (x=30) so it doesn't shift when the sidebar collapses. */}
-                <span className="flex w-4 shrink-0 justify-center">
-                  <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full font-sans text-sm italic">
-                    {user.name.charAt(0)}
-                  </div>
-                </span>
-                {sidebarOpen && (
-                  <>
-                    <div className="min-w-0 flex-1 text-xs leading-tight">
-                      <div className="text-foreground truncate font-medium">{user.name}</div>
-                      <div className="text-muted-foreground text-[11px]">{user.label}</div>
-                    </div>
-                    <ChevU size={14} className="text-muted-foreground shrink-0" />
-                  </>
-                )}
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent side="top" align="start" className="w-[200px]">
-              <DropdownMenuItem asChild>
-                <Link href="/settings">
-                  <Cog size={16} />
-                  {tNav('settings')}
-                </Link>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </aside>
-
-      <main className="flex min-w-0 flex-1 flex-col">
-        <div className="border-border hidden shrink-0 items-center justify-between gap-4 border-b px-8 py-5 md:flex">
-          {crumb ? (
-            // `min-w-0 flex-1` lets the flex container shrink past its content's
-            // natural width; `shrink-0` on the parent label + chevron keeps
-            // them whole; `truncate` on the current segment takes the spill.
-            // Without this, a long account name pushed the right-side actions
-            // onto a second row at 1024-1280px viewport widths.
-            <nav aria-label={tShell('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-              <Link href={crumb.parent} className="text-muted-foreground shrink-0 hover:text-foreground">
-                {crumb.label}
-              </Link>
-              <Chev size={11} className="text-muted-foreground shrink-0" />
-              <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
-            </nav>
-          ) : (
-            <div className="min-w-0 flex-1 truncate font-sans text-2xl tracking-tight">{pageTitle}</div>
-          )}
-          <div className="flex shrink-0 items-center gap-2">
-            <SearchButton />
-            {showAdd && (
-              <Button
-                onClick={openAddExpense}
-                size="icon"
-                aria-label={tShell('addExpense')}
-                title={tShell('addExpense')}
-                className="rounded-full"
-              >
-                <Plus size={16} strokeWidth={2} />
-              </Button>
-            )}
-          </div>
-        </div>
-        <div className="min-h-0 flex-1 overflow-y-auto [overscroll-behavior:contain]">
-          <div className="md:mx-auto md:w-full md:max-w-6xl md:pt-6">{children}</div>
-        </div>
-      </main>
+      </div>
     </div>
   );
 }

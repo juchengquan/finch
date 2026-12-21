@@ -18,10 +18,24 @@ function Toaster({ ...props }: ToasterProps) {
     () => false,
   );
 
-  // Toasts are a desktop-only affordance: on mobile they render full-width over
-  // the fixed bottom tab bar, so we suppress them there. `toast()` calls become
-  // visual no-ops without a mounted Toaster.
-  if (!isDesktop || !mounted) return null;
+  if (!mounted) return null;
+
+  // On mobile the toaster sits bottom-centre just above the fixed 88px tab
+  // bar, narrow (max 20rem) so it never spans the viewport. Sonner's own
+  // <=600px rules stretch the toaster full-width and centre it via left/right,
+  // so the mobile geometry is applied inline (inline styles win over those
+  // rules); --width also sizes each toast. Desktop keeps Sonner's default
+  // bottom-right stack. `mobileOffset: 0` makes the <=600px toast-width rule
+  // (`calc(100% - var(--mobile-offset-left) * 2)`) fill the narrow toaster.
+  const mobileWidth = 'min(20rem, calc(100vw - 2rem))';
+  const mobileStyle: React.CSSProperties = {
+    '--width': mobileWidth,
+    width: mobileWidth,
+    left: '50%',
+    right: 'auto',
+    transform: 'translateX(-50%)',
+    bottom: 'calc(88px + 0.75rem)',
+  } as React.CSSProperties;
 
   // Portal to <body>: the app root is an isolated stacking context (Base UI's
   // portal root), so an in-tree toaster would paint UNDER every dialog/menu
@@ -30,11 +44,14 @@ function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={theme as ToasterProps['theme']}
       className="toaster group"
+      position={isDesktop ? undefined : 'bottom-center'}
+      mobileOffset={isDesktop ? undefined : 0}
       style={
         {
           '--normal-bg': 'var(--popover)',
           '--normal-text': 'var(--popover-foreground)',
           '--normal-border': 'var(--border)',
+          ...(isDesktop ? {} : mobileStyle),
         } as React.CSSProperties
       }
       {...props}
