@@ -41,10 +41,11 @@ function Label({ className, htmlFor, ...props }: LabelProps) {
   // `for` to the field provider's generated control id; when no Base UI
   // control registers one the `for` points at nothing, which is harmless.
   //
-  // With an explicit htmlFor, Field.Label is always used (it throws when not
-  // inside a Field). Without either, outside a Field, render a plain native
-  // <label> — no generated id, no dangling `for`.
-  if (inField || htmlFor !== undefined) {
+  // Outside a Field always render a plain native <label>: Field.Label reads
+  // Field.Root's context and throws (Base UI error #28) without it. With
+  // htmlFor the native label wires itself; without it there is no generated
+  // id and no dangling `for`.
+  if (inField) {
     // Only pass htmlFor when set: an explicit `htmlFor: undefined` would
     // overwrite Field.Label's computed `for` in Base UI's prop merge.
     return (
@@ -57,7 +58,7 @@ function Label({ className, htmlFor, ...props }: LabelProps) {
     );
   }
 
-  return <label data-slot="label" className={classes} {...props} />;
+  return <label data-slot="label" className={classes} htmlFor={htmlFor} {...props} />;
 }
 
 export { Field, Label, labelClassName };

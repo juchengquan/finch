@@ -3,10 +3,11 @@ import { Window } from 'happy-dom';
 import * as React from 'react';
 
 // The Toaster must be mounted on mobile as well as desktop: the mobile
-// layout puts it bottom-centre just above the fixed 88px tab bar, narrow
-// enough not to span the viewport. Desktop keeps Sonner's default bottom-right
-// stack. These tests run the real Toaster in a DOM with a controllable
-// matchMedia so the breakpoint switch exercises useIsDesktop.
+// layout puts it top-centre (0.75rem from the top) and narrow enough not to
+// span the viewport, so it never covers a dialog/sheet action button at the
+// bottom (the Add Expense Save button). Desktop keeps Sonner's default
+// bottom-right stack. These tests run the real Toaster in a DOM with a
+// controllable matchMedia so the breakpoint switch exercises useIsDesktop.
 
 let win: Window;
 let createRoot: typeof import('react-dom/client').createRoot;
@@ -146,7 +147,7 @@ afterAll(() => {
   }
 });
 
-test('Toaster mounts on mobile with a bottom-centre narrow toast above the tab bar', async () => {
+test('Toaster mounts on mobile with a top-centre narrow toast', async () => {
   desktopMatches = false;
   await render(<Toaster />);
   await act(async () => {
@@ -161,11 +162,14 @@ test('Toaster mounts on mobile with a bottom-centre narrow toast above the tab b
   expect(toastEl!.textContent).toContain('Saved search');
 
   expect(toaster!.getAttribute('data-x-position')).toBe('center');
-  expect(toaster!.getAttribute('data-y-position')).toBe('bottom');
-  expect(toaster!.style.bottom).toBe('calc(88px + 0.75rem)');
-  // happy-dom's CSS parser drops the CSS min() width from `style.width`, so
-  // pin the custom property that sizes each toast (the real-browser geometry
-  // is checked to be 320px wide at 390px by the Playwright check).
+  expect(toaster!.getAttribute('data-y-position')).toBe('top');
+  expect(toaster!.style.top).toBe('0.75rem');
+  expect(toaster!.style.bottom).toBe('');
+  // Pin the narrow-width rule. happy-dom's CSS parser drops the CSS min()
+  // width from `style.width`, so assert the raw style attribute (which keeps
+  // the --width custom property that sizes each toast); the real-browser
+  // geometry is checked to be 320px wide at 390px by the Playwright check.
+  expect(toaster!.getAttribute('style')).toContain('min(20rem, calc(100vw - 2rem))');
   expect(toaster!.style.getPropertyValue('--width')).toBe('min(20rem, calc(100vw - 2rem))');
   expect(toaster!.style.left).toBe('50%');
   expect(toaster!.style.transform).toBe('translateX(-50%)');
@@ -183,9 +187,11 @@ test('Toaster keeps the default bottom-right position on desktop', async () => {
   expect(toaster).not.toBeNull();
   expect(toaster!.getAttribute('data-x-position')).toBe('right');
   expect(toaster!.getAttribute('data-y-position')).toBe('bottom');
+  expect(toaster!.style.top).toBe('');
   expect(toaster!.style.bottom).toBe('');
   expect(toaster!.style.getPropertyValue('--width')).toBe('356px');
   expect(toaster!.style.left).toBe('');
+  expect(toaster!.getAttribute('style')).not.toContain('min(20rem');
 });
 
 test('Toaster switches to mobile geometry when the viewport crosses 768px', async () => {
@@ -206,5 +212,8 @@ test('Toaster switches to mobile geometry when the viewport crosses 768px', asyn
   const toaster = document.querySelector<HTMLElement>('[data-sonner-toaster]');
   expect(toaster).not.toBeNull();
   expect(toaster!.getAttribute('data-x-position')).toBe('center');
-  expect(toaster!.style.bottom).toBe('calc(88px + 0.75rem)');
+  expect(toaster!.getAttribute('data-y-position')).toBe('top');
+  expect(toaster!.style.top).toBe('0.75rem');
+  expect(toaster!.style.bottom).toBe('');
+  expect(toaster!.getAttribute('style')).toContain('min(20rem, calc(100vw - 2rem))');
 });

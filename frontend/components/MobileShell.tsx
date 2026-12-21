@@ -1,5 +1,5 @@
 // frontend/components/MobileShell.tsx — the mobile bottom tab bar.
-// The mobile-only chrome piece of the single-render PageShell: the 88px-tall
+// The mobile-only chrome piece of the single-render PageShell: the fixed-height
 // bottom bar (safe-area-inset-aware padding) with a pinned circular add
 // button that opens the add-expense dialog instead of navigating. It is
 // `md:hidden`, so the shell no longer switches trees by JS viewport and page
@@ -13,6 +13,7 @@ import { useTranslations } from 'next-intl';
 import { Calendar, Chart, Clock, Plus, Target, Wallet } from '@/components/icons';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { cn } from '@/lib/utils';
+import { MOBILE_TAB_BAR_HEIGHT_PX } from './shell-metrics';
 import type { ShellChromeProps, Tab } from './shell-types';
 
 // Tab.icon is a string short-name; resolve it to the typed lucide component
@@ -40,7 +41,8 @@ export function MobileTabBar({ tabs = [], mobileTabs, activeTab }: ShellChromePr
   return (
     <nav
       aria-label={tShell('primaryNav')}
-      className="border-border bg-background fixed inset-x-0 bottom-0 z-50 flex h-[88px] items-start justify-around border-t px-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden"
+      style={{ height: MOBILE_TAB_BAR_HEIGHT_PX }}
+      className="border-border bg-background fixed inset-x-0 bottom-0 z-50 flex items-start justify-around border-t px-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden"
     >
       {tabBarTabs.map((tab: Tab) => {
         const tabClass = cn(

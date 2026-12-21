@@ -20,13 +20,15 @@ function Toaster({ ...props }: ToasterProps) {
 
   if (!mounted) return null;
 
-  // On mobile the toaster sits bottom-centre just above the fixed 88px tab
-  // bar, narrow (max 20rem) so it never spans the viewport. Sonner's own
-  // <=600px rules stretch the toaster full-width and centre it via left/right,
-  // so the mobile geometry is applied inline (inline styles win over those
-  // rules); --width also sizes each toast. Desktop keeps Sonner's default
-  // bottom-right stack. `mobileOffset: 0` makes the <=600px toast-width rule
-  // (`calc(100% - var(--mobile-offset-left) * 2)`) fill the narrow toaster.
+  // On mobile the toaster sits top-centre (0.75rem from the top), narrow
+  // (max 20rem) so it never spans the viewport — a bottom toast would cover
+  // the Save button of the centered Add Expense sheet and swallow taps.
+  // Sonner's own <=600px rules stretch the toaster full-width and centre it
+  // via left/right, so the mobile geometry is applied inline (inline styles
+  // win over those rules); --width also sizes each toast. Desktop keeps
+  // Sonner's default bottom-right stack. `mobileOffset: 0` makes the <=600px
+  // toast-width rule (`calc(100% - var(--mobile-offset-left) * 2)`) fill the
+  // narrow toaster.
   const mobileWidth = 'min(20rem, calc(100vw - 2rem))';
   const mobileStyle: React.CSSProperties = {
     '--width': mobileWidth,
@@ -34,7 +36,7 @@ function Toaster({ ...props }: ToasterProps) {
     left: '50%',
     right: 'auto',
     transform: 'translateX(-50%)',
-    bottom: 'calc(88px + 0.75rem)',
+    top: '0.75rem',
   } as React.CSSProperties;
 
   // Portal to <body>: the app root is an isolated stacking context (Base UI's
@@ -44,7 +46,7 @@ function Toaster({ ...props }: ToasterProps) {
     <Sonner
       theme={theme as ToasterProps['theme']}
       className="toaster group"
-      position={isDesktop ? undefined : 'bottom-center'}
+      position={isDesktop ? undefined : 'top-center'}
       mobileOffset={isDesktop ? undefined : 0}
       style={
         {
