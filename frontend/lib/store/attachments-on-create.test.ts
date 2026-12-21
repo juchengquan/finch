@@ -1,16 +1,12 @@
 // Attaching receipts while creating a transaction: the create must reach the
 // server (so the entry exists and its id is known) before any upload, and a
 // failed upload must not lose the entry.
-import { afterEach, beforeEach, expect, mock, test } from 'bun:test';
+import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { useFinanceStore } from './index';
 
 // syncMutation only runs in a browser; give it a window to dispatch on.
 const g = globalThis as { window?: EventTarget };
-beforeEach(() => {
-  g.window = new EventTarget();
-});
-afterEach(() => {
-  delete g.window;
-});
+const realFetch = globalThis.fetch;
 
 type Call =
   | { kind: 'create'; action: string; args?: Record<string, unknown> }
@@ -30,38 +26,62 @@ const serverTx = {
   date: '2026-06-01',
 };
 
-mock.module('@/lib/api-client', () => ({
-  mutateWithOutcome: async (action: string, args?: Record<string, unknown>) => {
-    calls.push({ kind: 'create', action, args });
-    if (createError) throw createError;
-    return {
-      state: { transactions: [serverTx], attachments: [] },
-      skippedLocked: 0,
-      entryId: createdEntryId,
-    };
-  },
-  uploadAttachment: async (transactionId: string, file: File) => {
-    calls.push({ kind: 'upload', transactionId, name: file.name });
-    if (uploadFails.has(file.name)) throw new Error(`rejected ${file.name}`);
-    return {
-      attachments: [
-        {
-          id: `att-${file.name}`,
-          ledgerId: 'personal',
-          transactionId,
-          kind: file.name.endsWith('.pdf') ? 'pdf' : 'image',
-          mimeType: file.type,
-          byteSize: file.size,
-          sha256: 'x',
-          originalFilename: file.name,
-          createdAt: '2026-06-01T10:00:00.000Z',
-        },
-      ],
-    };
-  },
-}));
+function attachmentFor(transactionId: string, file: File) {
+  return {
+    id: `att-${file.name}`,
+    ledgerId: 'personal',
+    transactionId,
+    kind: file.name.endsWith('.pdf') ? 'pdf' : 'image',
+    mimeType: file.type,
+    byteSize: file.size,
+    sha256: 'x',
+    originalFilename: file.name,
+    createdAt: '2026-06-01T10:00:00.000Z',
+  };
+}
 
-const { useFinanceStore } = await import('./index');
+function errorResponse(message: string): Response {
+  return new Response(JSON.stringify({ error: { message } }), { status: 400 });
+}
+
+beforeEach(() => {
+  g.window = new EventTarget();
+  calls = [];
+  uploadFails = new Set();
+  createError = null;
+  createdEntryId = 'server-entry';
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    if (url.endsWith('/api/mutate')) {
+      const body = JSON.parse(String(init?.body)) as { action: string; args?: Record<string, unknown> };
+      calls.push({ kind: 'create', action: body.action, args: body.args });
+      if (createError) return errorResponse(createError.message);
+      const headers = new Headers();
+      if (createdEntryId) headers.set('x-finch-entry-id', createdEntryId);
+      return new Response(JSON.stringify({ transactions: [serverTx], attachments: [] }), {
+        status: 200,
+        headers,
+      });
+    }
+    if (url.endsWith('/api/attachments')) {
+      const form = init?.body as FormData;
+      const file = form.get('file') as File;
+      const transactionId = String(form.get('transactionId'));
+      calls.push({ kind: 'upload', transactionId, name: file.name });
+      if (uploadFails.has(file.name)) return errorResponse(`rejected ${file.name}`);
+      return new Response(
+        JSON.stringify({ transactions: [serverTx], attachments: [attachmentFor(transactionId, file)] }),
+        { status: 200 },
+      );
+    }
+    throw new Error(`unexpected fetch: ${url}`);
+  }) as typeof fetch;
+});
+
+afterEach(() => {
+  delete g.window;
+  globalThis.fetch = realFetch;
+});
 
 const draft = {
   merchant: 'Cafe',
@@ -72,13 +92,6 @@ const draft = {
   ledgerId: 'personal',
   pending: false,
 };
-
-beforeEach(() => {
-  calls = [];
-  uploadFails = new Set();
-  createError = null;
-  createdEntryId = 'server-entry';
-});
 
 test('receipts upload only after the create reaches the server, against the server entry id', async () => {
   const files = [
