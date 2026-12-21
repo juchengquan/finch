@@ -91,7 +91,7 @@ export function PillGroup<T extends string | number>({
         'bg-secondary max-w-full min-w-0',
         columns != null
           ? cn(
-              'grid flex-1',
+              'grid flex-1 sm:flex-none',
               GRID_COLS[columns],
               GRID_COLS_SM[Math.min(Math.max(items.length, 1), 4)],
             )

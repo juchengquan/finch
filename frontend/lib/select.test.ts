@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -1415,4 +1415,12 @@ test('timeLabel shows only HH:MM from a stored time, empty when unset', () => {
   expect(timeLabel(undefined)).toBe('');
   expect(timeLabel(null)).toBe('');
   expect(timeLabel('')).toBe('');
+});
+
+test('dayHeading adds the year only for days outside the current year', () => {
+  expect(dayHeading('2026-12-08', '2026-12-21')).toBe('Tue, Dec 8');
+  expect(dayHeading('2025-06-01', '2026-12-21')).toBe('Sun, Jun 1, 2025');
+  // No "today" (server render / unknown clock): show the year rather than guess.
+  expect(dayHeading('2026-12-08')).toBe('Tue, Dec 8, 2026');
+  expect(dayHeading('2026-12-08', null)).toBe('Tue, Dec 8, 2026');
 });

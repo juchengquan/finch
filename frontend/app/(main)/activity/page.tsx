@@ -27,21 +27,14 @@ import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { EmptyState } from '@/components/empty-state';
 import { useHydrated } from '@/components/use-hydrated';
+import { useToday } from '@/components/use-today';
 import { amountKindClass, amountKindFor } from '@/lib/amount';
-import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel } from '@/lib/select';
+import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
 
 type Filter = (typeof FILTER_IDS)[number];
-
-function dayLabel(date: string) {
-  return new Date(`${date}T00:00`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export default function ActivityPage() {
   const { catById, acctById } = useLookups();
@@ -216,6 +209,7 @@ export default function ActivityPage() {
   }
 
   const hydrated = useHydrated();
+  const today = useToday();
 
   // What the row calls its category slot. A transfer or an adjustment has no
   // category by nature, and "Uncategorized" there was simply wrong (native
@@ -248,14 +242,14 @@ export default function ActivityPage() {
           />
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
           <PillGroup
             items={FILTER_IDS.map((f) => ({ id: f, label: t(`filters.${f}`) }))}
             value={filter}
             onChange={setFilter}
             semantics="buttons"
             className="gap-1 p-1"
-            itemClassName="h-7 px-2.5 text-xs font-medium"
+            itemClassName="h-7 px-2 text-xs font-medium"
           />
           <button
             type="button"
@@ -263,15 +257,14 @@ export default function ActivityPage() {
             aria-label={t('toggleFilters')}
             aria-expanded={filtersOpen}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap px-0 sm:px-3',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
               activeRangeCount > 0
-                ? 'border-primary text-primary'
-                : 'text-muted-foreground',
-              activeRangeCount > 0 ? 'w-auto px-3' : 'w-9 sm:w-auto',
+                ? 'border-primary text-primary px-2.5'
+                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
             )}
           >
             <Filter size={13} className="shrink-0" />
-            <span className={activeRangeCount > 0 ? 'inline' : 'hidden sm:inline'}>
+            <span className={activeRangeCount > 0 ? 'inline' : 'max-[379px]:hidden'}>
               {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
             </span>
           </button>
@@ -292,13 +285,14 @@ export default function ActivityPage() {
             aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
             aria-pressed={selectMode}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap sm:px-3',
-              selectMode ? 'border-primary text-primary' : 'text-muted-foreground',
-              selectMode ? 'w-auto px-3' : 'w-9 sm:w-auto',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
+              selectMode
+                ? 'border-primary text-primary px-2.5'
+                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
             )}
           >
             {selectMode ? <X size={13} className="shrink-0" /> : <Check size={13} className="shrink-0" />}
-            <span className={selectMode ? 'inline' : 'hidden sm:inline'}>
+            <span className={selectMode ? 'inline' : 'max-[379px]:hidden'}>
               {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
             </span>
           </button>
@@ -308,12 +302,17 @@ export default function ActivityPage() {
             aria-label={t('reviewToggleAria')}
             aria-pressed={reviewOnly}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium',
               reviewOnly ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
             <Doc size={13} className="shrink-0" />
-            {t('reviewToggleShort')}{unreviewedCount > 0 ? ` · ${unreviewedCount}` : ''}
+            {/* Phones: icon + count, so the row keeps Filters/Select's labels
+                even at 360px; the word joins the count from sm up. */}
+            <span className="hidden sm:inline">
+              {t('reviewToggleShort')}{unreviewedCount > 0 ? ' · ' : ''}
+            </span>
+            {unreviewedCount > 0 && <span>{unreviewedCount}</span>}
           </button>
         </div>
 
@@ -456,7 +455,7 @@ export default function ActivityPage() {
           {groups.map((group) => (
             <div key={group.date} className="mb-4">
               <div className="text-muted-foreground mb-1 px-1 font-mono text-[10px] tracking-wider uppercase">
-                {dayLabel(group.date)}
+                {dayHeading(group.date, today)}
               </div>
               <div className="bg-card border-border overflow-hidden rounded-xl border">
                 {group.items.map((tx, i) => {

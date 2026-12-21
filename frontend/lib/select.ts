@@ -154,6 +154,23 @@ export function timeLabel(time?: string | null): string {
 }
 
 /**
+ * The heading above a day's transactions: `Sun, Jun 1`, with the year
+ * (`Sun, Jun 1, 2025`) when the day is not in the current year — the mobile
+ * feed has no other place to show it, while the desktop table does. `today`
+ * is the user's local YYYY-MM-DD; without it the year is always shown rather
+ * than guessed.
+ */
+export function dayHeading(date: string, today?: string | null): string {
+  const sameYear = !!today && today.slice(0, 4) === date.slice(0, 4);
+  return new Date(`${date}T00:00`).toLocaleDateString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: 'numeric',
+    ...(sameYear ? {} : { year: 'numeric' }),
+  });
+}
+
+/**
  * A feed row's date and optional time on one line: `2026/12/08` or
  * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
  * part is shown. Slashes match the rest of the web feed.
