@@ -118,7 +118,7 @@ afterEach(async () => {
     });
     root = null;
   }
-  // Let Radix Dialog's focus-scope unmount timer and Base UI's timers run
+  // Let Base UI's focus and unmount timers run
   // before the DOM globals are removed or the next test mounts.
   await new Promise((resolve) => setTimeout(resolve, 20));
   container?.remove();

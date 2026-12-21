@@ -22,8 +22,6 @@ let DialogContent: typeof import('@/components/ui/dialog').DialogContent;
 let DialogDescription: typeof import('@/components/ui/dialog').DialogDescription;
 let DialogFooter: typeof import('@/components/ui/dialog').DialogFooter;
 let DialogHeader: typeof import('@/components/ui/dialog').DialogHeader;
-let DialogPortal: typeof import('@/components/ui/dialog').DialogPortal;
-let DialogOverlay: typeof import('@/components/ui/dialog').DialogOverlay;
 let DialogTitle: typeof import('@/components/ui/dialog').DialogTitle;
 let DialogTrigger: typeof import('@/components/ui/dialog').DialogTrigger;
 
@@ -90,8 +88,6 @@ beforeAll(async () => {
     DialogDescription,
     DialogFooter,
     DialogHeader,
-    DialogOverlay,
-    DialogPortal,
     DialogTitle,
     DialogTrigger,
   } = await import('@/components/ui/dialog'));
@@ -314,6 +310,44 @@ test('trigger opens the dialog, focuses the first control, and Escape closes and
   expect(document.activeElement).toBe(trigger);
 });
 
+test('touch-opened dialog focuses the first control, not the popup', async () => {
+  await render(
+    <Dialog>
+      <DialogTrigger>Open dialog</DialogTrigger>
+      <DialogContent>
+        <DialogTitle>Title</DialogTitle>
+        <input aria-label="First field" />
+        <button type="button">Last</button>
+      </DialogContent>
+    </Dialog>,
+  );
+  const trigger = document.querySelector('[data-slot="dialog-trigger"]') as HTMLElement;
+  const pointerDown = new win.PointerEvent('pointerdown', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    pointerType: 'touch',
+  });
+  const click = new win.MouseEvent('click', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    detail: 1,
+  });
+  await act(async () => {
+    trigger.dispatchEvent(pointerDown as unknown as Event);
+    trigger.dispatchEvent(click as unknown as Event);
+  });
+  await flush(30);
+  const content = document.querySelector('[data-slot="dialog-content"]') as HTMLElement;
+  const first = document.querySelector('input[aria-label="First field"]') as HTMLElement;
+  expect(content).not.toBeNull();
+  // Base UI's touch default focuses the popup to avoid opening the virtual
+  // keyboard; the wrapper keeps Radix's first-tabbable behavior.
+  expect(document.activeElement).toBe(first);
+  expect(document.activeElement).not.toBe(content);
+});
+
 test('clicking the built-in close button closes the dialog and returns focus', async () => {
   await render(
     <Dialog>
@@ -387,7 +421,7 @@ test('opening a modal dialog locks page scroll and closing restores it', async (
   expect(stillLocked).toBe(false);
 });
 
-test('nested dialogs render both backdrops and Escape closes only the topmost first', async () => {
+test('nested dialogs render both backdrops', async () => {
   await render(
     <Dialog open>
       <DialogContent>

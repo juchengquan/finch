@@ -5,7 +5,50 @@ import { Menu } from '@base-ui/react/menu';
 
 import { cn } from '@/lib/utils';
 
+const DIALOG_CONTENT = '[data-slot="dialog-content"]';
+
+// Base UI closes a menu on the press (pointerdown) but a modal dialog on the
+// following click, so pressing the backdrop with a menu open would close both
+// at once. Radix's menu hit the dialog's pointerdown listener first, so only
+// the menu closed. Remember a press made outside the dialog while one of its
+// menus is open and swallow that gesture's click before the dialog's dismiss
+// handler sees it: the menu closes (returning focus to its trigger) and a
+// second press closes the dialog. Scoped to a menu opened inside a dialog.
+function useMenuInDialogPressTieBreak() {
+  React.useEffect(() => {
+    let menuOwnedPress = false;
+    function openMenuInsideDialog() {
+      const triggers = document.querySelectorAll(
+        '[data-slot="dropdown-menu-trigger"][aria-expanded="true"]',
+      );
+      for (const trigger of triggers) {
+        const dialogContent = trigger.closest(DIALOG_CONTENT);
+        if (dialogContent) return dialogContent;
+      }
+      return null;
+    }
+    function handlePointerDownCapture(event: PointerEvent) {
+      const dialogContent = openMenuInsideDialog();
+      const target = event.target as Node | null;
+      menuOwnedPress =
+        dialogContent != null && target != null && !dialogContent.contains(target);
+    }
+    function handleClickCapture(event: MouseEvent) {
+      if (!menuOwnedPress) return;
+      menuOwnedPress = false;
+      event.stopPropagation();
+    }
+    document.addEventListener('pointerdown', handlePointerDownCapture, true);
+    document.documentElement.addEventListener('click', handleClickCapture, true);
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDownCapture, true);
+      document.documentElement.removeEventListener('click', handleClickCapture, true);
+    };
+  }, []);
+}
+
 function DropdownMenu({ ...props }: React.ComponentProps<typeof Menu.Root>) {
+  useMenuInDialogPressTieBreak();
   return <Menu.Root data-slot="dropdown-menu" {...props} />;
 }
 

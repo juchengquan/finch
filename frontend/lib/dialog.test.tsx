@@ -6,8 +6,6 @@ import { Dialog as BaseDialog } from '@base-ui/react/dialog';
 import {
   Dialog,
   DialogClose,
-  DialogContent,
-  DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogOverlay,

@@ -123,7 +123,7 @@ afterEach(async () => {
     });
     root = null;
   }
-  // Let Radix Dialog's focus-scope unmount timer and Base UI's timers run
+  // Let Base UI's focus and unmount timers run
   // before the DOM globals are removed or the next test mounts.
   await new Promise((resolve) => setTimeout(resolve, 20));
   container?.remove();
@@ -204,14 +204,28 @@ async function pressKey(key: string, options: { shiftKey?: boolean } = {}) {
 }
 
 async function pressOutside(target: Element) {
-  const event = new win.PointerEvent('pointerdown', {
+  const pointerDown = new win.PointerEvent('pointerdown', {
     bubbles: true,
     cancelable: true,
     button: 0,
     pointerType: 'mouse',
   });
+  const pointerUp = new win.PointerEvent('pointerup', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    pointerType: 'mouse',
+  });
+  const click = new win.MouseEvent('click', {
+    bubbles: true,
+    cancelable: true,
+    button: 0,
+    detail: 1,
+  });
   await act(async () => {
-    target.dispatchEvent(event as unknown as Event);
+    target.dispatchEvent(pointerDown as unknown as Event);
+    target.dispatchEvent(pointerUp as unknown as Event);
+    target.dispatchEvent(click as unknown as Event);
   });
   await flush(20);
 }
@@ -315,7 +329,7 @@ test('Escape with a dialog above an open menu closes only the dialog first, then
   expect(document.activeElement).toBe(trigger);
 });
 
-test('pressing the dialog overlay closes only the menu and returns focus to its trigger', async () => {
+test('pressing the dialog overlay closes only the menu first, then the dialog', async () => {
   await render(
     <StatefulDialog>
       <Menu />
@@ -323,21 +337,18 @@ test('pressing the dialog overlay closes only the menu and returns focus to its 
   );
   const trigger = await openMenu();
   const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
-  // In a browser, Base UI clears the trigger's aria-expanded synchronously
-  // while this press is still dispatching (before it bubbles to the dialog's
-  // document listener). Mirror that here so the tie-break cannot rely on
-  // reading aria-expanded at bubble time.
-  overlay.addEventListener(
-    'pointerdown',
-    () => trigger.setAttribute('aria-expanded', 'false'),
-    { once: true },
-  );
+  // One press is pointerdown + click: the menu dismisses on the press, the
+  // dialog on the click. The tie-break must swallow that click.
   await pressOutside(overlay);
   await flush(30);
 
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
   expect(document.activeElement).toBe(trigger);
+
+  await pressOutside(overlay);
+  await flush(30);
+  expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
 });
 
 test('selecting a menu item inside a dialog returns focus to the trigger', async () => {
