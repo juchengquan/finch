@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
@@ -681,6 +681,22 @@ test('holding figures round to the holding currency, not cents', () => {
   expect(holdingsValueForAccount([h], 'inv', 'BHD')).toBe(3.702); // r2 would give 3.7
   const y = holding({ shares: 3, lastPrice: 333.4, currency: 'JPY' });
   expect(holdingValue(y)).toBe(1000); // whole yen, not 1000.2
+});
+
+test('accountShowsHoldings: investment always, other types only when they hold positions', () => {
+  const hs = [holding({ accountId: 'sav' })];
+  expect(accountShowsHoldings('investment', [], 'inv')).toBe(true);
+  expect(accountShowsHoldings('savings', hs, 'sav')).toBe(true);
+  expect(accountShowsHoldings('savings', hs, 'other')).toBe(false);
+  expect(accountShowsHoldings(undefined, [], 'x')).toBe(false);
+});
+
+test('holdingsValueForAccount: a savings account with holdings counts them in its value', () => {
+  const hs = [
+    holding({ id: 'a', accountId: 'sav', shares: 2, lastPrice: 50 }), // value 100
+    holding({ id: 'b', accountId: 'sav', lastPrice: null, costBasis: 25 }), // falls back to 25
+  ];
+  expect(holdingsValueForAccount(hs, 'sav')).toBe(125);
 });
 
 test('holdingsForAccount: filters by accountId', () => {

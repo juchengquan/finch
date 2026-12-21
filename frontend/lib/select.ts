@@ -1368,6 +1368,18 @@ export function holdingsValueForAccount(holdings: Holding[], accountId: string, 
   return roundToMinorUnits(total, currency);
 }
 
+/** Whether an account's holdings panel applies: investment accounts always,
+ *  and any other account type that actually holds positions. iOS can record
+ *  holdings on a non-investment account, and hiding them understates the
+ *  account's value. */
+export function accountShowsHoldings(
+  accountType: string | undefined,
+  holdings: Holding[],
+  accountId: string,
+): boolean {
+  return accountType === 'investment' || holdings.some((h) => h.accountId === accountId);
+}
+
 /** Total value of an investment account: cash (account.balance) + holdings
  *  value. Non-investment accounts return the cash balance unchanged. The
  *  returned figure is in the account's own currency. */
