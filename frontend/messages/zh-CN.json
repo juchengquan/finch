@@ -14,6 +14,7 @@
     "income": "收入",
     "expenses": "支出",
     "adjustments": "调整",
+    "transferFx": "转账/汇兑",
     "net": "净额",
     "pendingOne": "下面列出的 {count} 笔待处理交易未计入汇总。",
     "pendingMany": "下面列出的 {count} 笔待处理交易未计入汇总。",
@@ -658,11 +659,12 @@
     },
     "netWorthExplained": {
       "title": "净资产构成",
-      "subtitle": "按月份分解推动净资产变化的因素 — 收入、支出、调整与汇兑。",
+      "subtitle": "按月份分解推动净资产变化的因素 — 收入、支出、转账、调整与跨币种汇兑。",
       "income": "收入",
       "expense": "支出",
+      "transfer": "转账",
       "adjustment": "调整",
-      "fx": "汇兑损益",
+      "fx": "跨币种汇兑",
       "interledger": "跨账本转移",
       "chartAria": "按月堆叠的净资产变化(六个月,围绕零轴)",
       "netLatest": "上月净变化: {value}"

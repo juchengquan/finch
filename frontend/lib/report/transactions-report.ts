@@ -12,6 +12,7 @@ import { PdfDocument, PdfPage, PAGE_HEIGHT, PAGE_WIDTH } from './pdf';
 import { measureText, FontWeight } from './font';
 import { fill, reportLabels, normalizeReportLocale, ReportLabels } from './labels';
 import { minorUnits } from '@/lib/currency';
+import { roundToMinorUnits } from '@/lib/round';
 import type { ReportSummaryRow, TransactionsReport } from '@/lib/db/domain/_app/report.types';
 
 const MARGIN = 42;
@@ -211,6 +212,13 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
     [l.expenses, formatMoney(totals.expenses, ledger.currency, locale)],
   ];
   if (totals.adjustments !== 0) totalRows.push([l.adjustments, formatMoney(totals.adjustments, ledger.currency, locale)]);
+  // Net is the by-account total; when a cross-currency transfer leaves FX
+  // residue the income/expense/adjustment rows do not foot to it on their own.
+  const transferFx = roundToMinorUnits(
+    totals.net - totals.income + totals.expenses - totals.adjustments,
+    ledger.currency,
+  );
+  if (transferFx !== 0) totalRows.push([l.transferFx, formatMoney(transferFx, ledger.currency, locale)]);
   totalRows.push([l.net, formatMoney(totals.net, ledger.currency, locale)]);
   layout.table(totalsCols, totalRows);
   const pending = report.transactions.filter((t) => t.status === 'pending').length;

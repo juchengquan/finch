@@ -173,7 +173,13 @@ function runSelector(c: SelectorCase): unknown {
     case 'netWorthByAccountType': return netWorthByAccountType(i.accounts as AccountRow[], i.ledgerId as string, undefined, i.currency as string | undefined);
     case 'selectTransfers':      return selectTransfers(i.txns as Tx[], i.accounts as AccountRow[], i.ledgerId as string);
     // Phase 1.5 — batch 3b
-    case 'monthForecast':        return monthForecast(i.txns as Tx[], i.scheduled as ScheduledTemplate[], i.ledgerId as string, i.month as string, i.today as string, i.currency as string | undefined);
+    case 'monthForecast':        return monthForecast(
+      i.txns as Tx[], i.scheduled as ScheduledTemplate[], i.ledgerId as string,
+      i.month as string, i.today as string, i.currency as string | undefined,
+      i.accounts || i.rates
+        ? { accounts: i.accounts as AccountRow[] | undefined, rates: i.rates as ExchangeRate[] | undefined }
+        : undefined,
+    );
     case 'accountForecast':      return accountForecast(i.account as AccountRow, i.scheduled as ScheduledTemplate[], i.today as string, i.horizonDays as number);
     // Phase 1.5 — batch 4 (unrealizedFx toBase = identity)
     case 'holdingsForAccount':       return holdingsForAccount(i.holdings as Holding[], i.accountId as string);

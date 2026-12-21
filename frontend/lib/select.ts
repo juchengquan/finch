@@ -13,7 +13,7 @@ import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
 import { r2, roundSum, roundToMinorUnits } from '@/lib/round';
-import { latestRateMap, convertViaRates } from '@/lib/fx';
+import { convertAtDate, convertLatest } from '@/lib/fx';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
@@ -425,16 +425,30 @@ export interface ScheduledFxSkip {
 
 interface ScheduledCurrencyLookup {
   currencyOf: (t: ScheduledTemplate) => string;
-  toBase: (amount: number, from: string) => number | null;
+  /** Convert to ledger base at `date` (an occurrence date), or with the latest
+   *  rate when no date is given; null only when neither stored nor static rates
+   *  can convert. Rounded to the base currency's minor units like a posting. */
+  toBase: (amount: number, from: string, date?: string) => number | null;
 }
 
 function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): ScheduledCurrencyLookup {
   if (!fx?.accounts) return { currencyOf: () => base, toBase: (amount) => amount };
   const currencyById = new Map(fx.accounts.map((a) => [a.id, a.currency]));
-  const rateMap = latestRateMap(fx.rates ?? []);
+  const rates = fx.rates ?? [];
   return {
-    currencyOf: (t) => currencyById.get(t.accountId) ?? base,
-    toBase: (amount, from) => (from === base ? amount : convertViaRates(amount, from, base, rateMap)),
+    // A transfer template's amount is in its FROM account's currency (the
+    // posting passes it as fromAmount); other templates use their account.
+    currencyOf: (t) => {
+      const accountId = t.type === 'transfer' ? (t.fromAccountId ?? t.accountId) : t.accountId;
+      return currencyById.get(accountId) ?? base;
+    },
+    toBase: (amount, from, date) => {
+      if (from === base) return amount;
+      const converted = date
+        ? convertAtDate(amount, from, base, rates, date)
+        : convertLatest(amount, from, base, rates);
+      return converted == null ? null : roundToMinorUnits(converted, base);
+    },
   };
 }
 
@@ -505,17 +519,21 @@ export function netWorthByMonth(
  *                double-count).
  *  - adjustment: sum of confirmed kind='adjustment' account-leg amounts (signed)
  *  - interledger: sum of confirmed kind='interledger' amounts (signed): money
- *                moved to (−) or from (+) another ledger (#904). It used to fall
- *                into `fx` as part of the residual.
+ *                moved to (−) or from (+) another ledger (#904).
+ *  - transfer:   single-sided transfer legs — a transfer whose other account is
+ *                excluded from net worth (absent when zero). The series walks
+ *                only included accounts, so such a leg moves the headline net
+ *                worth and belongs here, not in FX.
  *  - fx:         the residual — `net - (income - expense + adjustment +
- *                interledger)`. By construction (every entry's postings sum to
- *                zero), anything that moves the headline net-worth and isn't one
- *                of the kinds above is an FX residue leg (sys:fx-gain equity
- *                category, in practice only emitted on cross-currency transfers).
+ *                interledger + transfer)`. Same-currency transfer pairs cancel;
+ *                a cross-currency transfer's account legs leave the FX residue
+ *                (sys:fx-gain equity category) here.
  *  - net:        the month's end-to-start netWorthSeries delta (i.e. what the
  *                headline trend chart shows).
  *
- *  Transfer Tx pairs sum to zero and contribute to none of the buckets above. */
+ *  A transfer between two included accounts cancels to zero (or leaves its
+ *  cross-currency residue in `fx`). A transfer to or from an excluded account
+ *  has only one included leg, which lands in `transfer`. */
 export function netWorthExplained(
   txns: Tx[],
   accounts: AccountRow[],
@@ -524,7 +542,7 @@ export function netWorthExplained(
   n: number,
   toBase: ToBase = identityBase,
   currency = 'USD',
-): { m: string; income: number; expense: number; adjustment: number; interledger: number; fx: number; net: number }[] {
+): { m: string; income: number; expense: number; adjustment: number; interledger: number; transfer?: number; fx: number; net: number }[] {
   if (!endMonth) return [];
   const months = monthsBack(endMonth, n);
   const series = netWorthByMonth(txns, accounts, ledgerId, endMonth, n + 1, toBase, currency);
@@ -538,6 +556,19 @@ export function netWorthExplained(
     deltas.set(extendedMonths[i], series[i].v - series[i - 1].v);
   }
   const ledgerTxns = netWorthTransactions(txns, accounts, ledgerId);
+  const transferKey = (t: Tx) => t.entryId ?? t.transferGroupId ?? t.id;
+  const totalTransferLegs = new Map<string, number>();
+  for (const t of txns) {
+    if (ledgerOf(t) !== ledgerId || t.pending || t.kind !== 'transfer') continue;
+    const key = transferKey(t);
+    totalTransferLegs.set(key, (totalTransferLegs.get(key) ?? 0) + 1);
+  }
+  const includedTransferLegs = new Map<string, number>();
+  for (const t of ledgerTxns) {
+    if (t.kind !== 'transfer') continue;
+    const key = transferKey(t);
+    includedTransferLegs.set(key, (includedTransferLegs.get(key) ?? 0) + 1);
+  }
   return months.map((m) => {
     const inMonth = ledgerTxns.filter((t) => t.date.startsWith(m));
     let income = 0;
@@ -545,19 +576,32 @@ export function netWorthExplained(
     let refundPositive = 0;
     let adjustment = 0;
     let interledger = 0;
+    let transfer = 0;
     for (const t of inMonth) {
       if (t.kind === 'income') income += t.amount;
       else if (t.kind === 'expense') expensePositive += Math.abs(t.amount);
       else if (t.kind === 'refund') refundPositive += t.amount; // refund.amount is positive on the account leg
       else if (t.kind === 'adjustment') adjustment += t.amount;
       else if (t.kind === 'interledger') interledger += t.amount;
+      else if (t.kind === 'transfer') {
+        const key = transferKey(t);
+        // Only a transfer whose counter-leg is on an excluded account is
+        // single-sided; a full pair cancels or leaves FX residue below. The
+        // entry's declared leg count catches a single-side row handed over
+        // without its sibling.
+        const totalLegs = Math.max(totalTransferLegs.get(key) ?? 1, t.accountLegCount ?? 1);
+        if ((includedTransferLegs.get(key) ?? 1) < totalLegs) transfer += t.amount;
+      }
     }
     const expense = expensePositive - refundPositive; // refunds net against expense
     const net = deltas.get(m) ?? 0;
-    const fx = roundToMinorUnits(net - income + expense - adjustment - interledger, currency);
+    const transferRounded = roundSum(transfer);
+    const fx = roundToMinorUnits(net - income + expense - adjustment - interledger - transferRounded, currency);
     return {
       m, income: roundSum(income), expense: roundSum(expense), adjustment: roundSum(adjustment),
-      interledger: roundSum(interledger), fx, net: roundToMinorUnits(net, currency),
+      interledger: roundSum(interledger),
+      ...(transferRounded !== 0 ? { transfer: transferRounded } : {}),
+      fx, net: roundToMinorUnits(net, currency),
     };
   });
 }
@@ -590,7 +634,10 @@ export interface MonthForecast {
  * to whatever's already known (no projection, no upcoming).
  *
  * `currency` is the ledger's base currency: each money figure is rounded to its
- * minor units (USD by default, which is `r2` to the bit).
+ * minor units (USD by default, which is `r2` to the bit). `fx` resolves each
+ * bill's account currency to base at its occurrence date from the projected
+ * rates (with the static fallback the write path uses); bills that still
+ * cannot be valued are skipped and listed in `skippedScheduled`.
  */
 export function monthForecast(
   txns: Tx[],
@@ -646,12 +693,21 @@ export function monthForecast(
       }
       if (cap <= 0) continue;
       const accountCurrency = lookup.currencyOf(rt);
-      const amountBase = lookup.toBase(Math.abs(rt.amount), accountCurrency);
-      if (amountBase == null) {
+      let converted = 0;
+      let missingRate = false;
+      for (const date of left.slice(0, cap)) {
+        const amountBase = lookup.toBase(Math.abs(rt.amount), accountCurrency, date);
+        if (amountBase == null) {
+          missingRate = true;
+          break;
+        }
+        converted += amountBase;
+      }
+      if (missingRate) {
         skippedScheduled.push({ id: rt.id, name: rt.name, currency: accountCurrency });
         continue;
       }
-      scheduledRest += amountBase * cap;
+      scheduledRest += converted;
     }
     for (const t of txns) {
       if (!t.pending || !t.sourceTemplateId) continue;

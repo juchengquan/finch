@@ -427,6 +427,38 @@ test('netWorthExplained ignores transactions on excluded accounts', () => {
   expect(may.net).toBe(100);
 });
 
+test('netWorthExplained puts a single-sided (excluded-account) transfer leg in transfer, not fx', () => {
+  const accounts = [
+    { id: 'chk', name: 'Chk', balance: 1000, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+    { id: 'cc', name: 'CC', balance: -500, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 0 } as AccountRow,
+  ];
+  const txns: Tx[] = [
+    { id: 't1', entryId: 'tr', amount: -100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'chk', merchant: 'Transfer' } as Tx,
+    { id: 't2', entryId: 'tr', amount: 100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'cc', merchant: 'Transfer' } as Tx,
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1);
+  expect(may.net).toBe(-100);
+  expect(may.transfer).toBe(-100);
+  expect(may.fx).toBe(0);
+  expect(may.income).toBe(0);
+  expect(may.expense).toBe(0);
+});
+
+test('netWorthExplained keeps a cross-currency transfer residue in fx', () => {
+  const accounts: AccountRow[] = [
+    { id: 'usd', name: 'USD', balance: 1000, currency: 'USD', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+    { id: 'eur', name: 'EUR', balance: 0, currency: 'EUR', ledgerId: 'personal', includeInNetWorth: 1 } as AccountRow,
+  ];
+  const txns: Tx[] = [
+    { id: 't1', entryId: 'tr', amount: -100, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'usd', merchant: 'Transfer' } as Tx,
+    { id: 't2', entryId: 'tr', amount: 99, date: '2026-05-10', kind: 'transfer', ledgerId: 'personal', account: 'eur', merchant: 'Transfer' } as Tx,
+  ];
+  const [may] = netWorthExplained(txns, accounts, 'personal', '2026-05', 1);
+  expect(may.net).toBe(-1);
+  expect(may.fx).toBe(-1);
+  expect(may.transfer).toBeUndefined();
+});
+
 test('netWorthExplained keeps a dinar net and fx to the fils', () => {
   const accounts = [acct({ id: 'chk', balance: 1000.006, currency: 'BHD' })];
   const txns: Tx[] = [
@@ -650,6 +682,53 @@ test('scheduledSummary converts each template from its account currency to ledge
   expect(s.outgoing).toBe(65);
   expect(s.net).toBe(35);
   expect(s.skipped).toEqual([{ id: 'seoul', name: 'Seoul bill', currency: 'KRW' }]);
+});
+
+test('scheduledSummary values a transfer template in its FROM account currency', () => {
+  const accounts = [
+    acct({ id: 'usd', currency: 'USD' }),
+    acct({ id: 'jpy', currency: 'JPY' }),
+  ];
+  const rows = [
+    rt({ id: 'tr', ledgerId: 'personal', type: 'transfer', accountId: 'jpy', fromAccountId: 'usd', amount: 100 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
+  expect(s.outgoing).toBe(100); // 100 USD from the source; not 100 JPY × 0.0064
+  expect(s.net).toBe(-100);
+  expect(s.skipped).toEqual([]);
+});
+
+test('scheduledSummary falls back to the static rate table when the DB has no rows', () => {
+  const accounts = [acct({ id: 'gbp', currency: 'GBP' }), acct({ id: 'usd', currency: 'USD' })];
+  const rows = [
+    rt({ id: 'pay', ledgerId: 'personal', type: 'income', accountId: 'gbp', amount: 100 }),
+    rt({ id: 'rent', ledgerId: 'personal', type: 'expense', accountId: 'usd', amount: 20 }),
+  ];
+  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
+  expect(s.incoming).toBeCloseTo(126.6, 2); // 100 GBP × static 1.266
+  expect(s.outgoing).toBe(20);
+  expect(s.net).toBeCloseTo(106.6, 2);
+  expect(s.skipped).toEqual([]);
+});
+
+test('monthForecast resolves each occurrence at its own date and falls back to static rates', () => {
+  const accounts = [
+    acct({ id: 'jpy', currency: 'JPY' }),
+    acct({ id: 'gbp', currency: 'GBP' }),
+  ];
+  const rates = [
+    { date: '2026-05-01', currency: 'JPY', rate: 0.006, source: 'ECB' },
+    { date: '2026-05-20', currency: 'JPY', rate: 0.01, source: 'ECB' },
+  ];
+  const recurring = [
+    // Weekly Fridays in May after the 10th: 15, 22, 29.
+    rt({ id: 'tokyo-weekly', ledgerId: 'personal', accountId: 'jpy', amount: 1000, frequency: 'weekly', weekDay: 5, startDate: '2026-01-02' }),
+    rt({ id: 'london', ledgerId: 'personal', accountId: 'gbp', amount: 100, dayOfMonth: 22, startDate: '2026-01-01' }),
+  ];
+  const f = monthForecast([], recurring, 'personal', '2026-05', '2026-05-10', 'USD', { accounts, rates })!;
+  // JPY: 15th @ 0.006 = 6; 22nd & 29th @ 0.01 = 10 + 10; GBP: 100 × static 1.266 = 126.60.
+  expect(f.scheduledRest).toBeCloseTo(152.6, 2);
+  expect(f.skippedScheduled).toBeUndefined();
 });
 
 test('incomeCategoryFlow: ranks top expense categories and surfaces savings', () => {

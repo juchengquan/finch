@@ -57,8 +57,9 @@ export async function transactionsReport(
   const dates = dateClause(filter, bind);
 
   // The list: one row per entry, pending included, newest last (a statement's
-  // reading order). Amount = the entry's account legs, so a transfer nets to 0
-  // and a purchase is negative cash out.
+  // reading order). Amount = the entry's account legs, so a same-currency
+  // transfer nets to 0, a cross-currency one leaves its FX residue, and a
+  // purchase is negative cash out.
   const txRows: Row[] = await exec(
     `SELECT e.id, e.date, e.time, e.kind, e.status, COALESCE(e.description, '') AS description,
             (SELECT GROUP_CONCAT(name, ', ') FROM (

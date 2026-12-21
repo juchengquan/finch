@@ -156,9 +156,10 @@ export default function ScheduledPage() {
   const [splitDraft, setSplitDraft] = useState<SplitDraft[]>([]);
   const [newSplitAccount, setNewSplitAccount] = useState('');
   const [newSplitPct, setNewSplitPct] = useState('');
-  // Native currency of the picked account — a template's amount is denominated
-  // in its account's currency (derived from the FK, not stored).
-  const draftCurrency = accounts.find((a) => a.id === draft.accountId)?.currency ?? '';
+  // Native currency of the amount — a template's amount is in its account's
+  // currency, or a transfer's FROM account currency (what posting moves).
+  const amountAccountId = draft.type === 'transfer' ? draft.fromAccountId : draft.accountId;
+  const draftCurrency = accounts.find((a) => a.id === amountAccountId)?.currency ?? '';
   // The saved template behind an edit draft: its splits are the baseline the
   // staged rows are reconciled against on Save.
   const editedTemplate = !isNew ? scheduled.find((s) => s.id === draft.id) : undefined;
@@ -964,7 +965,8 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
   const categories = useFinanceStore((s) => s.categories);
   const { native, base } = useMoney();
   const tpl = scheduled.find((r) => r.id === item.id);
-  const currency = accounts.find((a) => a.id === tpl?.accountId)?.currency ?? base;
+  const amountAccountId = tpl?.type === 'transfer' ? (tpl?.fromAccountId ?? tpl?.accountId) : tpl?.accountId;
+  const currency = accounts.find((a) => a.id === amountAccountId)?.currency ?? base;
   const tCard = useTranslations('scheduled.card');
   const tForm = useTranslations('scheduled.form');
   const freqLabel = item.frequency === 'once'
