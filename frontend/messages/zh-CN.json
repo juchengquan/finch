@@ -1344,7 +1344,7 @@
     "attach": "附加",
     "attachedToast": "票据已附加",
     "uploadError": "上传失败",
-    "someFailed": "{total} 张票据中有 {failed} 张未能附加",
+    "someFailed": "{total} 张票据中有 {failed} 张未能附加:{names}",
     "removePendingAria": "移除 {name}",
     "fileFallback": "票据",
     "viewer": {
@@ -1362,6 +1362,11 @@
       "prev": "上一张",
       "nextAria": "下一张",
       "next": "下一张"
+    },
+    "rejected": {
+      "empty": "{name} 是空文件",
+      "type": "{name} 不是图片或 PDF",
+      "size": "{name} 太大"
     }
   },
   "txnDetail": {
@@ -1538,7 +1543,8 @@
       "incomeAdded": "收入已添加",
       "expenseAdded": "支出已添加",
       "txnDescription": "{merchant} · {amount}"
-    }
+    },
+    "retryReceipts": "重试票据"
   },
   "settings": {
     "ledger": {

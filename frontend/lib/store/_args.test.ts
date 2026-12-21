@@ -92,11 +92,12 @@ test('useFinanceStore exposes all expected action names', () => {
     'updateTransaction',
     'updateTransfer',
     'uploadAttachment',
+    'uploadAttachments',
     'verifyCounterparty',
   ];
   const stateAsRecord = state as unknown as Record<string, unknown>;
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(83);
+  expect(expected.length).toBe(84);
 });

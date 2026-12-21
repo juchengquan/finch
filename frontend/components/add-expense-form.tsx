@@ -22,6 +22,7 @@ import { PillGroup } from '@/components/ui/pill-group';
 import { useMoney } from '@/components/use-money';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
 import { PendingAttachments } from '@/components/transaction-attachments';
+import { receiptSavePlan } from '@/lib/attachments/pending';
 import {
   Select,
   SelectContent,
@@ -87,6 +88,7 @@ export function AddExpenseForm({
   const ta = useTranslations('attachments');
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const addTransactionWithAttachments = useFinanceStore((s) => s.addTransactionWithAttachments);
+  const uploadAttachments = useFinanceStore((s) => s.uploadAttachments);
   const createTransfer = useFinanceStore((s) => s.createTransfer);
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const storeCats = useFinanceStore((s) => s.categories);
@@ -112,6 +114,9 @@ export function AddExpenseForm({
   // Receipts picked before the entry exists; the save flow uploads them once
   // the server has created it (the attachment API needs its id).
   const [receipts, setReceipts] = useState<File[]>([]);
+  // Set when the entry was created but some receipts failed: the sheet stays
+  // open and Save finishes the receipts against this entry (never a new one).
+  const [retryEntryId, setRetryEntryId] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
   // Category/account options come from the projected store, scoped to the active
@@ -237,6 +242,33 @@ export function AddExpenseForm({
   const save = async () => {
     if (type === 'transfer') return saveTransfer();
     if (saving) return;
+    const failedToast = (failed: { file: File }[], total: number) =>
+      toast.error(ta('someFailed', {
+        failed: failed.length,
+        total,
+        names: failed.map((f) => f.file.name).join(', '),
+      }));
+
+    // A previous attempt created the entry but some receipts failed: finish
+    // them against that entry, never create a second one.
+    if (retryEntryId) {
+      setSaving(true);
+      try {
+        const res = await uploadAttachments(retryEntryId, receipts);
+        if (res.failed.length > 0) {
+          setReceipts(res.failed.map((f) => f.file));
+          failedToast(res.failed, receipts.length);
+          return;
+        }
+        setReceipts([]);
+        setRetryEntryId(null);
+        onSaved?.(retryEntryId);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const value = parseFloat(amount);
     if (!value || Number.isNaN(value)) {
       toast.error(t('errors.amount'));
@@ -282,16 +314,27 @@ export function AddExpenseForm({
     setSaving(true);
     try {
       const result = await addTransactionWithAttachments(draft, receipts);
-      setReceipts([]);
-      // A rejected create is already announced by StoreHydration; only the
-      // receipts of an entry that was created need their own message.
-      if (result.created) {
+      const plan = receiptSavePlan(result);
+      if (plan.kind === 'close') {
+        setReceipts([]);
         successToast();
-        if (result.failed.length > 0) {
-          toast.error(ta('someFailed', { failed: result.failed.length, total: receipts.length }));
-        }
+        onSaved?.(result.id);
+      } else if (plan.kind === 'retry') {
+        // The entry exists; only the receipts are left. Keep them (and the
+        // sheet) so Save can finish the job without a duplicate entry.
+        successToast();
+        setRetryEntryId(plan.entryId);
+        setReceipts(plan.failed);
+        failedToast(result.failed, receipts.length);
+      } else if (plan.kind === 'closeAfterFailure') {
+        // Created, but no entry id came back to retry against: report and close.
+        successToast();
+        failedToast(result.failed, receipts.length);
+        setReceipts([]);
+        onSaved?.(result.id);
       }
-      onSaved?.(result.id);
+      // keepOpen: the create was rejected. StoreHydration announces it and
+      // reloads; the sheet keeps the inputs and receipts for another attempt.
     } finally {
       setSaving(false);
     }
@@ -515,11 +558,13 @@ export function AddExpenseForm({
       >
         {saving
           ? t('saving')
-          : type === 'transfer'
-            ? t('saveButton.transfer')
-            : type === 'income'
-              ? t('saveButton.income')
-              : t('saveButton.expense')}
+          : retryEntryId
+            ? t('retryReceipts')
+            : type === 'transfer'
+              ? t('saveButton.transfer')
+              : type === 'income'
+                ? t('saveButton.income')
+                : t('saveButton.expense')}
       </button>
     </div>
   );

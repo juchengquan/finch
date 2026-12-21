@@ -19,6 +19,7 @@ type Call =
 let calls: Call[] = [];
 let uploadFails: Set<string> = new Set();
 let createError: Error | null = null;
+let createdEntryId: string | undefined = 'server-entry';
 
 const serverTx = {
   id: 'server-t',
@@ -36,7 +37,7 @@ mock.module('@/lib/api-client', () => ({
     return {
       state: { transactions: [serverTx], attachments: [] },
       skippedLocked: 0,
-      entryId: 'server-entry',
+      entryId: createdEntryId,
     };
   },
   uploadAttachment: async (transactionId: string, file: File) => {
@@ -76,6 +77,7 @@ beforeEach(() => {
   calls = [];
   uploadFails = new Set();
   createError = null;
+  createdEntryId = 'server-entry';
 });
 
 test('receipts upload only after the create reaches the server, against the server entry id', async () => {
@@ -97,8 +99,9 @@ test('receipts upload only after the create reaches the server, against the serv
   expect(res.failed).toEqual([]);
 });
 
-test('a failed upload keeps the created entry and reports which receipt failed', async () => {
-  uploadFails = new Set(['b.pdf']);
+test('a failed upload is reported, and the rest of the receipts still upload', async () => {
+  // The FIRST file fails: the loop must continue with the second one.
+  uploadFails = new Set(['a.jpg']);
   const files = [
     new File(['a'], 'a.jpg', { type: 'image/jpeg' }),
     new File(['b'], 'b.pdf', { type: 'application/pdf' }),
@@ -106,10 +109,44 @@ test('a failed upload keeps the created entry and reports which receipt failed',
   const res = await useFinanceStore.getState().addTransactionWithAttachments(draft, files);
 
   expect(res.created).toBe(true);
+  expect(res.entryId).toBe('server-entry');
   expect(res.uploaded).toBe(1);
-  expect(res.failed.map((f) => f.file.name)).toEqual(['b.pdf']);
+  expect(res.failed.map((f) => f.file.name)).toEqual(['a.jpg']);
+  const uploads = calls.filter((c) => c.kind === 'upload') as Extract<Call, { kind: 'upload' }>[];
+  expect(uploads.map((c) => c.name)).toEqual(['a.jpg', 'b.pdf']);
   // The entry is still there: the create was not rolled back by the upload.
   expect(useFinanceStore.getState().transactions.some((t) => t.id === 'server-t')).toBe(true);
+});
+
+test('a create whose entry id is missing reports every receipt as failed', async () => {
+  createdEntryId = undefined;
+  const files = [new File(['a'], 'a.jpg', { type: 'image/jpeg' })];
+  const res = await useFinanceStore.getState().addTransactionWithAttachments(draft, files);
+
+  expect(res.created).toBe(true);
+  expect(res.entryId).toBeUndefined();
+  expect(res.uploaded).toBe(0);
+  expect(res.failed.map((f) => f.file.name)).toEqual(['a.jpg']);
+  expect(calls.filter((c) => c.kind === 'upload')).toHaveLength(0);
+});
+
+test('a successful create swaps the optimistic row for the server one', async () => {
+  const res = await useFinanceStore
+    .getState()
+    .addTransactionWithAttachments(draft, [new File(['a'], 'a.jpg', { type: 'image/jpeg' })]);
+  expect(res.created).toBe(true);
+  const ids = useFinanceStore.getState().transactions.map((t) => t.id);
+  expect(ids).toContain('server-t');
+  expect(ids).not.toContain(res.id);
+});
+
+test('uploadAttachments finishes receipts against an existing entry', async () => {
+  const res = await useFinanceStore
+    .getState()
+    .uploadAttachments('server-entry', [new File(['a'], 'a.jpg', { type: 'image/jpeg' })]);
+  expect(res.uploaded).toBe(1);
+  expect(res.failed).toEqual([]);
+  expect(calls).toEqual([{ kind: 'upload', transactionId: 'server-entry', name: 'a.jpg' }]);
 });
 
 test('a rejected create uploads nothing', async () => {
@@ -123,6 +160,9 @@ test('a rejected create uploads nothing', async () => {
     expect(res.created).toBe(false);
     expect(res.uploaded).toBe(0);
     expect(calls.filter((c) => c.kind === 'upload')).toHaveLength(0);
+    // The optimistic row is still there; StoreHydration's reload is what drops
+    // it (the sheet keeps the inputs meanwhile).
+    expect(useFinanceStore.getState().transactions.some((t) => t.id === res.id)).toBe(true);
   } finally {
     console.error = logged;
   }

@@ -1,10 +1,11 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { Attachment } from '@/lib/db/domain/attachments/types';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),
@@ -1617,4 +1618,30 @@ test('activitySections has no pending sections when nothing is pending', () => {
   const sections = activitySections([tx({ date: '2026-05-02' }), tx({ date: '2026-05-02' }), tx({ date: '2026-05-01' })]);
   expect(sections.map((s) => (s.kind === 'pending' ? s.pendingKind : s.date))).toEqual(['2026-05-02', '2026-05-01']);
   expect(sections[0].items.length).toBe(2);
+});
+
+test('attachmentsForTx accepts a receipt keyed by either the posting id or the entry id', () => {
+  const att = (id: string, transactionId: string, createdAt: string): Attachment => ({
+    id,
+    ledgerId: 'personal',
+    transactionId,
+    kind: 'image',
+    mimeType: 'image/jpeg',
+    byteSize: 1,
+    sha256: 'x',
+    originalFilename: `${id}.jpg`,
+    createdAt,
+  });
+  const attachments = [
+    att('by-posting', 'p2', '2026-05-02T10:00:00Z'),
+    att('by-entry', 'e1', '2026-05-01T10:00:00Z'),
+    att('unrelated', 'p9', '2026-05-03T10:00:00Z'),
+  ];
+  // The sheet is showing a leg of entry e1 whose own posting is p2.
+  expect(attachmentsForTx(attachments, { id: 'p2', entryId: 'e1' }).map((a) => a.id)).toEqual([
+    'by-entry',
+    'by-posting',
+  ]);
+  // A row with no entry id still matches its own posting.
+  expect(attachmentsForTx(attachments, { id: 'p2' }).map((a) => a.id)).toEqual(['by-posting']);
 });

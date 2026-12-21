@@ -22,12 +22,13 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { Chev, ChevL, Doc, Download, Paperclip, Sync, Trash, X } from '@/components/icons';
 import { useFinanceStore } from '@/lib/store';
 import { attachmentUrl } from '@/lib/api-client';
+import { attachmentsForTx } from '@/lib/select';
+import { RECEIPT_ACCEPT, partitionReceipts, type ReceiptRejection } from '@/lib/attachments/pending';
 import { cn } from '@/lib/utils';
 import { toast } from 'sonner';
 
-// Mirrors the upload route's allowlist so the picker pre-filters; the
-// server still re-validates via magic bytes.
-const ACCEPT = 'image/jpeg,image/png,image/webp,image/heic,image/heif,application/pdf';
+// The upload route's allowlist; the server still re-validates via magic bytes.
+const ACCEPT = RECEIPT_ACCEPT;
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -48,13 +49,19 @@ export interface PendingAttachmentsProps {
 export function PendingAttachments({ files, onChange, disabled }: PendingAttachmentsProps) {
   const t = useTranslations('attachments');
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const [rejected, setRejected] = useState<ReceiptRejection[]>([]);
 
   const onPick = useCallback(
     (e: React.ChangeEvent<HTMLInputElement>) => {
       const picked = Array.from(e.target.files ?? []);
       // Reset so picking the same file twice in a row still fires onChange.
       e.target.value = '';
-      if (picked.length) onChange([...files, ...picked]);
+      if (!picked.length) return;
+      // Cheap checks here so a bad pick says so BEFORE the entry is created;
+      // the server (magic bytes, per-entry cap) stays the authority.
+      const { accepted, rejected: refused } = partitionReceipts(picked);
+      setRejected(refused);
+      if (accepted.length) onChange([...files, ...accepted]);
     },
     [files, onChange],
   );
@@ -108,13 +115,27 @@ export function PendingAttachments({ files, onChange, disabled }: PendingAttachm
           ))}
         </ul>
       )}
+      {rejected.length > 0 && (
+        <ul className="text-destructive mt-1.5 flex flex-col gap-0.5 text-[11px]">
+          {rejected.map((r, i) => (
+            <li key={`${r.file.name}-${i}`}>{t(`rejected.${r.reason}`, { name: r.file.name })}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }
 
 export interface AttachmentsRowProps {
+  /** Posting id of the row the sheet is showing. */
   transactionId: string;
-}export function AttachmentsRow({ transactionId }: AttachmentsRowProps) {
+  /** Entry the row belongs to. The projection keys an attachment by the
+   *  entry's first account-posting id, so another leg of the same purchase
+   *  (or a row whose posting isn't projected) only matches by entry id. */
+  entryId?: string;
+}
+
+export function AttachmentsRow({ transactionId, entryId }: AttachmentsRowProps) {
   const attachments = useFinanceStore((s) => s.attachments);
   const uploadAttachment = useFinanceStore((s) => s.uploadAttachment);
   const inputRef = useRef<HTMLInputElement | null>(null);
@@ -123,11 +144,8 @@ export interface AttachmentsRowProps {
   const t = useTranslations('attachments');
 
   const items = useMemo(
-    () =>
-      attachments
-        .filter((a) => a.transactionId === transactionId)
-        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
-    [attachments, transactionId],
+    () => attachmentsForTx(attachments, { id: transactionId, entryId }),
+    [attachments, transactionId, entryId],
   );
 
   const onPick = useCallback(
@@ -206,6 +224,7 @@ export interface AttachmentsRowProps {
       {openId && (
         <AttachmentViewer
           transactionId={transactionId}
+          entryId={entryId}
           openId={openId}
           onClose={() => setOpenId(null)}
           onSwitch={setOpenId}
@@ -217,23 +236,21 @@ export interface AttachmentsRowProps {
 
 interface AttachmentViewerProps {
   transactionId: string;
+  entryId?: string;
   openId: string;
   onClose: () => void;
   onSwitch: (id: string) => void;
 }
 
-function AttachmentViewer({ transactionId, openId, onClose, onSwitch }: AttachmentViewerProps) {
+function AttachmentViewer({ transactionId, entryId, openId, onClose, onSwitch }: AttachmentViewerProps) {
   const attachments = useFinanceStore((s) => s.attachments);
   const removeAttachment = useFinanceStore((s) => s.removeAttachment);
   const t = useTranslations('attachments');
   const tv = useTranslations('attachments.viewer');
 
   const items = useMemo(
-    () =>
-      attachments
-        .filter((a) => a.transactionId === transactionId)
-        .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1)),
-    [attachments, transactionId],
+    () => attachmentsForTx(attachments, { id: transactionId, entryId }),
+    [attachments, transactionId, entryId],
   );
   const idx = items.findIndex((a) => a.id === openId);
   const cur = idx >= 0 ? items[idx] : null;

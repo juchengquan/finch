@@ -796,7 +796,7 @@ export function TransactionDetail({
             </button>
           </div>
         )}
-        <AttachmentsRow transactionId={tx.id} />
+        <AttachmentsRow transactionId={tx.id} entryId={tx.entryId} />
       </div>
 
       {splits.length > 0 && (

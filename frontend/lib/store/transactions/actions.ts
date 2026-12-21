@@ -24,8 +24,31 @@ export interface AddWithAttachmentsResult {
   /** The client's optimistic id (the server mints its own). */
   id: string;
   created: boolean;
+  /** The server's entry id, the handle a retry needs. Absent when the create
+   *  was rejected or the server did not report one. */
+  entryId?: string;
   uploaded: number;
   failed: { file: File; error: unknown }[];
+}
+
+/** Upload receipts one at a time. Each upload is its own server write, and the
+ *  order keeps the receipts in the order they were picked; one failure does not
+ *  stop the rest, it is collected. */
+async function uploadReceipts(
+  transactionId: string,
+  files: readonly File[],
+): Promise<{ uploaded: number; failed: { file: File; error: unknown }[] }> {
+  let uploaded = 0;
+  const failed: { file: File; error: unknown }[] = [];
+  for (const file of files) {
+    try {
+      await uploadReceipt(transactionId, file);
+      uploaded += 1;
+    } catch (error) {
+      failed.push({ file, error });
+    }
+  }
+  return { uploaded, failed };
 }
 
 /** Insert a transaction optimistically and start its server write. Returns
@@ -103,20 +126,16 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       const error = new Error('The server did not report the created entry');
       return { id, created: true, uploaded: 0, failed: files.map((file) => ({ file, error })) };
     }
-    let uploaded = 0;
-    const failed: { file: File; error: unknown }[] = [];
-    // One at a time: each upload is its own server write, and the order keeps
-    // the receipts in the order they were picked.
-    for (const file of files) {
-      try {
-        await uploadReceipt(result.entryId, file);
-        uploaded += 1;
-      } catch (error) {
-        failed.push({ file, error });
-      }
-    }
-    return { id, created: true, uploaded, failed };
+    const { uploaded, failed } = await uploadReceipts(result.entryId, files);
+    return { id, created: true, entryId: result.entryId, uploaded, failed };
   },
+
+  /** Upload receipts to an entry that already exists (the retry after a partial
+   *  failure). Same per-file reporting as the create flow. */
+  uploadAttachments: (transactionId: string, files: File[]): Promise<{
+    uploaded: number;
+    failed: { file: File; error: unknown }[];
+  }> => uploadReceipts(transactionId, files),
 
   adjustAccountBalance: (accountId: string, targetBalance: number, note?: string): void => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
