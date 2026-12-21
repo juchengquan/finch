@@ -59,6 +59,7 @@ export default function TransfersPage() {
   // Every ledger's accounts, the active ledger's first: two accounts in
   // different ledgers make a cross-ledger transfer (#951).
   const accounts: Option[] = accountRows
+    .filter((a) => a.isActive !== false)
     .map((a) => ({
       id: a.id,
       name: a.name,
@@ -75,6 +76,9 @@ export default function TransfersPage() {
   const [note, setNote] = useState('');
   const [date, setDate] = useState(() => localToday());
   const [time, setTime] = useState(() => new Date().toTimeString().slice(0, 5));
+  // The New trigger lives in the mobile header and, for md+, in the page body
+  // (the header is md:hidden), so one dialog serves both.
+  const [newOpen, setNewOpen] = useState(false);
   const [editing, setEditing] = useState<{
     id: string;
     fromAmount: string;
@@ -151,10 +155,11 @@ export default function TransfersPage() {
     setAmount('');
     setReceived('');
     setNote('');
+    setNewOpen(false);
   };
 
   const newTransferDialog = (
-    <Dialog>
+    <Dialog open={newOpen} onOpenChange={setNewOpen}>
       <DialogTrigger asChild>
         <IconButton icon={Plus} aria-label={t('newAria')} />
       </DialogTrigger>
@@ -229,6 +234,13 @@ export default function TransfersPage() {
   return (
     <MobilePage header={<ScreenHeader title={t('title')} trailing={newTransferDialog} />}>
       <div className="px-5 pb-[120px]">
+        {/* Desktop: the only New control was the mobile header trigger. */}
+        <div className="mb-4 hidden justify-end md:flex">
+          <Button size="sm" variant="outline" onClick={() => setNewOpen(true)}>
+            <Plus size={14} />
+            {t('newButton')}
+          </Button>
+        </div>
         <div className="px-1 pb-5">
           <SchemaChip label="entries" />
           <div className="mt-1.5 font-sans text-[44px] leading-none tracking-[-1.6px]">

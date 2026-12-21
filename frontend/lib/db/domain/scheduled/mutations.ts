@@ -290,12 +290,14 @@ export const handlers = {
     const desc = t.description || t.name;
     const postTime = postingTime(args.time ? str(args.time) : undefined, t.startTime);
 
+    if (t.amount == null) throw new I18nError('error.scheduled.variableAmount', { name: t.name }, `"${t.name}" has a variable amount — add it manually`);
+
     if (t.type === 'transfer') {
       if (!t.fromAccountId || !t.accountId) throw new I18nError('error.scheduled.missingAccount', { name: t.name }, `"${t.name}" is missing an account`);
       await postTransfer(exec, {
         fromAccountId: t.fromAccountId,
         toAccountId: t.accountId,
-        fromAmount: Math.abs(Number(t.amount ?? 0)),
+        fromAmount: Math.abs(Number(t.amount)),
         date,
         time: postTime,
         note: desc,
@@ -304,8 +306,6 @@ export const handlers = {
       });
       return;
     }
-
-    if (t.amount == null) throw new I18nError('error.scheduled.variableAmount', { name: t.name }, `"${t.name}" has a variable amount — add it manually`);
     const sign = t.type === 'income' ? 1 : -1;
 
     if (t.type === 'income' && t.splits?.length) {

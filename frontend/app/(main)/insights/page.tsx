@@ -228,6 +228,7 @@ export default function InsightsPage() {
           items={VIEW_IDS.map((v) => ({ id: v, label: t(`views.${v}`) }))}
           value={view}
           onChange={setView}
+          semantics="tabs"
           stretch
           className="mb-4 flex gap-1 p-1"
           itemClassName="h-8 text-xs font-medium"

@@ -442,7 +442,8 @@
       },
       "updatedToast": "转账已更新",
       "interledgerDescription": "调整金额、日期或备注。两侧会一起更新。"
-    }
+    },
+    "newButton": "新建转账"
   },
   "scheduled": {
     "title": "计划",
@@ -705,7 +706,8 @@
       "selectAll": "全选 {total}",
       "recategorizePlaceholder": "改类别…",
       "regionAria": "批量改类别",
-      "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
+      "appliedToast": "已将 {count} 笔交易的类别改为 {category}",
+      "toggleRowAria": "选择 {merchant}"
     },
     "reviewToggleShort": "复核",
     "reviewToggleAria": "仅显示需要复核的交易",
@@ -733,7 +735,9 @@
       "kind": {
         "transfer": "转账",
         "adjustment": "调整"
-      }
+      },
+      "openAria": "打开 {merchant}",
+      "toggleRowAria": "选择 {merchant}"
     },
     "table": {
       "date": "日期",
@@ -751,7 +755,8 @@
       "namePlaceholder": "例如:订阅 > ¥150",
       "hint": "仅保存在此设备上 —— 保存的搜索不计入账本,也不会出现在导出中。",
       "savedToast": "已保存「{name}」"
-    }
+    },
+    "deletedTagChip": "标签已删除"
   },
   "budgets": {
     "title": "预算",
@@ -1118,7 +1123,8 @@
       "noTargets": "没有其他可合并的商户",
       "confirm": "合并",
       "success": "商户已合并"
-    }
+    },
+    "empty": "暂无商户"
   },
   "tags": {
     "title": "标签",
@@ -1191,7 +1197,6 @@
   },
   "pending": {
     "title": "待处理",
-    "filterAria": "筛选",
     "items": "项",
     "intro": "确认后会计入报表与余额。也可取消以作废。",
     "empty": "都处理完了 —— 没有待处理的项目。",
@@ -1780,7 +1785,11 @@
     "back": "返回",
     "done": "完成",
     "loading": "加载中…",
-    "moreActions": "更多操作"
+    "moreActions": "更多操作",
+    "uncategorized": "未分类",
+    "notFoundTitle": "页面不存在",
+    "notFoundBody": "该页面不存在。",
+    "backToAccounts": "返回账户"
   },
   "nav": {
     "accounts": "账户",
@@ -1908,7 +1917,8 @@
       "category": "类别不存在",
       "tag": "标签不存在",
       "counterparty": "商户不存在",
-      "transaction": "未找到交易"
+      "transaction": "未找到交易",
+      "budget": "未找到预算"
     },
     "invalidArgs": "此操作的参数无效",
     "order": {
@@ -1923,7 +1933,8 @@
       "mergeSelf": "不能将类别合并到自身",
       "mergeKind": "只能合并相同类型的类别",
       "mergeDescendant": "不能将类别合并到自己的子类别中",
-      "otherLedger": "类别属于其他账本"
+      "otherLedger": "类别属于其他账本",
+      "inUse": "类别正被定期拆分使用"
     },
     "tag": {
       "mergeSelf": "不能将标签合并到自身",
@@ -1940,13 +1951,22 @@
     },
     "interledger": {
       "sameLedger": "两个账户在同一个账本中 — 请使用普通转账",
-      "editAsPair": "这是跨账本转账的一侧,请在转账页面修改整笔转账。"
+      "editAsPair": "这是跨账本转账的一侧,请在转账页面修改整笔转账。",
+      "notInterledger": "不是跨账本转账"
     },
     "entry": {
-      "adjustmentCategory": "调整记录没有可更改的分类"
+      "adjustmentCategory": "调整记录没有可更改的分类",
+      "equityShape": "跨账本记录是账户分录与跨账本权益类别的对应",
+      "splitLegEdit": "请删除并重新添加此笔消费以更改支付方式",
+      "transferLegEdit": "请在转账页面编辑转账"
     },
     "split": {
-      "adjustment": "调整记录无法拆分"
+      "adjustment": "调整记录无法拆分",
+      "accountsMismatch": "账户金额合计为 {total}，而不是 {amount}",
+      "minTwo": "拆分至少需要两行",
+      "multiAccount": "由多个账户支付的消费只能使用一个类别",
+      "noAccount": "交易需要一个账户",
+      "sumMismatch": "拆分金额必须等于交易总额"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
@@ -1962,18 +1982,22 @@
       "amountGt0": "预算金额必须大于 0",
       "dateFormat": "startDate 必须为 YYYY-MM-DD 格式",
       "unknownFreq": "未知频率 \"{freq}\"",
-      "invalidContribution": "无效的贡献金额"
+      "invalidContribution": "无效的贡献金额",
+      "timeFormat": "startTime 必须为 HH:mm"
     },
     "adjust": {
       "targetRequired": "请输入目标余额"
     },
     "reconcile": {
-      "statementBalance": "对账单余额必填"
+      "statementBalance": "对账单余额必填",
+      "timeFormat": "statementTime 必须为 HH:mm"
     },
     "account": {
       "unknownType": "未知账户类型 \"{type}\"",
       "splitTypeUnknown": "未知类型 \"{type}\"",
-      "splitFreqUnknown": "未知频率 \"{freq}\""
+      "splitFreqUnknown": "未知频率 \"{freq}\"",
+      "hasTransactions": "账户已有交易——请改为归档",
+      "inUse": "账户正被定期项目使用——请改为归档"
     },
     "holding": {
       "sharesGt0": "股数必须大于 0",
@@ -1981,7 +2005,8 @@
       "notInvestment": "持仓只能添加到投资账户",
       "currencyMismatch": "持仓货币必须与账户货币 ({currency}) 一致",
       "symbolEmpty": "代号不能为空",
-      "priceGte0": "价格必须不小于 0"
+      "priceGte0": "价格必须不小于 0",
+      "ledgerMismatch": "持仓必须属于账户所在的账本"
     },
     "fx": {
       "dateFormat": "日期必须为 YYYY-MM-DD 格式",
@@ -1993,7 +2018,9 @@
       "baseISO": "base 必须为 3 字母 ISO 代码",
       "newBaseISO": "newBase 必须为 3 字母 ISO 代码",
       "duplicateId": "账本 id 已存在",
-      "nameEmpty": "名称不能为空"
+      "nameEmpty": "名称不能为空",
+      "lastLedger": "无法删除最后一个账本",
+      "recomputeFailed": "无法重新计算账本余额（{count, plural, other {# 个问题}}）"
     },
     "duplicate": {
       "txn": "看起来像重复 — 已存在一笔相同的交易。",
@@ -2025,6 +2052,9 @@
       "changes": "你将丢失此备份之后所做的 {count} 项更改。你的账本尚未被替换，其中的内容未作任何更改。",
       "unknown": "此账本可能有此备份中没有的更改，替换后这些更改将会丢失。你的账本尚未被替换，其中的内容未作任何更改。"
     },
-    "unknownAction": "未知操作: {action}"
+    "unknownAction": "未知操作: {action}",
+    "attachment": {
+      "invalidKind": "无效的附件类型：{kind}"
+    }
   }
 }

@@ -57,10 +57,8 @@ export const handlers = {
   },
   deleteExchangeRate: (exec, args: Args['deleteExchangeRate']) =>
     deleteExchangeRate(exec, str(args.date), str(args.currency).toUpperCase()),
-  setMobileTabIds: (exec, args: Args['setMobileTabIds']) => {
-    const ids = Array.isArray(args.ids) ? args.ids.filter((v): v is string => typeof v === 'string') : [];
-    return setMobileTabIds(exec, ids);
-  },
+  setMobileTabIds: (exec, args: Args['setMobileTabIds']) =>
+    setMobileTabIds(exec, stringList(args.ids)),
   setDisplayCurrency: (exec, args: Args['setDisplayCurrency']) =>
     setDisplayCurrency(exec, str(args.ledgerId), str(args.currency)),
   setBudgetOrder: async (exec, args: Args['setBudgetOrder']) => {

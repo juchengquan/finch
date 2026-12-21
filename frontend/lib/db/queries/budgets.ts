@@ -103,7 +103,7 @@ export async function createBudget(exec: Exec, b: NewBudget): Promise<void> {
   );
 }
 
-const BUDGET_PATCH_COLUMNS: Record<keyof BudgetPatch, string> = {
+export const BUDGET_PATCH_COLUMNS: Record<keyof BudgetPatch, string> = {
   groupId: 'group_id',
   name: 'name',
   type: 'kind',
@@ -139,8 +139,9 @@ export async function updateBudget(exec: Exec, id: string, patch: BudgetPatch): 
   const bind: (string | number | null)[] = [];
   for (const key of Object.keys(patch) as (keyof BudgetPatch)[]) {
     const value = patch[key];
-    if (value === undefined) continue;
-    sets.push(`${BUDGET_PATCH_COLUMNS[key]} = ?`);
+    if (value === undefined || !Object.hasOwn(BUDGET_PATCH_COLUMNS, key)) continue; // skip undefined + non-patchable keys
+    const col = BUDGET_PATCH_COLUMNS[key];
+    sets.push(`${col} = ?`);
     if (ARRAY_PATCH_KEYS.has(key)) bind.push(idsToJson(value as string[]));
     else bind.push(value as string | number | null);
   }

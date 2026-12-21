@@ -33,9 +33,9 @@ export interface PillGroupProps<T extends string | number> {
   onChange?: (id: T) => void;
   'aria-label'?: string;
   /**
-   * 'tabs' (default) keeps the tablist/tab + aria-selected semantics of the
-   * controls it replaces; 'buttons' renders plain buttons for the ones that
-   * never had a role.
+   * 'buttons' (default) renders a plain group of toggle buttons with
+   * aria-pressed — no tab keyboard model is implied. 'tabs' opts in to
+   * tablist/tab + aria-selected for a real view switcher.
    */
   semantics?: 'tabs' | 'buttons';
   /** Stretch the items to share the track's width. */
@@ -68,7 +68,7 @@ export function PillGroup<T extends string | number>({
   items,
   value,
   onChange,
-  semantics = 'tabs',
+  semantics = 'buttons',
   stretch = false,
   columns,
   className,
@@ -122,6 +122,7 @@ export function PillGroup<T extends string | number>({
             type="button"
             role={semantics === 'tabs' ? 'tab' : undefined}
             aria-selected={semantics === 'tabs' ? active : undefined}
+            aria-pressed={semantics === 'buttons' ? active : undefined}
             onClick={() => onChange?.(item.id)}
             className={cn('cursor-pointer', itemClasses(active))}
           >

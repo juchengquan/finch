@@ -86,6 +86,7 @@ export function PendingAttachments({ files, onChange, disabled }: PendingAttachm
           ref={inputRef}
           type="file"
           accept={ACCEPT}
+          capture="environment"
           multiple
           aria-label={t('attachReceiptAria')}
           className="hidden"

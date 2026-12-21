@@ -213,7 +213,7 @@ describe('update', () => {
     const { exec } = await seededDb();
     await expect(
       applyMutation(exec, 'updateInterledgerTransfer', { id: 'chk', patch: { fromAmount: 1 } }),
-    ).rejects.toMatchObject({ code: 'error.notFound.transaction' });
+    ).rejects.toMatchObject({ code: 'error.interledger.notInterledger' });
   });
 });
 

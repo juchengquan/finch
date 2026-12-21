@@ -58,9 +58,11 @@ export async function updateCategory(exec: Exec, id: string, patch: CategoryPatc
   const sets: string[] = [];
   const bind: (string | number | null)[] = [];
   for (const key of Object.keys(patch) as (keyof CategoryPatch)[]) {
-    if (patch[key] === undefined) continue;
-    sets.push(`${cols[key]} = ?`);
-    bind.push(patch[key] ?? null);
+    const value = patch[key];
+    if (value === undefined || !Object.hasOwn(cols, key)) continue; // skip undefined + non-patchable keys
+    const col = cols[key];
+    sets.push(`${col} = ?`);
+    bind.push(value ?? null);
   }
   if (!sets.length) return;
   sets.push("updated_at = datetime('now')");

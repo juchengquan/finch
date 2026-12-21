@@ -104,7 +104,7 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
   const [ledgers, accounts, accountGroups, namedBudgets, budgetGroups, categories, counterparties, exchangeRates, tags, scheduled, holdings, rules, rawAttachments] =
     await Promise.all([
       listLedgers(exec),
-      listAccounts(exec),
+      listAccounts(exec, undefined, { includeArchived: true }),
       listAccountGroups(exec),
       listBudgets(exec),
       listBudgetGroups(exec),

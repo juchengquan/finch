@@ -275,7 +275,7 @@ export default function AccountsPage() {
   // Accounts (name/color/group) and balances now come from the projected
   // DB rows; the static mock is only a pre-hydration fallback so first paint
   // isn't empty.
-  const ledgerAccountRows = accounts.filter((a) => a.ledgerId === activeId);
+  const ledgerAccountRows = accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   // Balances are stored in each account's own currency; re-express them in the
   // ledger base so group subtotals and net worth (which sum across accounts) and
   // the base→display `fmt` are all valid. A no-op when account currency == base.
@@ -284,7 +284,7 @@ export default function AccountsPage() {
     return a ? toBase(a.balance, a.currency) : 0;
   };
 
-  const ledgerAccounts = ledgerAccountRows.length
+  const ledgerAccounts = hydrated
     ? ledgerAccountRows.map((a) => ({ id: a.id, name: a.name, color: a.color ?? ACCOUNT_SWATCH_FALLBACK_HEX, group: a.groupId ?? '' }))
     : MOCK.accounts
         .filter((a) => ((a as { ledger?: string }).ledger ?? 'personal') === activeId)
@@ -292,7 +292,7 @@ export default function AccountsPage() {
 
   const ledgerGroups = accountGroups.filter((g) => g.ledgerId === activeId);
   // Pre-hydration fallback so first paint still has the seed groups.
-  const groupShells: { id: string; name: string }[] = ledgerGroups.length
+  const groupShells: { id: string; name: string }[] = hydrated
     ? ledgerGroups.map((g) => ({ id: g.id, name: g.name }))
     : MOCK.accountGroups.map((g) => ({ id: g.id, name: g.name }));
 

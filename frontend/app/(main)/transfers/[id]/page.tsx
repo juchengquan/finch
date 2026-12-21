@@ -26,6 +26,8 @@ import { selectTransfers } from '@/lib/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/components/use-hydrated';
+import { PageSkeleton } from '@/components/ui/skeleton';
 
 export default function TransferDetailPage() {
   const params = useParams();
@@ -42,6 +44,7 @@ export default function TransferDetailPage() {
   const ledgerRows = useFinanceStore((s) => s.ledgers);
   const updateInterledgerTransfer = useFinanceStore((s) => s.updateInterledgerTransfer);
   const deleteInterledgerTransfer = useFinanceStore((s) => s.deleteInterledgerTransfer);
+  const hydrated = useHydrated();
 
   const tf = selectTransfers(allTxns, accountRows, activeId).find((tr) => tr.id === id);
   const [editing, setEditing] = useState<null | {
@@ -53,9 +56,13 @@ export default function TransferDetailPage() {
   }>(null);
 
   if (!tf) {
+    // Before the first server load the store is still the seed: a deep link to
+    // a real transfer would paint Not Found. Only say it once hydration ends.
     return (
       <MobilePage header={<ScreenHeader title={t('title')} back backHref="/transfers" />}>
-        <div className="text-muted-foreground px-5 pt-16 text-center text-sm">{t('notFound')}</div>
+        {hydrated
+          ? <div className="text-muted-foreground px-5 pt-16 text-center text-sm">{t('notFound')}</div>
+          : <PageSkeleton rows={3} />}
       </MobilePage>
     );
   }

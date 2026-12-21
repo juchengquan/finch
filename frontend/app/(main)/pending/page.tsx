@@ -2,11 +2,10 @@
 
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, Filter } from '@/components/icons';
+import { Check } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { SchemaChip } from '@/components/ui/schema-chip';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { IconButton } from '@/components/ui/icon-button';
 import { PendingRow, PendingTransferRow, groupPendingItems } from '@/components/pending-row';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
@@ -23,12 +22,7 @@ export default function PendingPage() {
 
   return (
     <MobilePage
-      header={
-        <ScreenHeader
-          title={t('title')}
-          trailing={<IconButton icon={Filter} aria-label={t('filterAria')} />}
-        />
-      }
+      header={<ScreenHeader title={t('title')} />}
     >
       <div className="px-5 pb-[120px]">
         <div className="px-1 pb-5">

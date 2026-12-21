@@ -97,8 +97,8 @@ export async function updateHolding(exec: Exec, id: string, patch: HoldingPatch)
   for (const key of Object.keys(normalized) as (keyof HoldingPatch)[]) {
     const value = normalized[key];
     if (value === undefined) continue;
+    if (!Object.hasOwn(PATCH_COLUMNS, key)) continue;
     const col = PATCH_COLUMNS[key];
-    if (!col) continue;
     sets.push(`${col} = ?`);
     bind.push(value);
   }

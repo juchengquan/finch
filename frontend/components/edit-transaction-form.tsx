@@ -156,7 +156,7 @@ export function EditTransactionForm({
     .map((c) => ({ id: c.id, name: categoryPath(c, ledgerCatById) }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const accts: Option[] = storeAccts
-    .filter((a) => a.ledgerId === ledgerId)
+    .filter((a) => a.ledgerId === ledgerId && (a.isActive !== false || a.id === tx?.account))
     .map((x) => ({ id: x.id, name: x.name }));
 
   const [merchant, setMerchant] = useState(tx?.merchant ?? '');

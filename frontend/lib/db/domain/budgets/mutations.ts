@@ -13,6 +13,7 @@ import {
   type BudgetPatch,
   type BudgetCyclePatch,
   type BudgetType,
+  BUDGET_PATCH_COLUMNS,
 } from './queries';
 import {
   createBudgetGroup as qCreateBudgetGroup,
@@ -64,7 +65,9 @@ export const handlers = {
     const patch = (args.patch ?? {}) as BudgetPatch;
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.budgetName', {}, 'Budget name is required');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
-    const patchKeys = Object.keys(patch).filter((k) => (patch as Record<string, unknown>)[k] !== undefined);
+    const patchKeys = Object.keys(patch).filter(
+      (k) => (patch as Record<string, unknown>)[k] !== undefined && Object.hasOwn(BUDGET_PATCH_COLUMNS, k),
+    );
     const amountOnly = patchKeys.length === 1 && patchKeys[0] === 'amount';
     if (amountOnly) {
       const id = str(args.id);

@@ -18,7 +18,7 @@ export const holdingActions = (set: SetState, get: GetState) => ({
     lastPriceDate?: string | null;
     notes?: string | null;
     ledgerId?: string;
-  }): string => {
+  }) => {
     const id = newId('h');
     const symbol = input.symbol.trim().toUpperCase();
     const ledgerId = input.ledgerId ?? 'personal';
@@ -40,7 +40,7 @@ export const holdingActions = (set: SetState, get: GetState) => ({
         },
       ],
     }));
-    syncMutation('createHolding', {
+    return syncMutation('createHolding', {
       id,
       ledgerId,
       accountId: input.accountId,
@@ -53,29 +53,28 @@ export const holdingActions = (set: SetState, get: GetState) => ({
       lastPriceDate: input.lastPriceDate ?? null,
       notes: input.notes ?? null,
     });
-    return id;
   },
 
   updateHolding: (
     id: string,
     patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null },
-  ): void => {
+  ) => {
     const normalized = patch.symbol == null ? patch : { ...patch, symbol: patch.symbol.trim().toUpperCase() };
     set((s) => ({
       holdings: s.holdings.map((h) => (h.id === id ? { ...h, ...normalized } : h)),
     }));
-    syncMutation('updateHolding', { id, patch: normalized });
+    return syncMutation('updateHolding', { id, patch: normalized });
   },
 
-  setHoldingPrice: (id: string, price: number | null, date: string | null): void => {
+  setHoldingPrice: (id: string, price: number | null, date: string | null) => {
     set((s) => ({
       holdings: s.holdings.map((h) => (h.id === id ? { ...h, lastPrice: price, lastPriceDate: date } : h)),
     }));
-    syncMutation('setHoldingPrice', { id, price, date });
+    return syncMutation('setHoldingPrice', { id, price, date });
   },
 
-  deleteHolding: (id: string): void => {
+  deleteHolding: (id: string) => {
     set((s) => ({ holdings: s.holdings.filter((h) => h.id !== id) }));
-    syncMutation('deleteHolding', { id });
+    return syncMutation('deleteHolding', { id });
   },
 });

@@ -84,7 +84,7 @@ export const budgetActions = (set: SetState, get: GetState) => ({
     return id;
   },
 
-  updateBudget: (id: string, patch: BudgetPatch): void => {
+  updateBudget: (id: string, patch: BudgetPatch) => {
     set((s) => ({
       budgets: s.budgets.map((b) => {
         if (b.id !== id) return b;
@@ -100,13 +100,13 @@ export const budgetActions = (set: SetState, get: GetState) => ({
         return { ...b, ...patch };
       }),
     }));
-    syncMutation('updateBudget', { id, patch });
+    return syncMutation('updateBudget', { id, patch });
   },
 
   updateBudgetCycle: (
     id: string,
     patch: { frequency: string; startDate: string; amount?: number; endDate?: string | null },
-  ): void => {
+  ) => {
     set((s) => ({
       budgets: s.budgets.map((b) => {
         if (b.id !== id) return b;
@@ -122,7 +122,7 @@ export const budgetActions = (set: SetState, get: GetState) => ({
         };
       }),
     }));
-    syncMutation('updateBudgetCycle', { id, patch });
+    return syncMutation('updateBudgetCycle', { id, patch });
   },
 
   clearPendingAmount: (id: string): void => {

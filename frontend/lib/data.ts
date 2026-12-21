@@ -63,6 +63,7 @@ export function fmtNative(amount: number, currency: string, opts: { signed?: boo
 export function fmtNativeShort(amount: number, currency: string) {
   const c = CURRENCIES[currency as keyof typeof CURRENCIES] || CURRENCIES.USD;
   const v = Math.abs(amount);
-  if (v >= 1000) return c.sym + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
-  return c.sym + Math.round(v);
+  const sign = amount < 0 ? '−' : '';
+  if (v >= 1000) return sign + c.sym + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';
+  return sign + c.sym + Math.round(v);
 }

@@ -11,7 +11,7 @@ export const TRANSFER_ERROR_CODES = {
   // Two accounts in one book is an ordinary transfer (a single balanced entry),
   // not a cross-ledger one.
   sameLedger: 'error.interledger.sameLedger',
-  notInterledger: 'error.notFound.transaction',
+  notInterledger: 'error.interledger.notInterledger',
   // Same code + namespace as TRANSACTION_ERROR_CODES.splitLegEdit — both stacks
   // keep updateTransaction's and updateTransfer's split-edit refusals under the
   // pre-existing 'entry' namespace (iOS mirrors this divergence: its two guards

@@ -136,7 +136,7 @@ export function PendingTransferRow({ legs }: { legs: Tx[] }) {
  */
 export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
   const { catById, acctById } = useLookups();
-  const { fmt } = useMoney();
+  const { fmt, base } = useMoney();
   const counterparties = useFinanceStore((s) => s.counterparties);
   const confirmPendingWithMatch = useFinanceStore((s) => s.confirmPendingWithMatch);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
@@ -168,7 +168,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
   const inc = tx.amount > 0;
   const cat = catById(tx.category);
   const acct = acctById(tx.account);
-  const isFx = tx.currency && tx.currency !== 'SGD' && tx.currency !== 'USD';
+  const isFx = !!tx.currency && tx.currency !== base;
 
   const resLabel = (r: MerchantResolution, raw: string): string => {
     if (r.kind === 'new') return t('resolutionLabel.savedAs', { name: r.name });

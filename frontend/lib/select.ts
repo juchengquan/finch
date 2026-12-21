@@ -13,6 +13,7 @@ import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
 import { r2, roundSum, roundToMinorUnits } from '@/lib/round';
+import { minorUnits } from '@/lib/currency';
 import { convertAtDate, convertLatest } from '@/lib/fx';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
@@ -164,9 +165,9 @@ export function timeLabel(time?: string | null): string {
  * is the user's local YYYY-MM-DD; without it the year is always shown rather
  * than guessed.
  */
-export function dayHeading(date: string, today?: string | null): string {
+export function dayHeading(date: string, today?: string | null, locale = 'en-US'): string {
   const sameYear = !!today && today.slice(0, 4) === date.slice(0, 4);
-  return new Date(`${date}T00:00`).toLocaleDateString('en-US', {
+  return new Date(`${date}T00:00`).toLocaleDateString(locale, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',
@@ -912,7 +913,7 @@ export function recentExpenses(txns: Tx[], ledgerId: string, limit = 5): RecentE
     if (native >= 0) continue; // sanity: an expense must be negative
     const currency = t.currency ?? 'USD';
     const amountMag = Math.abs(native);
-    const key = `${t.merchant}|${amountMag.toFixed(2)}|${t.account}|${t.category ?? ''}|${currency}`;
+    const key = `${t.merchant}|${amountMag.toFixed(minorUnits(currency))}|${t.account}|${t.category ?? ''}|${currency}`;
     if (seen.has(key)) continue;
     seen.add(key);
     out.push({
@@ -1311,7 +1312,7 @@ export function merchantStats(txns: Tx[], ledgerId: string): Map<string, Merchan
     if (kindOf(t) !== 'expense') continue;
     const key = merchantKey(t);
     if (!key) continue;
-    const mag = Math.abs(t.nativeAmount ?? t.amount);
+    const mag = Math.abs(t.amount);
     const bucket = sums.get(key) ?? { n: 0, sum: 0, sqSum: 0 };
     bucket.n += 1;
     bucket.sum += mag;
@@ -1355,7 +1356,7 @@ export function anomalyScore(
   if (!key) return null;
   const s = stats.get(key);
   if (!s || s.count < 2 || s.std === 0) return null;
-  const mag = Math.abs(tx.nativeAmount ?? tx.amount);
+  const mag = Math.abs(tx.amount);
   const z = Math.abs(mag - s.mean) / s.std;
   const minCount = opts.minCount ?? 3;
   const threshold = opts.threshold ?? 2.5;
@@ -1541,11 +1542,13 @@ export function accountShowsHoldings(
   return accountType === 'investment' || holdings.some((h) => h.accountId === accountId);
 }
 
-/** Total value of an investment account: cash (account.balance) + holdings
- *  value. Non-investment accounts return the cash balance unchanged. The
- *  returned figure is in the account's own currency. */
+/** Total value of an account that shows holdings: cash (account.balance) +
+ *  holdings value. The same gate as the holdings panel (`accountShowsHoldings`)
+ *  decides: investment accounts always, other types only when they hold
+ *  positions of their own. Anything else returns the cash balance unchanged.
+ *  The returned figure is in the account's own currency. */
 export function investmentAccountTotal(account: AccountRow, holdings: Holding[]): number {
-  if (account.type !== 'investment') return account.balance;
+  if (!accountShowsHoldings(account.type, holdings, account.id)) return account.balance;
   return roundToMinorUnits(account.balance + holdingsValueForAccount(holdings, account.id, account.currency), account.currency);
 }
 

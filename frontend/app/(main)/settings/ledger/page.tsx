@@ -81,7 +81,7 @@ export default function LedgerSettingsPage() {
   const setDefaultLedger = useFinanceStore((s) => s.setDefaultLedger);
   const deleteLedger = useFinanceStore((s) => s.deleteLedger);
   const accountCount = useFinanceStore(
-    (s) => s.accounts.filter((a) => a.ledgerId === activeId).length,
+    (s) => s.accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false).length,
   );
   const trackedCurrencies = useFinanceStore((s) => s.trackedCurrencies);
   const setTrackedCurrencies = useFinanceStore((s) => s.setTrackedCurrencies);

@@ -517,9 +517,12 @@ export default function CategoriesPage() {
   const renderNode = (n: ForestNode, depth: number, inheritedIcon: string | null): React.ReactNode[] => {
     const c = n.node;
     const hasChildren = n.children.length > 0;
-    // While searching, a node kept only for matching descendants is forced
-    // open so the matches are visible.
-    const forcedOpen = !!q && !c.name.toLowerCase().includes(q);
+    // While searching, a node with any matching descendant is forced open so
+    // the matches are visible even when the node's own name matched too (an
+    // expanded-state toggle could otherwise hide a matching grandchild).
+    const hasMatchingDescendant = (node: ForestNode): boolean =>
+      node.children.some((ch) => ch.node.name.toLowerCase().includes(q) || hasMatchingDescendant(ch));
+    const forcedOpen = !!q && hasMatchingDescendant(n);
     const open = expanded.has(c.id) || forcedOpen;
     const canHaveMore = depth < MAX_CATEGORY_DEPTH;
     const iconName = c.icon ?? inheritedIcon ?? 'tag';

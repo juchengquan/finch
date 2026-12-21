@@ -128,7 +128,9 @@ export function AddExpenseForm({
   const cats: Option[] = ledgerCats
     .map((c) => ({ id: c.id, name: categoryPath(c, ledgerCatById) }))
     .sort((a, b) => a.name.localeCompare(b.name));
-  const accts: Option[] = storeAccts.filter((a) => a.ledgerId === activeId).map((x) => ({ id: x.id, name: x.name }));
+  const accts: Option[] = storeAccts
+    .filter((a) => a.ledgerId === activeId && a.isActive !== false)
+    .map((x) => ({ id: x.id, name: x.name }));
 
   type Mock = { id: string; name: string; ledger?: string };
   const categoryOptions = cats.length ? cats : mockOptions(MOCK.categories as Mock[], activeId);
@@ -342,6 +344,10 @@ export function AddExpenseForm({
 
   return (
     <div className={cn('flex flex-col gap-3.5 px-5 pt-4 pb-8', className)}>
+      <fieldset
+        disabled={saving || retryEntryId != null}
+        className="m-0 flex min-w-0 flex-col gap-3.5 border-0 p-0"
+      >
       <div className="flex justify-center pt-5">
         <PillGroup
           aria-label={t('typeAria')}
@@ -535,8 +541,9 @@ export function AddExpenseForm({
       </div>
 
       {type !== 'transfer' && (
-        <PendingAttachments files={receipts} onChange={setReceipts} disabled={saving} />
+        <PendingAttachments files={receipts} onChange={setReceipts} disabled={saving || retryEntryId != null} />
       )}
+      </fieldset>
 
       {duplicate && (
         <div
