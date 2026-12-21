@@ -29,7 +29,8 @@ import { EmptyState } from '@/components/empty-state';
 import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 import { amountKindClass, amountKindFor } from '@/lib/amount';
-import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections } from '@/lib/select';
+import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activityFeed } from '@/lib/select';
+import type { Tx } from '@/lib/store';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
@@ -143,14 +144,15 @@ export default function ActivityPage() {
       return at < bt ? 1 : at > bt ? -1 : 0;
     }), [allTxns, activeId, filter, deferredQuery, searchNames, tagFilter, fromDate, toDate, minA, maxA, reviewOnly]);
 
-  // Paging: the first PAGE rows, more on request. Rendering every row (twice,
-  // once per layout) is what made a long history slow. A new filter starts
-  // again from the first page.
+  // Paging: the first PAGE dated rows, more on request. Rendering every row
+  // (twice, once per layout) is what made a long history slow. Pending rows are
+  // inherently few, so they are never paged: their sections stay whole and
+  // "Show more" only appends dated rows. A new filter starts from the first page.
   const PAGE = 200;
   const filterKey = [activeId, filter, deferredQuery, tagFilter, fromDate, toDate, minAmt, maxAmt, reviewOnly].join('|');
   const [paging, setPaging] = useState({ key: filterKey, limit: PAGE });
   const limit = paging.key === filterKey ? paging.limit : PAGE;
-  const shown = txns.slice(0, limit);
+  const { sections, remaining } = activityFeed(txns, limit);
   // Render the layout that applies (both, CSS-switched, until the viewport is known).
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
@@ -210,7 +212,6 @@ export default function ActivityPage() {
   // Pending rows come out of the date flow into one section per pendingKind
   // (the pure grouping is tested in lib/select.test.ts); the rest keep their
   // day groups. The sort above already ordered each section newest-first.
-  const sections = activitySections(shown);
   const sectionKey = (s: (typeof sections)[number]) =>
     s.kind === 'pending' ? `pending-${s.pendingKind}` : s.date;
   const sectionLabel = (s: (typeof sections)[number]) =>
@@ -223,7 +224,7 @@ export default function ActivityPage() {
   // falls through to the kind's own word too). The pure rule is tested in
   // lib/select.test.ts; only the words come from the catalog here.
   const kindWords = { transfer: t('row.kind.transfer'), adjustment: t('row.kind.adjustment') };
-  const categoryLabel = (tx: (typeof shown)[number]) =>
+  const categoryLabel = (tx: Tx) =>
     rowCategoryLabel(tx, catById(tx.category).name, kindWords);
 
   if (!hydrated) {
@@ -461,12 +462,12 @@ export default function ActivityPage() {
         {isDesktop !== true && <div className="md:hidden">
           {sections.map((section) => (
             <div key={sectionKey(section)} className="mb-4">
-              <div className={cn(
+              <h2 className={cn(
                 'mb-1 px-1 font-mono text-[10px] tracking-wider uppercase',
                 section.kind === 'pending' ? 'text-warning' : 'text-muted-foreground',
               )}>
                 {sectionLabel(section)}
-              </div>
+              </h2>
               <div className="bg-card border-border overflow-hidden rounded-xl border">
                 {section.items.map((tx, i) => {
                   const cat = catById(tx.category);
@@ -578,16 +579,16 @@ export default function ActivityPage() {
                 </tr>
               </thead>
               <tbody>
-                {sections.map((section) => (
+                {sections.map((section, si) => (
                   <Fragment key={sectionKey(section)}>
                     {section.kind === 'pending' && (
                       <tr className="bg-secondary/40">
-                        <td colSpan={6} className="text-warning px-4 py-2 font-mono text-[10px] tracking-wider uppercase">
+                        <th scope="colgroup" colSpan={6} className="text-warning px-4 py-2 text-left font-mono text-[10px] font-normal tracking-wider uppercase">
                           {sectionLabel(section)}
-                        </td>
+                        </th>
                       </tr>
                     )}
-                    {section.items.map((tx) => {
+                    {section.items.map((tx, i) => {
                       const cat = catById(tx.category);
                       const inc = tx.amount > 0;
                       const selected = selectedIds.has(tx.id);
@@ -599,7 +600,10 @@ export default function ActivityPage() {
                           onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
                           aria-pressed={selectMode ? selected : undefined}
                           className={cn(
-                            'border-border hover:bg-secondary/40 cursor-pointer border-t first:border-t-0',
+                            'border-border hover:bg-secondary/40 cursor-pointer border-t',
+                            // The very first data row has no top border; a pending
+                            // header row above it already draws the separation.
+                            si === 0 && i === 0 && 'border-t-0',
                             selectMode && selected && 'bg-primary/5',
                           )}
                         >
@@ -654,13 +658,13 @@ export default function ActivityPage() {
           </div>
         )}
 
-        {txns.length > shown.length && (
+        {remaining > 0 && (
           <button
             type="button"
             onClick={() => setPaging({ key: filterKey, limit: limit + PAGE })}
             className="bg-secondary text-foreground mt-3 h-10 w-full rounded-xl text-sm font-medium"
           >
-            {t('showMore', { total: txns.length - shown.length })}
+            {t('showMore', { total: remaining })}
           </button>
         )}
       </div>

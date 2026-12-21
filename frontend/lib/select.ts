@@ -205,6 +205,23 @@ export function activitySections(txns: Tx[]): ActivitySection[] {
 }
 
 /**
+ * The activity feed at one page limit: every pending row (they are inherently
+ * few) plus the first `limit` dated rows. Pending sections therefore never
+ * split across a page boundary, and "Show more" only appends dated rows below
+ * content already read. `remaining` is how many dated rows are still hidden.
+ * The input is the page's filtered, newest-first list.
+ */
+export function activityFeed(txns: Tx[], limit: number): { sections: ActivitySection[]; remaining: number } {
+  const max = Math.max(0, limit);
+  const pending = txns.filter((t) => t.pending);
+  const dated = txns.filter((t) => !t.pending);
+  return {
+    sections: activitySections([...pending, ...dated.slice(0, max)]),
+    remaining: Math.max(0, dated.length - max),
+  };
+}
+
+/**
  * A feed row's date and optional time on one line: `2026/12/08` or
  * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
  * part is shown. Slashes match the rest of the web feed.

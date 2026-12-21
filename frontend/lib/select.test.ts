@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -1459,6 +1459,27 @@ test('activitySections treats a missing pendingKind as due and keeps one day in 
   // The pending row in between doesn't split the day: both rows share one group.
   expect(sections[1].items.map((t) => t.id)).toEqual(['a', 'c']);
   expect(sections[0].items.map((t) => t.id)).toEqual(['b']);
+});
+
+test('activityFeed keeps every pending row and pages only the dated rows', () => {
+  const rows = [
+    tx({ id: 'p1', date: '2026-05-03', pending: true, pendingKind: 'upcoming' }),
+    tx({ id: 'd1', date: '2026-05-02' }),
+    tx({ id: 'd2', date: '2026-05-01' }),
+    tx({ id: 'p2', date: '2026-04-30', pending: true, pendingKind: 'due' }),
+    tx({ id: 'd3', date: '2026-04-29' }),
+  ];
+  const { sections, remaining } = activityFeed(rows, 2);
+  expect(sections.map((s) => (s.kind === 'pending' ? s.pendingKind : s.date))).toEqual([
+    'due',
+    'upcoming',
+    '2026-05-02',
+    '2026-05-01',
+  ]);
+  // p2 is past the page limit in the mixed list, but pending rows are never paged.
+  expect(sections[0].items.map((t) => t.id)).toEqual(['p2']);
+  expect(sections[1].items.map((t) => t.id)).toEqual(['p1']);
+  expect(remaining).toBe(1);
 });
 
 test('activitySections has no pending sections when nothing is pending', () => {
