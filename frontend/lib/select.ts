@@ -170,6 +170,57 @@ export function dayHeading(date: string, today?: string | null): string {
   });
 }
 
+/** One section of the activity feed: pending rows grouped by kind, or a day's
+ *  rows. Both carry their rows in input order. */
+export type ActivitySection =
+  | { kind: 'pending'; pendingKind: 'due' | 'upcoming'; items: Tx[] }
+  | { kind: 'date'; date: string; items: Tx[] };
+
+/**
+ * Activity feed sections: pending rows first, one section per `pendingKind`
+ * ('due' before 'upcoming' — a due row waits on a decision now, an upcoming one
+ * is dated later), then every other row grouped by day. Order inside a section
+ * follows the input, so the page sorts once (newest first) and each section
+ * keeps it. A pending row with no kind (an old pack or a fixture) counts as
+ * due: it is at least as likely to need attention as an upcoming one.
+ */
+export function activitySections(txns: Tx[]): ActivitySection[] {
+  const pending: Record<'due' | 'upcoming', Tx[]> = { due: [], upcoming: [] };
+  const days = new Map<string, Tx[]>();
+  for (const t of txns) {
+    if (t.pending) {
+      pending[t.pendingKind === 'upcoming' ? 'upcoming' : 'due'].push(t);
+      continue;
+    }
+    const day = days.get(t.date);
+    if (day) day.push(t);
+    else days.set(t.date, [t]);
+  }
+  const out: ActivitySection[] = [];
+  for (const k of ['due', 'upcoming'] as const) {
+    if (pending[k].length) out.push({ kind: 'pending', pendingKind: k, items: pending[k] });
+  }
+  for (const [date, items] of days) out.push({ kind: 'date', date, items });
+  return out;
+}
+
+/**
+ * The activity feed at one page limit: every pending row (they are inherently
+ * few) plus the first `limit` dated rows. Pending sections therefore never
+ * split across a page boundary, and "Show more" only appends dated rows below
+ * content already read. `remaining` is how many dated rows are still hidden.
+ * The input is the page's filtered, newest-first list.
+ */
+export function activityFeed(txns: Tx[], limit: number): { sections: ActivitySection[]; remaining: number } {
+  const max = Math.max(0, limit);
+  const pending = txns.filter((t) => t.pending);
+  const dated = txns.filter((t) => !t.pending);
+  return {
+    sections: activitySections([...pending, ...dated.slice(0, max)]),
+    remaining: Math.max(0, dated.length - max),
+  };
+}
+
 /**
  * A feed row's date and optional time on one line: `2026/12/08` or
  * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
