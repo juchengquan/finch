@@ -240,7 +240,11 @@ export default function InsightsPage() {
               <div className="mb-2 flex items-center justify-between">
                 <div className="text-muted-foreground text-[10px] tracking-wider uppercase">{t('breakdown.monthLabel')}</div>
                 {breakdownMonths.length > 0 ? (
-                  <Select value={breakdownMonth} onValueChange={setPickedMonth}>
+                  <Select
+                    value={breakdownMonth}
+                    onValueChange={setPickedMonth}
+                    items={Object.fromEntries(breakdownMonths.map((m) => [m, formatMonth(m)]))}
+                  >
                     <SelectTrigger className="border-border bg-card h-7 w-auto min-w-[110px] gap-1.5 rounded-full px-3 text-xs font-medium">
                       <SelectValue />
                     </SelectTrigger>

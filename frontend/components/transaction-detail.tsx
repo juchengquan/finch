@@ -164,7 +164,11 @@ function SplitEditorBody({
       <div className="flex max-h-[55vh] flex-col gap-2 overflow-y-auto pr-1">
         {rows.map((r) => (
           <div key={r.key} className="grid grid-cols-[1fr_120px_32px] items-center gap-2">
-            <Select value={r.categoryId} onValueChange={(v) => update(r.key, { categoryId: v })}>
+            <Select
+              value={r.categoryId}
+              onValueChange={(v) => update(r.key, { categoryId: v })}
+              items={Object.fromEntries(categoryOptions.map((c) => [c.id, c.name]))}
+            >
               <SelectTrigger aria-label={t('categoryAria')} size="sm">
                 <SelectValue />
               </SelectTrigger>
@@ -718,6 +722,7 @@ export function TransactionDetail({
           ) : (
             <Select
               value={tx.category ?? 'uncategorized'}
+              items={{ uncategorized: '', ...Object.fromEntries(categoryOptions.map((c) => [c.id, c.name])) }}
               onValueChange={(v) => {
                 const next = v === 'uncategorized' ? null : v;
                 const prev = tx.category ?? null;

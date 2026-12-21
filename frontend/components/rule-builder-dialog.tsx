@@ -345,10 +345,15 @@ function ConditionNode({ root, path, isRoot, onChange, accounts, categories, cou
 
   const kind = groupKind(node) as GroupKind;
   const children = childrenOf(node);
+  const groupKindItems = {
+    all: t('groups.all'),
+    any: t('groups.any'),
+    not: t('groups.not'),
+  };
   return (
     <div className="border-border bg-secondary/40 space-y-2 rounded-lg border p-2">
       <div className="flex items-center gap-2">
-        <Select value={kind} onValueChange={(v) => update(convertGroup(node, v as GroupKind))}>
+        <Select value={kind} onValueChange={(v) => update(convertGroup(node, v as GroupKind))} items={groupKindItems}>
           <SelectTrigger size="sm" className="h-7 w-[104px]">
             <SelectValue />
           </SelectTrigger>
@@ -460,10 +465,11 @@ interface LeafEditorProps {
 
 function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange, onRemove, onWrap }: LeafEditorProps) {
   const t = useTranslations('ruleBuilder');
+  const fieldItems = Object.fromEntries(FIELD_VALUES.map((v) => [v, t(`fields.${v}`)]));
   return (
     <div className="bg-card border-border space-y-2 rounded-lg border p-2.5">
       <div className="flex items-center gap-2">
-        <Select value={leaf.field} onValueChange={(v) => onChange(defaultLeaf(v as Leaf['field']))}>
+        <Select value={leaf.field} onValueChange={(v) => onChange(defaultLeaf(v as Leaf['field']))} items={fieldItems}>
           <SelectTrigger size="sm" className="h-7 flex-1">
             <SelectValue />
           </SelectTrigger>
@@ -494,11 +500,27 @@ function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange
 function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }: LeafEditorProps) {
   const t = useTranslations('ruleBuilder');
   const inputClass = 'h-8 text-[12px]';
+  const merchantOpItems = {
+    is: t('operators.is'),
+    contains: t('operators.contains'),
+    startsWith: t('operators.startsWith'),
+  };
+  const amountOpItems = {
+    gt: '>',
+    gte: '≥',
+    lt: '<',
+    lte: '≤',
+    eq: '=',
+    between: t('operators.between'),
+  };
+  const isNullOpItems = { is: t('operators.is'), is_null: t('operators.isNull') };
+  const domOpItems = { eq: '=', gte: '≥', lte: '≤' };
+  const kindItems = Object.fromEntries(KIND_VALUES.map((k) => [k, t(`kinds.${k}`)]));
 
   if (leaf.field === 'merchant') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op} onValueChange={(v) => onChange({ ...leaf, op: v as Leaf['op'] } as Leaf)}>
+        <Select value={leaf.op} onValueChange={(v) => onChange({ ...leaf, op: v as Leaf['op'] } as Leaf)} items={merchantOpItems}>
           <SelectTrigger size="sm" className="h-8 text-[12px]">
             <SelectValue />
           </SelectTrigger>
@@ -522,7 +544,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
       const [lo, hi] = Array.isArray(leaf.value) ? leaf.value : [0, 0];
       return (
         <div className="grid grid-cols-[100px_1fr_1fr] gap-2">
-          <Select value="between" onValueChange={(v) => onChange({ ...leaf, op: v as Leaf['op'] } as Leaf)}>
+          <Select value="between" onValueChange={(v) => onChange({ ...leaf, op: v as Leaf['op'] } as Leaf)} items={amountOpItems}>
             <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="gt">&gt;</SelectItem>
@@ -542,7 +564,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
     }
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op} onValueChange={(v) => {
+        <Select value={leaf.op} items={amountOpItems} onValueChange={(v) => {
           if (v === 'between') {
             onChange({ field: 'amount', op: 'between', value: [0, 0] });
           } else {
@@ -574,7 +596,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   if (leaf.field === 'category_id') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op as string} onValueChange={(v) => {
+        <Select value={leaf.op as string} items={isNullOpItems} onValueChange={(v) => {
           if (v === 'is_null') onChange({ field: 'category_id', op: 'is_null' });
           else onChange({ field: 'category_id', op: 'is', value: '' });
         }}>
@@ -594,7 +616,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   if (leaf.field === 'counterparty_id') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op as string} onValueChange={(v) => {
+        <Select value={leaf.op as string} items={isNullOpItems} onValueChange={(v) => {
           if (v === 'is_null') onChange({ field: 'counterparty_id', op: 'is_null' });
           else onChange({ field: 'counterparty_id', op: 'is', value: '' });
         }}>
@@ -646,7 +668,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   if (leaf.field === 'date_dom') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op} onValueChange={(v) => onChange({ ...leaf, op: v as 'eq' | 'gte' | 'lte' })}>
+        <Select value={leaf.op} onValueChange={(v) => onChange({ ...leaf, op: v as 'eq' | 'gte' | 'lte' })} items={domOpItems}>
           <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="eq">=</SelectItem>
@@ -661,7 +683,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   }
   if (leaf.field === 'kind') {
     return (
-      <Select value={String(leaf.value)} onValueChange={(v) => onChange({ field: 'kind', op: 'is', value: v as TxKind })}>
+      <Select value={String(leaf.value)} onValueChange={(v) => onChange({ field: 'kind', op: 'is', value: v as TxKind })} items={kindItems}>
         <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
         <SelectContent>
           {KIND_VALUES.map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}
@@ -695,7 +717,11 @@ function RefPicker({
   const t = useTranslations('ruleBuilder');
   const labelText = t(`refLabel.${labelKey}`);
   return (
-    <Select value={value || undefined} onValueChange={onChange}>
+    <Select
+      value={value}
+      onValueChange={onChange}
+      items={Object.fromEntries(options.map((o) => [o.id, o.name]))}
+    >
       <SelectTrigger size="sm" className="h-8 text-[12px]">
         <SelectValue placeholder={t('placeholders.pickA', { label: labelText })} />
       </SelectTrigger>
@@ -723,10 +749,11 @@ interface ActionEditorProps {
 
 function ActionEditor({ action, categories, counterparties, tags, onChange, onRemove }: ActionEditorProps) {
   const t = useTranslations('ruleBuilder');
+  const actionTypeItems = Object.fromEntries(ACTION_VALUES.map((v) => [v, t(`actions.${v}`)]));
   return (
     <div className="bg-card border-border space-y-2 rounded-lg border p-2.5">
       <div className="flex items-center gap-2">
-        <Select value={action.type} onValueChange={(v) => onChange(defaultAction(v as Action['type']))}>
+        <Select value={action.type} onValueChange={(v) => onChange(defaultAction(v as Action['type']))} items={actionTypeItems}>
           <SelectTrigger size="sm" className="h-7 flex-1">
             <SelectValue />
           </SelectTrigger>
@@ -755,6 +782,7 @@ function ActionEditor({ action, categories, counterparties, tags, onChange, onRe
 function ActionBody({ action, onChange, categories, counterparties, tags }: ActionEditorProps) {
   const t = useTranslations('ruleBuilder');
   const inputClass = 'h-8 text-[12px]';
+  const kindItems = Object.fromEntries(KIND_VALUES.map((k) => [k, t(`kinds.${k}`)]));
   switch (action.type) {
     case 'set_category':
       return (
@@ -778,7 +806,7 @@ function ActionBody({ action, onChange, categories, counterparties, tags }: Acti
       );
     case 'set_kind':
       return (
-        <Select value={action.kind} onValueChange={(v) => onChange({ type: 'set_kind', kind: v as TxKind })}>
+        <Select value={action.kind} onValueChange={(v) => onChange({ type: 'set_kind', kind: v as TxKind })} items={kindItems}>
           <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             {KIND_VALUES.map((k) => <SelectItem key={k} value={k}>{t(`kinds.${k}`)}</SelectItem>)}

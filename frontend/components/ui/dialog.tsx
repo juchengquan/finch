@@ -43,14 +43,50 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
+  onEscapeKeyDown,
   ...props
 }: React.ComponentProps<typeof DialogPrimitive.Content> & { showCloseButton?: boolean }) {
   const t = useTranslations('ui');
+
+  // TEMPORARY (#981): remove once Dialog is on Base UI.
+  React.useEffect(() => {
+    // Base UI Select moves focus into its portaled popup, which sits outside
+    // this dialog's DOM. Radix's FocusScope listens for focus events at the
+    // document and would drag focus back to the trigger, breaking keyboard
+    // navigation in the popup. Stop those focus events at <html> (after React
+    // and the popup's own handlers, before document-level listeners) while a
+    // Select popup is open.
+    const inSelectPopup = (target: EventTarget | null) =>
+      target instanceof Element && target.closest('[data-slot="select-content"]') !== null;
+    const stopFocusBubble = (event: FocusEvent) => {
+      if (!document.querySelector('[data-slot="select-content"][data-open]')) return;
+      if (inSelectPopup(event.target) || inSelectPopup(event.relatedTarget)) {
+        event.stopPropagation();
+      }
+    };
+    document.documentElement.addEventListener('focusin', stopFocusBubble);
+    document.documentElement.addEventListener('focusout', stopFocusBubble);
+    return () => {
+      document.documentElement.removeEventListener('focusin', stopFocusBubble);
+      document.documentElement.removeEventListener('focusout', stopFocusBubble);
+    };
+  }, []);
+
   return (
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Content
         data-slot="dialog-content"
+        onEscapeKeyDown={(event) => {
+          // TEMPORARY (#981): remove once Dialog is on Base UI.
+          // A Base UI Select popup owns Escape while it is open and closes
+          // itself; Radix's document-capture listener would otherwise also
+          // dismiss this dialog.
+          onEscapeKeyDown?.(event);
+          if (document.querySelector('[data-slot="select-content"][data-open]')) {
+            event.preventDefault();
+          }
+        }}
         className={cn(
           'bg-background state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-lg border p-6 shadow-lg duration-200 sm:max-w-lg',
           className,

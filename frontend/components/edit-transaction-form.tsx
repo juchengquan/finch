@@ -206,6 +206,7 @@ export function EditTransactionForm({
           <Select
             value={category ?? 'uncategorized'}
             onValueChange={(v) => setCategory(v === 'uncategorized' ? null : v)}
+            items={{ uncategorized: '', ...Object.fromEntries(cats.map((c) => [c.id, c.name])) }}
           >
             <SelectTrigger size="sm" className="border-0 shadow-none">
               <SelectValue />
@@ -220,7 +221,11 @@ export function EditTransactionForm({
           </Select>
         </Field>
         <Field icon="wallet" label={t('account')}>
-          <Select value={account} onValueChange={setAccount}>
+          <Select
+            value={account}
+            onValueChange={setAccount}
+            items={Object.fromEntries(accts.map((a) => [a.id, a.name]))}
+          >
             <SelectTrigger size="sm" className="border-0 shadow-none">
               <SelectValue />
             </SelectTrigger>

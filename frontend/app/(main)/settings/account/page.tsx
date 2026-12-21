@@ -237,6 +237,12 @@ export default function AccountSettingsPage() {
           <Select
             value={locale}
             onValueChange={(v) => setLocale(v as Locale)}
+            items={Object.fromEntries(
+              SUPPORTED_LOCALES.map((l) => [
+                l,
+                l === 'en' ? tSettings('language.english') : tSettings('language.chinese'),
+              ]),
+            )}
           >
             <SelectTrigger size="sm" className="w-[180px]">
               <SelectValue />

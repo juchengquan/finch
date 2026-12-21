@@ -456,6 +456,10 @@ export default function CategoriesPage() {
             <Select
               value={draft.parentId ?? '__top__'}
               onValueChange={(v) => setDraft({ ...draft, parentId: v === '__top__' ? null : v })}
+              items={{
+                __top__: t('dialog.topLevel'),
+                ...Object.fromEntries(reparentChoices.map((p) => [p.id, p.label])),
+              }}
             >
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
@@ -468,7 +472,11 @@ export default function CategoriesPage() {
           </Field>
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.type')}</Label>
-            <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
+            <Select
+              value={draft.type}
+              onValueChange={(v) => setDraft({ ...draft, type: v })}
+              items={Object.fromEntries(TYPES.map((ty) => [ty, t(`types.${ty}`)]))}
+            >
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {TYPES.map((ty) => (
