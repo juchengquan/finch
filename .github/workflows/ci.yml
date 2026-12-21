@@ -14,7 +14,7 @@ on:
     # NO paths-ignore here, deliberately — the workflow must ALWAYS trigger so the
     # required status check gets reported. Docs-only PRs are made cheap a different
     # way: the `changes` job (below) detects whether any non-docs file changed, and
-    # the `frontend` / `guards` jobs are gated on it. The required check
+    # the `frontend` / `guards` / `driver-node` jobs are gated on it. The required check
     # (`Web (frontend + guards)`) is carried by the always-running `web-required`
     # aggregate, so a docs-only PR gets a green required check in seconds.
     #
@@ -117,6 +117,8 @@ jobs:
   # The web server runs Node with better-sqlite3; `bun test` exercises only
   # bun:sqlite, and the driver's reader branch is taken only by better-sqlite3.
   # This cheap job runs the same driver suite on the production engine.
+  # setup-node MUST stay before `bun install`: better-sqlite3's install script
+  # builds/fetches its native binding for the Node ABI found on PATH.
   driver-node:
     name: Driver tests (Node · better-sqlite3)
     needs: changes
@@ -184,8 +186,9 @@ jobs:
 
   # The REQUIRED status check. Its NAME is what branch protection requires, so
   # it must ALWAYS run and always report — hence `if: always()` and a cheap
-  # ubuntu runner. It passes iff `frontend` and `guards` succeeded (or were
-  # skipped, for a docs-only PR), and fails when change detection itself fails.
+  # ubuntu runner. It passes iff `frontend`, `guards` and `driver-node` succeeded
+  # (or were skipped, for a docs-only PR), and fails when change detection
+  # itself fails.
   #
   # KEEP THIS JOB'S `name:` EXACTLY EQUAL to the required-check context
   # configured in branch protection. If you rename it, update branch protection

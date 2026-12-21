@@ -292,10 +292,12 @@ async function iosLinksByEntry(
  *   - search: FTS5 MATCH over `entries_fts` (description + notes; prefix-AND
  *     tokens split on punctuation) here, vs. `txMatchesQuery` there (substring
  *     of merchant, category/split-category and tag names passed in `names`;
- *     notes and FTS tokenization are not consulted).
- *   - categoryId: matches any plain category posting here, so every leg of a
- *     split purchase matches; there it compares `Tx.category` only, which for
- *     a split is the dominant leg's category.
+ *     notes and FTS tokenization are not consulted). A query with no
+ *     searchable token (punctuation only) matches no rows here.
+ *   - categoryId: matches any category posting here (`account_id IS NULL`,
+ *     equity legs included — no kind filter), so every leg of a split
+ *     purchase matches; there it compares `Tx.category` only, which for a
+ *     split is the dominant leg's category.
  *   - from/to: string-compared against `entries.date` here (the time column
  *     is ignored); there a bound longer than a bare date is compared as a
  *     moment including `time`.
@@ -305,8 +307,8 @@ async function iosLinksByEntry(
  *   - counterparty: `merchant` is the stored description/memo here (stale
  *     after a counterparty rename); `projectState` overrides it with the
  *     counterparty catalog's canonical name.
- *   - sort tie-break: `e.created_at` breaks equal date/time here; there the
- *     stable sort leaves input order.
+ *   - sort tie-break: `e.created_at DESC, p.sort_order` break equal
+ *     date/time here; there the stable sort leaves input order.
  * Align both (and their tests) before treating either as the other's oracle.
  */
 export async function listTransactions(exec: Exec, opts: ListOptions): Promise<Tx[]> {
@@ -320,6 +322,10 @@ export async function listTransactions(exec: Exec, opts: ListOptions): Promise<T
     if (fts) {
       where.push('e.id IN (SELECT id FROM entries_fts WHERE entries_fts MATCH ?)');
       bind.push(fts);
+    } else {
+      // Non-empty query with no searchable token (e.g. "!!!"): match nothing,
+      // not every row (selectTransactions' substring match finds no hit either).
+      where.push('0');
     }
   }
   if (opts.accountId) {
