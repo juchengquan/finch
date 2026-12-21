@@ -47,3 +47,58 @@ test('a table rebuild runs with foreign keys off, so dropping the old table casc
   expect((await exec('SELECT id FROM child_t')).length).toBe(1);
   expect(Number((await exec('PRAGMA foreign_keys'))[0].foreign_keys)).toBe(1);
 });
+
+test('a migration that swaps one foreign-key violation for another is refused', async () => {
+  const { exec } = await freshDb();
+  await migrate(exec, { fresh: true });
+  await exec(
+    "UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z', contract_version = NULL, min_reader_version = NULL WHERE id = 1",
+  );
+  await exec('CREATE TABLE parent_t (id TEXT PRIMARY KEY)');
+  await exec('CREATE TABLE child_t (id TEXT, parent_id TEXT REFERENCES parent_t(id))');
+  await exec("INSERT INTO parent_t VALUES ('p1')");
+  await exec("INSERT INTO child_t VALUES ('c1', 'p1')");
+  // A violation that predates the migration: c2 points at a missing parent.
+  await exec('PRAGMA foreign_keys = OFF');
+  await exec("INSERT INTO child_t VALUES ('c2', 'ghost')");
+  await exec('PRAGMA foreign_keys = ON');
+  const err = await migrate(exec, { fresh: false }, {
+    '2000-01-02T00:00:00Z': [
+      'PRAGMA foreign_keys = OFF',
+      // Fix the old violation and introduce a new one: the count stays 1.
+      "DELETE FROM child_t WHERE id = 'c2'",
+      "UPDATE child_t SET parent_id = 'ghost' WHERE id = 'c1'",
+      'PRAGMA foreign_keys = ON',
+    ],
+  }).then(() => null, (e) => e);
+  expect(err).toBeTruthy();
+  expect(String((err as Error).message)).toMatch(/foreign key/i);
+  // Rolled back: the old state is intact.
+  expect((await exec("SELECT parent_id FROM child_t WHERE id = 'c1'"))[0].parent_id).toBe('p1');
+  expect((await exec("SELECT id FROM child_t WHERE id = 'c2'")).length).toBe(1);
+  expect(await versionOf(exec)).toBe('2000-01-01T00:00:00Z');
+});
+
+test('a migration that only repairs an old foreign-key violation still commits', async () => {
+  const { exec } = await freshDb();
+  await migrate(exec, { fresh: true });
+  await exec(
+    "UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z', contract_version = NULL, min_reader_version = NULL WHERE id = 1",
+  );
+  await exec('CREATE TABLE parent_t (id TEXT PRIMARY KEY)');
+  await exec('CREATE TABLE child_t (id TEXT, parent_id TEXT REFERENCES parent_t(id))');
+  await exec("INSERT INTO parent_t VALUES ('p1')");
+  await exec("INSERT INTO child_t VALUES ('c1', 'p1')");
+  await exec('PRAGMA foreign_keys = OFF');
+  await exec("INSERT INTO child_t VALUES ('c2', 'ghost')");
+  await exec('PRAGMA foreign_keys = ON');
+  await migrate(exec, { fresh: false }, {
+    '2000-01-02T00:00:00Z': [
+      'PRAGMA foreign_keys = OFF',
+      "DELETE FROM child_t WHERE id = 'c2'",
+      'PRAGMA foreign_keys = ON',
+    ],
+  });
+  expect((await exec('SELECT id FROM child_t')).map((r) => String(r.id))).toEqual(['c1']);
+  expect(await versionOf(exec)).not.toBe('2000-01-01T00:00:00Z');
+});

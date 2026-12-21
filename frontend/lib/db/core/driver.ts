@@ -169,12 +169,16 @@ export function driverName(): 'bun:sqlite' | 'better-sqlite3' {
     : 'better-sqlite3';
 }
 
-/** Strip string literals, line comments, and block comments before checking
- *  for "real" semicolons. Without this, a SQL like
- *  `GROUP_CONCAT(name, '; ')` would look multi-statement to a naive regex. */
+/** Strip string literals, quoted identifiers, line comments, and block
+ *  comments before checking for "real" semicolons. Without this, a SQL like
+ *  `GROUP_CONCAT(name, '; ')` or `SELECT 1 AS "a; b"` would look
+ *  multi-statement to a naive regex. */
 function looksMultiStatement(sql: string): boolean {
   const stripped = sql
     .replace(/'(?:[^']|'')*'/g, '') // single-quoted strings; SQLite escapes ' as ''
+    .replace(/"(?:[^"]|"")*"/g, '') // double-quoted identifiers; "" escapes a quote
+    .replace(/`(?:[^`]|``)*`/g, '') // backtick-quoted identifiers
+    .replace(/\[[^\]]*\]/g, '') // bracket-quoted identifiers
     .replace(/--[^\n]*/g, '') // line comments
     .replace(/\/\*[\s\S]*?\*\//g, ''); // block comments
   // A real terminator followed by more non-whitespace content = multi-statement.

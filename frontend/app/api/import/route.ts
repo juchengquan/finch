@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { importDbBytes, importPackBytes } from '@/lib/db/core/server';
 import { detectFileKind } from '@/lib/db/core/pack';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { isKnownRefusal } from '@/lib/db/core/refusal';
 
 // Accepts a multipart upload with field name "file" — either:
 //   - a bare .sqlite3 backup file, or
@@ -45,9 +46,13 @@ export async function POST(req: Request) {
     }
     return NextResponse.json(result);
   } catch (err) {
+    // A known refusal (an I18nError, or a plain InputRefusal like a malformed
+    // pack) is returned verbatim: an I18nError keeps its own status (409 for
+    // the overwrite warning, design §7.5), an InputRefusal is a 400. Anything
+    // else is a server fault: its raw text (paths, SQL) never leaves the
+    // server, and it is a 500 rather than a refused upload.
+    if (isKnownRefusal(err)) return errorResponse(err, 400);
     console.error('POST /api/import failed', err);
-    // 400 either way: a file the importer refuses. Keeps an I18nError's code,
-    // and its own status: 409 for the overwrite warning (design §7.5).
-    return errorResponse(err instanceof Error ? err : new Error('Import failed'), 400);
+    return errorMessage('Import failed', 500);
   }
 }

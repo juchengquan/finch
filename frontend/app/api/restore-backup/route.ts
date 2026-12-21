@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { restoreBackup } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { isKnownRefusal } from '@/lib/db/core/refusal';
 
 // Swap the live DB with the contents of one of the on-disk backups listed by
 // GET /api/backups. Runs through the same validation + autoBackup + swap as
@@ -19,7 +20,8 @@ export async function POST(req: Request) {
     const result = await restoreBackup(body.name, { confirmOverwrite: body.confirmOverwrite === true });
     return NextResponse.json(result);
   } catch (err) {
+    if (isKnownRefusal(err)) return errorResponse(err, 400);
     console.error('POST /api/restore-backup failed', err);
-    return errorResponse(err instanceof Error ? err : new Error('Restore failed'), 400);
+    return errorMessage('Restore failed', 500);
   }
 }

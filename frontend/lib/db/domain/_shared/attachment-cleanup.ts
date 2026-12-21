@@ -3,6 +3,7 @@
 // orphan is harmless.
 import { unlink } from 'node:fs/promises';
 import { resolveAttachmentPath } from '../../core/paths';
+import type { Exec } from '../../core/repo';
 
 /** Best-effort attachment-file cleanup. Called AFTER the DB row(s) are gone:
  *  if the unlink fails (missing file, EBUSY on Windows in dev, etc.) the
@@ -17,4 +18,33 @@ export async function unlinkAttachmentFiles(relPaths: string[]): Promise<void> {
     if (!abs) continue;
     await unlink(abs).catch(() => {});
   }
+}
+
+// --- Deferred cleanup (after the write transaction commits) ----------------
+// A handler runs inside withWrite's BEGIN/COMMIT. Unlinking a file there would
+// remove it even if the transaction later rolls back, leaving a live row
+// pointing at a missing file. Handlers queue the paths on the transaction's
+// Exec instead; withWrite flushes the queue after COMMIT and discards it on
+// ROLLBACK (lib/db/core/server.ts).
+
+const pending = new WeakMap<Exec, string[]>();
+
+/** Queue attachment files for best-effort removal once this transaction commits. */
+export function deferAttachmentCleanup(exec: Exec, relPaths: string[]): void {
+  if (!relPaths.length) return;
+  const queued = pending.get(exec);
+  if (queued) queued.push(...relPaths);
+  else pending.set(exec, [...relPaths]);
+}
+
+/** Run the unlinks queued for `exec` (after a successful COMMIT). */
+export async function flushAttachmentCleanup(exec: Exec): Promise<void> {
+  const relPaths = pending.get(exec);
+  pending.delete(exec);
+  if (relPaths?.length) await unlinkAttachmentFiles(relPaths);
+}
+
+/** Drop the unlinks queued for `exec` (after a ROLLBACK: the rows stay). */
+export function discardAttachmentCleanup(exec: Exec): void {
+  pending.delete(exec);
 }

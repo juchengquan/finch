@@ -47,3 +47,9 @@ test('contentDisposition keeps an ASCII fallback and RFC 5987 UTF-8 name', () =>
   expect(contentDisposition('line\r\nbreak".jpg', 'fallback.jpg')).toContain('filename="line__break_.jpg"');
   expect(contentDisposition('', 'attachment-x.jpg')).toContain('filename="attachment-x.jpg"');
 });
+
+test('contentDisposition can build an attachment header with the same ASCII/UTF-8 safety', () => {
+  const cd = contentDisposition('收据.csv', 'fallback.csv', 'attachment');
+  expect(cd).toBe(`attachment; filename="__.csv"; filename*=UTF-8''%E6%94%B6%E6%8D%AE.csv`);
+  expect(contentDisposition('line\r\nbreak".csv', 'fallback.csv', 'attachment')).toContain('filename="line__break_.csv"');
+});

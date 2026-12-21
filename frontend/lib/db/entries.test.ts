@@ -880,3 +880,31 @@ test('auditLedger checks balance drift by default (post-cutover)', async () => {
   const problems = await auditLedger(exec); // NO opts — should now detect drift
   expect(problems.find((p) => p.code === 'balance-drift')?.detail).toMatch(/chk/);
 });
+
+test('dedupHash formats each leg at its own currency precision', async () => {
+  const { dedupHash } = await import('./core/entries');
+  const h = (amount: number, currency: string) =>
+    dedupHash('2026-06-05', '09:00', 'x', [{ accountId: 'a', amount, currency }]);
+  // Three-decimal currencies keep the third decimal: 1.001 and 1.002 differ.
+  expect(h(-1.001, 'KWD')).not.toBe(h(-1.002, 'KWD'));
+  expect(h(-1.001, 'KWD')).toBe(h(-1.001, 'KWD'));
+  // Two-decimal currencies stay at cents.
+  expect(h(-1, 'USD')).toBe(h(-1.004, 'USD'));
+  // Zero-decimal currencies round to whole units.
+  expect(h(-100, 'JPY')).toBe(h(-100.4, 'JPY'));
+});
+
+test('a 3-decimal ledger does not treat 1.001 and 1.002 as duplicates', async () => {
+  const exec = await newDb();
+  await addLedger(exec, 'lk', 'KWD');
+  await addCategory(exec, 'cat-k', 'lk');
+  await addAccount(exec, 'a-kwd', 'KWD', 'lk');
+  const mk = (id: string, amount: number) => postEntry(exec, {
+    id, ledgerId: 'lk', date: '2026-06-05', time: '09:00', description: 'Dinar',
+    kind: 'expense', legs: [{ accountId: 'a-kwd', amount: -amount }],
+    autoBalanceCategoryId: 'cat-k', skipRules: true,
+  });
+  await mk('e-kw1', 1.001);
+  await mk('e-kw2', 1.002);
+  await expect(mk('e-kw3', 1.001)).rejects.toThrow('UNIQUE');
+});

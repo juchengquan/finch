@@ -140,3 +140,18 @@ test('applyPragmaBootstrap pins modern ALTER semantics on every engine build', a
     driver.close();
   }
 });
+
+test('execFor: looksMultiStatement ignores semicolons inside quoted identifiers', async () => {
+  const driver = await openDb(':memory:');
+  const exec = execFor(driver);
+  try {
+    // A semicolon inside "..." / `...` / [...] is part of the identifier, not a
+    // statement terminator: the query must be prepared (rows returned), not
+    // sent to db.exec() (which returns []).
+    expect(await exec('SELECT 1 AS "a; b"')).toEqual([{ 'a; b': 1 }]);
+    expect(await exec('SELECT 1 AS `a; b`')).toEqual([{ 'a; b': 1 }]);
+    expect(await exec('SELECT 1 AS [a; b]')).toEqual([{ 'a; b': 1 }]);
+  } finally {
+    driver.close();
+  }
+});

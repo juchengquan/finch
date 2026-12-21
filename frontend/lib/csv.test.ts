@@ -21,3 +21,18 @@ test('toCsv escapes commas, quotes and newlines; blanks null/undefined', () => {
   );
   expect(out).toBe('Name,Note,Extra,Missing\r\n"Doe, John","say ""hi""","line1\nline2",\r\n');
 });
+
+test('toCsv prefixes cells starting with =, +, - or @ with a quote so spreadsheets keep them as text', () => {
+  const out = toCsv(
+    [{ a: '=SUM(A1:A2)', b: '+1', c: '-1', d: '@cmd', e: 'plain', f: '=1,2' }],
+    [
+      { key: 'a', label: 'A' },
+      { key: 'b', label: 'B' },
+      { key: 'c', label: 'C' },
+      { key: 'd', label: 'D' },
+      { key: 'e', label: 'E' },
+      { key: 'f', label: 'F' },
+    ],
+  );
+  expect(out).toBe("A,B,C,D,E,F\r\n'=SUM(A1:A2),'+1,'-1,'@cmd,plain,\"'=1,2\"\r\n");
+});

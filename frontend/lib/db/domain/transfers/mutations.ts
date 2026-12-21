@@ -15,6 +15,8 @@ import { convertToBase } from '../../queries/rates';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
+import { getAttachmentRelPathsForTransaction } from '../attachments/queries';
+import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { TRANSFER_ERROR_CODES } from './errors';
 import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './types';
 
@@ -80,12 +82,17 @@ async function postHalf(
 }
 
 /** Delete both halves of the pair `id` belongs to (deleting either half must
- *  not leave an orphan). Not part of a pair: deletes just what `id` names. */
+ *  not leave an orphan). Not part of a pair: deletes just what `id` names.
+ *  Receipts cascade with the entries, so collect their files first and queue
+ *  them for removal after the transaction commits. */
 async function deletePair(exec: Exec, id: string): Promise<void> {
   const ids = await interledgerPair(exec, id);
+  const relPaths: string[] = [];
   for (const entryId of ids.length ? ids : [(await resolveEntryRef(exec, id))?.entryId ?? id]) {
+    relPaths.push(...(await getAttachmentRelPathsForTransaction(exec, entryId)));
     await deleteEntry(exec, entryId);
   }
+  deferAttachmentCleanup(exec, relPaths);
 }
 
 export const handlers = {

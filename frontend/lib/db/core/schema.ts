@@ -597,8 +597,14 @@ async function applyMigration(
   const fkOff = turnsForeignKeysOff(entry);
   if (fkOff) await exec('PRAGMA foreign_keys = OFF');
   // Breakage already in the file is not this step's doing and must not stop the
-  // file from opening; only new breakage fails the step.
-  const brokenBefore = fkOff ? (await exec('PRAGMA foreign_key_check')).length : 0;
+  // file from opening; only new breakage fails the step. Compare the violations
+  // themselves (table, rowid, parent, fkid), not just their count: a step that
+  // fixes one old violation and breaks another has the same count.
+  const fkKey = (r: Record<string, unknown>) =>
+    `${String(r.table)}|${String(r.rowid)}|${String(r.parent)}|${String(r.fkid)}`;
+  const brokenBefore = fkOff
+    ? new Set((await exec('PRAGMA foreign_key_check')).map(fkKey))
+    : new Set<string>();
   const sp = 'migrate_step';
   await exec(`SAVEPOINT ${sp}`);
   try {
@@ -606,8 +612,9 @@ async function applyMigration(
     else for (const sql of entry ?? []) await runMigrationStmt(exec, sql);
     if (fkOff) {
       const broken = await exec('PRAGMA foreign_key_check');
-      if (broken.length > brokenBefore) {
-        throw new Error(`Migration ${version} broke ${broken.length - brokenBefore} foreign key reference(s)`);
+      const added = broken.filter((r) => !brokenBefore.has(fkKey(r)));
+      if (added.length > 0) {
+        throw new Error(`Migration ${version} broke ${added.length} foreign key reference(s)`);
       }
     }
     // A file from before db_metadata has nowhere to record it yet; the stamp

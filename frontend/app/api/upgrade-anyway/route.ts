@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { upgradeAnyway } from '@/lib/db/core/server';
-import { errorResponse } from '@/lib/api-error';
+import { errorMessage, errorResponse } from '@/lib/api-error';
+import { isKnownRefusal } from '@/lib/db/core/refusal';
 
 // "Upgrade anyway" on a ledger finch is holding because an older version of
 // finch changed it and the check found new problems with an upgrade waiting
@@ -14,7 +15,8 @@ export async function POST() {
   try {
     return NextResponse.json(await upgradeAnyway());
   } catch (err) {
+    if (isKnownRefusal(err)) return errorResponse(err, 400);
     console.error('POST /api/upgrade-anyway failed', err);
-    return errorResponse(err instanceof Error ? err : new Error('Upgrade failed'), 400);
+    return errorMessage('Upgrade failed', 500);
   }
 }

@@ -9,7 +9,10 @@ export interface CsvColumn {
 
 function escapeField(value: unknown): string {
   if (value == null) return '';
-  const s = String(value);
+  let s = String(value);
+  // Guard against spreadsheet formula injection: a cell starting with =, +,
+  // - or @ is prefixed with a single quote so Excel/Sheets treat it as text.
+  if (/^[=+\-@]/.test(s)) s = `'${s}`;
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 }
 
