@@ -12,6 +12,7 @@ import {
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
 import { localToday } from '@/lib/local-today';
+import { markHydrated } from '@/components/use-hydrated';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 
 // The store starts from seed data so server and first-client render match.
@@ -43,6 +44,12 @@ function isLedgerUnavailable(code: string | undefined): code is string {
 const ACCOUNT_SETTINGS = '/settings/account';
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
+// If the first load hangs (api-client has no request timeout), the seeded
+// pages would sit on their skeleton forever. After this long they paint the
+// seed as if the load had failed; a late answer still replaces it when it
+// arrives.
+const HYDRATION_FALLBACK_MS = 8000;
+
 export function StoreHydration() {
   const t = useTranslations();
   const pathname = usePathname();
@@ -61,6 +68,20 @@ export function StoreHydration() {
   useEffect(() => {
     let cancelled = false;
     let inFlight = false;
+    let fallbackId: ReturnType<typeof setTimeout> | undefined;
+
+    // The seeded pages can leave their skeleton once the first load has
+    // settled: either success (state replaced the seed) or failure (the seed
+    // plus the notice is the best we have). Called from the load that actually
+    // settles, so a failed first call waits for its fallback read instead of
+    // letting the seed flash and then get replaced.
+    const settleHydration = () => {
+      if (fallbackId !== undefined) {
+        clearTimeout(fallbackId);
+        fallbackId = undefined;
+      }
+      markHydrated();
+    };
 
     let noticeAsked = false;
     const loaded = (state: Parameters<typeof applyServerState>[0]) => {
@@ -92,43 +113,57 @@ export function StoreHydration() {
       return true;
     };
 
-    const sync = (force = false) => {
+    const sync = async (force = false) => {
       if (inFlight && !force) return;
       inFlight = true;
-      void fetchState()
-        .then(loaded)
-        .catch((err) => {
-          if (!noticed(err)) console.error('Could not load state from server', err);
-        })
-        .finally(() => {
-          inFlight = false;
-        });
+      try {
+        const state = await fetchState();
+        loaded(state);
+      } catch (err) {
+        if (!noticed(err)) console.error('Could not load state from server', err);
+      } finally {
+        inFlight = false;
+        if (!cancelled) settleHydration();
+      }
     };
+
+    fallbackId = setTimeout(() => {
+      fallbackId = undefined;
+      if (!cancelled) markHydrated();
+    }, HYDRATION_FALLBACK_MS);
 
     // First load: materialize any due scheduled occurrences (idempotent), which
     // returns the full projected state. Fall back to a plain read on failure.
     // Ambient: the app does this on every load, so it isn't the user's change
     // for the overwrite warning (design §7.2).
     inFlight = true;
-    void mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' })
-      .then(loaded)
-      .catch((err) => {
+    void (async () => {
+      let failed = false;
+      try {
+        const state = await mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        loaded(state);
+      } catch (err) {
+        failed = true;
         if (!noticed(err)) console.error('Could not generate scheduled items', err);
-        if (!cancelled) sync();
-      })
-      .finally(() => {
+      } finally {
         inFlight = false;
-      });
+      }
+      if (cancelled) return;
+      // On failure, wait for the fallback read to settle (sync settles
+      // hydration in its own finally).
+      if (failed) await sync(true);
+      else settleHydration();
+    })();
 
     syncRef.current = (force = false) => {
       noticeAsked = false;
-      sync(force);
+      void sync(force);
     };
 
     const onVisible = () => {
-      if (document.visibilityState === 'visible') sync();
+      if (document.visibilityState === 'visible') void sync();
     };
-    const onFocus = () => sync();
+    const onFocus = () => void sync();
 
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state (it never took the change) and
@@ -147,7 +182,7 @@ export function StoreHydration() {
             ? error.message
             : undefined;
       toast.error(tr('error.syncFailed'), { description: reason });
-      if (!cancelled) sync(true);
+      if (!cancelled) void sync(true);
     };
 
     document.addEventListener('visibilitychange', onVisible);
@@ -156,6 +191,7 @@ export function StoreHydration() {
 
     return () => {
       cancelled = true;
+      if (fallbackId !== undefined) clearTimeout(fallbackId);
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);

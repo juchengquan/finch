@@ -7,6 +7,7 @@ import { Money, BarChart, AreaChart, CalendarHeatmap, Sankey } from '@/component
 import { MobilePage } from '@/components/mobile-page';
 import { PageHeader } from '@/components/ui/page-header';
 import { PillGroup } from '@/components/ui/pill-group';
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
 import {
@@ -24,6 +25,7 @@ import { WhatIfCard } from '@/components/what-if-card';
 import { NetWorthExplainedCard } from '@/components/net-worth-explained-card';
 import { NetWorthByTypeCard } from '@/components/net-worth-by-type-card';
 import { useLedger } from '@/components/ledger-provider';
+import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 import { useMoney } from '@/components/use-money';
 import { useBackup } from '@/components/sqlite-backup-provider';
@@ -84,6 +86,7 @@ export default function InsightsPage() {
   const scheduled = useFinanceStore((s) => s.scheduled);
   const storeCategories = useFinanceStore((s) => s.categories);
   const today = useToday();
+  const hydrated = useHydrated();
 
   // The ledger's own expense categories. They used to come from the demo seed,
   // so categories the user created were missing from Insights entirely; the seed
@@ -191,27 +194,33 @@ export default function InsightsPage() {
   // complete months; the card runs the cut hypotheticals client-side.
   const whatIf = month ? whatIfBaseline(transactions, activeId, month) : null;
 
+  if (!hydrated) {
+    return (
+      <MobilePage header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}
     >
-      <div className="px-5 pb-[22px]">
-        <PageHeader
-          label={momPct == null ? t('headers.yourSpending') : momPct <= 0 ? t('headers.lessThanLast') : t('headers.moreThanLast')}
-          value={
-            <span className="font-sans text-[60px] leading-none -tracking-[2px]">
-              {momPct == null ? fmt(curSpend) : `${momPct <= 0 ? '↓' : '↑'} ${Math.abs(momPct)}%`}
-            </span>
-          }
-          sublabel={
-            <span className="text-secondary-foreground font-sans text-base italic">
-              {momPct == null ? t('headers.thisMonth') : t('headers.thanLastMonth')}
-            </span>
-          }
-        />
-      </div>
+      <PageHeader
+        label={momPct == null ? t('headers.yourSpending') : momPct <= 0 ? t('headers.lessThanLast') : t('headers.moreThanLast')}
+        value={
+          <span className="font-sans text-[60px] leading-none -tracking-[2px]">
+            {momPct == null ? fmt(curSpend) : `${momPct <= 0 ? '↓' : '↑'} ${Math.abs(momPct)}%`}
+          </span>
+        }
+        sublabel={
+          <span className="text-secondary-foreground font-sans text-base italic">
+            {momPct == null ? t('headers.thisMonth') : t('headers.thanLastMonth')}
+          </span>
+        }
+      />
 
-      <div className="px-5 pb-[120px]">
+      <div className="px-5 pb-[140px]">
         {/* Trends / Breakdown view toggle (Insights + the former Reports page). */}
         <PillGroup
           aria-label={t('viewToggleAria')}
@@ -285,23 +294,28 @@ export default function InsightsPage() {
         <>
         <WeeklyDigestCard digest={digest} />
         <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
-          <div className="mb-3 flex items-center justify-between gap-2">
+          {/* Phones: the four metrics sit in a deliberate 2×2 grid across the
+              card with the range toggle beneath; from `sm` up the grid opens to
+              one row with the toggle beside it. Keeps every label readable and
+              the 3M/6M/1Y control inside the card at any width. */}
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <PillGroup
               items={METRIC_IDS.map((m) => ({ id: m, label: t(`metrics.${m}`) }))}
               value={metric}
               onChange={setMetric}
               semantics="buttons"
+              columns={2}
               className="gap-1 p-1"
-              itemClassName="h-7 px-3 text-xs font-medium"
+              itemClassName="h-7 px-2 text-xs font-medium"
             />
-            <div className="flex gap-1">
+            <div className="flex shrink-0 gap-1 self-end sm:self-auto sm:pt-1">
               {RANGES.map((r) => (
                 <button
                   key={r.id}
                   type="button"
                   onClick={() => setRange(r.id)}
                   className={cn(
-                    'rounded-full px-2 py-1 font-mono text-[10px] tracking-wide transition-colors',
+                    'rounded-full px-2 py-1 font-mono text-[10px] tracking-wide whitespace-nowrap transition-colors',
                     range === r.id ? 'bg-foreground text-background' : 'text-muted-foreground',
                   )}
                 >

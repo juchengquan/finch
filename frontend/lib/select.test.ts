@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -1374,4 +1374,53 @@ test('selectTransactions query without a names map stays merchant-only (back-com
   ];
   const out = selectTransactions(txns, { ledgerId: 'personal', query: 'gro' });
   expect(out.map((t) => t.id)).toEqual(['byMerchant']);
+});
+
+test('rowKindWord names transfers and adjustments, and nothing else', () => {
+  expect(rowKindWord('transfer')).toBe('transfer');
+  expect(rowKindWord('interledger')).toBe('transfer');
+  expect(rowKindWord('adjustment')).toBe('adjustment');
+  // These have a merchant/category that identifies them.
+  expect(rowKindWord('expense')).toBeNull();
+  expect(rowKindWord('income')).toBeNull();
+  expect(rowKindWord('refund')).toBeNull();
+  expect(rowKindWord(undefined)).toBeNull();
+});
+
+test('whenLabel prints the date, and the minute of the time when set', () => {
+  expect(whenLabel('2026-12-08')).toBe('2026/12/08');
+  expect(whenLabel('2026-12-08', '14:32')).toBe('2026/12/08 · 14:32');
+  expect(whenLabel('2026-12-08', '14:32:07')).toBe('2026/12/08 · 14:32');
+});
+
+test('rowCategoryLabel: kind word for transfers/adjustments, category otherwise', () => {
+  const words = { transfer: 'Transfer', adjustment: 'Adjustment' };
+  // Transfer without a category says Transfer, not Uncategorized — including a
+  // legacy row that only carries a transferGroupId.
+  expect(rowCategoryLabel({ kind: 'transfer', amount: -80, category: null }, 'Uncategorized', words)).toBe('Transfer');
+  expect(rowCategoryLabel({ kind: 'interledger', amount: 80, category: null }, 'Uncategorized', words)).toBe('Transfer');
+  expect(rowCategoryLabel({ transferGroupId: 'tg1', amount: -80, category: null }, 'Uncategorized', words)).toBe('Transfer');
+  // Adjustment without a category says Adjustment.
+  expect(rowCategoryLabel({ kind: 'adjustment', amount: 3, category: null }, 'Uncategorized', words)).toBe('Adjustment');
+  // An expense (or income/refund) without a category keeps the lookup's fallback.
+  expect(rowCategoryLabel({ kind: 'expense', amount: -10, category: null }, 'Uncategorized', words)).toBe('Uncategorized');
+  // A real category always wins, even on a transfer (cross-currency legs can have one).
+  expect(rowCategoryLabel({ kind: 'transfer', amount: -10, category: 'fees' }, 'Fees', words)).toBe('Fees');
+  expect(rowCategoryLabel({ kind: 'expense', amount: -10, category: 'food' }, 'Groceries', words)).toBe('Groceries');
+});
+
+test('timeLabel shows only HH:MM from a stored time, empty when unset', () => {
+  expect(timeLabel('14:32')).toBe('14:32');
+  expect(timeLabel('14:32:07')).toBe('14:32');
+  expect(timeLabel(undefined)).toBe('');
+  expect(timeLabel(null)).toBe('');
+  expect(timeLabel('')).toBe('');
+});
+
+test('dayHeading adds the year only for days outside the current year', () => {
+  expect(dayHeading('2026-12-08', '2026-12-21')).toBe('Tue, Dec 8');
+  expect(dayHeading('2025-06-01', '2026-12-21')).toBe('Sun, Jun 1, 2025');
+  // No "today" (server render / unknown clock): show the year rather than guess.
+  expect(dayHeading('2026-12-08')).toBe('Tue, Dec 8, 2026');
+  expect(dayHeading('2026-12-08', null)).toBe('Tue, Dec 8, 2026');
 });

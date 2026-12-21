@@ -25,6 +25,8 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { EmptyState } from '@/components/empty-state';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
 import { MOCK, CURRENCIES } from '@/lib/data';
 import { ACCOUNT_DEFAULT_HEX, ACCOUNT_SWATCH_FALLBACK_HEX } from '@/lib/colors';
@@ -224,6 +226,7 @@ export default function AccountsPage() {
   const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const [archivedAccounts, setArchivedAccounts] = useState<AccountRow[]>([]);
+  const hydrated = useHydrated();
 
   useEffect(() => {
     if (!showArchived) return;
@@ -441,6 +444,17 @@ export default function AccountsPage() {
       </DialogContent>
     </Dialog>
   );
+
+  // Wait for the first server load before painting: the mock/seed accounts
+  // below are only a fallback, never what the ledger actually holds.
+  if (!hydrated) {
+    return (
+      <MobilePage>
+        <ScreenHeader title={t('title')} trailing={trailing} />
+        <PageSkeleton rows={5} />
+      </MobilePage>
+    );
+  }
 
   if (ledgerAccounts.length === 0) {
     return (

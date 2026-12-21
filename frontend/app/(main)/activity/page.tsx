@@ -4,8 +4,9 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
-import { Money } from '@/components/primitives';
-import { Bookmark, Check, Doc, Filter, Search, X } from '@/components/icons';
+import { Amount } from '@/components/ui/amount';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { Bookmark, Check, Clock, Doc, Filter, Search, X } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { PillGroup } from '@/components/ui/pill-group';
@@ -25,20 +26,15 @@ import { useRowLinkLabel } from '@/components/use-row-link';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { EmptyState } from '@/components/empty-state';
-import { merchantStats, anomalyScore, txMatchesQuery } from '@/lib/select';
+import { useHydrated } from '@/components/use-hydrated';
+import { useToday } from '@/components/use-today';
+import { amountKindClass, amountKindFor } from '@/lib/amount';
+import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
 
 type Filter = (typeof FILTER_IDS)[number];
-
-function dayLabel(date: string) {
-  return new Date(`${date}T00:00`).toLocaleDateString('en-US', {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-  });
-}
 
 export default function ActivityPage() {
   const { catById, acctById } = useLookups();
@@ -212,6 +208,25 @@ export default function ActivityPage() {
     else groups.push({ date: t.date, items: [t] });
   }
 
+  const hydrated = useHydrated();
+  const today = useToday();
+
+  // What the row calls its category slot. A transfer or an adjustment has no
+  // category by nature, and "Uncategorized" there was simply wrong (native
+  // falls through to the kind's own word too). The pure rule is tested in
+  // lib/select.test.ts; only the words come from the catalog here.
+  const kindWords = { transfer: t('row.kind.transfer'), adjustment: t('row.kind.adjustment') };
+  const categoryLabel = (tx: (typeof shown)[number]) =>
+    rowCategoryLabel(tx, catById(tx.category).name, kindWords);
+
+  if (!hydrated) {
+    return (
+      <MobilePage header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}
@@ -227,15 +242,14 @@ export default function ActivityPage() {
           />
         </div>
 
-        <div className="mb-4 flex items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-1.5">
           <PillGroup
             items={FILTER_IDS.map((f) => ({ id: f, label: t(`filters.${f}`) }))}
             value={filter}
             onChange={setFilter}
             semantics="buttons"
-            stretch
-            className="flex flex-1 gap-1 p-1"
-            itemClassName="h-7 text-xs font-medium"
+            className="gap-1 p-1"
+            itemClassName="h-7 px-2 text-xs font-medium"
           />
           <button
             type="button"
@@ -243,21 +257,25 @@ export default function ActivityPage() {
             aria-label={t('toggleFilters')}
             aria-expanded={filtersOpen}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
-              activeRangeCount > 0 ? 'border-primary text-primary' : 'text-muted-foreground',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
+              activeRangeCount > 0
+                ? 'border-primary text-primary px-2.5'
+                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
             )}
           >
-            <Filter size={13} />
-            {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
+            <Filter size={13} className="shrink-0" />
+            <span className={activeRangeCount > 0 ? 'inline' : 'max-[379px]:hidden'}>
+              {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
+            </span>
           </button>
           {hasActiveFilters && !selectMode && (
             <button
               type="button"
               onClick={() => setSaveOpen(true)}
               aria-label={t('saveSearchAria')}
-              className="border-border text-muted-foreground hover:text-foreground flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium"
+              className="border-border text-muted-foreground hover:text-foreground flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium"
             >
-              <Bookmark size={13} />
+              <Bookmark size={13} className="shrink-0" />
               {t('saveSearch')}
             </button>
           )}
@@ -267,12 +285,16 @@ export default function ActivityPage() {
             aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
             aria-pressed={selectMode}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
-              selectMode ? 'border-primary text-primary' : 'text-muted-foreground',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
+              selectMode
+                ? 'border-primary text-primary px-2.5'
+                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
             )}
           >
-            {selectMode ? <X size={13} /> : <Check size={13} />}
-            {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
+            {selectMode ? <X size={13} className="shrink-0" /> : <Check size={13} className="shrink-0" />}
+            <span className={selectMode ? 'inline' : 'max-[379px]:hidden'}>
+              {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
+            </span>
           </button>
           <button
             type="button"
@@ -280,12 +302,17 @@ export default function ActivityPage() {
             aria-label={t('reviewToggleAria')}
             aria-pressed={reviewOnly}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium',
               reviewOnly ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
-            <Doc size={13} />
-            {t('reviewToggle')}{unreviewedCount > 0 ? ` · ${unreviewedCount}` : ''}
+            <Doc size={13} className="shrink-0" />
+            {/* Phones: icon + count, so the row keeps Filters/Select's labels
+                even at 360px; the word joins the count from sm up. */}
+            <span className="hidden sm:inline">
+              {t('reviewToggleShort')}{unreviewedCount > 0 ? ' · ' : ''}
+            </span>
+            {unreviewedCount > 0 && <span>{unreviewedCount}</span>}
           </button>
         </div>
 
@@ -428,7 +455,7 @@ export default function ActivityPage() {
           {groups.map((group) => (
             <div key={group.date} className="mb-4">
               <div className="text-muted-foreground mb-1 px-1 font-mono text-[10px] tracking-wider uppercase">
-                {dayLabel(group.date)}
+                {dayHeading(group.date, today)}
               </div>
               <div className="bg-card border-border overflow-hidden rounded-xl border">
                 {group.items.map((tx, i) => {
@@ -436,6 +463,19 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
+                  const tone = amountKindFor(kindOf(tx), tx.amount);
+                  // The section header already names the day, so the row's
+                  // second line starts at the time (when set) and gives the rest
+                  // of the width to category, note and account. It wraps to two
+                  // lines instead of truncating the note away on a phone.
+                  const meta = [
+                    timeLabel(tx.time),
+                    categoryLabel(tx),
+                    tx.note?.trim(),
+                    acctById(tx.account).name,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                     <button
                       key={tx.id}
@@ -443,7 +483,7 @@ export default function ActivityPage() {
                       onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
                       aria-pressed={selectMode ? selected : undefined}
                       className={cn(
-                        'flex w-full items-center gap-3 p-3.5 text-left',
+                        'flex w-full items-start gap-3 p-3.5 text-left',
                         i && 'border-border border-t',
                         selectMode && selected && 'bg-primary/5',
                       )}
@@ -471,25 +511,40 @@ export default function ActivityPage() {
                             />
                           )}
                           <span className="truncate text-sm font-medium">{tx.merchant}</span>
+                          {tx.pending && (
+                            <Clock
+                              size={11}
+                              className="text-warning shrink-0"
+                              aria-label={t('row.pending')}
+                            />
+                          )}
                           {tx.kind === 'refund' && <RefundBadge />}
                           {(() => {
                             const a = anomalyScore(tx, stats);
                             return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
                           })()}
                         </div>
-                        <div className="text-muted-foreground mt-0.5 truncate text-[11px]">
-                          {cat.name} · {acctById(tx.account).name}
-                          {tx.pending && <span className="text-warning"> · {t('row.pending')}</span>}
+                        <div className="text-muted-foreground mt-0.5 line-clamp-2 text-[11px] break-words">
+                          {meta}
                         </div>
                         {linkLabel && (
                           <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>
                         )}
                       </div>
-                      <Money
-                        value={tx.amount}
-                        signed={inc}
-                        className={cn('text-sm font-medium', inc ? 'text-success' : 'text-foreground')}
-                      />
+                      <div className="flex shrink-0 items-center gap-2 self-start">
+                        <Amount
+                          value={tx.amount}
+                          kind={tone}
+                          signed={inc}
+                          className="text-sm font-medium"
+                        />
+                        {/* Kind stripe, native-style: the amount's own colour as a
+                            marker, so a transfer leg reads blue in both directions. */}
+                        <span
+                          aria-hidden
+                          className={cn('h-8 w-[3px] rounded-full bg-current', amountKindClass(tone))}
+                        />
+                      </div>
                     </button>
                   );
                 })}
@@ -518,6 +573,7 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
+                  const tone = amountKindFor(kindOf(tx), tx.amount);
                   return (
                     <tr
                       key={tx.id}
@@ -529,7 +585,7 @@ export default function ActivityPage() {
                       )}
                     >
                       <td className="text-muted-foreground px-4 py-2.5 font-mono text-xs whitespace-nowrap">
-                        {tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''}
+                        {whenLabel(tx.date, tx.time)}
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
@@ -557,7 +613,7 @@ export default function ActivityPage() {
                           })()}
                         </div>
                       </td>
-                      <td className="text-muted-foreground px-4 py-2.5">{cat.name}</td>
+                      <td className="text-muted-foreground px-4 py-2.5">{categoryLabel(tx)}</td>
                       <td className="text-muted-foreground px-4 py-2.5">{acctById(tx.account).name}</td>
                       <td className="px-4 py-2.5 text-xs">
                         {tx.pending ? (
@@ -566,8 +622,8 @@ export default function ActivityPage() {
                           <span className="text-muted-foreground">{t('table.posted')}</span>
                         )}
                       </td>
-                      <td className={cn('px-4 py-2.5 text-right font-mono', inc ? 'text-success' : 'text-foreground')}>
-                        <Money value={tx.amount} signed={inc} />
+                      <td className="px-4 py-2.5 text-right">
+                        <Amount value={tx.amount} kind={tone} signed={inc} />
                       </td>
                     </tr>
                   );

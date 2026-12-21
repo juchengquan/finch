@@ -8,6 +8,7 @@ import { Dots, Edit, Plus, Tags, Target, X, ChevU, ChevD, Swap, Check } from '@/
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { PillGroup } from '@/components/ui/pill-group';
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { SearchButton } from '@/components/command-palette';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { EmptyState } from '@/components/empty-state';
@@ -36,6 +37,7 @@ import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/queries';
 import { budgetProgress } from '@/lib/select';
 import { ledgerBudgetList, moveAmongVisible } from '@/lib/order';
 import { cn } from '@/lib/utils';
+import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 
 function BudgetCard({
@@ -180,6 +182,7 @@ export default function BudgetsPage() {
   // latest transaction date stands in, so both renders agree. It used to be the
   // stand-in for good: a future-dated rent payment moved the page to next month.
   const today = useToday() ?? (ledgerTxns.reduce((m, t) => (t.date > m ? t.date : m), '') || '2026-05-30');
+  const hydrated = useHydrated();
 
   const ledgerGroups = budgetGroups.filter((g) => g.ledgerId === activeId);
   const storedOrder = budgetOrderByLedger[activeId];
@@ -274,6 +277,14 @@ export default function BudgetsPage() {
   );
 
   const tabLabel = t(`tabs.${tab}`);
+
+  if (!hydrated) {
+    return (
+      <MobilePage header={<ScreenHeader title={t('title')} trailing={trailing} />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
 
   const renderGroup = (key: string, name: string, items: BudgetRow[], groupId: string | null) => (
     <div key={key} className="mb-5">
@@ -375,6 +386,8 @@ export default function BudgetsPage() {
       <div className="px-5 pb-[120px]">
         {typed.length === 0 && ledgerGroups.length === 0 ? (
           <EmptyState
+            variant="page"
+            className="px-0"
             icon="target"
             title={t.rich('empty.title', {
               type: tabLabel,

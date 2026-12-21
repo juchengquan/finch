@@ -5,6 +5,20 @@ import type { ReactNode } from 'react';
 import { PILL_RADIUS } from '@/lib/shape';
 import { cn } from '@/lib/utils';
 
+const GRID_COLS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+};
+
+const GRID_COLS_SM: Record<number, string> = {
+  1: 'sm:grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-3',
+  4: 'sm:grid-cols-4',
+};
+
 export interface PillGroupItem<T extends string | number> {
   id: T;
   label: ReactNode;
@@ -26,6 +40,13 @@ export interface PillGroupProps<T extends string | number> {
   semantics?: 'tabs' | 'buttons';
   /** Stretch the items to share the track's width. */
   stretch?: boolean;
+  /**
+   * Lay the items out as an equal-width grid instead of a single row: this
+   * many columns on phones, and one row of all items from `sm` up. Use where a
+   * long picker's labels cannot fit one phone-width row (the Insights metric
+   * control); leave it unset for ordinary segmented controls.
+   */
+  columns?: 1 | 2 | 3 | 4;
   /** Track overrides (padding, gap, width). */
   className?: string;
   /** Item overrides (height, padding, text size). */
@@ -37,6 +58,11 @@ export interface PillGroupProps<T extends string | number> {
  * replaces the hand-built copies (activity filter, insights view/metric,
  * budgets and budget form type, settings tabs, add/edit sheet toggles,
  * account forecast horizon, reconcile direction).
+ *
+ * Overflow-safe by construction: the track never grows past its container,
+ * labels never wrap inside a pill, and a group too wide for the screen scrolls
+ * (or becomes an equal-width `columns` grid) instead of pushing its neighbours
+ * off the edge.
  */
 export function PillGroup<T extends string | number>({
   items,
@@ -44,6 +70,7 @@ export function PillGroup<T extends string | number>({
   onChange,
   semantics = 'tabs',
   stretch = false,
+  columns,
   className,
   itemClassName,
   'aria-label': ariaLabel,
@@ -52,15 +79,26 @@ export function PillGroup<T extends string | number>({
   const itemClasses = (active: boolean) =>
     cn(
       PILL_RADIUS,
-      'transition-colors',
-      stretch && 'flex-1',
+      'inline-flex items-center justify-center whitespace-nowrap transition-colors',
+      columns != null ? 'min-w-0' : stretch ? 'min-w-0 flex-1' : 'shrink-0',
       active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       itemClassName,
     );
 
   return (
     <div
-      className={cn('bg-secondary inline-flex', PILL_RADIUS, className)}
+      className={cn(
+        'bg-secondary max-w-full min-w-0',
+        columns != null
+          ? cn(
+              'grid flex-1 sm:flex-none',
+              GRID_COLS[columns],
+              GRID_COLS_SM[Math.min(Math.max(items.length, 1), 4)],
+            )
+          : 'inline-flex overflow-x-auto [scrollbar-width:none]',
+        PILL_RADIUS,
+        className,
+      )}
       role={semantics === 'tabs' && !hasLinks ? 'tablist' : undefined}
       aria-label={ariaLabel}
     >
