@@ -1,5 +1,5 @@
 // The body of a POST /api/mutate request. Its own module so a test can read it
-// directly: test files mock '@/lib/api-client' for the whole run.
+// directly while stubbing fetch at the network boundary.
 
 /** Who asked (design §7.2): the user by default. `ambient` is for what the app
  *  runs on its own, and the server takes it only for those actions
