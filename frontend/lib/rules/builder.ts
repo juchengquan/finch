@@ -1,0 +1,327 @@
+// Pure helpers behind the rule builder: editing the recursive condition tree
+// by path, and the draft <-> rule conversions. No React, no I/O, so the
+// round-trip behaviour (open a rule, save it untouched) is unit-testable.
+//
+// The tree is edited in place as a `Condition` (the same shape the engine
+// evaluates) rather than a lossy flat form: anything the editor does not
+// understand is still carried through a save unchanged.
+
+import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
+
+export type ConditionPath = readonly number[];
+
+/** A combinator node: all / any / not. */
+export type GroupCondition =
+  | { all: Condition[] }
+  | { any: Condition[] }
+  | { not: Condition };
+
+export type GroupKind = 'all' | 'any' | 'not';
+
+export const KIND_VALUES: TxKind[] = ['expense', 'income', 'transfer', 'refund', 'adjustment'];
+
+export const FIELD_VALUES: Leaf['field'][] = [
+  'merchant',
+  'amount',
+  'account_id',
+  'category_id',
+  'counterparty_id',
+  'currency',
+  'date_dow',
+  'date_dom',
+  'kind',
+  'tag_id',
+  'note',
+];
+
+export const ACTION_VALUES: Action['type'][] = [
+  'set_category',
+  'add_tag',
+  'remove_tag',
+  'set_counterparty',
+  'set_merchant',
+  'set_note',
+  'set_kind',
+  'mark_reviewed',
+  'split',
+];
+
+// ---------------------------------------------------------------------------
+// Tree shape
+// ---------------------------------------------------------------------------
+
+export function isGroup(c: Condition): c is GroupCondition {
+  return 'all' in c || 'any' in c || 'not' in c;
+}
+
+export function groupKind(c: Condition): GroupKind | null {
+  if ('all' in c) return 'all';
+  if ('any' in c) return 'any';
+  if ('not' in c) return 'not';
+  return null;
+}
+
+/** A group's children in order; `not` has exactly one. A leaf has none. */
+export function childrenOf(c: Condition): Condition[] {
+  if ('all' in c) return c.all;
+  if ('any' in c) return c.any;
+  if ('not' in c) return [c.not];
+  return [];
+}
+
+/** Rebuild a group with new children, keeping its kind. */
+export function withChildren(c: GroupCondition, children: Condition[]): GroupCondition {
+  if ('all' in c) return { all: children };
+  if ('any' in c) return { any: children };
+  // `not` wraps exactly one condition; an emptied one is represented as
+  // NOT(always) = never, so the editor never has to hold an invalid shape.
+  return { not: children[0] ?? { all: [] } };
+}
+
+/** Switch a group's kind, keeping its children (`not` wraps them in one group
+ *  when there are several). */
+export function convertGroup(c: GroupCondition, kind: GroupKind): GroupCondition {
+  const children = childrenOf(c);
+  if (kind === 'not') return { not: children.length === 1 ? children[0] : { all: children } };
+  if ('not' in c) return kind === 'all' ? { all: children } : { any: children };
+  return kind === 'all' ? { all: children } : { any: children };
+}
+
+/** The node at `path`, or undefined if the path does not exist. */
+export function getAt(root: Condition, path: ConditionPath): Condition | undefined {
+  let node: Condition = root;
+  for (const i of path) {
+    const children = childrenOf(node);
+    if (!Number.isInteger(i) || i < 0 || i >= children.length) return undefined;
+    node = children[i];
+  }
+  return node;
+}
+
+/** Replace the node at `path` (the root for an empty path) with `fn`'s result. */
+export function updateAt(
+  root: Condition,
+  path: ConditionPath,
+  fn: (node: Condition) => Condition,
+): Condition {
+  if (path.length === 0) return fn(root);
+  const [index, ...rest] = path;
+  const children = childrenOf(root);
+  if (!isGroup(root) || index < 0 || index >= children.length) return root;
+  const next = updateAt(children[index], rest, fn);
+  return withChildren(root, children.map((child, i) => (i === index ? next : child)));
+}
+
+export function replaceAt(root: Condition, path: ConditionPath, next: Condition): Condition {
+  return updateAt(root, path, () => next);
+}
+
+/** Append a child to the group at `path` (a leaf there becomes an ALL of both). */
+export function addChild(root: Condition, path: ConditionPath, child: Condition): Condition {
+  return updateAt(root, path, (node) =>
+    isGroup(node) ? withChildren(node, [...childrenOf(node), child]) : { all: [node, child] },
+  );
+}
+
+/** Wrap the node at `path` in a new group of `kind`. */
+export function wrapInGroup(root: Condition, path: ConditionPath, kind: GroupKind): Condition {
+  return updateAt(root, path, (node) => {
+    if (kind === 'not') return { not: node };
+    return kind === 'all' ? { all: [node] } : { any: [node] };
+  });
+}
+
+/**
+ * Remove the node at `path`. Removing the only child of a NOT removes the NOT
+ * itself (a NOT always wraps exactly one condition); removing the root is a
+ * no-op. An emptied ALL/ANY is kept as an empty group.
+ */
+export function removeAt(root: Condition, path: ConditionPath): Condition {
+  if (path.length === 0) return root;
+  const parentPath = path.slice(0, -1);
+  const index = path[path.length - 1];
+  const parent = getAt(root, parentPath);
+  if (!parent || !isGroup(parent)) return root;
+  if (groupKind(parent) === 'not') {
+    // The NOT's single child: drop the wrapper, not just the child.
+    return parentPath.length === 0 ? { all: [] } : removeAt(root, parentPath);
+  }
+  return updateAt(root, parentPath, (node) =>
+    isGroup(node) ? withChildren(node, childrenOf(node).filter((_, i) => i !== index)) : node,
+  );
+}
+
+/** Every leaf in the tree, in order. */
+export function leavesOf(c: Condition): Leaf[] {
+  if (!isGroup(c)) return [c];
+  return childrenOf(c).flatMap(leavesOf);
+}
+
+export function countLeaves(c: Condition): number {
+  return leavesOf(c).length;
+}
+
+/** Empty ALL/ANY groups evaluate as always/never; the builder flags them so
+ *  the user is not surprised by a group that matches everything. */
+export function hasEmptyGroup(c: Condition): boolean {
+  if (!isGroup(c)) return false;
+  if (groupKind(c) !== 'not' && childrenOf(c).length === 0) return true;
+  return childrenOf(c).some(hasEmptyGroup);
+}
+
+// ---------------------------------------------------------------------------
+// Defaults
+// ---------------------------------------------------------------------------
+
+export function defaultLeaf(field: Leaf['field']): Leaf {
+  switch (field) {
+    case 'merchant': return { field, op: 'contains', value: '' };
+    case 'amount': return { field, op: 'lt', value: 10 };
+    case 'account_id': return { field, op: 'is', value: '' };
+    case 'category_id': return { field, op: 'is', value: '' };
+    case 'counterparty_id': return { field, op: 'is', value: '' };
+    case 'currency': return { field, op: 'is', value: 'USD' };
+    case 'date_dow': return { field, op: 'in', value: [] };
+    case 'date_dom': return { field, op: 'eq', value: 1 };
+    case 'kind': return { field, op: 'is', value: 'expense' };
+    case 'tag_id': return { field, op: 'has', value: '' };
+    case 'note': return { field, op: 'contains', value: '' };
+  }
+}
+
+/** A new group, seeded with one leaf so it is usable immediately. */
+export function defaultGroup(kind: GroupKind): GroupCondition {
+  const leaf = defaultLeaf('merchant');
+  if (kind === 'not') return { not: leaf };
+  return kind === 'all' ? { all: [leaf] } : { any: [leaf] };
+}
+
+export function defaultAction(type: Action['type']): Action {
+  switch (type) {
+    case 'set_category': return { type, categoryId: null };
+    case 'add_tag': return { type, tagId: '' };
+    case 'remove_tag': return { type, tagId: '' };
+    case 'set_counterparty': return { type, counterpartyId: null };
+    case 'set_merchant': return { type, merchant: '' };
+    case 'set_note': return { type, note: '' };
+    case 'set_kind': return { type, kind: 'expense' };
+    case 'mark_reviewed': return { type };
+    case 'split':
+      return {
+        type,
+        splits: [
+          { fraction: 0.5, categoryId: null },
+          { fraction: 0.5, categoryId: null },
+        ],
+      };
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Split action
+// ---------------------------------------------------------------------------
+
+/** A split's share as a percentage with at most one decimal. */
+export function splitPercent(s: SplitTemplate): number {
+  return Math.round(s.fraction * 1000) / 10;
+}
+
+/** The total of a split action's shares, as a percentage (100 = whole). */
+export function splitTotalPercent(splits: SplitTemplate[]): number {
+  return Math.round(splits.reduce((sum, s) => sum + s.fraction, 0) * 1000) / 10;
+}
+
+/** Shares are exact to within a rounding hair of the whole. */
+export function isSplitBalanced(splits: SplitTemplate[]): boolean {
+  return Math.abs(splits.reduce((sum, s) => sum + s.fraction, 0) - 1) < 1e-6;
+}
+
+/** The share a newly added row should get: whatever is left of the whole. */
+export function nextSplitFraction(splits: SplitTemplate[]): number {
+  const used = splits.reduce((sum, s) => sum + s.fraction, 0);
+  const rest = Math.round((1 - used) * 10000) / 10000;
+  return rest > 0 ? rest : 0;
+}
+
+/** Percent typed in the editor -> stored fraction, clamped to 0..100. */
+export function fractionFromPercent(percent: number): number {
+  const p = Number.isFinite(percent) ? Math.min(100, Math.max(0, percent)) : 0;
+  return Math.round(p * 100) / 10000;
+}
+
+// ---------------------------------------------------------------------------
+// Draft <-> rule
+// ---------------------------------------------------------------------------
+
+/** The editable state of the sheet. `condition` keeps the stored tree shape
+ *  exactly, so opening and saving a rule without edits round-trips it. */
+export interface RuleDraft {
+  name: string;
+  priority: number;
+  isActive: boolean;
+  runOnEdit: boolean;
+  condition: Condition;
+  actions: Action[];
+}
+
+/** Optional seed for a fresh-rule draft (the "always categorize X as Y?"
+ *  prompt). Ignored when an existing rule is loaded. */
+export interface RulePrefill {
+  name?: string;
+  leaves?: Leaf[];
+  actions?: Action[];
+}
+
+export function draftFromRule(rule: Rule | null, prefill?: RulePrefill): RuleDraft {
+  if (!rule) {
+    const leaves = prefill?.leaves?.length ? prefill.leaves : [defaultLeaf('merchant')];
+    return {
+      name: prefill?.name ?? '',
+      priority: 100,
+      isActive: true,
+      runOnEdit: false,
+      condition: leaves.length === 1 ? leaves[0] : { all: leaves },
+      actions: prefill?.actions ?? [defaultAction('set_category')],
+    };
+  }
+  return {
+    name: rule.name ?? '',
+    priority: rule.priority,
+    isActive: rule.isActive,
+    runOnEdit: rule.runOnEdit,
+    condition: rule.condition,
+    actions: rule.actions,
+  };
+}
+
+/** The rule fields a save writes. Condition and actions are passed through
+ *  as-is: no flattening, no dropping of fields the UI does not show. */
+export function draftToRuleFields(draft: RuleDraft): {
+  name: string | null;
+  priority: number;
+  condition: Condition;
+  actions: Action[];
+  isActive: boolean;
+  runOnEdit: boolean;
+} {
+  return {
+    name: draft.name.trim() || null,
+    priority: draft.priority,
+    condition: draft.condition,
+    actions: draft.actions,
+    isActive: draft.isActive,
+    runOnEdit: draft.runOnEdit,
+  };
+}
+
+/** First problem that would make a save meaningless, if any. */
+export function draftError(draft: RuleDraft): 'noConditions' | 'noActions' | 'splitNeedsTwo' | 'splitNotBalanced' | null {
+  if (countLeaves(draft.condition) === 0) return 'noConditions';
+  if (draft.actions.length === 0) return 'noActions';
+  for (const action of draft.actions) {
+    if (action.type !== 'split') continue;
+    if (action.splits.length < 2) return 'splitNeedsTwo';
+    if (!isSplitBalanced(action.splits)) return 'splitNotBalanced';
+  }
+  return null;
+}

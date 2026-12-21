@@ -165,7 +165,8 @@
       "set_merchant": "重命名商户",
       "set_note": "设置备注",
       "set_kind": "设置类型",
-      "mark_reviewed": "标为已复核"
+      "mark_reviewed": "标为已复核",
+      "split": "拆分"
     },
     "weekdays": {
       "sun": "日",
@@ -192,12 +193,14 @@
       "rerunOnEditTitle": "已有交易被编辑时重新触发(默认关闭 —— 更安全)",
       "when": "当",
       "then": "则",
-      "allOfThese": "全部满足",
-      "anyOfThese": "任一满足",
       "addCondition": "+ 添加条件",
+      "addGroup": "+ 添加组",
       "addAction": "+ 添加动作",
+      "addSplit": "+ 添加拆分",
       "removeConditionAria": "移除条件",
-      "removeActionAria": "移除动作"
+      "removeGroupAria": "移除组",
+      "removeActionAria": "移除动作",
+      "removeSplitAria": "移除拆分"
     },
     "placeholders": {
       "text": "文本",
@@ -205,6 +208,7 @@
       "noteText": "备注内文本",
       "canonicalName": "规范名称",
       "noteContent": "备注内容",
+      "splitDescription": "说明(可选)",
       "pickA": "选择{label}"
     },
     "refLabel": {
@@ -220,9 +224,26 @@
       "noMatchesYet": "暂无匹配 —— 请细化条件。",
       "summary": "摘要"
     },
+    "groups": {
+      "all": "全部",
+      "any": "任一",
+      "not": "非",
+      "hint": {
+        "all": "下方每个条件都必须匹配",
+        "any": "下方至少一个条件匹配即可",
+        "not": "必须不匹配下方条件"
+      }
+    },
+    "split": {
+      "shareAria": "拆分占比,百分比",
+      "total": "合计 {percent}%",
+      "mustTotal": "各项占比合计须为 100%。"
+    },
     "actionHints": {
-      "markReviewed": "无参数 —— 该行会被标为已复核。",
-      "split": "构建器暂不支持拆分;请通过 API 手动构造。"
+      "markReviewed": "无参数 —— 该行会被标为已复核。"
+    },
+    "warnings": {
+      "emptyGroup": "空的「全部」会匹配所有交易;空的「任一」则什么都不匹配。"
     },
     "footer": {
       "saveChanges": "保存修改",
@@ -230,7 +251,9 @@
     },
     "errors": {
       "noConditions": "请至少添加一个条件",
-      "noActions": "请至少添加一个动作"
+      "noActions": "请至少添加一个动作",
+      "splitNeedsTwo": "拆分至少需要两行",
+      "splitNotBalanced": "拆分占比合计须为 100%"
     },
     "toasts": {
       "updated": "规则 {name} 已更新",

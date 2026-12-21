@@ -16,138 +16,42 @@ import { describeCondition, describeActions } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { cn } from '@/lib/utils';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
-import type { Action, Condition, Leaf, Rule, TxKind } from '@/lib/rules/types';
+import {
+  ACTION_VALUES,
+  FIELD_VALUES,
+  KIND_VALUES,
+  addChild,
+  childrenOf,
+  convertGroup,
+  countLeaves,
+  defaultAction,
+  defaultGroup,
+  defaultLeaf,
+  draftError,
+  draftFromRule,
+  draftToRuleFields,
+  fractionFromPercent,
+  getAt,
+  groupKind,
+  hasEmptyGroup,
+  isGroup,
+  isSplitBalanced,
+  nextSplitFraction,
+  removeAt,
+  replaceAt,
+  splitPercent,
+  splitTotalPercent,
+  type GroupKind,
+  type RuleDraft,
+  type RulePrefill,
+} from '@/lib/rules/builder';
+import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
 import type { Tx } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
 
-// ---------------------------------------------------------------------------
-// Draft model — UI-friendly flat shape. The builder doesn't expose nested
-// (all-inside-any, NOT) trees in this version; power users hand-edit the
-// JSON. The flat form covers the 80% case (Lunch Money / Tiller's AutoCat
-// pattern: glob ANDed leaves).
-// ---------------------------------------------------------------------------
-
-interface Draft {
-  name: string;
-  priority: number;
-  isActive: boolean;
-  runOnEdit: boolean;
-  combinator: 'all' | 'any';
-  leaves: Leaf[];
-  actions: Action[];
-}
-
-const KIND_VALUES: TxKind[] = ['expense', 'income', 'transfer', 'refund', 'adjustment'];
-
-const FIELD_VALUES: Leaf['field'][] = [
-  'merchant',
-  'amount',
-  'account_id',
-  'category_id',
-  'counterparty_id',
-  'currency',
-  'date_dow',
-  'date_dom',
-  'kind',
-  'tag_id',
-  'note',
-];
-
-const ACTION_VALUES: Action['type'][] = [
-  'set_category',
-  'add_tag',
-  'remove_tag',
-  'set_counterparty',
-  'set_merchant',
-  'set_note',
-  'set_kind',
-  'mark_reviewed',
-];
+export type { RulePrefill } from '@/lib/rules/builder';
 
 const WEEKDAY_KEYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
-
-function defaultLeaf(field: Leaf['field']): Leaf {
-  switch (field) {
-    case 'merchant': return { field, op: 'contains', value: '' };
-    case 'amount': return { field, op: 'lt', value: 10 };
-    case 'account_id': return { field, op: 'is', value: '' };
-    case 'category_id': return { field, op: 'is', value: '' };
-    case 'counterparty_id': return { field, op: 'is', value: '' };
-    case 'currency': return { field, op: 'is', value: 'USD' };
-    case 'date_dow': return { field, op: 'in', value: [] };
-    case 'date_dom': return { field, op: 'eq', value: 1 };
-    case 'kind': return { field, op: 'is', value: 'expense' };
-    case 'tag_id': return { field, op: 'has', value: '' };
-    case 'note': return { field, op: 'contains', value: '' };
-  }
-}
-
-function defaultAction(type: Action['type']): Action {
-  switch (type) {
-    case 'set_category': return { type, categoryId: null };
-    case 'add_tag': return { type, tagId: '' };
-    case 'remove_tag': return { type, tagId: '' };
-    case 'set_counterparty': return { type, counterpartyId: null };
-    case 'set_merchant': return { type, merchant: '' };
-    case 'set_note': return { type, note: '' };
-    case 'set_kind': return { type, kind: 'expense' };
-    case 'mark_reviewed': return { type };
-    case 'split': return { type, splits: [] };
-  }
-}
-
-/** Build the JSON Condition from the flat draft. */
-function buildCondition(draft: Draft): Condition {
-  return draft.combinator === 'all' ? { all: draft.leaves } : { any: draft.leaves };
-}
-
-/** Decompose a Condition back into the flat draft for editing. Nested
- *  trees collapse to a single "(complex — view-only)" leaf so the user can
- *  see the rule exists; saving overwrites their flat draft. */
-function decomposeCondition(cond: Condition): { combinator: 'all' | 'any'; leaves: Leaf[] } {
-  if ('all' in cond && cond.all.every((c) => 'field' in c)) {
-    return { combinator: 'all', leaves: cond.all as Leaf[] };
-  }
-  if ('any' in cond && cond.any.every((c) => 'field' in c)) {
-    return { combinator: 'any', leaves: cond.any as Leaf[] };
-  }
-  // Non-flat tree — fall back to a single placeholder leaf so saving doesn't
-  // silently corrupt the rule. The user can drop in a fresh condition.
-  return { combinator: 'all', leaves: [defaultLeaf('merchant')] };
-}
-
-/** Optional seed for a fresh-rule draft. Used by the "always categorize X as
- *  Y?" inline prompt to drop the user into the builder with the merchant +
- *  category already filled in. Ignored when an existing rule is loaded. */
-export interface RulePrefill {
-  name?: string;
-  leaves?: Leaf[];
-  actions?: Action[];
-}
-
-function makeDraft(rule: Rule | null, prefill?: RulePrefill): Draft {
-  if (!rule) {
-    return {
-      name: prefill?.name ?? '',
-      priority: 100,
-      isActive: true,
-      runOnEdit: false,
-      combinator: 'all',
-      leaves: prefill?.leaves ?? [defaultLeaf('merchant')],
-      actions: prefill?.actions ?? [defaultAction('set_category')],
-    };
-  }
-  const { combinator, leaves } = decomposeCondition(rule.condition);
-  return {
-    name: rule.name ?? '',
-    priority: rule.priority,
-    isActive: rule.isActive,
-    runOnEdit: rule.runOnEdit,
-    combinator,
-    leaves,
-    actions: rule.actions,
-  };
-}
 
 // ---------------------------------------------------------------------------
 
@@ -179,7 +83,7 @@ export function RuleBuilderDialog({
   const createRule = useFinanceStore((s) => s.createRule);
   const updateRule = useFinanceStore((s) => s.updateRule);
 
-  const [draft, setDraft] = useState<Draft>(() => makeDraft(rule, prefill));
+  const [draft, setDraft] = useState<RuleDraft>(() => draftFromRule(rule, prefill));
 
   // Reset the draft whenever the sheet (re)opens for a different rule / new
   // prefill. The key is "rule.id || prefill-fingerprint" so two distinct
@@ -190,7 +94,7 @@ export function RuleBuilderDialog({
   const draftKey = `${rule?.id ?? ''}|${prefillKey}`;
   const [lastDraftKey, setLastDraftKey] = useState<string>(draftKey);
   if (open && lastDraftKey !== draftKey) {
-    setDraft(makeDraft(rule, prefill));
+    setDraft(draftFromRule(rule, prefill));
     setLastDraftKey(draftKey);
   }
 
@@ -208,7 +112,7 @@ export function RuleBuilderDialog({
   // Live preview — runs the draft against the last 100 confirmed transactions
   // in the active ledger. Counts matches; surfaces the first three so the
   // user can sanity-check before saving.
-  const condition = buildCondition(draft);
+  const condition = draft.condition;
   const preview = useMemo(() => {
     const recent = transactions
       .filter((t) => (t.ledgerId ?? 'personal') === activeId && !t.pending)
@@ -233,35 +137,18 @@ export function RuleBuilderDialog({
   }, [transactions, activeId, condition, draft.actions, draft.priority]);
 
   const save = () => {
-    if (!draft.leaves.length) {
-      toast.error(t('errors.noConditions'));
+    const error = draftError(draft);
+    if (error) {
+      toast.error(t(`errors.${error}`));
       return;
     }
-    if (!draft.actions.length) {
-      toast.error(t('errors.noActions'));
-      return;
-    }
+    const fields = draftToRuleFields(draft);
     if (rule) {
-      updateRule(rule.id, {
-        name: draft.name.trim() || null,
-        priority: draft.priority,
-        condition,
-        actions: draft.actions,
-        isActive: draft.isActive,
-        runOnEdit: draft.runOnEdit,
-      });
-      toast.success(t('toasts.updated', { name: draft.name.trim() || rule.id }));
+      updateRule(rule.id, fields);
+      toast.success(t('toasts.updated', { name: fields.name || rule.id }));
     } else {
-      const id = createRule({
-        name: draft.name.trim() || null,
-        priority: draft.priority,
-        condition,
-        actions: draft.actions,
-        isActive: draft.isActive,
-        runOnEdit: draft.runOnEdit,
-        ledgerId: activeId,
-      });
-      toast.success(t('toasts.created', { name: draft.name.trim() || id }));
+      const id = createRule({ ...fields, ledgerId: activeId });
+      toast.success(t('toasts.created', { name: fields.name || id }));
     }
     onClose();
   };
@@ -321,51 +208,25 @@ export function RuleBuilderDialog({
             </div>
           </section>
 
-          {/* Condition builder */}
+          {/* Condition builder — recursive ALL / ANY / NOT tree */}
           <section className="space-y-2">
-            <div className="flex items-center justify-between">
-              <Label className="text-muted-foreground text-[11px]">{t('fieldLabels.when')}</Label>
-              <Select value={draft.combinator} onValueChange={(v) => setDraft((d) => ({ ...d, combinator: v as 'all' | 'any' }))}>
-                <SelectTrigger size="sm" className="h-7 w-[120px]">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="all">{t('fieldLabels.allOfThese')}</SelectItem>
-                  <SelectItem value="any">{t('fieldLabels.anyOfThese')}</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            <ol className="space-y-2">
-              {draft.leaves.map((leaf, i) => (
-                <li key={i}>
-                  <LeafEditor
-                    leaf={leaf}
-                    accounts={ledgerAccounts}
-                    categories={ledgerCategories}
-                    counterparties={ledgerCounterparties}
-                    tags={ledgerTags}
-                    onChange={(next) =>
-                      setDraft((d) => ({ ...d, leaves: d.leaves.map((l, j) => (j === i ? next : l)) }))
-                    }
-                    onRemove={
-                      draft.leaves.length > 1
-                        ? () =>
-                            setDraft((d) => ({ ...d, leaves: d.leaves.filter((_, j) => j !== i) }))
-                        : undefined
-                    }
-                  />
-                </li>
-              ))}
-            </ol>
-            <button
-              type="button"
-              onClick={() =>
-                setDraft((d) => ({ ...d, leaves: [...d.leaves, defaultLeaf('merchant')] }))
-              }
-              className="text-primary text-[12px] underline-offset-2 hover:underline"
-            >
-              {t('fieldLabels.addCondition')}
-            </button>
+            <Label className="text-muted-foreground text-[11px]">{t('fieldLabels.when')}</Label>
+            <ConditionNode
+              root={draft.condition}
+              path={[]}
+              isRoot
+              onChange={(next) => setDraft((d) => ({ ...d, condition: next }))}
+              accounts={ledgerAccounts}
+              categories={ledgerCategories}
+              counterparties={ledgerCounterparties}
+              tags={ledgerTags}
+            />
+            {countLeaves(draft.condition) === 0 && (
+              <p className="text-muted-foreground text-[11px] italic">{t('errors.noConditions')}</p>
+            )}
+            {hasEmptyGroup(draft.condition) && (
+              <p className="text-warning text-[11px]">{t('warnings.emptyGroup')}</p>
+            )}
           </section>
 
           {/* Action picker */}
@@ -451,6 +312,119 @@ export function RuleBuilderDialog({
         </div>
       </DialogContent>
     </Dialog>
+  );
+}
+
+// ---------------------------------------------------------------------------
+// Condition tree editor — one node (a leaf or an ALL / ANY / NOT group) at a
+// path into the draft condition. Every edit goes through the pure path helpers
+// in lib/rules/builder.ts, so the stored tree shape is preserved exactly.
+// ---------------------------------------------------------------------------
+
+interface ConditionNodeProps {
+  root: Condition;
+  path: number[];
+  isRoot?: boolean;
+  onChange: (next: Condition) => void;
+  accounts: { id: string; name: string }[];
+  categories: { id: string; name: string }[];
+  counterparties: { id: string; name: string }[];
+  tags: { id: string; name: string }[];
+}
+
+function ConditionNode({ root, path, isRoot, onChange, accounts, categories, counterparties, tags }: ConditionNodeProps) {
+  const t = useTranslations('ruleBuilder');
+  const node = getAt(root, path);
+  if (!node) return null;
+  const update = (next: Condition) => onChange(replaceAt(root, path, next));
+  const refs = { accounts, categories, counterparties, tags };
+
+  if (!isGroup(node)) {
+    return (
+      <div className="space-y-2">
+        <LeafEditor
+          leaf={node}
+          {...refs}
+          onChange={update}
+          onRemove={isRoot ? undefined : () => onChange(removeAt(root, path))}
+        />
+        {isRoot && <AddConditionButtons root={root} path={path} onChange={onChange} />}
+      </div>
+    );
+  }
+
+  const kind = groupKind(node) as GroupKind;
+  const children = childrenOf(node);
+  return (
+    <div className="border-border bg-secondary/40 space-y-2 rounded-lg border p-2">
+      <div className="flex items-center gap-2">
+        <Select value={kind} onValueChange={(v) => update(convertGroup(node, v as GroupKind))}>
+          <SelectTrigger size="sm" className="h-7 w-[104px]">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="all">{t('groups.all')}</SelectItem>
+            <SelectItem value="any">{t('groups.any')}</SelectItem>
+            <SelectItem value="not">{t('groups.not')}</SelectItem>
+          </SelectContent>
+        </Select>
+        <span className="text-muted-foreground flex-1 text-[10px] leading-tight">
+          {t(`groups.hint.${kind}`)}
+        </span>
+        {!isRoot && (
+          <button
+            type="button"
+            onClick={() => onChange(removeAt(root, path))}
+            aria-label={t('fieldLabels.removeGroupAria')}
+            className="text-muted-foreground hover:text-foreground rounded p-1"
+          >
+            <X size={14} />
+          </button>
+        )}
+      </div>
+      <div className={cn('space-y-2', !isRoot && 'border-border border-l-2 pl-2')}>
+        {children.map((_, i) => (
+          <ConditionNode
+            key={`${path.join('.')}-${i}`}
+            root={root}
+            path={[...path, i]}
+            onChange={onChange}
+            {...refs}
+          />
+        ))}
+        {kind !== 'not' && <AddConditionButtons root={root} path={path} onChange={onChange} />}
+      </div>
+    </div>
+  );
+}
+
+function AddConditionButtons({
+  root,
+  path,
+  onChange,
+}: {
+  root: Condition;
+  path: number[];
+  onChange: (next: Condition) => void;
+}) {
+  const t = useTranslations('ruleBuilder');
+  return (
+    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+      <button
+        type="button"
+        onClick={() => onChange(addChild(root, path, defaultLeaf('merchant')))}
+        className="text-primary text-[12px] underline-offset-2 hover:underline"
+      >
+        {t('fieldLabels.addCondition')}
+      </button>
+      <button
+        type="button"
+        onClick={() => onChange(addChild(root, path, defaultGroup('all')))}
+        className="text-primary text-[12px] underline-offset-2 hover:underline"
+      >
+        {t('fieldLabels.addGroup')}
+      </button>
+    </div>
   );
 }
 
@@ -807,6 +781,96 @@ function ActionBody({ action, onChange, categories, counterparties, tags }: Acti
     case 'mark_reviewed':
       return <div className="text-muted-foreground text-[11px]">{t('actionHints.markReviewed')}</div>;
     case 'split':
-      return <div className="text-muted-foreground text-[11px] italic">{t('actionHints.split')}</div>;
+      return (
+        <SplitEditor
+          splits={action.splits}
+          categories={categories}
+          onChange={(splits) => onChange({ type: 'split', splits })}
+        />
+      );
   }
+}
+
+// ---------------------------------------------------------------------------
+// Split action editor — a category, a share and an optional description per
+// split. The stored model is a fraction of the parent amount, so the share is
+// edited as a percentage; the numbers are relative, the last split absorbing
+// any rounding remainder when the rule fires.
+// ---------------------------------------------------------------------------
+
+function SplitEditor({
+  splits,
+  categories,
+  onChange,
+}: {
+  splits: SplitTemplate[];
+  categories: { id: string; name: string }[];
+  onChange: (splits: SplitTemplate[]) => void;
+}) {
+  const t = useTranslations('ruleBuilder');
+  const total = splitTotalPercent(splits);
+  const balanced = isSplitBalanced(splits);
+  const update = (i: number, patch: Partial<SplitTemplate>) =>
+    onChange(splits.map((s, j) => (j === i ? { ...s, ...patch } : s)));
+
+  return (
+    <div className="space-y-2">
+      {splits.map((split, i) => (
+        <div key={i} className="border-border space-y-1.5 rounded-md border p-2">
+          <div className="flex items-center gap-2">
+            <RefPicker
+              labelKey="category"
+              value={split.categoryId ?? ''}
+              options={categories}
+              onChange={(v) => update(i, { categoryId: v || null })}
+            />
+            <div className="relative w-[72px] shrink-0">
+              <Input
+                type="number"
+                min={0}
+                max={100}
+                step={1}
+                value={splitPercent(split)}
+                aria-label={t('split.shareAria')}
+                onChange={(e) => update(i, { fraction: fractionFromPercent(Number(e.target.value)) })}
+                className="h-8 pr-5 text-[12px]"
+              />
+              <span className="text-muted-foreground pointer-events-none absolute top-1/2 right-2 -translate-y-1/2 text-[11px]">
+                %
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={() => onChange(splits.filter((_, j) => j !== i))}
+              aria-label={t('fieldLabels.removeSplitAria')}
+              className="text-muted-foreground hover:text-foreground rounded p-1"
+            >
+              <X size={14} />
+            </button>
+          </div>
+          <Input
+            value={split.description ?? ''}
+            placeholder={t('placeholders.splitDescription')}
+            className="h-8 text-[12px]"
+            onChange={(e) => update(i, { description: e.target.value || undefined })}
+          />
+        </div>
+      ))}
+      <div className="flex items-center justify-between gap-2">
+        <button
+          type="button"
+          onClick={() => onChange([...splits, { fraction: nextSplitFraction(splits), categoryId: null }])}
+          className="text-primary text-[12px] underline-offset-2 hover:underline"
+        >
+          {t('fieldLabels.addSplit')}
+        </button>
+        <span className={cn('text-[11px] tabular-nums', balanced ? 'text-muted-foreground' : 'text-warning')}>
+          {t('split.total', { percent: total })}
+        </span>
+      </div>
+      {!balanced && splits.length >= 2 && (
+        <p className="text-warning text-[11px]">{t('split.mustTotal')}</p>
+      )}
+    </div>
+  );
 }
