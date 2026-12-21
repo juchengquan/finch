@@ -9,11 +9,14 @@ export interface CsvColumn {
 
 function escapeField(value: unknown): string {
   if (value == null) return '';
-  let s = String(value);
-  // Guard against spreadsheet formula injection: a cell starting with =, +,
-  // - or @ is prefixed with a single quote so Excel/Sheets treat it as text.
-  if (/^[=+\-@]/.test(s)) s = `'${s}`;
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  const s = String(value);
+  // Guard against spreadsheet formula injection in free-text cells (anything a
+  // user can type): a string starting with =, +, - or @ is prefixed with a
+  // single quote so Excel/Sheets treat it as text. Numeric columns stay
+  // numbers: -20 cannot inject a formula, and prefixing it would turn amounts
+  // into text for spreadsheet/data consumers.
+  const safe = typeof value === 'string' && /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 export function toCsv(rows: Record<string, unknown>[], columns: CsvColumn[]): string {

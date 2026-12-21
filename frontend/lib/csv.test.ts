@@ -36,3 +36,16 @@ test('toCsv prefixes cells starting with =, +, - or @ with a quote so spreadshee
   );
   expect(out).toBe("A,B,C,D,E,F\r\n'=SUM(A1:A2),'+1,'-1,'@cmd,plain,\"'=1,2\"\r\n");
 });
+
+test('toCsv leaves numeric columns untouched, including negative amounts', () => {
+  const out = toCsv(
+    [{ amount: -20, amountBase: -20, label: '-free text', note: '=not formula' }],
+    [
+      { key: 'amount', label: 'Amount' },
+      { key: 'amountBase', label: 'Amount (base)' },
+      { key: 'label', label: 'Label' },
+      { key: 'note', label: 'Note' },
+    ],
+  );
+  expect(out).toBe("Amount,Amount (base),Label,Note\r\n-20,-20,'-free text,'=not formula\r\n");
+});
