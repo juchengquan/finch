@@ -1197,7 +1197,12 @@
     "noEvents": "未来 {days} 天无计划事件。",
     "addTemplate": "添加<link>计划项</link>以预测未来的收支。",
     "upcoming": "即将 · {count}",
-    "moreInHorizon": "未来 {days} 天还有 +{count}"
+    "moreInHorizon": "未来 {days} 天还有 +{count}",
+    "activityAria": "计入的计划活动",
+    "include": "包含",
+    "posted": "已入账",
+    "pending": "待处理",
+    "skipped": "已跳过"
   },
   "weeklyDigest": {
     "title": "上周",

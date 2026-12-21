@@ -1197,7 +1197,12 @@
     "noEvents": "No scheduled events in the next {days} days.",
     "addTemplate": "Add a <link>scheduled template</link> to forecast future debits and credits.",
     "upcoming": "UPCOMING · {count}",
-    "moreInHorizon": "+{count} more in the next {days}d"
+    "moreInHorizon": "+{count} more in the next {days}d",
+    "activityAria": "Scheduled activity to include",
+    "include": "Include",
+    "posted": "Posted",
+    "pending": "Pending",
+    "skipped": "Skipped"
   },
   "weeklyDigest": {
     "title": "Last week",

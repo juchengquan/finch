@@ -1354,6 +1354,36 @@ export interface AccountForecast {
   series: { date: string; balance: number }[];
 }
 
+/** Which scheduled activity an account forecast counts. Each flag defaults to
+ *  true — the projection made before the filter existed, where every occurrence
+ *  counted whatever its state. Turn one off to leave that activity out.
+ *
+ *  An occurrence's state is read the way the scheduled list reads it
+ *  (`scheduledPostedMap` / `activeSkips`): a row the template posted wins over a
+ *  skip. A confirmed row is `posted`, a pending one `pending`, a skip with no
+ *  row is `skipped`; an occurrence with none of them is always counted.
+ *
+ *  iOS's account forecast (`ForecastActivity` in FinchCore) leaves posted and
+ *  skipped occurrences out and counts pending rows, which is the equivalent of
+ *  `{ posted: false, pending: true, skipped: false }` here. */
+export interface ForecastActivityFilter {
+  posted?: boolean;
+  pending?: boolean;
+  skipped?: boolean;
+}
+
+/** Ledger activity an account forecast can fold in, and which kinds to count.
+ *  Omit it entirely for the pure template walk (what the parity fixtures pin).
+ */
+export interface ForecastActivity {
+  /** Ledger rows, so occurrences they fulfil are recognised as posted/pending. */
+  txns?: Tx[];
+  /** templateId → skipped occurrence dates (app_state `scheduledSkips`). */
+  skips?: Record<string, string[]>;
+  /** Which activity to count. Every flag defaults to true. */
+  include?: ForecastActivityFilter;
+}
+
 /**
  * Project an account's balance forward over the next `horizonDays`, combining
  * the current `account.balance` with every scheduled template that touches
@@ -1377,15 +1407,27 @@ export interface AccountForecast {
  * of those, so we'd double-count.
  *
  * Pure function over inputs; no DB query, no side effects.
+ *
+ * `activity` (optional) folds in what the template walk alone cannot see: rows
+ * already posted or pending, and skipped dates. Every kind is counted unless
+ * `include` turns it off, so omitting `activity` and passing it with the
+ * defaults produce the same forecast.
  */
 export function accountForecast(
   account: AccountRow,
   scheduled: ScheduledTemplate[],
   today: string,
   horizonDays: number,
+  activity?: ForecastActivity,
 ): AccountForecast {
   const start = account.balance;
   const end = addDaysIso(today, horizonDays);
+  const include = { posted: true, pending: true, skipped: true, ...activity?.include };
+  const posted = activity ? scheduledPostedMap(activity.txns ?? []) : new Map<string, boolean>();
+  const skips = activity?.skips ?? {};
+  // Rows are only spent against a plan's caps when the filter hides them;
+  // with everything shown the caps keep their pre-filter math exactly.
+  const filtering = !!activity && (!include.posted || !include.pending);
 
   // Collect every future occurrence that touches this account, sorted by date.
   const events: ForecastEvent[] = [];
@@ -1406,8 +1448,27 @@ export function accountForecast(
     // occurrencesUpTo returns dates from the template's startDate; trim to
     // the forecast window's open-end (strictly after today, through end).
     const all = occurrencesUpTo(t, end);
-    const future = all.filter((d) => d > today);
+    let future = all.filter((d) => d > today);
     if (!future.length) continue;
+
+    // Count only the activity the filter keeps. A posted occurrence (pending or
+    // confirmed) wins over a skip, as activeSkips does.
+    let confirmedBooked = 0;
+    let pendingBooked = 0;
+    if (activity) {
+      for (const key of posted.keys()) {
+        if (!key.startsWith(`${t.id}|`)) continue;
+        if (posted.get(key)) pendingBooked++;
+        else confirmedBooked++;
+      }
+      future = future.filter((d) => {
+        const p = posted.get(`${t.id}|${d}`);
+        if (p !== undefined) return p ? include.pending : include.posted;
+        if ((skips[t.id] ?? []).includes(d)) return include.skipped;
+        return true;
+      });
+      if (!future.length) continue;
+    }
 
     // Respect installmentTotal: count CONFIRMED occurrences already booked
     // (mirrors the cap math in generateDueScheduled — installmentPaid is the
@@ -1415,13 +1476,20 @@ export function accountForecast(
     // total − paid).
     let cap = future.length;
     if (t.installmentTotal != null) {
-      const remaining = Math.max(0, t.installmentTotal - (t.installmentPaid ?? 0));
+      const paid = filtering
+        ? Math.max(t.installmentPaid ?? 0, confirmedBooked) + (include.pending ? 0 : pendingBooked)
+        : (t.installmentPaid ?? 0);
+      const remaining = Math.max(0, t.installmentTotal - paid);
       cap = Math.min(cap, remaining);
     }
     if (t.maxExecutions != null) {
-      // We don't know how many have run for max_executions (no derived count),
-      // so we can only conservatively cap at maxExecutions itself.
-      cap = Math.min(cap, t.maxExecutions);
+      // Without activity we don't know how many have run for max_executions (no
+      // derived count), so we can only conservatively cap at maxExecutions
+      // itself. With activity, the rows the filter hides are known to have run.
+      const used = filtering
+        ? (!include.posted ? confirmedBooked : 0) + (!include.pending ? pendingBooked : 0)
+        : 0;
+      cap = Math.min(cap, Math.max(0, t.maxExecutions - used));
     }
     for (let i = 0; i < cap; i++) {
       events.push({
