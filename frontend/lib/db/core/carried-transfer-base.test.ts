@@ -176,3 +176,19 @@ test('a date edit of a legacy yen expense keeps its cent and no fx leg', async (
     .toEqual([['jpy-1', -1000.49, -1000.49, 'JPY'], ['category', 1000.49, 1000.49, 'JPY']]);
   expect(await codes(exec)).toEqual([]);
 });
+
+test('moving a rated transfer to a date before its first rate row keeps its pinned legs', async () => {
+  const exec = await db();
+  await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+              VALUES ('usd-eur','usd','usd-eur','cash','EUR',0,0,1,1,${N},${N})`);
+  // The only EUR rate is on the transfer's own date; moving the date earlier
+  // must not treat the rated EUR leg as unrated and re-pair it from USD.
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-05-01', currency: 'EUR', rate: 0.9 });
+  await applyMutation(exec, 'createTransfer', { fromAccountId: 'usd-1', toAccountId: 'usd-eur', fromAmount: 100, toAmount: 92.6, date: '2026-05-01' });
+  const before = await lastTransfer(exec);
+  expect(before.legs.length).toBe(3);
+  await applyMutation(exec, 'updateTransfer', { id: before.id, patch: { date: '2026-03-01' } });
+  const after = await lastTransfer(exec);
+  expect(after.legs).toEqual(before.legs);
+  expect(await codes(exec)).toEqual([]);
+});

@@ -283,21 +283,14 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     const other = accountLegs.find((j) => j !== i);
     // unreachable for partnerValued, which implies two account legs
     if (accountLegs.length !== 2 || other === undefined) throw unrated?.error;
-    // A carried base-currency partner keeps its exact figure (#944): rounding
-    // it to the base's precision would leave the other leg's sub-minor amount
-    // unbalanced and invent an fx leg for the difference. If the partner-valued
-    // leg itself is a carried base leg, its own amount is the anchor instead.
-    if (carriedAmounts && legs[i].currency === base) {
-      legs[i].amountBase = legs[i].amount;
-      legs[i].exchangeRate = 1;
-      legs[other].amountBase = roundSum(-legs[i].amountBase);
-      legs[other].exchangeRate = legs[other].amount !== 0
-        ? Math.round((legs[other].amountBase / legs[other].amount) * 1e6) / 1e6 : 0;
-    } else {
-      legs[i].amountBase = roundSum(-legs[other].amountBase);
-      legs[i].exchangeRate = legs[i].amount !== 0
-        ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
-    }
+    // A carried base-currency leg keeps its exact figure (#944): rounding the
+    // partner to the base's precision would leave that leg's sub-minor amount
+    // unbalanced and invent an fx leg for the difference. `other` is the
+    // anchor — partnerValued is never a base-currency leg, which is always
+    // rated — so roundSum pairs it with the carried base leg's exact figure.
+    legs[i].amountBase = roundSum(-legs[other].amountBase);
+    legs[i].exchangeRate = legs[i].amount !== 0
+      ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
   }
   return legs;
 }
