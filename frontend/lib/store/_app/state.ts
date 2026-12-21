@@ -6,5 +6,8 @@
 export const appInitial = {
   mobileTabIds: [] as string[],
   displayCurrencyByLedger: {} as Record<string, string>,
+  budgetOrderByLedger: {} as Record<string, string[]>,
+  ledgerOrder: [] as string[],
+  trackedCurrencies: null as string[] | null,
   backupConfig: { frequencyMs: 60 * 60 * 1000, retention: 14 },
 } as const;

@@ -5,10 +5,32 @@ import { setExchangeRate, deleteExchangeRate } from './system';
 import { setMobileTabIds, setDisplayCurrency } from '../_shared/mobile-tabs';
 import { mergeBackupConfig } from '../_shared/backup-config';
 import { resetDb } from '../_shared/reset-tables';
+import { setBudgetOrder, setLedgerOrder, setTrackedCurrencies } from '../_shared/manual-order';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 
 const str = (v: unknown) => String(v);
+
+/** The ids of an order argument: non-string entries are dropped, like the
+ *  mobile-tabs handler does. */
+const idList = (v: unknown): string[] =>
+  Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [];
+
+/** An order names real rows exactly once. The native projection tolerates a
+ *  stale id on READ (a row deleted after the last drag); a WRITE that names one
+ *  is a client bug, so it is refused here rather than stored. */
+function assertOrderIds(ids: string[], known: Set<string>): void {
+  const seen = new Set<string>();
+  for (const id of ids) {
+    if (!known.has(id)) {
+      throw new I18nError('error.order.unknownId', { id }, `Unknown id "${id}"`);
+    }
+    if (seen.has(id)) {
+      throw new I18nError('error.order.duplicateId', { id }, `The order repeats "${id}"`);
+    }
+    seen.add(id);
+  }
+}
 
 export const handlers = {
   setExchangeRate: (exec, args: Args['setExchangeRate']) => {
@@ -34,6 +56,27 @@ export const handlers = {
   },
   setDisplayCurrency: (exec, args: Args['setDisplayCurrency']) =>
     setDisplayCurrency(exec, str(args.ledgerId), str(args.currency)),
+  setBudgetOrder: async (exec, args: Args['setBudgetOrder']) => {
+    const ledgerId = str(args.ledgerId).trim();
+    if (!ledgerId) throw new I18nError('error.required.ledgerId', {}, 'ledgerId is required');
+    if (!(await exec('SELECT 1 FROM ledgers WHERE id = ?', [ledgerId])).length) {
+      throw new I18nError('error.notFound.ledger', {}, 'Ledger not found');
+    }
+    const budgetIds = idList(args.budgetIds);
+    const known = new Set(
+      (await exec('SELECT id FROM budgets WHERE ledger_id = ?', [ledgerId])).map((r) => String(r.id)),
+    );
+    assertOrderIds(budgetIds, known);
+    await setBudgetOrder(exec, ledgerId, budgetIds);
+  },
+  setLedgerOrder: async (exec, args: Args['setLedgerOrder']) => {
+    const ledgerIds = idList(args.ledgerIds);
+    const known = new Set((await exec('SELECT id FROM ledgers')).map((r) => String(r.id)));
+    assertOrderIds(ledgerIds, known);
+    await setLedgerOrder(exec, ledgerIds);
+  },
+  setTrackedCurrencies: (exec, args: Args['setTrackedCurrencies']) =>
+    setTrackedCurrencies(exec, idList(args.codes)),
   setBackupFrequency: async (exec, args: Args['setBackupFrequency']) => {
     const ms = Number(args.frequencyMs);
     const next = Number.isFinite(ms) ? Math.trunc(ms) : 60 * 60 * 1000;

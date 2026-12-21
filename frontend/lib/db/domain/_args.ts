@@ -236,9 +236,12 @@ export type Args = {
   setExchangeRate: { date: string; currency: string; rate: number; source?: string };
   deleteExchangeRate: { date: string; currency: string };
 
-  // --- app_state (5) ---
+  // --- app_state (8) ---
   setMobileTabIds: { ids: string[] };
   setDisplayCurrency: { ledgerId: string; currency: string };
+  setBudgetOrder: { ledgerId: string; budgetIds: string[] };
+  setLedgerOrder: { ledgerIds: string[] };
+  setTrackedCurrencies: { codes: string[] };
   setBackupFrequency: { frequencyMs: number };
   setBackupRetention: { retention: number };
   reset: Record<string, never>;

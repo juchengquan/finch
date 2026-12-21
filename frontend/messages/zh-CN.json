@@ -683,6 +683,10 @@
       "newGroup": "新建分组"
     },
     "ungroupedLabel": "未分组",
+    "reorder": "排序",
+    "reorderDone": "完成",
+    "moveUpAria": "上移 {name}",
+    "moveDownAria": "下移 {name}",
     "emptyGroup": "暂无{type}预算",
     "empty": {
       "title": "<ledger></ledger> 还没有{type}预算",
@@ -1499,6 +1503,12 @@
       "makeDefaultButton": "设为默认",
       "defaultedToast": "{name} 已设为默认账本。",
       "exchangeRatesSection": "汇率",
+      "ledgerOrderSection": "账本顺序",
+      "ledgerOrderHint": "账本在切换器中的显示顺序。",
+      "moveUpAria": "上移 {name}",
+      "moveDownAria": "下移 {name}",
+      "trackedCurrenciesSection": "跟踪的货币",
+      "trackedCurrenciesHint": "会获取汇率并在选择器中提供的货币。USD 是枢纽货币,始终可用。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",
@@ -1785,6 +1795,10 @@
       "transaction": "未找到交易"
     },
     "invalidArgs": "此操作的参数无效",
+    "order": {
+      "unknownId": "未知 id「{id}」",
+      "duplicateId": "「{id}」重复出现"
+    },
     "category": {
       "depthCap": "类别最多嵌套三层",
       "selfParent": "类别不能成为自己的父级",

@@ -54,6 +54,12 @@ export interface FinanceState {
   mobileTabIds: string[];
   /** Per-ledger display currency (ledgerId → currency). Missing = ledger's base. */
   displayCurrencyByLedger: Record<string, string>;
+  /** Per-ledger manual budget order (ledgerId → budget ids). Empty = default. */
+  budgetOrderByLedger: Record<string, string[]>;
+  /** Global manual ledger order. Empty = the server's own order. */
+  ledgerOrder: string[];
+  /** Tracked FX currencies. null = never chosen (offer every currency). */
+  trackedCurrencies: string[] | null;
   /** Auto-backup frequency + retention. Persisted in app_state, mirrored here.
    *  frequencyMs: -1 = off, 0 = every change, >0 = minimum interval (ms).
    *  retention: number of `.finch.bak` files to keep on disk. */
