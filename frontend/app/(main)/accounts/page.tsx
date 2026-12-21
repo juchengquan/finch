@@ -73,7 +73,7 @@ function AccountGroupAccordion({
 }) {
   const t = useTranslations('accounts');
   return (
-    <Accordion type="multiple" defaultValue={defaultOpen}>
+    <Accordion multiple defaultValue={defaultOpen}>
       {groups.map((g) => {
         const groupTotal = g.accounts.reduce((s, a) => s + balanceOf(a.id), 0);
         const empty = g.accounts.length === 0;
