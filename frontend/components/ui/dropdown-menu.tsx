@@ -6,6 +6,7 @@ import { Menu } from '@base-ui/react/menu';
 import { cn } from '@/lib/utils';
 
 const DIALOG_CONTENT = '[data-slot="dialog-content"]';
+const MENU_POPUP = '[data-slot="dropdown-menu-content"]';
 
 // Base UI closes a menu on the press (pointerdown) but a modal dialog on the
 // following click, so pressing the backdrop with a menu open would close both
@@ -29,20 +30,47 @@ function useMenuInDialogPressTieBreak() {
     }
     function handlePointerDownCapture(event: PointerEvent) {
       const dialogContent = openMenuInsideDialog();
-      const target = event.target as Node | null;
+      const target = event.target instanceof Node ? event.target : null;
+      // A press on the menu itself (its popup is portaled next to the dialog
+      // viewport, not inside the dialog content) belongs to the menu, not to
+      // the backdrop.
+      const onOpenMenu = target instanceof Element && target.closest(MENU_POPUP) != null;
       menuOwnedPress =
-        dialogContent != null && target != null && !dialogContent.contains(target);
+        dialogContent != null && target != null && !onOpenMenu && !dialogContent.contains(target);
+    }
+    let resetTimeout: ReturnType<typeof setTimeout> | null = null;
+    // The click that follows the press must still be swallowed, so clear the
+    // flag just after pointerup rather than inside it; a cancelled gesture
+    // produces no click and resets at once.
+    function scheduleReset() {
+      if (resetTimeout != null) clearTimeout(resetTimeout);
+      resetTimeout = setTimeout(() => {
+        resetTimeout = null;
+        menuOwnedPress = false;
+      }, 0);
+    }
+    function handlePointerCancel() {
+      if (resetTimeout != null) clearTimeout(resetTimeout);
+      resetTimeout = null;
+      menuOwnedPress = false;
     }
     function handleClickCapture(event: MouseEvent) {
       if (!menuOwnedPress) return;
       menuOwnedPress = false;
+      if (resetTimeout != null) clearTimeout(resetTimeout);
+      resetTimeout = null;
       event.stopPropagation();
     }
     document.addEventListener('pointerdown', handlePointerDownCapture, true);
+    document.addEventListener('pointerup', scheduleReset, true);
+    document.addEventListener('pointercancel', handlePointerCancel, true);
     document.documentElement.addEventListener('click', handleClickCapture, true);
     return () => {
       document.removeEventListener('pointerdown', handlePointerDownCapture, true);
+      document.removeEventListener('pointerup', scheduleReset, true);
+      document.removeEventListener('pointercancel', handlePointerCancel, true);
       document.documentElement.removeEventListener('click', handleClickCapture, true);
+      if (resetTimeout != null) clearTimeout(resetTimeout);
     };
   }, []);
 }

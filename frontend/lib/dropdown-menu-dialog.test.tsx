@@ -203,7 +203,7 @@ async function pressKey(key: string, options: { shiftKey?: boolean } = {}) {
   return event;
 }
 
-async function pressOutside(target: Element) {
+async function press(target: Element) {
   const pointerDown = new win.PointerEvent('pointerdown', {
     bubbles: true,
     cancelable: true,
@@ -339,14 +339,14 @@ test('pressing the dialog overlay closes only the menu first, then the dialog', 
   const overlay = document.querySelector('[data-slot="dialog-overlay"]')!;
   // One press is pointerdown + click: the menu dismisses on the press, the
   // dialog on the click. The tie-break must swallow that click.
-  await pressOutside(overlay);
+  await press(overlay);
   await flush(30);
 
   expect(document.querySelector('[data-slot="dropdown-menu-content"]')).toBeNull();
   expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
   expect(document.activeElement).toBe(trigger);
 
-  await pressOutside(overlay);
+  await press(overlay);
   await flush(30);
   expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
 });
@@ -360,9 +360,9 @@ test('selecting a menu item inside a dialog returns focus to the trigger', async
   );
   const trigger = await openMenu();
   const item = document.querySelector('[data-slot="dropdown-menu-item"]') as HTMLElement;
-  await act(async () => {
-    item.click();
-  });
+  // A real press: the tie-break must not treat a press on the portaled menu
+  // popup as a backdrop press and swallow the item's click.
+  await press(item);
   await flush(30);
 
   expect(selected).toBe(1);
