@@ -1,6 +1,13 @@
-import { test, expect, beforeAll, afterEach, afterAll } from 'bun:test';
+import { test, expect, beforeAll, afterEach, afterAll, mock } from 'bun:test';
 import { Window } from 'happy-dom';
 import * as React from 'react';
+
+// Other test files import Base UI before these globals exist, which caches
+// @base-ui/utils/useIsoLayoutEffect as a noop for the whole test process.
+// Restore the real layout effect for the menu modules loaded below.
+mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({
+  useIsoLayoutEffect: React.useLayoutEffect,
+}));
 
 // Behavioral tests for the menu's coordination with the still-Radix Dialog
 // (#981 migrates Dialog later). The wrapper resolves a portal container from
