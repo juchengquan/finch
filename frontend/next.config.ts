@@ -23,7 +23,7 @@ const nextConfig: NextConfig = {
   outputFileTracingExcludes: { '/*': ['./next.config.ts'] },
   // The report route reads its font from disk at runtime (lib/report/font.ts),
   // so the file has to travel with the build.
-  outputFileTracingIncludes: { '/api/export/report': ['./lib/report/fonts/*.ttf'] },
+  outputFileTracingIncludes: { '/api/export/report': ['./lib/report/fonts/*'] },
   experimental: {
     proxyClientMaxBodySize: `${uploadCapMb()}mb`,
   },

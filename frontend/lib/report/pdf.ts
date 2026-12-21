@@ -165,9 +165,16 @@ export class PdfDocument {
     );
 
     // gid -> the character it draws, in blocks of at most 100 bfchar entries.
-    const pairs = entries.map((e) => `<${e.gid.toString(16).padStart(4, '0').toUpperCase()}> <${[...e.text]
-      .map((c) => (c.codePointAt(0) ?? 0).toString(16).padStart(4, '0'))
-      .join('')}>`);
+    // The destination is UTF-16BE code units, so an astral character is its
+    // surrogate pair (never a 5-6 digit code point).
+    const utf16 = (text: string): string => {
+      let out = '';
+      for (let i = 0; i < text.length; i++) out += text.charCodeAt(i).toString(16).padStart(4, '0');
+      return out.toUpperCase();
+    };
+    const pairs = entries.map(
+      (e) => `<${e.gid.toString(16).padStart(4, '0').toUpperCase()}> <${utf16(e.text)}>`,
+    );
     const blocks: string[] = [];
     for (let i = 0; i < pairs.length; i += 100) {
       const part = pairs.slice(i, i + 100);

@@ -1,5 +1,6 @@
 import { test, expect, describe } from 'bun:test';
 import { PdfDocument, PAGE_HEIGHT } from './pdf';
+import { reportFont } from './font';
 import { validatePdf } from './pdf-test-utils';
 
 describe('PdfDocument', () => {
@@ -31,6 +32,26 @@ describe('PdfDocument', () => {
     expect(raw).toContain('/Encoding /Identity-H');
     expect(raw).toContain('/FontFile2');
     expect(raw).toContain('/ToUnicode');
+  });
+
+  test('a non-BMP character round-trips as a UTF-16 surrogate pair', () => {
+    const doc = new PdfDocument();
+    doc.addPage().text(40, 40, 'before \u{1F100} after');
+    const { text, raw } = validatePdf(doc.build());
+    expect(text).toContain('before \u{1F100} after');
+    // The bfchar destination is UTF-16 code units, so the pair is two 4-digit words.
+    expect(raw).toContain('> <D83CDD00>');
+  });
+
+  test('/W carries the real advance widths of the subset', () => {
+    const doc = new PdfDocument();
+    doc.addPage().text(40, 40, 'A 中');
+    const font = reportFont('regular');
+    const expected = (ch: string) =>
+      Math.round((font.glyphForCodePoint(ch.codePointAt(0) ?? 0).advanceWidth * 1000) / font.unitsPerEm);
+    const glyphs = validatePdf(doc.build()).glyphs.F1;
+    expect(glyphs?.get('A')?.width).toBe(expected('A'));
+    expect(glyphs?.get('中')?.width).toBe(expected('中'));
   });
 
   test('a character the font lacks draws as ? rather than vanishing', () => {

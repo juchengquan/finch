@@ -39,11 +39,19 @@ export function reportFont(weight: FontWeight = 'regular'): fontkit.Font {
   return font;
 }
 
+/** The code point the font can actually draw for `cp`: control characters
+ *  become a space, and anything the font lacks becomes '?'. Shared by
+ *  measurement and subsetting so a cell is as wide as it looks. */
+function drawableCodePoint(font: fontkit.Font, cp: number): number {
+  if (cp < 32) return 32;
+  return font.hasGlyphForCodePoint(cp) ? cp : 0x3f;
+}
+
 /** Width of `text` at `size` points, in points. */
 export function measureText(text: string, size: number, weight: FontWeight = 'regular'): number {
   const font = reportFont(weight);
   let units = 0;
-  for (const ch of text) units += font.glyphForCodePoint(ch.codePointAt(0) ?? 0).advanceWidth;
+  for (const ch of text) units += font.glyphForCodePoint(drawableCodePoint(font, ch.codePointAt(0) ?? 0)).advanceWidth;
   return (units * size) / font.unitsPerEm;
 }
 
@@ -83,8 +91,7 @@ export class FontSubset {
     const known = this.gids.get(codePoint);
     if (known !== undefined) return known;
     const font = this.font;
-    // A character the font lacks draws as '?' so the gap is visible, not blank.
-    const cp = font.hasGlyphForCodePoint(codePoint) ? codePoint : 0x3f;
+    const cp = drawableCodePoint(font, codePoint);
     const glyph = font.glyphForCodePoint(cp);
     const gid = this.subset.includeGlyph(glyph);
     this.gids.set(codePoint, gid);
@@ -102,16 +109,10 @@ export class FontSubset {
   encode(value: string): string {
     let out = '';
     for (const ch of value) {
-      const cp = ch.codePointAt(0) ?? 0;
-      // Control characters would break the one-line text operators.
-      const gid = this.gidForCodePoint(cp);
+      const gid = this.gidFor(ch.codePointAt(0) ?? 0);
       out += gid.toString(16).padStart(4, '0');
     }
     return out.toUpperCase();
-  }
-
-  private gidForCodePoint(cp: number): number {
-    return cp < 32 ? this.gidFor(32) : this.gidFor(cp);
   }
 
   /** The embedded TrueType bytes. */

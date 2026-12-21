@@ -11,6 +11,9 @@ export interface PdfCheck {
   raw: string;
   /** The text a reader would show, one line per drawn string. */
   text: string;
+  /** Per font resource (/F1, /F2...): each drawn character's glyph id and the
+   *  width /W gives it, in 1000/em units. */
+  glyphs: Record<string, Map<string, { gid: number; width: number }>>;
   pageCount: number;
   objectCount: number;
 }
@@ -78,6 +81,11 @@ export function validatePdf(bytes: Uint8Array): PdfCheck {
 
   // font object id -> its ToUnicode object id
   const toUnicode = new Map<number, number>();
+  // font object id -> its CIDFont descendant object id
+  const descendants = new Map<number, number>();
+  // CIDFont object id -> gid widths from /W (missing ids use /DW)
+  const widths = new Map<number, Map<number, number>>();
+  const defaultWidth = new Map<number, number>();
   // ToUnicode object id -> gid -> text
   const cmaps = new Map<number, Map<number, string>>();
   for (let id = 1; id < size; id++) {
@@ -85,6 +93,23 @@ export function validatePdf(bytes: Uint8Array): PdfCheck {
     if (/\/Type \/Font\b/.test(body) && /\/Subtype \/Type0/.test(body)) {
       const tu = body.match(/\/ToUnicode (\d+) 0 R/)?.[1];
       if (tu) toUnicode.set(id, Number(tu));
+      const desc = body.match(/\/DescendantFonts \[(\d+) 0 R\]/)?.[1];
+      if (desc) descendants.set(id, Number(desc));
+    }
+    if (/\/Subtype \/CIDFontType2/.test(body)) {
+      const map = new Map<number, number>();
+      const w = body.match(/\/W \[([\s\S]*?)\] \/CIDToGIDMap/)?.[1] ?? '';
+      for (const run of w.matchAll(/(\d+) \[([\d ]*)\]/g)) {
+        const first = Number(run[1]);
+        run[2]
+          .trim()
+          .split(/\s+/)
+          .filter(Boolean)
+          .forEach((width, i) => map.set(first + i, Number(width)));
+      }
+      widths.set(id, map);
+      const dw = body.match(/\/DW (\d+)/)?.[1];
+      if (dw) defaultWidth.set(id, Number(dw));
     }
     if (body.includes('begincmap')) {
       const map = new Map<number, string>();
@@ -106,6 +131,7 @@ export function validatePdf(bytes: Uint8Array): PdfCheck {
   }
 
   const lines: string[] = [];
+  const glyphs: Record<string, Map<string, { gid: number; width: number }>> = {};
   for (let id = 1; id < size; id++) {
     const body = objects[id] ?? '';
     const stream = streamOf(body);
@@ -114,11 +140,17 @@ export function validatePdf(bytes: Uint8Array): PdfCheck {
       const fontId = resources.get(op[1]);
       const cmap = fontId ? cmaps.get(toUnicode.get(fontId) ?? -1) : undefined;
       if (!cmap) fail(`text uses /${op[1]} but no font ToUnicode map is reachable`);
+      const descendant = fontId ? descendants.get(fontId) : undefined;
+      const perFont = (glyphs[op[1]] ??= new Map());
       let line = '';
       for (let i = 0; i < op[2].length; i += 4) {
         const gid = parseInt(op[2].slice(i, i + 4), 16);
-        const ch = cmap?.get(gid);
-        if (ch === undefined) fail(`glyph ${gid} has no ToUnicode entry`);
+        const ch = cmap?.get(gid) ?? fail(`glyph ${gid} has no ToUnicode entry`);
+        const width =
+          (descendant === undefined ? undefined : widths.get(descendant)?.get(gid)) ??
+          (descendant === undefined ? undefined : defaultWidth.get(descendant)) ??
+          1000;
+        perFont.set(ch, { gid, width });
         line += ch;
       }
       lines.push(line);
@@ -128,6 +160,7 @@ export function validatePdf(bytes: Uint8Array): PdfCheck {
   return {
     raw,
     text: lines.join('\n'),
+    glyphs,
     pageCount: (raw.match(/\/Type \/Page[^s]/g) ?? []).length,
     objectCount: size,
   };
