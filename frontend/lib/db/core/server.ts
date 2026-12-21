@@ -18,7 +18,7 @@ import {
   isBusyError,
   PROBE_BUSY_TIMEOUT_MS,
 } from './version-probe';
-import { LedgerRefusedError, LedgerBusyError, ImportOverwriteError, liveRefusal } from './refusal';
+import { LedgerRefusedError, LedgerBusyError, ImportOverwriteError, InputRefusal, liveRefusal } from './refusal';
 import { readTimeline, verdict } from './timeline';
 import {
   settleSwap,
@@ -34,6 +34,7 @@ import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy'
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 import { I18nError } from '@/lib/i18n-error';
+import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -88,7 +89,7 @@ interface ProcessDb {
   swap: Promise<void> | null;
   writeChain: Promise<unknown>;
   /** What to tell the user once, after finch recovered a ledger an older finch had
-   *  opened (design §2.6.2 step 7, Q12 a and b). Taken by GET /api/ledger-notice. */
+   *  opened (design §2.6.2 step 7, Q12 a and b). Taken by POST /api/ledger-notice. */
   notice?: LedgerNotice | null;
 }
 
@@ -252,6 +253,9 @@ async function liveRefusalLocked(): Promise<LedgerRefusedError | null> {
  *  hold every getServerDb() caller until it finishes. Caller must already hold
  *  the write-chain lock. */
 async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
+  // The cached audit describes the ledger being replaced; the swapped ledger
+  // must be audited afresh on the next /api/db-info.
+  _auditCache = null;
   let release!: () => void;
   proc.swap = new Promise<void>((resolve) => (release = resolve));
   try {
@@ -393,7 +397,7 @@ function importMaxMb(): number {
 function assertUnderCap(bytes: Uint8Array): void {
   const cap = importMaxMb();
   if (bytes.byteLength > cap * 1024 * 1024) {
-    throw new Error(`Upload too large (max ${cap} MB).`);
+    throw new InputRefusal(`Upload too large (max ${cap} MB).`);
   }
 }
 
@@ -584,13 +588,13 @@ export function restoreBackup(name: string, opts: ImportOptions = {}): Promise<I
   return serialize(async () => {
     const all = await listBackups();
     const entry = all.find((b) => b.name === name);
-    if (!entry) throw new Error('Backup not found');
+    if (!entry) throw new InputRefusal('Backup not found');
     const bytes = new Uint8Array(await fs.readFile(entry.path));
     const { detectFileKind } = await import('./pack');
     const kind = detectFileKind(bytes.subarray(0, 16));
     if (kind === 'zip') return importPackBytesLocked(bytes, opts);
     if (kind === 'sqlite') return importDbBytesLocked(bytes, opts);
-    throw new Error('Unrecognised backup format');
+    throw new InputRefusal('Unrecognised backup format');
   });
 }
 
@@ -610,6 +614,14 @@ export async function readState(): Promise<ProjectedState> {
 /** Run a write against the server database, return new state. The write is
  *  wrapped in a BEGIN/COMMIT pair so a partial mutation rolls back on throw —
  *  WAL handles durability on COMMIT via the synchronous=NORMAL bootstrap. */
+let afterCommitHook: (() => void) | null = null;
+
+/** Test-only: run `fn` after COMMIT and before projecting state (a throw
+ *  simulates a post-commit failure). Null turns it off. */
+export function _setAfterCommitHookForTests(fn: (() => void) | null): void {
+  afterCommitHook = fn;
+}
+
 export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
@@ -621,9 +633,17 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
       await db.exec('COMMIT');
     } catch (err) {
       await db.exec('ROLLBACK').catch(() => {});
+      discardAttachmentCleanup(db.exec);
       throw err;
     }
-    return projectState(db.exec);
+    try {
+      afterCommitHook?.();
+      return projectState(db.exec);
+    } finally {
+      // File unlinks queued by handlers run only after COMMIT succeeded; a
+      // rolled-back transaction kept its rows, so it kept its files too.
+      await flushAttachmentCleanup(db.exec);
+    }
   });
 }
 

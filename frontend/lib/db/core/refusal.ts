@@ -102,6 +102,23 @@ export class ImportRefusedError extends I18nError {
   }
 }
 
+/** Input the server refuses before it says anything about the live ledger: a
+ *  file that isn't a Finch ledger, a malformed pack, a backup name that doesn't
+ *  exist. Routes answer these verbatim with a 4xx. Any other error is a fault:
+ *  it is logged server-side and answered with a generic 500. */
+export class InputRefusal extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'InputRefusal';
+  }
+}
+
+/** Whether a route should return this error's own message to the user (an
+ *  I18nError carries its own status and code; an InputRefusal is a 400). */
+export function isKnownRefusal(err: unknown): err is Error {
+  return err instanceof I18nError || err instanceof InputRefusal;
+}
+
 /** The overwrite warning (design §7.4, §7.5): the import would replace changes the
  *  file doesn't have. `count` is how many, when it can be known; it can't for a
  *  ledger from before the timeline step, or one an older build opened since.

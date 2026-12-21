@@ -35,7 +35,7 @@ export async function fetchState(): Promise<ProjectedState> {
 /** The one-time notice after finch recovered a ledger an older finch had opened
  *  (Q12 a, b): the number of problems its check found. Null when there is none. */
 export async function fetchLedgerNotice(): Promise<{ problems: number } | null> {
-  const res = await apiFetch('ledger-notice', { cache: 'no-store' });
+  const res = await apiFetch('ledger-notice', { method: 'POST', cache: 'no-store' });
   if (!res.ok) return null;
   return ((await res.json()) as { notice: { problems: number } | null }).notice;
 }

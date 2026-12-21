@@ -10,7 +10,13 @@ export interface CsvColumn {
 function escapeField(value: unknown): string {
   if (value == null) return '';
   const s = String(value);
-  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+  // Guard against spreadsheet formula injection in free-text cells (anything a
+  // user can type): a string starting with =, +, - or @ is prefixed with a
+  // single quote so Excel/Sheets treat it as text. Numeric columns stay
+  // numbers: -20 cannot inject a formula, and prefixing it would turn amounts
+  // into text for spreadsheet/data consumers.
+  const safe = typeof value === 'string' && /^[=+\-@]/.test(s) ? `'${s}` : s;
+  return /[",\r\n]/.test(safe) ? `"${safe.replace(/"/g, '""')}"` : safe;
 }
 
 export function toCsv(rows: Record<string, unknown>[], columns: CsvColumn[]): string {

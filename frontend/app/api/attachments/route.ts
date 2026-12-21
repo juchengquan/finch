@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import { withWrite } from '@/lib/db/core/server';
+import { withDb, withWrite } from '@/lib/db/core/server';
 import { countingUserChange } from '@/lib/db/core/timeline';
 import {
   insertAttachment,
@@ -11,7 +11,8 @@ import {
 } from '@/lib/db/domain/attachments/queries';
 import { resolveAttachmentPath } from '@/lib/db/core/paths';
 import { detectFile, processBytes } from '@/lib/attachments/process';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
+import { errorMessage, errorResponse } from '@/lib/api-error';
+import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Multipart upload route for receipt photos / PDFs. RECEIPT_PHOTOS_PLAN §5.1.
 // Body: multipart/form-data with parts:
@@ -42,7 +43,13 @@ class HttpError extends Error {
 
 export async function POST(req: Request) {
   try {
-    const form = await req.formData();
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      // A malformed multipart body is bad input, not a server fault.
+      throw new InputRefusal('Invalid multipart form data');
+    }
 
     const transactionId = form.get('transactionId');
     const file = form.get('file');
@@ -77,57 +84,59 @@ export async function POST(req: Request) {
     // DB, and every other request — reads included — waits on that lock.
     const processed = await processBytes(rawBuf, detected.kind);
 
-    // Validation ladder #3: the rest needs DB access (does the txn exist?
-    // are we under the per-tx cap?). Bundle with the insert in withWrite so
-    // a failure here triggers ROLLBACK and the file write below never runs.
-    // Adding a receipt is the user's change, counted for the overwrite warning
-    // like any action (design §7.2); it doesn't go through applyMutation.
-    const state = await withWrite((exec) => countingUserChange(exec, async () => {
-      // Resolve the client's transactionId (account-posting id or entry id)
-      // to the owning entry + ledger. The legacy `transactions` table is gone;
-      // resolveAttachmentTarget looks up postings → entries (§4.2).
-      const target = await resolveAttachmentTarget(exec, transactionId);
-      if (!target) {
-        throw new HttpError(404, 'Transaction not found');
-      }
-      const { entryId, ledgerId } = target;
-
+    // Validation ladder #3: resolve the transaction (for its entry id in the
+    // path) and check the per-transaction cap under a short read lock, so the
+    // file write below runs outside the DB lock. Both are re-checked inside
+    // the insert transaction.
+    const target = await withDb(async ({ exec }) => {
+      const t = await resolveAttachmentTarget(exec, transactionId);
+      if (!t) throw new HttpError(404, 'Transaction not found');
       const existingCount = await countAttachmentsForTransaction(exec, transactionId);
       if (existingCount >= maxPerTx()) {
         throw new HttpError(400, `Maximum ${maxPerTx()} attachments per transaction`);
       }
+      return t;
+    });
 
-      // Compose paths + integrity hash.
-      const id = randomUUID();
-      const sha256 = createHash('sha256').update(processed.bytes).digest('hex');
-      // path.posix.join keeps the rel_path forward-slashed for cross-platform
-      // pack interop (PACK_FORMAT_PLAN); the on-disk path uses the OS sep
-      // via resolveAttachmentPath.
-      const relPath = path.posix.join('attachments', entryId, `${id}.${processed.outExt}`);
-      const absPath = resolveAttachmentPath(relPath);
-      if (!absPath) {
-        // Defense-in-depth — should never trip with a server-built rel_path.
-        throw new HttpError(500, 'Path resolution failed');
-      }
-      const tmpPath = `${absPath}.tmp`;
+    // Compose paths + integrity hash, then write the file with no transaction
+    // or DB lock held (atomic tmp → rename).
+    const id = randomUUID();
+    const sha256 = createHash('sha256').update(processed.bytes).digest('hex');
+    // path.posix.join keeps the rel_path forward-slashed for cross-platform
+    // pack interop (PACK_FORMAT_PLAN); the on-disk path uses the OS sep
+    // via resolveAttachmentPath.
+    const relPath = path.posix.join('attachments', target.entryId, `${id}.${processed.outExt}`);
+    const absPath = resolveAttachmentPath(relPath);
+    if (!absPath) {
+      // Defense-in-depth — should never trip with a server-built rel_path.
+      throw new HttpError(500, 'Path resolution failed');
+    }
+    const tmpPath = `${absPath}.tmp`;
+    await mkdir(path.dirname(absPath), { recursive: true });
+    await writeFile(tmpPath, processed.bytes);
+    try {
+      await rename(tmpPath, absPath);
+    } catch (err) {
+      await unlink(tmpPath).catch(() => {});
+      throw err;
+    }
 
-      // Atomic file write: tmp → fsync (via writeFile) → rename. If anything
-      // fails between writeFile and the DB insert, unlink the tmp/abs path
-      // so we don't leak an orphan into a ROLLBACK.
-      await mkdir(path.dirname(absPath), { recursive: true });
-      await writeFile(tmpPath, processed.bytes);
-      try {
-        await rename(tmpPath, absPath);
-      } catch (err) {
-        await unlink(tmpPath).catch(() => {});
-        throw err;
-      }
-
-      try {
+    // The DB write lock is taken only for the row insert (and its checks).
+    // Adding a receipt is the user's change, counted for the overwrite warning
+    // like any action (design §7.2); it doesn't go through applyMutation.
+    let state;
+    try {
+      state = await withWrite((exec) => countingUserChange(exec, async () => {
+        const check = await resolveAttachmentTarget(exec, transactionId);
+        if (!check) throw new HttpError(404, 'Transaction not found');
+        const existingCount = await countAttachmentsForTransaction(exec, transactionId);
+        if (existingCount >= maxPerTx()) {
+          throw new HttpError(400, `Maximum ${maxPerTx()} attachments per transaction`);
+        }
         await insertAttachment(exec, {
           id,
-          ledgerId,
-          transactionId: entryId,
+          ledgerId: check.ledgerId,
+          transactionId: check.entryId,
           kind: processed.outKind,
           relPath,
           mimeType: processed.outMime,
@@ -135,22 +144,30 @@ export async function POST(req: Request) {
           sha256,
           originalFilename: file.name || null,
         });
-      } catch (err) {
-        // Roll back the file write since the DB row won't be there.
-        await unlink(absPath).catch(() => {});
-        throw err;
-      }
-    }));
+      }));
+    } catch (err) {
+      // withWrite can reject after COMMIT if projecting the state fails, so
+      // only unlink when the row did not commit. If the check itself fails,
+      // keep the file: an orphan is harmless, a committed row pointing at a
+      // missing file is not.
+      const committed = await withDb(async ({ exec }) =>
+        (await exec('SELECT 1 AS ok FROM entry_attachments WHERE id = ?', [id])).length > 0,
+      ).catch(() => true);
+      if (!committed) await unlink(absPath).catch(() => {});
+      throw err;
+    }
 
     return NextResponse.json(state);
   } catch (err) {
     if (err instanceof HttpError) {
       return errorMessage(err.message, err.status);
     }
-    const unavailable = ledgerUnavailableResponse(err);
-    if (unavailable) return unavailable;
-    const message = err instanceof Error ? err.message : 'Upload failed';
+    // Known refusals (engine refusals, a malformed body) are returned verbatim
+    // with their own status and code.
+    if (isKnownRefusal(err)) {
+      return errorResponse(err, 400);
+    }
     console.error('POST /api/attachments failed', err);
-    return errorMessage(message, 500);
+    return errorMessage('Upload failed', 500);
   }
 }

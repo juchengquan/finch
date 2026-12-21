@@ -46,7 +46,11 @@ export async function servedContentType(kind: AttachmentKind, head: Uint8Array):
 /** Content-Disposition with an ASCII-only `filename="..."` fallback plus the
  *  RFC 5987 `filename*=UTF-8''...` form so non-Latin-1 names don't break the
  *  header (and modern clients still show the real name). */
-export function contentDisposition(filename: string, fallback: string): string {
+export function contentDisposition(
+  filename: string,
+  fallback: string,
+  disposition: 'inline' | 'attachment' = 'inline',
+): string {
   const cleaned = (filename || fallback)
     .replace(/[\x00-\x1f\x7f]/g, '_')
     .replace(/["\\]/g, '_')
@@ -57,5 +61,5 @@ export function contentDisposition(filename: string, fallback: string): string {
     /['()*]/g,
     (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
   );
-  return `inline; filename="${ascii}"; filename*=UTF-8''${encoded}`;
+  return `${disposition}; filename="${ascii}"; filename*=UTF-8''${encoded}`;
 }

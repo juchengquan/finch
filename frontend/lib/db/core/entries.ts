@@ -424,12 +424,22 @@ function validateShape(
 /** Double-submit backstop. NULL when time is NULL — parity with the old
  *  idx_txn_dedup, whose NULL time never collided (scheduled auto-posts).
  *  Exported for cutover.ts, which assembles legs from raw DB rows (not the
- *  full ResolvedLeg shape); it only reads accountId + amount. */
-export function dedupHash(date: string, time: string | null | undefined, description: string, legs: Array<{ accountId: string | null; amount: number }>): string | null {
+ *  full ResolvedLeg shape); it reads accountId, amount and currency. Each leg
+ *  is formatted at its own currency's precision (3 for KWD/BHD, 0 for JPY) so
+ *  a three-decimal ledger doesn't treat 1.001 and 1.002 as the same amount.
+ *  Mirrored in FinchCore's dedup hash — the two apps share the index. JS
+ *  `toFixed` is the formatter: binary-exact ties round away from zero, and a
+ *  decimal at/over the currency's precision follows its double value. */
+export function dedupHash(
+  date: string,
+  time: string | null | undefined,
+  description: string,
+  legs: Array<{ accountId: string | null; amount: number; currency: string }>,
+): string | null {
   if (time == null) return null;
   const acct = legs
     .filter((l) => l.accountId != null)
-    .map((l) => `${l.accountId}:${l.amount.toFixed(2)}`)
+    .map((l) => `${l.accountId}:${l.amount.toFixed(minorUnits(l.currency))}`)
     .sort()
     .join(',');
   return createHash('sha256').update(`${date}|${time}|${description}|${acct}`).digest('hex');

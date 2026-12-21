@@ -13,7 +13,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';
 import { probe, admit, isIsoVersion, PROBE_BUSY_TIMEOUT_MS } from './version-probe';
-import { importRefusal, ImportRefusedError } from './refusal';
+import { importRefusal, ImportRefusedError, InputRefusal } from './refusal';
 import { upgradeLedger, buildVersion, nowIsoSeconds } from './upgrade';
 import { finishImport } from './lowered-recovery';
 import { computeChecksum } from './checksum';
@@ -80,7 +80,7 @@ export interface StagedImport {
  */
 export async function validateStagedFile(file: string, manifest?: Manifest): Promise<StagedImport> {
   const { size } = await fs.stat(file);
-  if (size > 0 && !(await looksLikeSqlite(file))) throw new Error("This doesn't look like a SQLite file.");
+  if (size > 0 && !(await looksLikeSqlite(file))) throw new InputRefusal("This doesn't look like a SQLite file.");
 
   const found = await probe(file, 'import');
   const admission = admit(found, manifest, buildVersion());
@@ -98,10 +98,10 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     // The checksum covers the file as it was exported. Taken after the
     // upgrade, it would refuse any healthy file the upgrade changes (§2.2).
     const exported = await readMetadata(exec);
-    if (exported && exported.appName !== 'finch') throw new Error("This doesn't look like a Finch export.");
+    if (exported && exported.appName !== 'finch') throw new InputRefusal("This doesn't look like a Finch export.");
     if (exported?.checksum) {
       const fresh = await computeChecksum(exec);
-      if (fresh !== exported.checksum) throw new Error('Checksum mismatch — file may be corrupted or tampered with.');
+      if (fresh !== exported.checksum) throw new InputRefusal('Checksum mismatch — file may be corrupted or tampered with.');
     }
 
     applyPragmaBootstrap(driver);
@@ -111,14 +111,14 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     await upgradeLedger(driver, { purpose: 'import', now });
 
     const meta = await readMetadata(exec);
-    if (!meta) throw new Error('Could not read database metadata.');
-    if (meta.appName !== 'finch') throw new Error("This doesn't look like a Finch export.");
+    if (!meta) throw new InputRefusal('Could not read database metadata.');
+    if (meta.appName !== 'finch') throw new InputRefusal("This doesn't look like a Finch export.");
     for (const t of ['ledgers', 'accounts', 'categories', 'entries', 'postings']) {
       const info = await exec(`PRAGMA table_info(${t})`);
-      if (info.length === 0) throw new Error(`Required table missing: ${t}`);
+      if (info.length === 0) throw new InputRefusal(`Required table missing: ${t}`);
     }
     const fkRows = await exec('PRAGMA foreign_key_check');
-    if (fkRows.length > 0) throw new Error('Foreign-key check failed after migration.');
+    if (fkRows.length > 0) throw new InputRefusal('Foreign-key check failed after migration.');
 
     // A pack's attachment rows are served by the web app, so refuse one that
     // carries a type other than the validated image/PDF kinds or a rel_path
@@ -131,10 +131,10 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
         const mimeType = String(row.mime_type);
         const relPath = String(row.rel_path);
         if (!isAllowedAttachmentMime(kind, mimeType)) {
-          throw new Error(`Pack has an attachment row (${id}) with a disallowed type: ${kind} / ${mimeType}`);
+          throw new InputRefusal(`Pack has an attachment row (${id}) with a disallowed type: ${kind} / ${mimeType}`);
         }
         if (!isSafeAttachmentRelPath(relPath)) {
-          throw new Error(`Pack has an attachment row (${id}) with an unsafe rel_path: ${relPath}`);
+          throw new InputRefusal(`Pack has an attachment row (${id}) with an unsafe rel_path: ${relPath}`);
         }
       }
     }
@@ -150,7 +150,7 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
         .slice(0, 5)
         .map((p) => `${p.code}${p.entryId ? `:${p.entryId}` : ''}`)
         .join(', ');
-      throw new Error(
+      throw new InputRefusal(
         `Audit failed on imported DB (${problems.length} problem${problems.length === 1 ? '' : 's'}: ${top}${problems.length > 5 ? ', …' : ''})`,
       );
     }
@@ -184,7 +184,7 @@ export async function sealStagedFile(file: string, drivers: SqliteDriver[]): Pro
   }
   const wal = await fs.stat(`${file}-wal`).catch(() => null);
   if (wal && wal.size > 0) {
-    throw new Error(`The staged copy still has ${wal.size} bytes in its -wal, so it wasn't swapped in.`);
+    throw new InputRefusal(`The staged copy still has ${wal.size} bytes in its -wal, so it wasn't swapped in.`);
   }
-  if (existsSync(`${file}-journal`)) throw new Error("The staged copy has a -journal, so it wasn't swapped in.");
+  if (existsSync(`${file}-journal`)) throw new InputRefusal("The staged copy has a -journal, so it wasn't swapped in.");
 }

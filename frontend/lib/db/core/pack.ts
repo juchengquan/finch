@@ -15,6 +15,7 @@ import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
 import { isSafeAttachmentRelPath } from '@/lib/attachments/mime';
+import { InputRefusal } from './refusal';
 
 /** Pack format version this build writes unless told otherwise. Bumped only on
  *  incompatible format changes. */
@@ -202,7 +203,7 @@ export async function buildPack(input: BuildPackInput): Promise<BuiltPack> {
 // Parse + extract
 // ---------------------------------------------------------------------------
 
-export class PackError extends Error {
+export class PackError extends InputRefusal {
   constructor(message: string) {
     super(message);
     this.name = 'PackError';

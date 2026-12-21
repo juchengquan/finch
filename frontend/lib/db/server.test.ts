@@ -83,3 +83,27 @@ test('getCachedAudit resets on cache clear', async () => {
     restoreClock();
   }
 });
+
+test('getCachedAudit recomputes after an import swaps the live ledger', async () => {
+  const {
+    getServerDb,
+    getCachedAudit,
+    exportDbBytes,
+    importDbBytes,
+    _setAuditClockForTests,
+  } = await import('./core/server');
+  await getServerDb();
+  let clock = 1_000_000;
+  const restore = _setAuditClockForTests(() => clock);
+  try {
+    const first = await getCachedAudit();
+    expect(first.checkedAt).toBe(new Date(clock).toISOString());
+    const { bytes } = await exportDbBytes();
+    await importDbBytes(bytes, { confirmOverwrite: true });
+    clock += 5_000;
+    const after = await getCachedAudit();
+    expect(after.checkedAt).toBe(new Date(clock).toISOString());
+  } finally {
+    restore();
+  }
+});
