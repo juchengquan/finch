@@ -21,3 +21,23 @@ test('duplicate guard: a second budget with the same name+cycle is rejected', as
   const rows = await exec("SELECT COUNT(*) AS c FROM budgets WHERE name = 'Groceries'");
   expect(Number(rows[0].c)).toBe(2);
 });
+
+test('an amount-only updateBudget patch stages the change on a recurring budget', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createBudget', {
+    id: 'bgt-stage', ledgerId: 'personal', name: 'Stage me', type: 'expense',
+    amount: 500, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1,
+  });
+  await applyMutation(exec, 'updateBudget', { id: 'bgt-stage', patch: { amount: 650 } });
+  const [staged] = await exec("SELECT amount, pending_amount FROM budgets WHERE id = 'bgt-stage'");
+  expect(Number(staged.amount)).toBe(500);
+  expect(Number(staged.pending_amount)).toBe(650);
+
+  // A patch carrying another field updates directly instead of staging.
+  await applyMutation(exec, 'updateBudget', {
+    id: 'bgt-stage', patch: { amount: 700, name: 'Stage me too' },
+  });
+  const [direct] = await exec("SELECT name, amount FROM budgets WHERE id = 'bgt-stage'");
+  expect(String(direct.name)).toBe('Stage me too');
+  expect(Number(direct.amount)).toBe(700);
+});

@@ -146,7 +146,17 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     set((s) => ({
       transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
     }));
-    syncMutation('updateTransaction', { id, patch });
+    // The server patch names the row's `status`, not the client's `pending`
+    // flag, and JSON drops `undefined` — so a cleared note/time must travel as
+    // an explicit null or the server keeps the old value. Only keys the caller
+    // sent are mapped, so a partial patch never clears a field it did not
+    // mention.
+    const { pending, ...rest } = patch;
+    const serverPatch: Record<string, unknown> = { ...rest };
+    if (pending !== undefined) serverPatch.status = pending ? 'pending' : 'confirmed';
+    if ('note' in patch) serverPatch.note = patch.note ?? null;
+    if ('time' in patch) serverPatch.time = patch.time ?? null;
+    syncMutation('updateTransaction', { id, patch: serverPatch });
   },
 
   bulkRecategorize: (ids: string[], categoryId: string | null): void => {

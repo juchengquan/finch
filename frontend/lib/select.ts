@@ -2092,15 +2092,18 @@ const addMonths = (d: Date, n: number) => {
   t.setDate(Math.min(day, lastDay));
   return t;
 };
-const advance = (d: Date, frequency: string): Date => {
+// The k-th period boundary from the ORIGINAL anchor (k=0 is the start day).
+// Every period is computed from the anchor, never by stepping the last clamped
+// date: Jan 31 → Feb 28 → Mar 31, not Mar 28 forever (#1015).
+const periodEnd = (start: Date, frequency: string, k: number): Date => {
   switch (frequency) {
-    case 'daily': return addDays(d, 1);
-    case 'weekly': return addDays(d, 7);
-    case 'biweekly': return addDays(d, 14);
-    case 'quarterly': return addMonths(d, 3);
-    case 'yearly': return addMonths(d, 12);
+    case 'daily': return addDays(start, k);
+    case 'weekly': return addDays(start, k * 7);
+    case 'biweekly': return addDays(start, k * 14);
+    case 'quarterly': return addMonths(start, k * 3);
+    case 'yearly': return addMonths(start, k * 12);
     case 'monthly':
-    default: return addMonths(d, 1);
+    default: return addMonths(start, k);
   }
 };
 
@@ -2138,21 +2141,22 @@ export function cycleWindow(
 
   // Today before the first period → clamp to the first period.
   if (now < start) {
-    return { from: toYmd(start), to: toYmd(addDays(advance(start, frequency), -1)) };
+    return { from: toYmd(start), to: toYmd(addDays(periodEnd(start, frequency, 1), -1)) };
   }
 
   // Walk forward until the period end passes `now`. Bounded for safety.
-  let s = start;
-  let e = advance(s, frequency);
+  let k = 0;
+  let e = periodEnd(start, frequency, 1);
   // '00:00' IS the untimed behaviour — a cycle running midnight-to-midnight.
   // Treating it as timed would take the branch below and change what `to` means for
   // every budget saved without touching the time, which is most of them. Normalised
   // here rather than at the write path so no route into the database can bypass it.
   if (!startTime || startTime === '00:00') {
     for (let guard = 0; e <= now && guard < 5000; guard++) {
-      s = e;
-      e = advance(e, frequency);
+      k++;
+      e = periodEnd(start, frequency, k + 1);
     }
+    const s = periodEnd(start, frequency, k);
     return { from: toYmd(s), to: toYmd(addDays(e, -1)) };
   }
   // Timed: the turnover is a moment inside the day, so compare moments. A bare
@@ -2160,9 +2164,10 @@ export function cycleWindow(
   // correct, since the cycle has not rolled yet.
   const nowStamp = today.length > 10 ? today : `${today} 00:00`;
   for (let guard = 0; `${toYmd(e)} ${startTime}` <= nowStamp && guard < 5000; guard++) {
-    s = e;
-    e = advance(e, frequency);
+    k++;
+    e = periodEnd(start, frequency, k + 1);
   }
+  const s = periodEnd(start, frequency, k);
   // `to` is the day the cycle STOPS on — the day the next one starts — and
   // `toTime` is the moment it stops, exclusive.
   return { from: toYmd(s), to: toYmd(e), fromTime: startTime, toTime: startTime };
@@ -2370,13 +2375,15 @@ export function budgetCycleHistory(
   );
 
   // Enumerate windows from startDate through the one containing today, keeping
-  // only the trailing `cycles` (same guard bound as cycleWindow).
+  // only the trailing `cycles` (same guard bound as cycleWindow). Each window
+  // steps from the original anchor, so a clamped short month never drifts the
+  // rest of the chart.
   const windows: CycleWindow[] = [];
-  let s = start;
   // cycleWindow allows up to 5000 advances, so step 0..5000 here too — one step
   // short would end the chart a cycle before the header on a very old budget.
   for (let guard = 0; guard <= 5000; guard++) {
-    const e = advance(s, budget.frequency);
+    const s = periodEnd(start, budget.frequency, guard);
+    const e = periodEnd(start, budget.frequency, guard + 1);
     const from = toYmd(s);
     const win: CycleWindow = turnover
       ? { from, to: toYmd(e), fromTime: turnover, toTime: turnover }
@@ -2384,7 +2391,6 @@ export function budgetCycleHistory(
     windows.push(win);
     if (windows.length > cycles) windows.shift();
     if (from >= current.from) break;
-    s = e;
   }
 
   const scope = budgetScope(budget, categories);

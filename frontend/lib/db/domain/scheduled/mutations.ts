@@ -4,7 +4,7 @@ import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { nowIso } from '../_shared/clock';
 import { postSingle } from '../_shared/post-helpers';
-import { postTransfer, postSimple, postEntry, type LegInput } from '../../core/entries';
+import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import type { ScheduledTemplate } from '@/lib/store';
@@ -204,6 +204,14 @@ export const handlers = {
   updateScheduled: async (exec, args: Args['updateScheduled']) => {
     const patch = { ...(args.patch ?? {}) } as ScheduledPatch & { installmentTotal?: unknown };
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.templateName', {}, 'Template name is required');
+    if (patch.accountId !== undefined) {
+      const accountId = str(patch.accountId).trim();
+      if (!accountId) throw new I18nError('error.required.account', {}, 'An account is required');
+      patch.accountId = accountId;
+    }
+    if ('fromAccountId' in patch) {
+      patch.fromAccountId = patch.fromAccountId == null ? null : str(patch.fromAccountId).trim() || null;
+    }
     if ('installmentTotal' in patch) {
       patch.installmentTotal = parseInstallmentTotal(patch.installmentTotal);
     }
@@ -442,6 +450,9 @@ async function generateDueForTemplate(
   const ledgerId = String(r.ledger_id);
   const acctId = String(r.account_id);
   const description = String(r.description ?? r.name ?? '');
+  // auto_post=1 books the occurrence confirmed (balances move at once);
+  // auto_post=0 materializes it as a pending row for the user to confirm.
+  const status: EntryStatus = Number(r.auto_post) ? 'confirmed' : 'pending';
 
   if (type === 'transfer') {
     const fromAccountId = String(r.from_account_id);
@@ -450,7 +461,7 @@ async function generateDueForTemplate(
     for (const date of dates) {
       await skippingNoRate(() => postTransfer(exec, {
         fromAccountId, toAccountId: acctId, fromAmount, date, time: genTime,
-        note: description || null, sourceTemplateId, occurrenceDate: date, timestamp: ts,
+        note: description || null, status, sourceTemplateId, occurrenceDate: date, timestamp: ts,
       }));
     }
     return;
@@ -464,7 +475,7 @@ async function generateDueForTemplate(
       ledgerId, accountId: acctId, date, time: genTime,
       amount, description, categoryId,
       kind: type === 'income' ? 'income' : 'expense',
-      status: 'pending',
+      status,
       sourceTemplateId: String(r.id),
       occurrenceDate: date,
       counterpartyId: cpId,

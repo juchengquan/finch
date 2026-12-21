@@ -2,7 +2,7 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
-import { rebuildEntry, SPENDING_CATEGORY_LEGS_SQL, type LegInput } from '../../core/entries';
+import { applyRuleLegs } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { applyRules } from '@/lib/rules/engine';
 import { canRekind, pruneRulePatch } from '../../core/rule-refs';
@@ -63,8 +63,19 @@ export const handlers = {
     );
     let matched = 0;
     for (const r of entryRows) {
+      const entryId = String(r.id);
+      // A purchase paid from several accounts carries exactly one category leg
+      // by design, so a count check is needed before a leg rewrite: skip just
+      // this entry's category/splits rewrite (header fields and tags still
+      // apply); a batch backfill should skip what it cannot safely do, not
+      // abort (mirrored on iOS). The engine also drops `split` there.
+      const [{ n: acctLegCount }] = await exec(
+        'SELECT COUNT(*) AS n FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
+        [entryId],
+      );
+      const tagRows = await exec('SELECT tag_id FROM entry_tags WHERE entry_id = ?', [entryId]);
       const tx = {
-        id: String(r.id),
+        id: entryId,
         merchant: String(r.description ?? ''),
         category: r.category_id == null ? null : String(r.category_id),
         amount: Number(r.amount_base),
@@ -78,18 +89,20 @@ export const handlers = {
         kind: r.kind == null ? undefined : (String(r.kind) as 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund'),
         ledgerId: String(r.ledger_id),
         counterpartyId: r.counterparty_id == null ? undefined : String(r.counterparty_id),
+        tags: tagRows.map((t) => String(t.tag_id)),
       };
-      const patch = applyRules(tx, [rule]);
+      const patch = applyRules(tx, [rule], { allowSplits: Number(acctLegCount) <= 1 });
       if (!patch.appliedRuleIds.includes(rule.id)) continue;
       matched++;
       await pruneRulePatch(exec, patch, rule.ledgerId);
       if (patch.kind !== undefined && !(await canRekind(exec, tx.id, patch.kind))) delete patch.kind;
 
-      // A new category or kind moves this entry's spend from one budget to
-      // another. A cached rollover over its period is stale on both sides, so
-      // capture what it touches before the change and invalidate the union
+      // A new category, split or kind moves this entry's spend from one budget
+      // to another. A cached rollover over its period is stale on both sides,
+      // so capture what it touches before the change and invalidate the union
       // after, as updateTransaction does. Mirrored in FinchCore Rules.backfill.
-      const movesSpend = patch.kind !== undefined || patch.categoryId !== undefined;
+      const movesSpend = patch.kind !== undefined || patch.categoryId !== undefined
+        || patch.splits !== undefined;
       const touchedBefore = movesSpend ? await txTouches(exec, tx.id) : null;
 
       const sets: string[] = [];
@@ -119,60 +132,31 @@ export const handlers = {
       sets.push('applied_rule_ids = ?');
       bind.push(JSON.stringify(prevRuleIds));
 
-      if (sets.length > 1) {
+      if (sets.length > 0) {
         sets.push("updated_at = datetime('now')");
         bind.push(tx.id);
         await exec(`UPDATE entries SET ${sets.join(', ')} WHERE id = ?`, bind);
       }
 
-      if (patch.categoryId !== undefined) {
-        const catLegs = await exec(
-          SPENDING_CATEGORY_LEGS_SQL,
-          [tx.id],
-        );
-        // A purchase paid from several accounts carries exactly one category leg by
-        // design, so catLegs.length stays < 2 — but the rebuild below still reads a
-        // single account leg (LIMIT 1) and would silently drop every other payment.
-        // Skip just this entry's re-categorization (header fields and tags above/
-        // below still apply); a batch backfill should skip what it cannot safely do,
-        // not abort (mirrored on iOS). Checked before any leg fetch, like the iOS
-        // port, so a skip costs one COUNT query, not a fetch-then-discard.
-        const [{ n: acctLegCount }] = await exec(
-          'SELECT COUNT(*) AS n FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
-          [tx.id],
-        );
-        if (catLegs.length < 2 && Number(acctLegCount) <= 1) {
-          const [acctLeg] = await exec(
-            `SELECT id, account_id, amount, amount_base, exchange_rate, cleared_at, memo
-               FROM postings WHERE entry_id = ? AND account_id IS NOT NULL LIMIT 1`,
-            [tx.id],
-          );
-          if (acctLeg) {
-            const legs: LegInput[] = [
-              {
-                id: String(acctLeg.id),
-                accountId: String(acctLeg.account_id),
-                amount: Number(acctLeg.amount),
-                amountBase: Number(acctLeg.amount_base),
-                exchangeRate: Number(acctLeg.exchange_rate ?? 1),
-                clearedAt: acctLeg.cleared_at == null ? null : String(acctLeg.cleared_at),
-                memo: acctLeg.memo == null ? null : String(acctLeg.memo),
-              },
-            ];
-            if (patch.categoryId != null) {
-              legs.push({ categoryId: patch.categoryId, amountBase: -Number(acctLeg.amount_base) });
-            } else {
-              legs.push({ categoryId: null, amountBase: -Number(acctLeg.amount_base) });
-            }
-            await rebuildEntry(exec, tx.id, { legs });
-          }
-        }
+      // Leg-changing actions (category / splits), same as the insert path.
+      // Skipped for a multi-account purchase (see the count guard above).
+      if (Number(acctLegCount) <= 1
+        && (patch.categoryId !== undefined || patch.splits !== undefined)) {
+        await applyRuleLegs(exec, tx.id, rule.ledgerId, patch);
       }
 
       if (patch.tagIdsAdd?.length) {
         for (const tagId of patch.tagIdsAdd) {
           await exec(
             'INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) VALUES (?, ?)',
+            [tx.id, tagId],
+          );
+        }
+      }
+      if (patch.tagIdsRemove?.length) {
+        for (const tagId of patch.tagIdsRemove) {
+          await exec(
+            'DELETE FROM entry_tags WHERE entry_id = ? AND tag_id = ?',
             [tx.id, tagId],
           );
         }

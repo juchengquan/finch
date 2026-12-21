@@ -11,7 +11,7 @@ import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { listActiveRules } from '../queries/rules';
 import { applyRules } from '@/lib/rules/engine';
-import { pruneRulePatch } from './rule-refs';
+import { pruneRulePatch, canRekind, RULED_KINDS } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
@@ -652,7 +652,8 @@ export async function postSimple(exec: Exec, s: SimpleEntryInput): Promise<{ ent
 export async function postTransfer(exec: Exec, a: {
   ledgerId?: string; fromAccountId: string; toAccountId: string;
   fromAmount: number; toAmount?: number | null; date: string; time?: string | null;
-  note?: string | null; sourceTemplateId?: string | null; occurrenceDate?: string | null;
+  note?: string | null; status?: EntryStatus;
+  sourceTemplateId?: string | null; occurrenceDate?: string | null;
   id?: string; timestamp?: string;
 }): Promise<{ entryId: string }> {
   const fromAmount = Math.abs(Number(a.fromAmount));
@@ -686,7 +687,7 @@ export async function postTransfer(exec: Exec, a: {
 
   return postEntry(exec, {
     id: a.id, ledgerId, date: a.date, time: a.time ?? null,
-    description: 'Transfer', kind: 'transfer', notes: a.note ?? null,
+    description: 'Transfer', kind: 'transfer', status: a.status, notes: a.note ?? null,
     counterpartyId: null, skipRules: true,
     sourceTemplateId: a.sourceTemplateId ?? null, occurrenceDate: a.occurrenceDate ?? null,
     timestamp: a.timestamp,
@@ -820,6 +821,101 @@ export interface EntryPatch {
   legs?: LegInput[];
 }
 
+/** A rule patch's leg-changing actions (category / splits). */
+export interface RuleLegPatch {
+  categoryId?: string | null;
+  splits?: Array<{ fraction: number; categoryId: string | null; description?: string }>;
+}
+
+/**
+ * Write a rule patch's category/splits actions onto an existing entry, in its
+ * own savepoint (mirrors postEntry's leg handling). `splits` (2+)
+ * replace the category legs with fraction-derived ones over the account total,
+ * the last absorbing rounding; otherwise `categoryId` updates the single plain
+ * category leg. Skips recategorizing a split purchase and splits on a
+ * multi-account entry. Returns true when the legs were rewritten.
+ */
+export async function applyRuleLegs(
+  exec: Exec,
+  entryId: string,
+  ledgerId: string,
+  patch: RuleLegPatch,
+): Promise<boolean> {
+  const rows = await exec('SELECT * FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
+  const acctRows = rows.filter((r) => r.account_id != null);
+  if (!acctRows.length) return false;
+  const [entry] = await exec('SELECT date, kind, sealed FROM entries WHERE id = ?', [entryId]);
+  if (!entry) return false;
+  const kind = String(entry.kind) as EntryKind;
+  const date = String(entry.date);
+  const wasSealed = Number(entry.sealed ?? 0) === 1;
+
+  const fxRows = await exec("SELECT id FROM categories WHERE ledger_id = ? AND system = 'fx'", [ledgerId]);
+  const fxId = fxRows[0] ? String(fxRows[0].id) : null;
+  const catRows = rows.filter((r) => r.account_id == null);
+  const plainCats = catRows.filter((r) => r.category_id == null
+    || (fxId == null || String(r.category_id) !== fxId));
+
+  const doSplits = !!patch.splits && patch.splits.length >= 2 && acctRows.length <= 1;
+  const doCategory = !doSplits && patch.categoryId !== undefined && plainCats.length === 1;
+  if (!doSplits && !doCategory) return false;
+
+  const sp = `rl_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
+  await exec(`SAVEPOINT ${sp}`);
+  try {
+    if (wasSealed) await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [entryId]);
+    if (doSplits) {
+      const base = await ledgerBase(exec, ledgerId);
+      const legCcys = new Set(acctRows.map((r) => String(r.currency)));
+      const sharedCcy = legCcys.size === 1 ? String(acctRows[0].currency) : undefined;
+      const nativeCcy = sharedCcy ?? base;
+      const acctTotal = roundToMinorUnits(
+        acctRows.reduce((sum, r) => sum + Number(r.amount), 0), nativeCcy);
+      const acctTotalBase = roundToMinorUnits(
+        acctRows.reduce((sum, r) => sum + Number(r.amount_base), 0), base);
+      const inputs: LegInput[] = acctRows.map((r) => ({
+        id: String(r.id),
+        accountId: String(r.account_id),
+        amount: Number(r.amount),
+        amountBase: Number(r.amount_base),
+        exchangeRate: Number(r.exchange_rate ?? 1),
+        origAmount: r.orig_amount == null ? null : Number(r.orig_amount),
+        origCurrency: r.orig_currency == null ? null : String(r.orig_currency),
+        clearedAt: r.cleared_at == null ? null : String(r.cleared_at),
+        memo: r.memo == null ? null : String(r.memo),
+      }));
+      const ratio = acctTotal !== 0 ? acctTotalBase / acctTotal : 1;
+      let remaining = acctTotal;
+      let remainingBase = acctTotalBase;
+      patch.splits!.forEach((s, i, arr) => {
+        const portion = roundToMinorUnits(i === arr.length - 1 ? remaining : acctTotal * s.fraction, nativeCcy);
+        remaining = roundToMinorUnits(remaining - portion, nativeCcy);
+        const catBase = roundToMinorUnits(i === arr.length - 1 ? -remainingBase : -portion * ratio, base);
+        remainingBase = roundToMinorUnits(remainingBase + catBase, base);
+        inputs.push({ categoryId: s.categoryId, amountBase: catBase, memo: s.description ?? null });
+      });
+      const carried = sameAccountAmounts(rows, inputs);
+      const resolved = await resolveLegs(exec, ledgerId, date, base, inputs, kind, carried);
+      await appendResidue(exec, ledgerId, base, resolved, carried);
+      validateShape(kind, resolved, await categoryMeta(exec, resolved), carried);
+      await exec('DELETE FROM postings WHERE entry_id = ?', [entryId]);
+      await insertPostings(exec, entryId, resolved);
+    } else {
+      await exec('UPDATE postings SET category_id = ? WHERE id = ?', [patch.categoryId as string | null, String(plainCats[0].id)]);
+      const fresh = await exec('SELECT * FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
+      const resolved = fresh.map(rowToResolved);
+      validateShape(kind, resolved, await categoryMeta(exec, resolved), true);
+    }
+    if (wasSealed) await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [entryId]);
+    await exec(`RELEASE ${sp}`);
+    return true;
+  } catch (err) {
+    await exec(`ROLLBACK TO ${sp}`);
+    await exec(`RELEASE ${sp}`);
+    throw err;
+  }
+}
+
 /** The single edit path: unseal → patch header → (maybe) rewrite legs →
  *  reseal → recompute every touched account. Supersedes updateTransaction +
  *  updateTransfer + setTransactionSplits in PR B. */
@@ -831,7 +927,7 @@ export async function rebuildEntry(
   exec: Exec,
   entryId: string,
   patch: EntryPatch,
-  opts: { deferRecompute?: Set<string> } = {},
+  opts: { deferRecompute?: Set<string>; skipRules?: boolean } = {},
 ): Promise<{ touchedAccountIds: string[] }> {
   const [cur] = await exec('SELECT * FROM entries WHERE id = ?', [entryId]);
   if (!cur) return { touchedAccountIds: [] };
@@ -944,6 +1040,116 @@ export async function rebuildEntry(
       // balance, not kind↔shape, so validate against the existing legs.
       const current = oldLegs.map(rowToResolved);
       validateShape(kind, current, await categoryMeta(exec, current));
+    }
+
+    // On-edit rules (#1015): rules flagged run_on_edit re-run against the
+    // entry as it now stands (after the user's patch) and their patch is
+    // written directly inside this savepoint — never by re-entering
+    // rebuildEntry — so a rule cannot trigger itself or loop.
+    if (!opts.skipRules) {
+      const [eff] = await exec('SELECT * FROM entries WHERE id = ?', [entryId]);
+      const effKind = eff ? String(eff.kind) : '';
+      if (eff && RULED_KINDS.includes(effKind)) {
+        const rules = await listActiveRules(exec, String(eff.ledger_id));
+        if (rules.some((r) => r.runOnEdit)) {
+          const effLegs = await exec('SELECT * FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
+          const acctLegs = effLegs.filter((l) => l.account_id != null);
+          if (acctLegs.length) {
+            const legCcys = new Set(acctLegs.map((l) => String(l.currency)));
+            const sharedCcy = legCcys.size === 1 ? String(acctLegs[0].currency) : undefined;
+            const nativeCcy = sharedCcy ?? base;
+            const acctTotal = roundToMinorUnits(
+              acctLegs.reduce((sum, l) => sum + Number(l.amount), 0), nativeCcy);
+            const acctTotalBase = roundToMinorUnits(
+              acctLegs.reduce((sum, l) => sum + Number(l.amount_base), 0), base);
+            const largest = acctLegs.reduce((best, l) =>
+              Math.abs(Number(l.amount_base)) > Math.abs(Number(best.amount_base)) ? l : best);
+            const catRows = effLegs.filter((l) => l.account_id == null);
+            const metaMap = await categoryMeta(exec, catRows.map(rowToResolved));
+            const plainCats = catRows.filter((l) => l.category_id == null
+              || metaMap.get(String(l.category_id))?.kind !== 'equity');
+            const tagRows = await exec('SELECT tag_id FROM entry_tags WHERE entry_id = ?', [entryId]);
+            const synthetic: Tx = {
+              id: entryId,
+              merchant: eff.description == null ? '' : String(eff.description),
+              category: plainCats[0]?.category_id == null ? null : String(plainCats[0].category_id),
+              amount: acctTotalBase,
+              nativeAmount: sharedCcy != null ? acctTotal : acctTotalBase,
+              currency: sharedCcy ?? base,
+              account: String(largest.account_id),
+              date: String(eff.date),
+              time: eff.time == null ? undefined : String(eff.time),
+              note: eff.notes == null ? undefined : String(eff.notes),
+              pending: String(eff.status) === 'pending',
+              kind: effKind as Tx['kind'],
+              ledgerId: String(eff.ledger_id),
+              sourceTemplateId: eff.source_template_id == null ? undefined : String(eff.source_template_id),
+              occurrenceDate: eff.occurrence_date == null ? undefined : String(eff.occurrence_date),
+              refundedTransactionId: eff.refunded_entry_id == null ? undefined : String(eff.refunded_entry_id),
+              counterpartyId: eff.counterparty_id == null ? undefined : String(eff.counterparty_id),
+              tags: tagRows.map((t) => String(t.tag_id)),
+            };
+            const rpatch = applyRules(synthetic, rules, {
+              onEditOnly: true,
+              allowSplits: acctLegs.length <= 1,
+            });
+            await pruneRulePatch(exec, rpatch, String(eff.ledger_id));
+            if (rpatch.appliedRuleIds.length > 0) {
+              let newKind: EntryKind = effKind as EntryKind;
+              let desc: string | null = null;
+              let cpId: string | null | undefined;
+              if (rpatch.merchant !== undefined) {
+                desc = rpatch.merchant;
+                cpId = await resolveCounterpartyIdByName(exec, rpatch.merchant);
+              }
+              if (rpatch.counterpartyId !== undefined) cpId = rpatch.counterpartyId;
+              if (rpatch.kind !== undefined && RULED_KINDS.includes(rpatch.kind)
+                && (await canRekind(exec, entryId, rpatch.kind))) {
+                newKind = rpatch.kind as EntryKind;
+              }
+              const sets: string[] = [];
+              const bind: (string | number | null)[] = [];
+              if (desc !== null) {
+                sets.push('description = ?'); bind.push(desc);
+                patch.description = desc; // keep dedup_hash in step with the rule's rename
+              }
+              if (cpId !== undefined) { sets.push('counterparty_id = ?'); bind.push(cpId); }
+              if (rpatch.note !== undefined) { sets.push('notes = ?'); bind.push(rpatch.note); }
+              if (newKind !== effKind) { sets.push('kind = ?'); bind.push(newKind); }
+              if (rpatch.reviewed) { sets.push('reviewed_at = ?'); bind.push(ts); }
+              let prevIds: string[] = [];
+              if (eff.applied_rule_ids != null) {
+                try {
+                  const v = JSON.parse(String(eff.applied_rule_ids));
+                  if (Array.isArray(v)) prevIds = v.map(String);
+                } catch { /* corrupt column: start a fresh list */ }
+              }
+              const ids = [...prevIds];
+              for (const id of rpatch.appliedRuleIds) if (!ids.includes(id)) ids.push(id);
+              sets.push('applied_rule_ids = ?'); bind.push(JSON.stringify(ids));
+              sets.push('updated_at = ?'); bind.push(ts, entryId);
+              await exec(`UPDATE entries SET ${sets.join(', ')} WHERE id = ?`, bind);
+
+              if (rpatch.tagIdsAdd) {
+                for (const tagId of rpatch.tagIdsAdd) {
+                  await exec('INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) VALUES (?, ?)', [entryId, tagId]);
+                }
+              }
+              if (rpatch.tagIdsRemove) {
+                for (const tagId of rpatch.tagIdsRemove) {
+                  await exec('DELETE FROM entry_tags WHERE entry_id = ? AND tag_id = ?', [entryId, tagId]);
+                }
+              }
+              const legsChanged = await applyRuleLegs(exec, entryId, String(eff.ledger_id), rpatch);
+              if (!legsChanged && newKind !== effKind) {
+                const fresh = await exec('SELECT * FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
+                const resolved = fresh.map(rowToResolved);
+                validateShape(newKind, resolved, await categoryMeta(exec, resolved), true);
+              }
+            }
+          }
+        }
+      }
     }
 
     // Re-stamp the dedup hash from the entry's EFFECTIVE content — an edited
