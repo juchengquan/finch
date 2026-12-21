@@ -7,6 +7,7 @@ import { cn } from '@/lib/utils';
 
 type MenuRootContextValue = {
   portalContainerRef: React.RefObject<HTMLElement | null>;
+  triggerElRef: React.RefObject<HTMLElement | null>;
   setTriggerEl: (el: HTMLElement | null) => void;
 };
 
@@ -23,9 +24,9 @@ function DropdownMenu({ ...props }: React.ComponentProps<typeof Menu.Root>) {
   const triggerElRef = React.useRef<HTMLElement | null>(null);
 
   // Radix Dialog and Base UI Menu keep separate dismissal layers, so Escape
-  // needs a tie-break when both are open. Radix Dialog listens on document
-  // capture; Base UI Menu closes from its bubble listener (or the popup's own
-  // keydown handler).
+  // and outside presses need tie-breaks when both are open. Radix Dialog
+  // listens on document; Base UI Menu closes from its own listeners (or the
+  // popup's keydown handler).
   React.useEffect(() => {
     function isOpenTrigger() {
       const trigger = triggerElRef.current;
@@ -51,17 +52,33 @@ function DropdownMenu({ ...props }: React.ComponentProps<typeof Menu.Root>) {
       // is added when the menu opens.
       event.stopImmediatePropagation();
     }
+    function handleDocumentElementPointerDownBubble(event: PointerEvent) {
+      const trigger = isOpenTrigger();
+      const dialogContent = trigger?.closest(RADIX_DIALOG_CONTENT);
+      if (!trigger || !dialogContent) return;
+      const target = event.target as Node | null;
+      if (!target || typeof target.contains !== 'function' || dialogContent.contains(target)) return;
+      // The menu sits inside the Radix Dialog's DOM, so Base UI's own backdrop
+      // does not cover the dialog overlay. On a press outside the dialog, Base
+      // UI has already queued the menu close from its capture listener; stop the
+      // press before it bubbles to Radix Dialog's document listener so the
+      // overlay closes only the menu, as it did with Radix's menu.
+      event.stopPropagation();
+    }
     window.addEventListener('keydown', handleWindowEscapeCapture, true);
     document.addEventListener('keydown', handleDocumentEscapeBubble);
+    document.documentElement.addEventListener('pointerdown', handleDocumentElementPointerDownBubble);
     return () => {
       window.removeEventListener('keydown', handleWindowEscapeCapture, true);
       document.removeEventListener('keydown', handleDocumentEscapeBubble);
+      document.documentElement.removeEventListener('pointerdown', handleDocumentElementPointerDownBubble);
     };
   }, []);
 
   const context = React.useMemo<MenuRootContextValue>(
     () => ({
       portalContainerRef,
+      triggerElRef,
       setTriggerEl: (el) => {
         triggerElRef.current = el;
         portalContainerRef.current = el?.closest<HTMLElement>(RADIX_DIALOG_CONTENT) ?? null;
@@ -146,6 +163,15 @@ function DropdownMenuContent({
           >
             <Menu.Popup
               data-slot="dropdown-menu-content"
+              finalFocus={context?.triggerElRef}
+              onKeyDown={(event) => {
+                // Radix's menu swallowed Tab while open; Base UI lets it move
+                // focus out (or close on Shift+Tab). Keep the focus inside.
+                if (event.key === 'Tab') {
+                  event.preventDefault();
+                  event.preventBaseUIHandler();
+                }
+              }}
               className={cn(
                 'bg-popover text-popover-foreground state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 pointer-events-auto max-h-(--available-height) min-w-[8rem] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-md',
                 className,
