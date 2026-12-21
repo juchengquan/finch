@@ -297,3 +297,56 @@ test('importPackBytes refuses an audit-failing pack, leaves the live DB untouche
   const leaked = afterDirs.filter((n) => !beforeDirs.has(n));
   expect(leaked).toEqual([]);
 });
+
+test('a new export stamps the 18-table checksum, and tampering holdings is refused', async () => {
+  await getServerDb();
+  const { bytes } = await exportDbBytes();
+  const { openDb, execFor } = await import('./core/driver');
+  const { computeChecksum, LEGACY_CHECKSUM_TABLES } = await import('./core/checksum');
+  const scratch = path.join(tmpDir, 'new-format.sqlite3');
+  await fs.writeFile(scratch, Buffer.from(bytes));
+  const driver = await openDb(scratch);
+  try {
+    const exec = execFor(driver);
+    const [meta] = await exec('SELECT checksum FROM db_metadata WHERE id = 1');
+    expect(meta.checksum).toBe(await computeChecksum(exec));
+    expect(meta.checksum).not.toBe(await computeChecksum(exec, LEGACY_CHECKSUM_TABLES));
+    await exec("UPDATE holdings SET shares = shares + 1 WHERE id = 'h-vti'");
+    driver.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    driver.close();
+  }
+  await expect(importDbBytes(new Uint8Array(await fs.readFile(scratch)))).rejects.toThrow(/checksum|corrupted|tamper/i);
+});
+
+test('an old-format pack whose checksum covers only the 15 old tables is still accepted', async () => {
+  await getServerDb();
+  const { bytes } = await exportDbBytes();
+  const { openDb, execFor } = await import('./core/driver');
+  const { computeChecksum, LEGACY_CHECKSUM_TABLES } = await import('./core/checksum');
+  const { SCHEMA_VERSION } = await import('./core/schema');
+  const scratch = path.join(tmpDir, 'old-format.sqlite3');
+  await fs.writeFile(scratch, Buffer.from(bytes));
+  const driver = await openDb(scratch);
+  try {
+    const exec = execFor(driver);
+    const legacy = await computeChecksum(exec, LEGACY_CHECKSUM_TABLES);
+    await exec('UPDATE db_metadata SET checksum = ? WHERE id = 1', [legacy]);
+    driver.exec('PRAGMA wal_checkpoint(TRUNCATE)');
+  } finally {
+    driver.close();
+  }
+  const dbBytes = new Uint8Array(await fs.readFile(scratch));
+  const { bytes: packBytes } = await buildPack({
+    dbBytes,
+    attachmentFiles: [],
+    meta: {
+      appVersion: '0.1.0',
+      schemaVersion: SCHEMA_VERSION,
+      exportedAt: '2026-12-21T00:00:00Z',
+      rowCounts: {},
+    },
+  });
+  const result = await importPackBytes(packBytes);
+  expect(result.ok).toBe(true);
+});

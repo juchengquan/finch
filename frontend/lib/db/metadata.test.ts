@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { migrate, SCHEMA_VERSION } from './core/schema';
-import { readMetadata, rowCounts, stampExport } from '@/lib/db/queries/metadata';
-import { computeChecksum } from './core/checksum';
+import { readMetadata, rowCounts, stampExport, CANONICAL_TABLES } from '@/lib/db/queries/metadata';
+import { computeChecksum, verifyChecksum, LEGACY_CHECKSUM_TABLES } from './core/checksum';
 import { seededDb } from './core/test-utils';
 import type { Exec } from './core/repo';
 
@@ -78,4 +78,40 @@ test('persist flow: stampExport writes provenance the next read can see', async 
   expect(meta!.checksum).toBe(checksum);
   // §2: 'entries' replaces 'transactions' in CANONICAL_TABLES.
   expect(meta!.rowCounts?.entries).toBe(counts.entries);
+});
+
+test('CANONICAL_TABLES covers all 18 tables, including holdings, rules and budget_groups', () => {
+  expect(CANONICAL_TABLES).toHaveLength(18);
+  for (const t of ['holdings', 'rules', 'budget_groups']) expect(CANONICAL_TABLES).toContain(t);
+});
+
+test('rowCounts reports holdings, rules and budget_groups', async () => {
+  const exec = await fresh();
+  const counts = await rowCounts(exec);
+  expect(counts.holdings).toBeGreaterThan(0);
+  expect(counts.rules).toBeGreaterThanOrEqual(0);
+  expect(counts.budget_groups).toBeGreaterThanOrEqual(0);
+});
+
+test('computeChecksum covers holdings, rules and budget_groups', async () => {
+  const exec = await fresh();
+  let h = await computeChecksum(exec);
+  await exec("UPDATE holdings SET shares = shares + 1 WHERE id = (SELECT id FROM holdings LIMIT 1)");
+  expect(await computeChecksum(exec)).not.toBe(h);
+  h = await computeChecksum(exec);
+  await exec("INSERT INTO rules (id, ledger_id, name, priority, condition, actions, is_active, run_on_edit, created_at, updated_at) VALUES ('rule-chk','personal','r',100,'{}','[]',1,0,datetime('now'),datetime('now'))");
+  expect(await computeChecksum(exec)).not.toBe(h);
+  h = await computeChecksum(exec);
+  await exec("INSERT INTO budget_groups (id, ledger_id, name, sort_order, created_at, updated_at) VALUES ('bg-chk','personal','g',0,datetime('now'),datetime('now'))");
+  expect(await computeChecksum(exec)).not.toBe(h);
+});
+
+test('verifyChecksum accepts the 18-table checksum and the old 15-table one, and nothing else', async () => {
+  const exec = await fresh();
+  const current = await computeChecksum(exec);
+  const legacy = await computeChecksum(exec, LEGACY_CHECKSUM_TABLES);
+  expect(current).not.toBe(legacy);
+  expect(await verifyChecksum(exec, current)).toBe(true);
+  expect(await verifyChecksum(exec, legacy)).toBe(true);
+  expect(await verifyChecksum(exec, '0'.repeat(64))).toBe(false);
 });

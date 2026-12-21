@@ -469,6 +469,13 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
   const legs = await resolveLegs(exec, e.ledgerId, e.date, base, e.legs, e.kind);
 
   if (e.autoBalanceCategoryId !== undefined) {
+    if (e.autoBalanceCategoryId != null) {
+      const [cat] = await exec('SELECT ledger_id FROM categories WHERE id = ?', [e.autoBalanceCategoryId]);
+      if (!cat) throw new I18nError('error.notFound.category', {}, 'Category does not exist');
+      if (String(cat.ledger_id) !== e.ledgerId) {
+        throw new I18nError('error.category.otherLedger', {}, 'Category belongs to a different ledger');
+      }
+    }
     const acctSum = roundToMinorUnits(legs.filter((l) => l.accountId != null).reduce((s, l) => s + l.amountBase, 0), base);
     legs.push(categoryLeg(undefined, e.autoBalanceCategoryId, roundToMinorUnits(-acctSum, base), base, null));
   }

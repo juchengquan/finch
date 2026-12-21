@@ -1922,10 +1922,12 @@
       "system": "「{name}」是账本记账所需的系统类别，无法删除或更改",
       "mergeSelf": "不能将类别合并到自身",
       "mergeKind": "只能合并相同类型的类别",
-      "mergeDescendant": "不能将类别合并到自己的子类别中"
+      "mergeDescendant": "不能将类别合并到自己的子类别中",
+      "otherLedger": "类别属于其他账本"
     },
     "tag": {
-      "mergeSelf": "不能将标签合并到自身"
+      "mergeSelf": "不能将标签合并到自身",
+      "otherLedger": "标签属于其他账本"
     },
     "counterparty": {
       "mergeSelf": "不能将商户合并到自身"

@@ -370,10 +370,23 @@ export const handlers = {
   setTransactionTags: async (exec, args: Args['setTransactionTags']) => {
     const txId = str(args.id);
     const tagIds = Array.isArray(args.tagIds) ? (args.tagIds as unknown[]).map(str) : [];
-    // Resolve account-posting id → entry id; fall back to the id itself if
-    // it already is an entry id (forward-compat with B4 callers).
+    // Resolve account-posting id → entry id.
     const ref = await resolveEntryRef(exec, txId);
-    const entryId = ref?.entryId ?? txId;
+    if (!ref) throw new I18nError('error.notFound.transaction', {}, 'Transaction not found');
+    const entryId = ref.entryId;
+    const [entry] = await exec('SELECT ledger_id FROM entries WHERE id = ?', [entryId]);
+    if (!entry) throw new I18nError('error.notFound.transaction', {}, 'Transaction not found');
+    const ledgerId = String(entry.ledger_id);
+    // Validate every tag before touching the entry's tags: a cross-ledger or
+    // unknown tag used to be written, and the audit then refused the entry's
+    // own backup on import.
+    for (const tagId of new Set(tagIds)) {
+      const [tag] = await exec('SELECT ledger_id FROM tags WHERE id = ?', [tagId]);
+      if (!tag) throw new I18nError('error.notFound.tag', {}, 'Tag does not exist');
+      if (String(tag.ledger_id) !== ledgerId) {
+        throw new I18nError('error.tag.otherLedger', {}, 'Tag belongs to a different ledger');
+      }
+    }
     await exec('DELETE FROM entry_tags WHERE entry_id = ?', [entryId]);
     for (const tagId of tagIds) {
       await exec('INSERT OR IGNORE INTO entry_tags (entry_id, tag_id) VALUES (?, ?)', [entryId, tagId]);
