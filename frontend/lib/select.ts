@@ -112,6 +112,10 @@ function sumByCategory(shares: TxSplit[]): TxSplit[] {
 export const kindOf = (t: Tx): NonNullable<Tx['kind']> =>
   t.kind ?? (t.transferGroupId ? 'transfer' : t.amount > 0 ? 'income' : 'expense');
 
+/** The parts of a Tx the row-label helpers read. Kept narrow so tests and
+ *  callers don't have to construct a whole transaction. */
+export type RowLabelTx = Pick<Tx, 'kind' | 'transferGroupId' | 'amount' | 'category'>;
+
 /**
  * The word a feed row shows where a category would go when it has none.
  * A transfer is not uncategorised but a movement between the user's own
@@ -127,13 +131,37 @@ export function rowKindWord(kind: string | null | undefined): 'transfer' | 'adju
 }
 
 /**
+ * The category-slot text a feed row prints. A row with a category shows its
+ * name; a transfer or adjustment with none shows the kind's word (localised by
+ * the caller) instead of "Uncategorized"; anything else falls back to
+ * `categoryName` (the lookup's "Uncategorized"). The kind comes from `kindOf`,
+ * so a legacy row with only a transferGroupId still reads Transfer.
+ */
+export function rowCategoryLabel(
+  tx: RowLabelTx,
+  categoryName: string,
+  kindWords: { transfer: string; adjustment: string },
+): string {
+  if (tx.category) return categoryName;
+  const kind = kindOf(tx as Tx);
+  const word = rowKindWord(kind);
+  return word ? kindWords[word] : categoryName;
+}
+
+/** The minute part of a stored time (HH:MM(:SS)), or '' when unset. */
+export function timeLabel(time?: string | null): string {
+  return time ? time.slice(0, 5) : '';
+}
+
+/**
  * A feed row's date and optional time on one line: `2026/12/08` or
  * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
  * part is shown. Slashes match the rest of the web feed.
  */
 export function whenLabel(date: string, time?: string | null): string {
   const day = date.replace(/-/g, '/');
-  return time ? `${day} · ${time.slice(0, 5)}` : day;
+  const t = timeLabel(time);
+  return t ? `${day} · ${t}` : day;
 }
 
 /** Kinds that count toward category spend: expenses plus refunds. A refund's

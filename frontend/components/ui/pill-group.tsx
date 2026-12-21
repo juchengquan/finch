@@ -5,6 +5,20 @@ import type { ReactNode } from 'react';
 import { PILL_RADIUS } from '@/lib/shape';
 import { cn } from '@/lib/utils';
 
+const GRID_COLS: Record<number, string> = {
+  1: 'grid-cols-1',
+  2: 'grid-cols-2',
+  3: 'grid-cols-3',
+  4: 'grid-cols-4',
+};
+
+const GRID_COLS_SM: Record<number, string> = {
+  1: 'sm:grid-cols-1',
+  2: 'sm:grid-cols-2',
+  3: 'sm:grid-cols-3',
+  4: 'sm:grid-cols-4',
+};
+
 export interface PillGroupItem<T extends string | number> {
   id: T;
   label: ReactNode;
@@ -27,11 +41,12 @@ export interface PillGroupProps<T extends string | number> {
   /** Stretch the items to share the track's width. */
   stretch?: boolean;
   /**
-   * Let a long group flow onto a second line instead of scrolling. Use where
-   * every label must be readable at once (a metric picker); leave it off for
-   * rows that should stay one line.
+   * Lay the items out as an equal-width grid instead of a single row: this
+   * many columns on phones, and one row of all items from `sm` up. Use where a
+   * long picker's labels cannot fit one phone-width row (the Insights metric
+   * control); leave it unset for ordinary segmented controls.
    */
-  wrap?: boolean;
+  columns?: 1 | 2 | 3 | 4;
   /** Track overrides (padding, gap, width). */
   className?: string;
   /** Item overrides (height, padding, text size). */
@@ -46,7 +61,8 @@ export interface PillGroupProps<T extends string | number> {
  *
  * Overflow-safe by construction: the track never grows past its container,
  * labels never wrap inside a pill, and a group too wide for the screen scrolls
- * (or wraps, with `wrap`) instead of pushing its neighbours off the edge.
+ * (or becomes an equal-width `columns` grid) instead of pushing its neighbours
+ * off the edge.
  */
 export function PillGroup<T extends string | number>({
   items,
@@ -54,7 +70,7 @@ export function PillGroup<T extends string | number>({
   onChange,
   semantics = 'tabs',
   stretch = false,
-  wrap = false,
+  columns,
   className,
   itemClassName,
   'aria-label': ariaLabel,
@@ -64,7 +80,7 @@ export function PillGroup<T extends string | number>({
     cn(
       PILL_RADIUS,
       'inline-flex items-center justify-center whitespace-nowrap transition-colors',
-      stretch ? 'min-w-0 flex-1' : 'shrink-0',
+      columns != null ? 'min-w-0' : stretch ? 'min-w-0 flex-1' : 'shrink-0',
       active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       itemClassName,
     );
@@ -72,8 +88,14 @@ export function PillGroup<T extends string | number>({
   return (
     <div
       className={cn(
-        'bg-secondary inline-flex max-w-full min-w-0',
-        wrap ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]',
+        'bg-secondary max-w-full min-w-0',
+        columns != null
+          ? cn(
+              'grid flex-1',
+              GRID_COLS[columns],
+              GRID_COLS_SM[Math.min(Math.max(items.length, 1), 4)],
+            )
+          : 'inline-flex overflow-x-auto [scrollbar-width:none]',
         PILL_RADIUS,
         className,
       )}

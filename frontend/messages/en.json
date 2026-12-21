@@ -82,7 +82,15 @@
     }
   },
   "ruleDescribe": {
-    "weekdays": { "0": "Sun", "1": "Mon", "2": "Tue", "3": "Wed", "4": "Thu", "5": "Fri", "6": "Sat" },
+    "weekdays": {
+      "0": "Sun",
+      "1": "Mon",
+      "2": "Tue",
+      "3": "Wed",
+      "4": "Thu",
+      "5": "Fri",
+      "6": "Sat"
+    },
     "fields": {
       "merchant": "merchant",
       "amount": "amount",
@@ -627,7 +635,6 @@
       "regionAria": "Bulk recategorize",
       "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
-    "reviewToggle": "Needs review",
     "reviewToggleShort": "Review",
     "reviewToggleAria": "Show only transactions that need review",
     "reviewCount": "{count, plural, one {# transaction to review} other {# transactions to review}}",

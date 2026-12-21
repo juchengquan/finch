@@ -294,17 +294,21 @@ export default function InsightsPage() {
         <>
         <WeeklyDigestCard digest={digest} />
         <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
-          <div className="mb-3 flex items-start justify-between gap-2">
+          {/* Phones: the four metrics sit in a deliberate 2×2 grid across the
+              card with the range toggle beneath; from `sm` up the grid opens to
+              one row with the toggle beside it. Keeps every label readable and
+              the 3M/6M/1Y control inside the card at any width. */}
+          <div className="mb-3 flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
             <PillGroup
               items={METRIC_IDS.map((m) => ({ id: m, label: t(`metrics.${m}`) }))}
               value={metric}
               onChange={setMetric}
               semantics="buttons"
-              wrap
+              columns={2}
               className="gap-1 p-1"
               itemClassName="h-7 px-2 text-xs font-medium"
             />
-            <div className="flex shrink-0 gap-1 pt-1">
+            <div className="flex shrink-0 gap-1 self-end sm:self-auto sm:pt-1">
               {RANGES.map((r) => (
                 <button
                   key={r.id}

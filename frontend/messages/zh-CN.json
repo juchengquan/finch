@@ -82,7 +82,15 @@
     }
   },
   "ruleDescribe": {
-    "weekdays": { "0": "日", "1": "一", "2": "二", "3": "三", "4": "四", "5": "五", "6": "六" },
+    "weekdays": {
+      "0": "日",
+      "1": "一",
+      "2": "二",
+      "3": "三",
+      "4": "四",
+      "5": "五",
+      "6": "六"
+    },
     "fields": {
       "merchant": "商户",
       "amount": "金额",
@@ -105,8 +113,7 @@
       "weekday": "周几",
       "hasTag": "含标签",
       "hasAnyTag": "含任一标签",
-      "hasAllTags": "含全部标签"
-    ,
+      "hasAllTags": "含全部标签",
       "noteContains": "备注含"
     },
     "conditions": {
@@ -628,7 +635,6 @@
       "regionAria": "批量改类别",
       "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
-    "reviewToggle": "待复核",
     "reviewToggleShort": "复核",
     "reviewToggleAria": "仅显示需要复核的交易",
     "reviewCount": "{count} 笔待复核",

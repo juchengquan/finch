@@ -28,7 +28,7 @@ import { AnomalyBadge } from '@/components/anomaly-badge';
 import { EmptyState } from '@/components/empty-state';
 import { useHydrated } from '@/components/use-hydrated';
 import { amountKindClass, amountKindFor } from '@/lib/amount';
-import { merchantStats, anomalyScore, txMatchesQuery, rowKindWord, whenLabel } from '@/lib/select';
+import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
@@ -219,11 +219,11 @@ export default function ActivityPage() {
 
   // What the row calls its category slot. A transfer or an adjustment has no
   // category by nature, and "Uncategorized" there was simply wrong (native
-  // falls through to the kind's own word too).
-  const categoryLabel = (tx: (typeof shown)[number]) => {
-    const word = rowKindWord(tx.kind);
-    return !tx.category && word ? t(`row.kind.${word}`) : catById(tx.category).name;
-  };
+  // falls through to the kind's own word too). The pure rule is tested in
+  // lib/select.test.ts; only the words come from the catalog here.
+  const kindWords = { transfer: t('row.kind.transfer'), adjustment: t('row.kind.adjustment') };
+  const categoryLabel = (tx: (typeof shown)[number]) =>
+    rowCategoryLabel(tx, catById(tx.category).name, kindWords);
 
   if (!hydrated) {
     return (
@@ -263,12 +263,17 @@ export default function ActivityPage() {
             aria-label={t('toggleFilters')}
             aria-expanded={filtersOpen}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
-              activeRangeCount > 0 ? 'border-primary text-primary' : 'text-muted-foreground',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap px-0 sm:px-3',
+              activeRangeCount > 0
+                ? 'border-primary text-primary'
+                : 'text-muted-foreground',
+              activeRangeCount > 0 ? 'w-auto px-3' : 'w-9 sm:w-auto',
             )}
           >
             <Filter size={13} className="shrink-0" />
-            {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
+            <span className={activeRangeCount > 0 ? 'inline' : 'hidden sm:inline'}>
+              {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
+            </span>
           </button>
           {hasActiveFilters && !selectMode && (
             <button
@@ -287,12 +292,15 @@ export default function ActivityPage() {
             aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
             aria-pressed={selectMode}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap sm:px-3',
               selectMode ? 'border-primary text-primary' : 'text-muted-foreground',
+              selectMode ? 'w-auto px-3' : 'w-9 sm:w-auto',
             )}
           >
             {selectMode ? <X size={13} className="shrink-0" /> : <Check size={13} className="shrink-0" />}
-            {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
+            <span className={selectMode ? 'inline' : 'hidden sm:inline'}>
+              {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
+            </span>
           </button>
           <button
             type="button"
@@ -456,7 +464,19 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
-                  const tone = amountKindFor(tx.kind, tx.amount);
+                  const tone = amountKindFor(kindOf(tx), tx.amount);
+                  // The section header already names the day, so the row's
+                  // second line starts at the time (when set) and gives the rest
+                  // of the width to category, note and account. It wraps to two
+                  // lines instead of truncating the note away on a phone.
+                  const meta = [
+                    timeLabel(tx.time),
+                    categoryLabel(tx),
+                    tx.note?.trim(),
+                    acctById(tx.account).name,
+                  ]
+                    .filter(Boolean)
+                    .join(' · ');
                   return (
                     <button
                       key={tx.id}
@@ -464,7 +484,7 @@ export default function ActivityPage() {
                       onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
                       aria-pressed={selectMode ? selected : undefined}
                       className={cn(
-                        'flex w-full items-center gap-3 p-3.5 text-left',
+                        'flex w-full items-start gap-3 p-3.5 text-left',
                         i && 'border-border border-t',
                         selectMode && selected && 'bg-primary/5',
                       )}
@@ -505,15 +525,14 @@ export default function ActivityPage() {
                             return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
                           })()}
                         </div>
-                        <div className="text-muted-foreground mt-0.5 truncate text-[11px]">
-                          {whenLabel(tx.date, tx.time)} · {categoryLabel(tx)} · {acctById(tx.account).name}
-                          {tx.note && <span> · {tx.note}</span>}
+                        <div className="text-muted-foreground mt-0.5 line-clamp-2 text-[11px] break-words">
+                          {meta}
                         </div>
                         {linkLabel && (
                           <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>
                         )}
                       </div>
-                      <div className="flex shrink-0 items-center gap-2">
+                      <div className="flex shrink-0 items-center gap-2 self-start">
                         <Amount
                           value={tx.amount}
                           kind={tone}
@@ -555,7 +574,7 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
-                  const tone = amountKindFor(tx.kind, tx.amount);
+                  const tone = amountKindFor(kindOf(tx), tx.amount);
                   return (
                     <tr
                       key={tx.id}
@@ -567,7 +586,7 @@ export default function ActivityPage() {
                       )}
                     >
                       <td className="text-muted-foreground px-4 py-2.5 font-mono text-xs whitespace-nowrap">
-                        {tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''}
+                        {whenLabel(tx.date, tx.time)}
                       </td>
                       <td className="px-4 py-2.5">
                         <div className="flex items-center gap-2.5">
