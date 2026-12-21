@@ -12,6 +12,7 @@ import {
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
 import { localToday } from '@/lib/local-today';
+import { markHydrated } from '@/components/use-hydrated';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 
 // The store starts from seed data so server and first-client render match.
@@ -118,6 +119,11 @@ export function StoreHydration() {
       })
       .finally(() => {
         inFlight = false;
+        // The seeded pages can leave their skeleton now: either this load
+        // replaced the seed, or it failed and the seed plus the notice is the
+        // best we have. Waiting here (not on success alone) keeps a refused
+        // ledger from leaving the app behind a skeleton forever.
+        markHydrated();
       });
 
     syncRef.current = (force = false) => {

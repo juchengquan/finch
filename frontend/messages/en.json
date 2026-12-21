@@ -628,6 +628,7 @@
       "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
     "reviewToggle": "Needs review",
+    "reviewToggleShort": "Review",
     "reviewToggleAria": "Show only transactions that need review",
     "reviewCount": "{count, plural, one {# transaction to review} other {# transactions to review}}",
     "markAllReviewed": "Mark all reviewed",
@@ -649,7 +650,11 @@
     "row": {
       "needsReview": "Needs review",
       "pending": "pending",
-      "uncategorized": "Uncategorized"
+      "uncategorized": "Uncategorized",
+      "kind": {
+        "transfer": "Transfer",
+        "adjustment": "Adjustment"
+      }
     },
     "table": {
       "date": "Date",

@@ -26,6 +26,12 @@ export interface PillGroupProps<T extends string | number> {
   semantics?: 'tabs' | 'buttons';
   /** Stretch the items to share the track's width. */
   stretch?: boolean;
+  /**
+   * Let a long group flow onto a second line instead of scrolling. Use where
+   * every label must be readable at once (a metric picker); leave it off for
+   * rows that should stay one line.
+   */
+  wrap?: boolean;
   /** Track overrides (padding, gap, width). */
   className?: string;
   /** Item overrides (height, padding, text size). */
@@ -37,6 +43,10 @@ export interface PillGroupProps<T extends string | number> {
  * replaces the hand-built copies (activity filter, insights view/metric,
  * budgets and budget form type, settings tabs, add/edit sheet toggles,
  * account forecast horizon, reconcile direction).
+ *
+ * Overflow-safe by construction: the track never grows past its container,
+ * labels never wrap inside a pill, and a group too wide for the screen scrolls
+ * (or wraps, with `wrap`) instead of pushing its neighbours off the edge.
  */
 export function PillGroup<T extends string | number>({
   items,
@@ -44,6 +54,7 @@ export function PillGroup<T extends string | number>({
   onChange,
   semantics = 'tabs',
   stretch = false,
+  wrap = false,
   className,
   itemClassName,
   'aria-label': ariaLabel,
@@ -52,15 +63,20 @@ export function PillGroup<T extends string | number>({
   const itemClasses = (active: boolean) =>
     cn(
       PILL_RADIUS,
-      'transition-colors',
-      stretch && 'flex-1',
+      'inline-flex items-center justify-center whitespace-nowrap transition-colors',
+      stretch ? 'min-w-0 flex-1' : 'shrink-0',
       active ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       itemClassName,
     );
 
   return (
     <div
-      className={cn('bg-secondary inline-flex', PILL_RADIUS, className)}
+      className={cn(
+        'bg-secondary inline-flex max-w-full min-w-0',
+        wrap ? 'flex-wrap' : 'overflow-x-auto [scrollbar-width:none]',
+        PILL_RADIUS,
+        className,
+      )}
       role={semantics === 'tabs' && !hasLinks ? 'tablist' : undefined}
       aria-label={ariaLabel}
     >

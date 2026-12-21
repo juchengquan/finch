@@ -629,6 +629,7 @@
       "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
     "reviewToggle": "待复核",
+    "reviewToggleShort": "复核",
     "reviewToggleAria": "仅显示需要复核的交易",
     "reviewCount": "{count} 笔待复核",
     "markAllReviewed": "全部标为已复核",
@@ -650,7 +651,11 @@
     "row": {
       "needsReview": "待复核",
       "pending": "待处理",
-      "uncategorized": "未分类"
+      "uncategorized": "未分类",
+      "kind": {
+        "transfer": "转账",
+        "adjustment": "调整"
+      }
     },
     "table": {
       "date": "日期",

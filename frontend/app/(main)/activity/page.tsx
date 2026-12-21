@@ -4,8 +4,9 @@ import { useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
-import { Money } from '@/components/primitives';
-import { Bookmark, Check, Doc, Filter, Search, X } from '@/components/icons';
+import { Amount } from '@/components/ui/amount';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { Bookmark, Check, Clock, Doc, Filter, Search, X } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { PillGroup } from '@/components/ui/pill-group';
@@ -25,7 +26,9 @@ import { useRowLinkLabel } from '@/components/use-row-link';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { EmptyState } from '@/components/empty-state';
-import { merchantStats, anomalyScore, txMatchesQuery } from '@/lib/select';
+import { useHydrated } from '@/components/use-hydrated';
+import { amountKindClass, amountKindFor } from '@/lib/amount';
+import { merchantStats, anomalyScore, txMatchesQuery, rowKindWord, whenLabel } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
@@ -212,6 +215,24 @@ export default function ActivityPage() {
     else groups.push({ date: t.date, items: [t] });
   }
 
+  const hydrated = useHydrated();
+
+  // What the row calls its category slot. A transfer or an adjustment has no
+  // category by nature, and "Uncategorized" there was simply wrong (native
+  // falls through to the kind's own word too).
+  const categoryLabel = (tx: (typeof shown)[number]) => {
+    const word = rowKindWord(tx.kind);
+    return !tx.category && word ? t(`row.kind.${word}`) : catById(tx.category).name;
+  };
+
+  if (!hydrated) {
+    return (
+      <MobilePage header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
+
   return (
     <MobilePage
       header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}
@@ -227,15 +248,14 @@ export default function ActivityPage() {
           />
         </div>
 
-        <div className="mb-4 flex items-center gap-2">
+        <div className="mb-4 flex flex-wrap items-center gap-2">
           <PillGroup
             items={FILTER_IDS.map((f) => ({ id: f, label: t(`filters.${f}`) }))}
             value={filter}
             onChange={setFilter}
             semantics="buttons"
-            stretch
-            className="flex flex-1 gap-1 p-1"
-            itemClassName="h-7 text-xs font-medium"
+            className="gap-1 p-1"
+            itemClassName="h-7 px-2.5 text-xs font-medium"
           />
           <button
             type="button"
@@ -243,11 +263,11 @@ export default function ActivityPage() {
             aria-label={t('toggleFilters')}
             aria-expanded={filtersOpen}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
               activeRangeCount > 0 ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
-            <Filter size={13} />
+            <Filter size={13} className="shrink-0" />
             {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
           </button>
           {hasActiveFilters && !selectMode && (
@@ -255,9 +275,9 @@ export default function ActivityPage() {
               type="button"
               onClick={() => setSaveOpen(true)}
               aria-label={t('saveSearchAria')}
-              className="border-border text-muted-foreground hover:text-foreground flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium"
+              className="border-border text-muted-foreground hover:text-foreground flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium"
             >
-              <Bookmark size={13} />
+              <Bookmark size={13} className="shrink-0" />
               {t('saveSearch')}
             </button>
           )}
@@ -267,11 +287,11 @@ export default function ActivityPage() {
             aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
             aria-pressed={selectMode}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
               selectMode ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
-            {selectMode ? <X size={13} /> : <Check size={13} />}
+            {selectMode ? <X size={13} className="shrink-0" /> : <Check size={13} className="shrink-0" />}
             {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
           </button>
           <button
@@ -280,12 +300,12 @@ export default function ActivityPage() {
             aria-label={t('reviewToggleAria')}
             aria-pressed={reviewOnly}
             className={cn(
-              'border-border flex h-9 cursor-pointer items-center gap-1.5 rounded-full border px-3 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium',
               reviewOnly ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
-            <Doc size={13} />
-            {t('reviewToggle')}{unreviewedCount > 0 ? ` · ${unreviewedCount}` : ''}
+            <Doc size={13} className="shrink-0" />
+            {t('reviewToggleShort')}{unreviewedCount > 0 ? ` · ${unreviewedCount}` : ''}
           </button>
         </div>
 
@@ -436,6 +456,7 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
+                  const tone = amountKindFor(tx.kind, tx.amount);
                   return (
                     <button
                       key={tx.id}
@@ -471,6 +492,13 @@ export default function ActivityPage() {
                             />
                           )}
                           <span className="truncate text-sm font-medium">{tx.merchant}</span>
+                          {tx.pending && (
+                            <Clock
+                              size={11}
+                              className="text-warning shrink-0"
+                              aria-label={t('row.pending')}
+                            />
+                          )}
                           {tx.kind === 'refund' && <RefundBadge />}
                           {(() => {
                             const a = anomalyScore(tx, stats);
@@ -478,18 +506,27 @@ export default function ActivityPage() {
                           })()}
                         </div>
                         <div className="text-muted-foreground mt-0.5 truncate text-[11px]">
-                          {cat.name} · {acctById(tx.account).name}
-                          {tx.pending && <span className="text-warning"> · {t('row.pending')}</span>}
+                          {whenLabel(tx.date, tx.time)} · {categoryLabel(tx)} · {acctById(tx.account).name}
+                          {tx.note && <span> · {tx.note}</span>}
                         </div>
                         {linkLabel && (
                           <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>
                         )}
                       </div>
-                      <Money
-                        value={tx.amount}
-                        signed={inc}
-                        className={cn('text-sm font-medium', inc ? 'text-success' : 'text-foreground')}
-                      />
+                      <div className="flex shrink-0 items-center gap-2">
+                        <Amount
+                          value={tx.amount}
+                          kind={tone}
+                          signed={inc}
+                          className="text-sm font-medium"
+                        />
+                        {/* Kind stripe, native-style: the amount's own colour as a
+                            marker, so a transfer leg reads blue in both directions. */}
+                        <span
+                          aria-hidden
+                          className={cn('h-8 w-[3px] rounded-full bg-current', amountKindClass(tone))}
+                        />
+                      </div>
                     </button>
                   );
                 })}
@@ -518,6 +555,7 @@ export default function ActivityPage() {
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
                   const linkLabel = rowLinkLabel(tx);
+                  const tone = amountKindFor(tx.kind, tx.amount);
                   return (
                     <tr
                       key={tx.id}
@@ -557,7 +595,7 @@ export default function ActivityPage() {
                           })()}
                         </div>
                       </td>
-                      <td className="text-muted-foreground px-4 py-2.5">{cat.name}</td>
+                      <td className="text-muted-foreground px-4 py-2.5">{categoryLabel(tx)}</td>
                       <td className="text-muted-foreground px-4 py-2.5">{acctById(tx.account).name}</td>
                       <td className="px-4 py-2.5 text-xs">
                         {tx.pending ? (
@@ -566,8 +604,8 @@ export default function ActivityPage() {
                           <span className="text-muted-foreground">{t('table.posted')}</span>
                         )}
                       </td>
-                      <td className={cn('px-4 py-2.5 text-right font-mono', inc ? 'text-success' : 'text-foreground')}>
-                        <Money value={tx.amount} signed={inc} />
+                      <td className="px-4 py-2.5 text-right">
+                        <Amount value={tx.amount} kind={tone} signed={inc} />
                       </td>
                     </tr>
                   );

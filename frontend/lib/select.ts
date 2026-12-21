@@ -112,6 +112,30 @@ function sumByCategory(shares: TxSplit[]): TxSplit[] {
 export const kindOf = (t: Tx): NonNullable<Tx['kind']> =>
   t.kind ?? (t.transferGroupId ? 'transfer' : t.amount > 0 ? 'income' : 'expense');
 
+/**
+ * The word a feed row shows where a category would go when it has none.
+ * A transfer is not uncategorised but a movement between the user's own
+ * accounts, and an adjustment is a correction; both deserve their own name.
+ * Null for every other kind: an expense, income or refund has a merchant (or
+ * a real category) that identifies it, and "Uncategorized" is the caller's
+ * fallback.
+ */
+export function rowKindWord(kind: string | null | undefined): 'transfer' | 'adjustment' | null {
+  if (kind === 'transfer' || kind === 'interledger') return 'transfer';
+  if (kind === 'adjustment') return 'adjustment';
+  return null;
+}
+
+/**
+ * A feed row's date and optional time on one line: `2026/12/08` or
+ * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
+ * part is shown. Slashes match the rest of the web feed.
+ */
+export function whenLabel(date: string, time?: string | null): string {
+  const day = date.replace(/-/g, '/');
+  return time ? `${day} · ${time.slice(0, 5)}` : day;
+}
+
 /** Kinds that count toward category spend: expenses plus refunds. A refund's
  *  amount is positive, so `-amount` nets it back against its category. */
 const isSpend = (t: Tx): boolean => kindOf(t) === 'expense' || kindOf(t) === 'refund';

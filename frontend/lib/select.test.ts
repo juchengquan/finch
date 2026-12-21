@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, whenLabel } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -1374,4 +1374,21 @@ test('selectTransactions query without a names map stays merchant-only (back-com
   ];
   const out = selectTransactions(txns, { ledgerId: 'personal', query: 'gro' });
   expect(out.map((t) => t.id)).toEqual(['byMerchant']);
+});
+
+test('rowKindWord names transfers and adjustments, and nothing else', () => {
+  expect(rowKindWord('transfer')).toBe('transfer');
+  expect(rowKindWord('interledger')).toBe('transfer');
+  expect(rowKindWord('adjustment')).toBe('adjustment');
+  // These have a merchant/category that identifies them.
+  expect(rowKindWord('expense')).toBeNull();
+  expect(rowKindWord('income')).toBeNull();
+  expect(rowKindWord('refund')).toBeNull();
+  expect(rowKindWord(undefined)).toBeNull();
+});
+
+test('whenLabel prints the date, and the minute of the time when set', () => {
+  expect(whenLabel('2026-12-08')).toBe('2026/12/08');
+  expect(whenLabel('2026-12-08', '14:32')).toBe('2026/12/08 · 14:32');
+  expect(whenLabel('2026-12-08', '14:32:07')).toBe('2026/12/08 · 14:32');
 });
