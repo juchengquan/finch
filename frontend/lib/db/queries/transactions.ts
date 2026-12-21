@@ -283,7 +283,32 @@ async function iosLinksByEntry(
   return out;
 }
 
-/** List transactions for a ledger with optional search / filters. */
+/**
+ * List transactions for a ledger with optional search / filters.
+ *
+ * This is NOT a mirror of `selectTransactions` (lib/select.ts): they share
+ * `ListOptions`, but one queries the DB and the other filters a projected
+ * `Tx[]`, and they differ on purpose. Known divergences:
+ *   - search: FTS5 MATCH over `entries_fts` (description + notes; prefix-AND
+ *     tokens split on punctuation) here, vs. `txMatchesQuery` there (substring
+ *     of merchant, category/split-category and tag names passed in `names`;
+ *     notes and FTS tokenization are not consulted).
+ *   - categoryId: matches any plain category posting here, so every leg of a
+ *     split purchase matches; there it compares `Tx.category` only, which for
+ *     a split is the dominant leg's category.
+ *   - from/to: string-compared against `entries.date` here (the time column
+ *     is ignored); there a bound longer than a bare date is compared as a
+ *     moment including `time`.
+ *   - accountAmount: `legRowToTx` leaves it unset (`amount` is `amount_base`,
+ *     `nativeAmount` is `orig_amount ?? posting amount`); projected rows
+ *     carry the posting's account-currency figure.
+ *   - counterparty: `merchant` is the stored description/memo here (stale
+ *     after a counterparty rename); `projectState` overrides it with the
+ *     counterparty catalog's canonical name.
+ *   - sort tie-break: `e.created_at` breaks equal date/time here; there the
+ *     stable sort leaves input order.
+ * Align both (and their tests) before treating either as the other's oracle.
+ */
 export async function listTransactions(exec: Exec, opts: ListOptions): Promise<Tx[]> {
   const where: string[] = ['e.ledger_id = ?'];
   const bind: (string | number | null)[] = [opts.ledgerId];

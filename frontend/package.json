@@ -9,6 +9,7 @@
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "bun test lib",
+    "test:driver:node": "JITI_ALIAS='{\"@\":\"'\"$PWD\"'\"}' node node_modules/jiti/lib/jiti-cli.mjs scripts/run-driver-node-tests.ts",
     "check:naming": "bash scripts/check-component-filenames.sh",
     "db:probe": "node scripts/probe-bs3.mjs"
   },

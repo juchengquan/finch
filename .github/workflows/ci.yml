@@ -114,6 +114,36 @@ jobs:
       - name: Build
         run: bun run build
 
+  # The web server runs Node with better-sqlite3; `bun test` exercises only
+  # bun:sqlite, and the driver's reader branch is taken only by better-sqlite3.
+  # This cheap job runs the same driver suite on the production engine.
+  driver-node:
+    name: Driver tests (Node · better-sqlite3)
+    needs: changes
+    if: needs.changes.outputs.code == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.11"
+
+      - name: Install dependencies
+        run: bun install --frozen-lockfile
+
+      - name: Driver tests under Node (better-sqlite3)
+        run: bun run test:driver:node
+
   # The checks that need NO Xcode and belong to this repository: the fixtures
   # the web engine exports for the native app, and the contract's generated
   # copies. The native app's own guards (i18n catalog, UIKit strings, project
@@ -164,21 +194,22 @@ jobs:
   # history in #278 → #579 → #580 → #588 → #593).
   web-required:
     name: Web (frontend + guards)
-    needs: [changes, frontend, guards]
+    needs: [changes, frontend, guards, driver-node]
     if: always()
     runs-on: ubuntu-latest
     steps:
       - name: Gate on the jobs a PR runs
         run: |
           echo "changes=${{ needs.changes.result }} (code=${{ needs.changes.outputs.code }})"
-          echo "frontend=${{ needs.frontend.result }} guards=${{ needs.guards.result }}"
+          echo "frontend=${{ needs.frontend.result }} guards=${{ needs.guards.result }} driver-node=${{ needs.driver-node.result }}"
           if [ "${{ needs.changes.result }}" != "success" ]; then
             echo "::error::change detection ${{ needs.changes.result }} — refusing to pass"
             exit 1
           fi
           # skipped is a pass for docs-only PRs.
           for pair in "frontend:${{ needs.frontend.result }}" \
-                      "guards:${{ needs.guards.result }}"; do
+                      "guards:${{ needs.guards.result }}" \
+                      "driver-node:${{ needs.driver-node.result }}"; do
             job="${pair%%:*}" result="${pair#*:}"
             case "$result" in
               success|skipped) echo "$job: $result — ok" ;;
@@ -191,7 +222,7 @@ jobs:
   # green push run closes it.
   postmerge-alarm:
     name: Post-merge red alarm
-    needs: [changes, frontend, guards]
+    needs: [changes, frontend, guards, driver-node]
     if: always() && github.event_name == 'push'
     runs-on: ubuntu-latest
     env:
@@ -204,7 +235,8 @@ jobs:
           failed=""
           for pair in "changes:${{ needs.changes.result }}" \
                       "frontend:${{ needs.frontend.result }}" \
-                      "guards:${{ needs.guards.result }}"; do
+                      "guards:${{ needs.guards.result }}" \
+                      "driver-node:${{ needs.driver-node.result }}"; do
             if [ "${pair#*:}" = "failure" ]; then failed="$failed ${pair%%:*}"; fi
           done
           run_url="${GITHUB_SERVER_URL}/${GH_REPO}/actions/runs/${GITHUB_RUN_ID}"
@@ -222,7 +254,7 @@ jobs:
           elif [ -n "$open_issue" ]; then
             # Only a fully-successful run closes it — a cancelled run proves nothing.
             for result in "${{ needs.changes.result }}" "${{ needs.frontend.result }}" \
-                          "${{ needs.guards.result }}"; do
+                          "${{ needs.guards.result }}" "${{ needs.driver-node.result }}"; do
               [ "$result" = "success" ] || exit 0
             done
             gh issue comment "$open_issue" --body "Green again at ${GITHUB_SHA} — $run_url"
