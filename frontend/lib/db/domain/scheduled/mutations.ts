@@ -39,6 +39,15 @@ const startTimeOrNull = (v: unknown): string | null => {
   return s;
 };
 
+// start_date is a DATE. Old web builds stored the whole datetime-local value
+// ('2026-06-03T18:45') there; the time now belongs to start_time, so only the
+// date part is kept. Otherwise clearing start_time would not stick: the form
+// falls back to the time still embedded in start_date.
+const datePart = (v: unknown): string | null => {
+  const s = v == null ? '' : String(v).trim();
+  return s ? s.slice(0, 10) : null;
+};
+
 // The time a posting carries: an explicitly requested one, else the template's
 // intended time-of-day, else the moment it fires.
 //
@@ -46,8 +55,10 @@ const startTimeOrNull = (v: unknown): string | null => {
 // of its day, since the feed orders by `date DESC, time DESC` and SQLite sorts NULLs
 // last. `explicit` is what keeps it deterministic — the app omits it and gets the
 // firing moment, the parity fixture pins it, exactly as `date` already works.
-function postingTime(explicit?: string): string {
+function postingTime(explicit?: string, templateTime?: string | null): string {
   if (explicit) return explicit;
+  // The template's intended time-of-day, shared with the native app.
+  if (templateTime) return templateTime.slice(0, 5);
   const d = new Date();
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
@@ -196,7 +207,16 @@ export const handlers = {
     if ('installmentTotal' in patch) {
       patch.installmentTotal = parseInstallmentTotal(patch.installmentTotal);
     }
-    if ('startTime' in patch) patch.startTime = startTimeOrNull(patch.startTime);
+    if (patch.startDate !== undefined) patch.startDate = datePart(patch.startDate) ?? undefined;
+    if ('startTime' in patch) {
+      patch.startTime = startTimeOrNull(patch.startTime);
+      // A legacy start_date carried the time; strip it when start_time changes
+      // without an explicit new date, so a cleared time cannot come back.
+      if (patch.startDate === undefined) {
+        const [row] = await exec('SELECT start_date FROM scheduled_templates WHERE id = ?', [str(args.id)]);
+        if (row?.start_date != null) patch.startDate = String(row.start_date).slice(0, 10);
+      }
+    }
     await qUpdateScheduled(exec, str(args.id), patch);
   },
   deleteScheduled: async (exec, args: Args['deleteScheduled']) => {
@@ -260,7 +280,7 @@ export const handlers = {
       );
     }
     const desc = t.description || t.name;
-    const postTime = postingTime(args.time ? str(args.time) : undefined);
+    const postTime = postingTime(args.time ? str(args.time) : undefined, t.startTime);
 
     if (t.type === 'transfer') {
       if (!t.fromAccountId || !t.accountId) throw new I18nError('error.scheduled.missingAccount', { name: t.name }, `"${t.name}" is missing an account`);
@@ -365,7 +385,7 @@ export const handlers = {
   },
   generateDueScheduled: async (exec, args: Args['generateDueScheduled']) => {
     const today = args.today ? str(args.today) : new Date().toISOString().slice(0, 10);
-    const genTime = postingTime(args.time ? str(args.time) : undefined);
+    const explicitTime = args.time ? str(args.time) : undefined;
     const rows = await exec('SELECT * FROM scheduled_templates WHERE is_active = 1');
     const skips = await loadSkips(exec);
     const ts = nowIso();
@@ -377,7 +397,8 @@ export const handlers = {
       const sp = `gd_${Date.now().toString(36)}${Math.floor(Math.random() * 1e4)}`;
       await exec(`SAVEPOINT ${sp}`);
       try {
-        await generateDueForTemplate(exec, r, today, genTime, ts, skips[String(r.id)] ?? []);
+        const templateTime = r.start_time == null ? null : String(r.start_time);
+        await generateDueForTemplate(exec, r, today, postingTime(explicitTime, templateTime), ts, skips[String(r.id)] ?? []);
         await exec(`RELEASE ${sp}`);
       } catch {
         await exec(`ROLLBACK TO ${sp}`);

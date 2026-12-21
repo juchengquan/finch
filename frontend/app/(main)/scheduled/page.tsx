@@ -256,6 +256,7 @@ export default function ScheduledPage() {
           autoPost: draft.autoPost ? 1 : 0,
           color: draft.color,
           category,
+          startDate,
           startTime,
           endDate,
           maxExecutions,
@@ -329,6 +330,9 @@ export default function ScheduledPage() {
   // effect, and what a bare "Post now" would post. Empty until today resolves.
   const todayIso = today ?? '';
   const detail = detailId ? scheduled.find((s) => s.id === detailId) : undefined;
+  // The same date/time fields the form edits: a legacy start_date's embedded
+  // time shows here too, instead of the raw datetime.
+  const detailStart = detail ? startFieldsFromTemplate(detail) : null;
   const detailSkips = detail ? scheduledSkips[detail.id] : undefined;
   const detailUpcoming = detail && todayIso ? upcomingOccurrences(detail, occPending, detailSkips, todayIso) : [];
   const detailSkipped = detail ? activeSkips(detail, occPending, detailSkips) : [];
@@ -526,7 +530,7 @@ export default function ScheduledPage() {
                   weekDay: item.weekDay,
                   account: item.account ?? '',
                   from: item.from,
-                  time: item.startTime ?? undefined,
+                  time: startFieldsFromTemplate(item).startTime || undefined,
                   autoPost: item.autoPost,
                   color: item.color ?? 'var(--primary)',
                   category: item.category ?? null,
@@ -547,9 +551,9 @@ export default function ScheduledPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{detail?.name}</DialogTitle>
-            {detail?.startDate ? (
+            {detailStart?.startDate ? (
               <div className="text-muted-foreground font-mono text-[11px] tabular-nums">
-                {detail.startDate}{detail.startTime ? ` · ${detail.startTime}` : ''}
+                {detailStart.startDate}{detailStart.startTime ? ` · ${detailStart.startTime}` : ''}
               </div>
             ) : null}
           </DialogHeader>
@@ -909,7 +913,7 @@ function daysForMonth(items: ScheduledTemplate[], viewYear: number, viewMonth: n
       weekDay: it.weekDay,
       account: it.account ?? '',
       from: it.from,
-      time: it.startTime ?? undefined,
+      time: startFieldsFromTemplate(it).startTime || undefined,
       autoPost: it.autoPost,
       color: it.color ?? 'var(--primary)',
       category: it.category ?? null,

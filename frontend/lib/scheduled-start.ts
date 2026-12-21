@@ -6,6 +6,10 @@
 // Older web builds wrote the whole datetime-local value into start_date; its
 // time part is shown when start_time is unset, so editing such a row does not
 // silently drop the time the user picked.
+//
+// A stored start_time with seconds ('HH:mm:ss', not the documented shape) is
+// normalized to 'HH:mm': the form shows the first five characters, and the next
+// save writes them back. The seconds are dropped deliberately.
 
 import type { ScheduledTemplate } from '@/lib/store';
 

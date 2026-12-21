@@ -71,6 +71,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       autoPost?: number;
       color?: string | null;
       category?: string | null;
+      startDate?: string;
       startTime?: string | null;
       endDate?: string | null;
       maxExecutions?: number | null;

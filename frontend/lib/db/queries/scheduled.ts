@@ -153,7 +153,7 @@ export async function updateScheduled(exec: Exec, id: string, patch: ScheduledPa
   const cols: Record<string, string> = {
     name: 'name', description: 'description', amount: 'amount', frequency: 'frequency', dayOfMonth: 'day_of_month',
     weekDay: 'day_of_week', autoPost: 'auto_post', color: 'color', type: 'kind',
-    category: 'category_id', startTime: 'start_time', endDate: 'end_date', maxExecutions: 'max_executions',
+    category: 'category_id', startDate: 'start_date', startTime: 'start_time', endDate: 'end_date', maxExecutions: 'max_executions',
     installmentTotal: 'installment_total',
   };
   const sets: string[] = [];
