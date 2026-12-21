@@ -1922,10 +1922,12 @@
       "system": "\"{name}\" is one of the ledger's own bookkeeping categories and can't be deleted or changed",
       "mergeSelf": "Cannot merge a category into itself",
       "mergeKind": "Categories must be the same type to merge",
-      "mergeDescendant": "Cannot merge a category into its own subcategory"
+      "mergeDescendant": "Cannot merge a category into its own subcategory",
+      "otherLedger": "Category belongs to a different ledger"
     },
     "tag": {
-      "mergeSelf": "Cannot merge a tag into itself"
+      "mergeSelf": "Cannot merge a tag into itself",
+      "otherLedger": "Tag belongs to a different ledger"
     },
     "counterparty": {
       "mergeSelf": "Cannot merge a merchant into itself"

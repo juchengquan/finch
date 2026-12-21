@@ -33,3 +33,21 @@ test('copyTags with ids scopes to those tags and reuses an existing match', asyn
     (await exec("SELECT id FROM tags WHERE ledger_id = 'family' AND lower(name) = 'tax'")).map((r) => String(r.id)),
   ).toEqual(['fam-tax']);
 });
+
+test('tag merges refuse a source and target from different ledgers', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createTag', { id: 'tag-family', ledgerId: 'family', name: 'Family only' });
+
+  await expect(
+    applyMutation(exec, 'mergeTag', { sourceId: 'tag-tax', targetId: 'tag-family' }),
+  ).rejects.toMatchObject({ code: 'error.tag.otherLedger' });
+  await expect(
+    applyMutation(exec, 'mergeTags', { sourceIds: ['tag-tax', 'tag-reimburse'], targetId: 'tag-family' }),
+  ).rejects.toMatchObject({ code: 'error.tag.otherLedger' });
+  await expect(
+    applyMutation(exec, 'mergeTag', { sourceId: 'tag-family', targetId: 'tag-tax' }),
+  ).rejects.toMatchObject({ code: 'error.tag.otherLedger' });
+
+  expect((await exec("SELECT id FROM tags WHERE id IN ('tag-tax','tag-reimburse','tag-family') ORDER BY id")).map((r) => String(r.id)))
+    .toEqual(['tag-family', 'tag-reimburse', 'tag-tax']);
+});

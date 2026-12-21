@@ -60,16 +60,20 @@ export const handlers = {
   }),
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;
 
-/** Guards for one source → target merge: not-self, both exist. Read-only.
- *  Mirrors FinchCore `Tags.validateMerge`. */
+/** Guards for one source → target merge: not-self, both exist, same ledger.
+ *  Read-only. Mirrors FinchCore `Tags.validateMerge`. */
 async function validateMerge(exec: Exec, source: string, target: string): Promise<void> {
   if (source === target) {
     throw new I18nError('error.tag.mergeSelf', {}, 'Cannot merge a tag into itself');
   }
+  const rows = new Map<string, string>();
   for (const id of [source, target]) {
-    if ((await exec('SELECT 1 FROM tags WHERE id = ?', [id])).length === 0) {
-      throw new I18nError('error.notFound.tag', {}, 'Tag does not exist');
-    }
+    const [row] = await exec('SELECT ledger_id FROM tags WHERE id = ?', [id]);
+    if (!row) throw new I18nError('error.notFound.tag', {}, 'Tag does not exist');
+    rows.set(id, String(row.ledger_id));
+  }
+  if (rows.get(source) !== rows.get(target)) {
+    throw new I18nError('error.tag.otherLedger', {}, 'Tag belongs to a different ledger');
   }
 }
 

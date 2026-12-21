@@ -913,3 +913,16 @@ test('a 3-decimal ledger does not treat 1.001 and 1.002 as duplicates', async ()
   await mk('e-kw2', 1.002);
   await expect(mk('e-kw3', 1.001)).rejects.toThrow('UNIQUE');
 });
+
+test('postEntry refuses an auto-balance category from another ledger', async () => {
+  const exec = await newDb();
+  await addAccount(exec, 'a-xl', 'USD', 'personal');
+  const before = Number((await exec('SELECT COUNT(*) AS n FROM entries'))[0].n);
+  await expect(postEntry(exec, {
+    ledgerId: 'personal', date: '2026-06-02', description: 'Cross ledger', kind: 'expense',
+    legs: [{ accountId: 'a-xl', amount: -10 }],
+    autoBalanceCategoryId: 'f-grocery', skipRules: true,
+  })).rejects.toMatchObject({ code: 'error.category.otherLedger' });
+  expect(Number((await exec('SELECT COUNT(*) AS n FROM entries'))[0].n)).toBe(before);
+  expect(await balanceOf(exec, 'a-xl')).toBe(0);
+});

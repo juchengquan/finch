@@ -486,3 +486,26 @@ test('copyCategories collapses two source rows differing only in case', async ()
   );
   expect(rows.length).toBe(1);
 });
+
+test('category mutations refuse a parent or merge partner from another ledger', async () => {
+  const exec = await seededAndAudited();
+  // f-grocery belongs to the family ledger; food belongs to personal.
+  await expect(
+    applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'Cross parent', parentId: 'f-grocery' }),
+  ).rejects.toMatchObject({ code: 'error.category.otherLedger' });
+  expect(await exec("SELECT id FROM categories WHERE name = 'Cross parent'")).toEqual([]);
+
+  await expect(
+    applyMutation(exec, 'updateCategory', { id: 'food', patch: { parentId: 'f-grocery' } }),
+  ).rejects.toMatchObject({ code: 'error.category.otherLedger' });
+  expect((await exec("SELECT parent_id FROM categories WHERE id = 'food'"))[0].parent_id).toBeNull();
+
+  await expect(
+    applyMutation(exec, 'mergeCategory', { sourceId: 'food', targetId: 'f-grocery' }),
+  ).rejects.toMatchObject({ code: 'error.category.otherLedger' });
+  await expect(
+    applyMutation(exec, 'mergeCategories', { sourceIds: ['food', 'food-groceries'], targetId: 'f-grocery' }),
+  ).rejects.toMatchObject({ code: 'error.category.otherLedger' });
+  expect(await exec("SELECT id FROM categories WHERE id IN ('food','food-groceries','f-grocery') ORDER BY id"))
+    .toEqual([{ id: 'f-grocery' }, { id: 'food' }, { id: 'food-groceries' }]);
+});

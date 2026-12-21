@@ -64,7 +64,11 @@ export async function stampExport(exec: Exec, stamp: ExportStamp): Promise<void>
   );
 }
 
-/** Canonical list of tables included in row_counts + checksum coverage. */
+/** Canonical list of tables included in row_counts + checksum coverage.
+ *  All 18 tables the contract owns. The first 15 are the pre-#1018 list, kept
+ *  in this order: old packs' checksums were made over exactly those (see
+ *  checksum.ts's LEGACY_CHECKSUM_TABLES). New tables are appended, never
+ *  inserted. FinchCore's Projection.canonicalTables is the same list. */
 export const CANONICAL_TABLES = [
   'ledgers',
   'account_groups',
@@ -81,6 +85,9 @@ export const CANONICAL_TABLES = [
   'scheduled_splits',
   'exchange_rates',
   'app_state',
+  'holdings',
+  'rules',
+  'budget_groups',
 ];
 
 /** Row count per canonical table. Missing tables count as 0 (older files). */

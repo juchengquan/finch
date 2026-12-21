@@ -16,7 +16,7 @@ import { probe, admit, isIsoVersion, PROBE_BUSY_TIMEOUT_MS } from './version-pro
 import { importRefusal, ImportRefusedError, InputRefusal } from './refusal';
 import { upgradeLedger, buildVersion, nowIsoSeconds } from './upgrade';
 import { finishImport } from './lowered-recovery';
-import { computeChecksum } from './checksum';
+import { verifyChecksum } from './checksum';
 import { randomUUID } from 'node:crypto';
 import { readTimeline, vecOf, type Vec } from './timeline';
 import { readMetadata } from '../queries/metadata';
@@ -100,8 +100,11 @@ export async function validateStagedFile(file: string, manifest?: Manifest): Pro
     const exported = await readMetadata(exec);
     if (exported && exported.appName !== 'finch') throw new InputRefusal("This doesn't look like a Finch export.");
     if (exported?.checksum) {
-      const fresh = await computeChecksum(exec);
-      if (fresh !== exported.checksum) throw new InputRefusal('Checksum mismatch — file may be corrupted or tampered with.');
+      // Version-aware: a pack before #1018 carries the 15-table checksum; a new
+      // one carries the 18-table checksum. Either matching accepts the file.
+      if (!(await verifyChecksum(exec, exported.checksum))) {
+        throw new InputRefusal('Checksum mismatch — file may be corrupted or tampered with.');
+      }
     }
 
     applyPragmaBootstrap(driver);

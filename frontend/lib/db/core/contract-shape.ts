@@ -235,7 +235,7 @@ export function shapeCheck(actual: Fingerprint, expected: Fingerprint, known: Kn
 export const CONTRACT_COUNT_KEYS: readonly string[] = [
   'ledgers', 'account_groups', 'accounts', 'categories', 'counterparties', 'entries', 'postings',
   'entry_tags', 'entry_attachments', 'budgets', 'tags', 'scheduled_templates', 'scheduled_splits',
-  'exchange_rates', 'app_state',
+  'exchange_rates', 'app_state', 'holdings', 'rules', 'budget_groups',
   'entries_fts',
   'entries.group_id', 'entries.interledger_link_id', 'entries.refunded_entry_id',
   'postings.category_id', 'categories.parent_id', 'scheduled_templates.category_id',

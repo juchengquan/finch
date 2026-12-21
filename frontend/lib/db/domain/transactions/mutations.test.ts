@@ -1737,3 +1737,23 @@ test('editing an adjustment row rebuilds its equity side to match the new amount
   ).rejects.toMatchObject({ code: 'error.split.adjustment' });
 });
 
+
+test('setTransactionTags refuses tags from another ledger and an unknown entry, leaving tags unchanged', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createTag', { id: 'tag-family', ledgerId: 'family', name: 'Family only' });
+  const before = await exec("SELECT tag_id FROM entry_tags WHERE entry_id = 't01' ORDER BY tag_id");
+
+  await expect(
+    applyMutation(exec, 'setTransactionTags', { id: 't01', tagIds: ['tag-family'] }),
+  ).rejects.toMatchObject({ code: 'error.tag.otherLedger' });
+
+  await expect(
+    applyMutation(exec, 'setTransactionTags', { id: 'no-such-entry', tagIds: ['tag-business'] }),
+  ).rejects.toMatchObject({ code: 'error.notFound.transaction' });
+
+  await expect(
+    applyMutation(exec, 'setTransactionTags', { id: 't01', tagIds: ['tag-missing'] }),
+  ).rejects.toMatchObject({ code: 'error.notFound.tag' });
+
+  expect(await exec("SELECT tag_id FROM entry_tags WHERE entry_id = 't01' ORDER BY tag_id")).toEqual(before);
+});
