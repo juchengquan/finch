@@ -101,11 +101,11 @@ function AccountGroupAccordion({
                       </button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                      <DropdownMenuItem onSelect={() => onEditGroup!(g.id)}>
+                      <DropdownMenuItem onClick={() => onEditGroup!(g.id)}>
                         <Edit size={14} />
                         {t('groupActions.rename')}
                       </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onSelect={() => onDeleteGroup!(g.id)}>
+                      <DropdownMenuItem variant="destructive" onClick={() => onDeleteGroup!(g.id)}>
                         <X size={14} />
                         {t('groupActions.delete')}
                       </DropdownMenuItem>
@@ -370,11 +370,11 @@ export default function AccountsPage() {
           </button>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">
-          <DropdownMenuItem onSelect={() => openCreate()}>
+          <DropdownMenuItem onClick={() => openCreate()}>
                     <Wallet size={14} />
             {t('menu.newAccount')}
           </DropdownMenuItem>
-          <DropdownMenuItem onSelect={() => openCreateGroup()}>
+          <DropdownMenuItem onClick={() => openCreateGroup()}>
                     <Tags size={14} />
             {t('menu.newGroup')}
           </DropdownMenuItem>
@@ -544,11 +544,11 @@ export default function AccountsPage() {
                     </Button>
                   </DropdownMenuTrigger>
                   <DropdownMenuContent align="end">
-                    <DropdownMenuItem onSelect={() => openCreate()}>
+                    <DropdownMenuItem onClick={() => openCreate()}>
               <Wallet size={14} />
                       {t('menu.newAccount')}
                     </DropdownMenuItem>
-                    <DropdownMenuItem onSelect={() => openCreateGroup()}>
+                    <DropdownMenuItem onClick={() => openCreateGroup()}>
               <Tags size={14} />
                       {t('menu.newGroup')}
                     </DropdownMenuItem>

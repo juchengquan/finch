@@ -435,9 +435,9 @@ function WrapMenu({ onWrap }: { onWrap: (kind: GroupKind) => void }) {
         </button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuItem onSelect={() => onWrap('all')}>{t('fieldLabels.wrapAll')}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onWrap('any')}>{t('fieldLabels.wrapAny')}</DropdownMenuItem>
-        <DropdownMenuItem onSelect={() => onWrap('not')}>{t('fieldLabels.wrapNot')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onWrap('all')}>{t('fieldLabels.wrapAll')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onWrap('any')}>{t('fieldLabels.wrapAny')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={() => onWrap('not')}>{t('fieldLabels.wrapNot')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
