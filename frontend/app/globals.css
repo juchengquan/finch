@@ -20,7 +20,6 @@
 );
 @custom-variant state-closed (
   &[data-state="closed"],
-  &[data-open="false"],
   &[data-closed]:not([data-closed="false"])
 );
 @custom-variant state-checked (
@@ -29,12 +28,7 @@
 );
 @custom-variant state-unchecked (
   &[data-state="unchecked"],
-  &[data-checked="false"],
   &[data-unchecked]:not([data-unchecked="false"])
-);
-@custom-variant state-highlighted (
-  &[data-state="highlighted"],
-  &[data-highlighted]:not([data-highlighted="false"])
 );
 
 /* ============================================

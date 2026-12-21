@@ -61,3 +61,44 @@ test('Slot runs the child handler first, then its own', () => {
   merged?.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
   expect(calls).toEqual(['child', 'slot']);
 });
+
+test('Slot composes the child ref with its own ref', () => {
+  // Base UI only merges refs when a DOM exists; stub one so the ref branch runs.
+  const hadDocument = 'document' in globalThis;
+  const previousDocument = globalThis.document;
+  (globalThis as { document?: unknown }).document = {};
+  try {
+    const received: Array<[string, unknown]> = [];
+    function Probe(props: React.ComponentProps<'button'> & { ref?: React.Ref<HTMLButtonElement> }) {
+      if (typeof props.ref === 'function') props.ref('sentinel' as never);
+      return <button>probe</button>;
+    }
+    renderToStaticMarkup(
+      <Slot ref={(value) => {
+        received.push(['slot', value]);
+      }}>
+        <Probe ref={(value) => {
+          received.push(['child', value]);
+        }} />
+      </Slot>,
+    );
+    // Both refs receive the same instance from the child.
+    expect(received.map(([, value]) => value)).toEqual(['sentinel', 'sentinel']);
+    expect(received.map(([name]) => name).sort()).toEqual(['child', 'slot']);
+  } finally {
+    if (!hadDocument) delete (globalThis as { document?: unknown }).document;
+    else globalThis.document = previousDocument;
+  }
+});
+
+test('Slot keeps its own handler when the child has none', () => {
+  const calls: string[] = [];
+  let merged: React.ComponentProps<'button'> | undefined;
+  function Probe(props: React.ComponentProps<'button'>) {
+    merged = props;
+    return <button>probe</button>;
+  }
+  renderToStaticMarkup(<Slot onClick={() => calls.push('slot')}><Probe /></Slot>);
+  merged?.onClick?.({} as React.MouseEvent<HTMLButtonElement>);
+  expect(calls).toEqual(['slot']);
+});
