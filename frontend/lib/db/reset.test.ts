@@ -1,4 +1,7 @@
 import { expect, test } from 'bun:test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { applyMutation } from '@/lib/db/mutate';
 import { auditLedger } from './core/entries';
 import { seededDb } from './core/test-utils';
@@ -35,5 +38,37 @@ test('reset wipes every ledger and re-seeds the demo data', async () => {
     expect(await auditLedger(exec)).toEqual([]);
   } finally {
     close();
+  }
+});
+
+
+test('reset removes attachment files from disk too', async () => {
+  const originalDir = process.env.FINCH_DB_DIR;
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-reset-attachments-'));
+  process.env.FINCH_DB_DIR = dir;
+  const { exec, close } = await seededDb();
+  try {
+    const [entry] = await exec('SELECT id, ledger_id FROM entries LIMIT 1');
+    const relPath = `attachments/${entry.id}/att-reset.jpg`;
+    const abs = path.join(dir, ...relPath.split('/'));
+    await fs.mkdir(path.dirname(abs), { recursive: true });
+    await fs.writeFile(abs, Buffer.from('jpeg bytes'));
+    await exec(
+      `INSERT INTO entry_attachments
+         (id, ledger_id, entry_id, kind, rel_path, mime_type, byte_size, sha256, original_filename, created_at, updated_at)
+       VALUES ('att-reset', ?, ?, 'image', ?, 'image/jpeg', 10, ?, 'receipt.jpg', datetime('now'), datetime('now'))`,
+      [String(entry.ledger_id), String(entry.id), relPath, 'a'.repeat(64)],
+    );
+    await fs.access(abs);
+
+    await applyMutation(exec, 'reset', {});
+
+    expect(await exec('SELECT id FROM entry_attachments')).toHaveLength(0);
+    await expect(fs.access(abs)).rejects.toThrow();
+  } finally {
+    close();
+    if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+    else process.env.FINCH_DB_DIR = originalDir;
+    await fs.rm(dir, { recursive: true, force: true });
   }
 });

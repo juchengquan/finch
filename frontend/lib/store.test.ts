@@ -37,3 +37,10 @@ test('unarchiveAccount store action fires syncMutation with the right name + pay
     args: { id: 'acct-xyz' },
   });
 });
+
+test('reset returns the server sync outcome instead of firing and forgetting', async () => {
+  const result = await useFinanceStore.getState().reset();
+  expect(result).toEqual({ ok: true });
+  expect(calls).toHaveLength(1);
+  expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({ action: 'reset' });
+});
