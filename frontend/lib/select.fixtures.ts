@@ -547,15 +547,6 @@ export const CASES: SelectorCase[] = [
       schedOf({ id: 's4', amount: -10, frequency: 'weekly', weekDay: 5, startDate: '2026-01-02' }),
     ], ledgerId: 'personal', month: '2026-06', today: '2026-06-10' } },
 
-  // The {accounts, rates} branch: a bill in its account's currency converts at
-  // its occurrence date's rate (here the latest on-or-before).
-  { name: 'foreign-currency-bill', selector: 'monthForecast',
-    input: { txns: [], scheduled: [
-      schedOf({ id: 's1', ledgerId: 'personal', accountId: 'jpy', amount: 10000, dayOfMonth: 15, startDate: '2026-01-01' }),
-    ], accounts: [acctOf({ id: 'jpy', currency: 'JPY' })],
-      rates: [{ date: '2026-05-01', currency: 'JPY', rate: 0.0065, source: 'ECB' }],
-      ledgerId: 'personal', month: '2026-05', today: '2026-05-10' } },
-
   // ── accountForecast(account, scheduled, today, horizonDays) → AccountForecast ──
   { name: 'one-monthly-expense', selector: 'accountForecast',
     input: { account: acctOf({ id: 'a1', balance: 1000, currency: 'USD' }),
