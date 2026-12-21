@@ -133,10 +133,9 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
     .map((c) => ({ id: c.id, name: c.name }))
     .sort((a, b) => a.name.localeCompare(b.name));
   const ledgerGroups = budgetGroups.filter((g) => g.ledgerId === activeId);
-  // Labels render as `Parent › Child › Leaf` so descendants are
-  // unambiguous in the filter chip multiselect (CATEGORIES_LEVEL3_PLAN
-  // §5.1). Recursive budget matching (§4.2) means picking a parent here
-  // also catches every descendant at match time.
+  // Labels render as the full `Parent › Child › Leaf` path so descendants are
+  // unambiguous in the filter chip multiselect. Recursive budget matching means
+  // picking a parent here also catches every descendant at match time.
   const projectedLedgerCats = storeCats.filter((c) => c.ledgerId === activeId);
   const projectedLedgerCatById = new Map(projectedLedgerCats.map((c) => [c.id, c]));
   const ledgerCats = (storeCats.length

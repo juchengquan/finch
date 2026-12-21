@@ -291,8 +291,8 @@ export default function ScheduledPage() {
   const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId);
   const ledgerAccountItems = Object.fromEntries(ledgerAccounts.map((a) => [a.id, a.name]));
   const scheduleCategoryOptions = (() => {
-    // Labels render as Parent › Child › Leaf so depth-3 picks are
-    // unambiguous (CATEGORIES_LEVEL3_PLAN §5.1).
+    // Labels render as the full Parent › Child › Leaf path, so picks are
+    // unambiguous at any depth.
     const filtered = categories.filter((c) => c.type === 'expense' || c.type === 'income');
     const byId = new Map(filtered.map((c) => [c.id, c]));
     return filtered

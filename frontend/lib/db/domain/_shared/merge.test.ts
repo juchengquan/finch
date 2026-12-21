@@ -142,6 +142,22 @@ test('mergeCategory promotes a child to top level when its subtree would pass th
   expect(String(grand.parent_id)).toBe('food-coffee');
 });
 
+test('mergeCategory keeps a child under the target when the merged subtree lands exactly at the cap', async () => {
+  const exec = await seededAndAudited();
+  // food-coffee's subtree becomes 3 deep: Espresso (3) -> L4 (4).
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal', name: 'Espresso', parentId: 'food-coffee',
+  });
+  const espresso = (await exec("SELECT id FROM categories WHERE name = 'Espresso'"))[0].id;
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal', name: 'L4', parentId: String(espresso),
+  });
+  // food into trans-fuel (depth 2): 2 + 3 = 5, exactly the cap -> stays.
+  await applyMutation(exec, 'mergeCategory', { sourceId: 'food', targetId: 'trans-fuel' });
+  const [deep] = await exec('SELECT parent_id FROM categories WHERE id = ?', ['food-coffee']);
+  expect(String(deep.parent_id)).toBe('trans-fuel');
+});
+
 test('mergeCategories validates every source before writing anything', async () => {
   const exec = await seededAndAudited();
   const source = 'food-groceries';

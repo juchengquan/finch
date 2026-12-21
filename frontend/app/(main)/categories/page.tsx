@@ -133,7 +133,7 @@ type CatDraft = {
   type: string;
   icon: string;
   color: string;
-  /** null = top-level; otherwise the id of a top-level row. */
+  /** null = top-level; otherwise the id of the parent category. */
   parentId: string | null;
 };
 
@@ -526,24 +526,35 @@ export default function CategoriesPage() {
     const Glyph = ICON_FOR[iconName] ?? Tag;
     const isTop = depth === 1;
     const isSecond = depth === 2;
+    const isDeep = depth >= 4;
     const descendantCount = countDescendants(n);
     const deleteToast = isTop
       ? t('delete.categoryToast')
       : isSecond
         ? t('delete.subcategoryToast')
-        : t('delete.subSubcategoryToast');
+        : isDeep
+          ? t('delete.nestedToast')
+          : t('delete.subSubcategoryToast');
     const deleteDescription = hasChildren
       ? isTop
         ? t('delete.promotedSub', { name: c.name, count: n.children.length })
-        : t('delete.promotedSubSub', { name: c.name, count: n.children.length })
+        : isDeep
+          ? t('delete.promotedNested', { name: c.name, count: n.children.length })
+          : t('delete.promotedSubSub', { name: c.name, count: n.children.length })
       : c.name;
     const confirmDescription = hasChildren
       ? isTop
         ? t('delete.parentWithChildrenDescription', { count: n.children.length })
-        : t('delete.childWithGrandDescription', { count: n.children.length })
+        : isDeep
+          ? t('delete.nestedWithChildrenDescription', { count: n.children.length })
+          : t('delete.childWithGrandDescription', { count: n.children.length })
       : isTop
         ? t('delete.parentEmptyDescription')
-        : t('delete.grandDescription');
+        : isSecond
+          ? t('delete.childEmptyDescription')
+          : isDeep
+            ? t('delete.nestedDescription')
+            : t('delete.grandDescription');
     const row = (
       <div
         key={c.id}
@@ -592,8 +603,8 @@ export default function CategoriesPage() {
             type="button"
             onClick={() => openCreateUnder(c)}
             className="text-muted-foreground hover:text-foreground rounded-md p-1"
-            aria-label={isTop ? t('newSubAria', { name: c.name }) : t('newSubSubAria', { name: c.name })}
-            title={isTop ? t('newSubTitle') : t('newSubSubTitle')}
+            aria-label={isTop ? t('newSubAria', { name: c.name }) : isDeep ? t('newNestedAria', { name: c.name }) : t('newSubSubAria', { name: c.name })}
+            title={isTop ? t('newSubTitle') : isDeep ? t('newNestedTitle') : t('newSubSubTitle')}
           >
             <Plus size={isTop ? 14 : 12} />
           </button>

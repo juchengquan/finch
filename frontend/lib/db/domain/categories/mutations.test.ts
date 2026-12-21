@@ -50,12 +50,12 @@ test('updateCategory move: a subtree that fits within 5 levels is allowed, one t
     }),
   ).rejects.toThrow(/five levels/i);
 
-  // Under a top-level parent: 1 + 3 = 4 <= 5 -> allowed.
+  // Exactly at the cap: 2 (destination) + 3 (subtree) = 5 -> allowed.
   await applyMutation(exec, 'updateCategory', {
-    id: 'food-coffee', patch: { parentId: 'rent' },
+    id: 'food-coffee', patch: { parentId: 'food-groceries' },
   });
   const cats = await listCategories(exec, 'personal');
-  expect(cats.find((c) => c.id === 'food-coffee')!.parentId).toBe('rent');
+  expect(cats.find((c) => c.id === 'food-coffee')!.parentId).toBe('food-groceries');
 });
 
 test('updateCategory rejects moving a node under its own descendant (cycle)', async () => {
@@ -430,6 +430,13 @@ test('setCategoryOrder rejects a move past the depth cap and leaves every row un
     }),
   ).rejects.toThrow(/five levels/i);
   expect(await snap()).toEqual(before);
+
+  // Exactly at the cap: 2 (destination) + 3 (subtree) = 5 -> allowed.
+  await applyMutation(exec, 'setCategoryOrder', {
+    moves: [{ id: 'food-coffee', parentId: 'food-groceries', sortOrder: 0 }],
+  });
+  const [moved] = await exec('SELECT parent_id FROM categories WHERE id = ?', ['food-coffee']);
+  expect(String(moved.parent_id)).toBe('food-groceries');
 });
 
 test('setCategoryOrder: a later move is guarded against an earlier move in the same batch', async () => {
