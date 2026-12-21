@@ -1641,6 +1641,18 @@
           "label": "导出交易",
           "button": "下载 .csv"
         },
+        "exportPdf": {
+          "label": "导出 PDF 报告",
+          "button": "下载 .pdf",
+          "dialogTitle": "导出 PDF 报告",
+          "dialogDescription": "为 {ledger} 生成汇总与交易列表(使用账本的基础货币)。",
+          "from": "开始日期",
+          "to": "结束日期",
+          "confirm": "下载",
+          "busy": "正在生成…",
+          "invalidRange": "开始日期必须不晚于结束日期。",
+          "failed": "无法导出报告。"
+        },
         "importDb": {
           "label": "导入数据库",
           "button": "选择文件…",

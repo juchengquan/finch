@@ -1641,6 +1641,18 @@
           "label": "Export transactions",
           "button": "Download .csv"
         },
+        "exportPdf": {
+          "label": "Export PDF report",
+          "button": "Download .pdf",
+          "dialogTitle": "Export a PDF report",
+          "dialogDescription": "A summary and transaction list for {ledger}, in the ledger's base currency.",
+          "from": "From",
+          "to": "To",
+          "confirm": "Download",
+          "busy": "Preparing…",
+          "invalidRange": "The start date must be on or before the end date.",
+          "failed": "Could not export the report."
+        },
         "importDb": {
           "label": "Import database",
           "button": "Choose file…",
