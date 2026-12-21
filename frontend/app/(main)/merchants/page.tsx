@@ -8,7 +8,7 @@ import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
@@ -199,10 +199,10 @@ export default function MerchantsPage() {
             <DialogDescription>{t('createDialog.description')}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('createDialog.name')}</Label>
               <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>
@@ -221,10 +221,10 @@ export default function MerchantsPage() {
           </DialogHeader>
           {editing && (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{t('createDialog.name')}</Label>
                 <Input value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
-              </div>
+              </Field>
             </div>
           )}
           <DialogFooter>

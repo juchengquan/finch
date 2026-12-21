@@ -17,7 +17,7 @@ import { useFinanceStore } from '@/lib/store';
 import { selectTransfers } from '@/lib/select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -165,7 +165,7 @@ export default function TransfersPage() {
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label>{t('newDialog.from')}</Label>
             <Select value={from} onValueChange={setFrom}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -177,8 +177,8 @@ export default function TransfersPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
+          </Field>
+          <Field className="flex flex-col gap-1.5">
             <Label>{t('newDialog.to')}</Label>
             <Select value={to} onValueChange={setTo}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -190,7 +190,7 @@ export default function TransfersPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           <div className="flex items-center gap-2">
             <span className="text-muted-foreground font-mono text-xs w-10">{fromCurrency || t('newDialog.sentFallback')}</span>
             <Input type="number" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
@@ -312,12 +312,12 @@ export default function TransfersPage() {
           </DialogHeader>
           {editing && (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{t('editDialog.sent', { currency: editing.fromCurrency })}</Label>
                 <Input type="number" inputMode="decimal" value={editing.fromAmount} onChange={(e) => setEditing((p) => (p ? { ...p, fromAmount: e.target.value } : p))} autoFocus />
-              </div>
+              </Field>
               {editing.fromCurrency !== editing.toCurrency && (
-                <div className="flex flex-col gap-1.5">
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('editDialog.received', { currency: editing.toCurrency })}</Label>
                   <Input type="number" inputMode="decimal" value={editing.toAmount} onChange={(e) => setEditing((p) => (p ? { ...p, toAmount: e.target.value } : p))} />
                   {(() => {
@@ -330,22 +330,22 @@ export default function TransfersPage() {
                       </div>
                     );
                   })()}
-                </div>
+                </Field>
               )}
               <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('editDialog.date')}</Label>
                   <Input type="date" value={editing.date} onChange={(e) => setEditing((p) => (p ? { ...p, date: e.target.value } : p))} />
-                </div>
-                <div className="flex flex-col gap-1.5">
+                </Field>
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('editDialog.time')}</Label>
                   <Input type="time" value={editing.time} onChange={(e) => setEditing((p) => (p ? { ...p, time: e.target.value } : p))} />
-                </div>
+                </Field>
               </div>
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{t('editDialog.noteOptional')}</Label>
                 <Input value={editing.note} onChange={(e) => setEditing((p) => (p ? { ...p, note: e.target.value } : p))} />
-              </div>
+              </Field>
             </div>
           )}
           <DialogFooter>

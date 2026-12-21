@@ -10,7 +10,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { IconButton } from '@/components/ui/icon-button';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
@@ -611,21 +611,21 @@ export default function ScheduledPage() {
                 </button>
               ))}
             </div>
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('form.name')}</Label>
               <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t('form.namePlaceholder')} autoFocus />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('form.description')} <span className="text-muted-foreground font-normal">{t('form.descriptionOptional')}</span></Label>
               <Input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder={t('form.descriptionPlaceholder')} />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('form.amount')}{draftCurrency ? <span className="text-muted-foreground font-normal">{t('form.amountSuffix', { currency: draftCurrency })}</span> : null}</Label>
               <Input type="number" inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="0.00" />
-            </div>
+            </Field>
             {draft.type === 'transfer' ? (
               <>
-                <div className="flex flex-col gap-1.5">
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.toAccount')}</Label>
                   <Select value={draft.accountId} onValueChange={(v) => setDraft({ ...draft, accountId: v })}>
                     <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
@@ -633,8 +633,8 @@ export default function ScheduledPage() {
                       {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                </div>
-                <div className="flex flex-col gap-1.5">
+                </Field>
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.fromAccount')}</Label>
                   <Select value={draft.fromAccountId} onValueChange={(v) => setDraft({ ...draft, fromAccountId: v })}>
                     <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
@@ -642,10 +642,10 @@ export default function ScheduledPage() {
                       {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
-                </div>
+                </Field>
               </>
             ) : (
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{t('form.account')}</Label>
                 <Select value={draft.accountId} onValueChange={(v) => setDraft({ ...draft, accountId: v })}>
                   <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
@@ -653,9 +653,9 @@ export default function ScheduledPage() {
                     {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
             )}
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('form.category')}</Label>
               <Select value={draft.category} onValueChange={(v) => setDraft({ ...draft, category: v })}>
                 <SelectTrigger className="w-full"><SelectValue placeholder={t('form.categoryNone')} /></SelectTrigger>
@@ -672,10 +672,10 @@ export default function ScheduledPage() {
                   })()}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
             {!isNew && draft.type === 'income' && (
               <div className="flex flex-col gap-1.5">
-                <Label>{t('form.splits')}</Label>
+                <label data-slot="label" className={labelClassName}>{t('form.splits')}</label>
                 {splitDraft.map((sp) => (
                   <div key={sp.key} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
                     <span className="truncate text-[12px]">{sp.account || sp.accountId}</span>
@@ -733,18 +733,18 @@ export default function ScheduledPage() {
                 <p className="text-muted-foreground text-[11px]">{t('form.splitsHint')}</p>
               </div>
             )}
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('form.date')}</Label>
               <Input type="datetime-local" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
-            </div>
-            <div className="flex items-center justify-between">
+            </Field>
+            <Field className="flex items-center justify-between">
               <Label htmlFor="sch-recurring">{t('form.recurring')}</Label>
               <Switch id="sch-recurring" checked={draft.isRecurring} onCheckedChange={(v) => setDraft({ ...draft, isRecurring: v })} />
-            </div>
+            </Field>
             {draft.isRecurring && (
               <>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-1.5">
+                  <Field className="flex flex-col gap-1.5">
                     <Label>{t('form.frequency')}</Label>
                     <Select value={draft.frequency} onValueChange={(v) => setDraft({ ...draft, frequency: v })}>
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -752,9 +752,9 @@ export default function ScheduledPage() {
                         {FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{t(`form.frequencies.${f}`)}</SelectItem>)}
                       </SelectContent>
                     </Select>
-                  </div>
+                  </Field>
                   {(draft.frequency === 'weekly' || draft.frequency === 'biweekly') ? (
-                    <div className="flex flex-col gap-1.5">
+                    <Field className="flex flex-col gap-1.5">
                       <Label>{t('form.dayOfWeek')}</Label>
                       <Select value={draft.weekDay} onValueChange={(v) => setDraft({ ...draft, weekDay: v })}>
                         <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectPlaceholder')} /></SelectTrigger>
@@ -762,42 +762,42 @@ export default function ScheduledPage() {
                           {WEEKDAY_LABELS.map((l, i) => <SelectItem key={i} value={String(i)}>{l}</SelectItem>)}
                         </SelectContent>
                       </Select>
-                    </div>
+                    </Field>
                   ) : (draft.frequency === 'quarterly' || draft.frequency === 'yearly') ? null : (
                     // Quarterly and yearly recur on the start date's day (lib/recurrence.ts).
-                    <div className="flex flex-col gap-1.5">
+                    <Field className="flex flex-col gap-1.5">
                       <Label>{t('form.dayOfMonth')}</Label>
                       <Input type="number" inputMode="numeric" min={1} max={31} value={draft.dayOfMonth} onChange={(e) => setDraft({ ...draft, dayOfMonth: e.target.value })} />
-                    </div>
+                    </Field>
                   )}
                 </div>
                 <div className="grid grid-cols-2 gap-3">
-                  <div className="flex flex-col gap-1.5">
+                  <Field className="flex flex-col gap-1.5">
                     <Label>{t('form.repeat')}</Label>
                     <Input type="number" inputMode="numeric" min={1} value={draft.maxExecutions} onChange={(e) => setDraft({ ...draft, maxExecutions: e.target.value })} placeholder={t('form.repeatPlaceholder')} />
-                  </div>
-                  <div className="flex flex-col gap-1.5">
+                  </Field>
+                  <Field className="flex flex-col gap-1.5">
                     <Label>{t('form.untilDate')}</Label>
                     <Input type="datetime-local" value={draft.endDate} onChange={(e) => setDraft({ ...draft, endDate: e.target.value })} />
-                  </div>
+                  </Field>
                 </div>
-                <div className="flex flex-col gap-1.5">
+                <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.installmentPlan')}</Label>
                   <Input type="number" inputMode="numeric" min={1} value={draft.installmentTotal} onChange={(e) => setDraft({ ...draft, installmentTotal: e.target.value })} placeholder={t('form.installmentPlaceholder')} />
                   <p className="text-muted-foreground text-[11px]">{t('form.installmentHint')}</p>
-                </div>
+                </Field>
               </>
             )}
             <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
+              <Field className="flex items-center gap-3">
                 <Label htmlFor="rt-color">{t('form.color')}</Label>
                 <input id="rt-color" type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="border-border size-9 cursor-pointer rounded-md border bg-transparent" />
-              </div>
+              </Field>
               {draft.type !== 'transfer' && (
-                <div className="flex items-center gap-2">
+                <Field className="flex items-center gap-2">
                   <Label htmlFor="rt-autopost">{t('form.autoPost')}</Label>
                   <Switch id="rt-autopost" checked={draft.autoPost} onCheckedChange={(v) => setDraft({ ...draft, autoPost: v })} />
-                </div>
+                </Field>
               )}
             </div>
           </div>

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -157,7 +157,7 @@ export function RuleBuilderDialog({
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto px-5 py-4">
           {/* Name + priority + flags */}
           <section className="space-y-2.5">
-            <div className="flex flex-col gap-1">
+            <Field className="flex flex-col gap-1">
               <Label htmlFor="rule-name" className="text-muted-foreground text-[11px]">{t('fieldLabels.nameOptional')}</Label>
               <Input
                 id="rule-name"
@@ -165,9 +165,9 @@ export function RuleBuilderDialog({
                 onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))}
                 placeholder={t('fieldLabels.namePlaceholder')}
               />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
+              <Field className="flex flex-col gap-1">
                 <Label htmlFor="rule-priority" className="text-muted-foreground text-[11px]">{t('fieldLabels.priority')}</Label>
                 <Input
                   id="rule-priority"
@@ -175,7 +175,7 @@ export function RuleBuilderDialog({
                   value={draft.priority}
                   onChange={(e) => setDraft((d) => ({ ...d, priority: Number(e.target.value) || 0 }))}
                 />
-              </div>
+              </Field>
               <div className="flex flex-col gap-2 pt-5">
                 <label className="flex items-center gap-2 text-[12px]">
                   <input
@@ -199,7 +199,7 @@ export function RuleBuilderDialog({
 
           {/* Condition builder — recursive ALL / ANY / NOT tree */}
           <section className="space-y-2">
-            <Label className="text-muted-foreground text-[11px]">{t('fieldLabels.when')}</Label>
+            <label data-slot="label" className={cn(labelClassName, 'text-muted-foreground text-[11px]')}>{t('fieldLabels.when')}</label>
             <ConditionNode
               root={draft.condition}
               path={[]}
@@ -220,7 +220,7 @@ export function RuleBuilderDialog({
 
           {/* Action picker */}
           <section className="space-y-2">
-            <Label className="text-muted-foreground text-[11px]">{t('fieldLabels.then')}</Label>
+            <label data-slot="label" className={cn(labelClassName, 'text-muted-foreground text-[11px]')}>{t('fieldLabels.then')}</label>
             <ol className="space-y-2">
               {draft.actions.map((action, i) => (
                 <li key={i}>

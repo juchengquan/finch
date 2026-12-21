@@ -26,7 +26,7 @@ import { useCurrency, type Currency } from '@/components/use-currency';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
 import { effectiveTrackedCurrencies, TRACKABLE_CURRENCY_CODES } from '@/lib/currencies';
 import { cn } from '@/lib/utils';
@@ -409,7 +409,7 @@ function EditLedgerForm({
         </DialogDescription>
       </DialogHeader>
       <div className="grid gap-3 py-2">
-        <div className="grid gap-1.5">
+        <Field className="grid gap-1.5">
           <Label htmlFor="edit-ledger-name">{tLedger('editDialog.name')}</Label>
           <Input
             id="edit-ledger-name"
@@ -418,8 +418,8 @@ function EditLedgerForm({
             maxLength={40}
             autoFocus
           />
-        </div>
-        <div className="grid gap-1.5">
+        </Field>
+        <Field className="grid gap-1.5">
           <Label htmlFor="edit-ledger-color">{tLedger('editDialog.color')}</Label>
           <div className="flex items-center gap-2">
             <input
@@ -431,8 +431,8 @@ function EditLedgerForm({
             />
             <span className="text-muted-foreground font-mono text-[11px]">{color}</span>
           </div>
-        </div>
-        <div className="grid gap-1.5">
+        </Field>
+        <Field className="grid gap-1.5">
           <Label htmlFor="edit-ledger-tagline">{tLedger('editDialog.tagline')}</Label>
           <Input
             id="edit-ledger-tagline"
@@ -441,7 +441,7 @@ function EditLedgerForm({
             placeholder={tLedger('editDialog.taglinePlaceholder')}
             maxLength={80}
           />
-        </div>
+        </Field>
       </div>
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>{tCommon('cancel')}</Button>
@@ -510,7 +510,7 @@ function DeleteLedgerForm({
           {tLedger('deleteDialog.description', { accounts: accountCount, txns: txnCount })}
         </DialogDescription>
       </DialogHeader>
-      <div className="grid gap-1.5 py-2">
+      <Field className="grid gap-1.5 py-2">
         <Label htmlFor="delete-ledger-confirm">
           {tLedger('deleteDialog.typeToConfirm', { name: ledgerName })}
         </Label>
@@ -522,7 +522,7 @@ function DeleteLedgerForm({
           placeholder={ledgerName}
           spellCheck={false}
         />
-      </div>
+      </Field>
       <DialogFooter>
         <Button variant="outline" onClick={onCancel}>{tCommon('cancel')}</Button>
         <Button variant="destructive" onClick={onConfirm} disabled={!matches}>

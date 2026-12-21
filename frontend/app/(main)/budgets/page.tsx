@@ -29,7 +29,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { useFinanceStore } from '@/lib/store';
@@ -414,7 +414,7 @@ export default function BudgetsPage() {
             <DialogTitle>{groupDraft.id ? t('groupDialog.renameTitle') : t('groupDialog.newTitle')}</DialogTitle>
             <DialogDescription>{t('groupDialog.description')}</DialogDescription>
           </DialogHeader>
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="bg-name">{t('groupDialog.name')}</Label>
             <Input
               id="bg-name"
@@ -423,7 +423,7 @@ export default function BudgetsPage() {
               onKeyDown={(e) => e.key === 'Enter' && saveGroup()}
               autoFocus
             />
-          </div>
+          </Field>
           <DialogFooter>
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>

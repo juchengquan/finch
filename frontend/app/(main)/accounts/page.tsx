@@ -17,7 +17,7 @@ import { SearchButton } from '@/components/command-palette';
 import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
@@ -391,12 +391,12 @@ export default function AccountsPage() {
           <DialogDescription>{t('createDialog.description', { ledger: active.name })}</DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="new-name">{t('createDialog.name')}</Label>
             <Input id="new-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} autoFocus />
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-type">{t('createDialog.type')}</Label>
               <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
                 <SelectTrigger id="new-type" className="w-full"><SelectValue /></SelectTrigger>
@@ -404,8 +404,8 @@ export default function AccountsPage() {
                   {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-group">{t('createDialog.group')}</Label>
               <Select value={draft.group} onValueChange={(v) => setDraft({ ...draft, group: v })}>
                 <SelectTrigger id="new-group" className="w-full"><SelectValue /></SelectTrigger>
@@ -413,10 +413,10 @@ export default function AccountsPage() {
                   {groupShells.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-currency">{t('createDialog.currency')}</Label>
               <Select value={draft.currency} onValueChange={(v) => setDraft({ ...draft, currency: v })}>
                 <SelectTrigger id="new-currency" className="w-full"><SelectValue /></SelectTrigger>
@@ -424,16 +424,16 @@ export default function AccountsPage() {
                   {CURRENCY_CODES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-balance">{t('createDialog.openingBalance', { currency: draft.currency || active.base })}</Label>
               <Input id="new-balance" inputMode="decimal" value={draft.openingBalance} onChange={(e) => setDraft({ ...draft, openingBalance: e.target.value })} placeholder={t('createDialog.openingBalancePlaceholder')} />
-            </div>
+            </Field>
           </div>
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="new-color">{t('createDialog.cardColor')}</Label>
             <input id="new-color" type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="border-border h-9 w-full cursor-pointer rounded-md border bg-transparent" />
-          </div>
+          </Field>
         </div>
         <DialogFooter>
           <DialogClose asChild>
@@ -479,7 +479,7 @@ export default function AccountsPage() {
               </DialogDescription>
             </DialogHeader>
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="group-name-empty">{t('groupDialog.name')}</Label>
                 <Input
                   id="group-name-empty"
@@ -487,7 +487,7 @@ export default function AccountsPage() {
                   onChange={(e) => setGroupDraft({ ...groupDraft, name: e.target.value })}
                   autoFocus
                 />
-              </div>
+              </Field>
             </div>
             <DialogFooter>
               <DialogClose asChild>
@@ -620,7 +620,7 @@ export default function AccountsPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="group-name">{t('groupDialog.name')}</Label>
               <Input
                 id="group-name"
@@ -628,7 +628,7 @@ export default function AccountsPage() {
                 onChange={(e) => setGroupDraft({ ...groupDraft, name: e.target.value })}
                 autoFocus
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>

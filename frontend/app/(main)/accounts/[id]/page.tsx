@@ -18,7 +18,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -410,7 +410,7 @@ export default function AccountDetailPage() {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 px-[18px] py-3.5">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="recon-balance" className="text-muted-foreground text-[11px]">
                   {t('reconcileCard.statementBalance', { currency })}
                 </Label>
@@ -422,8 +422,8 @@ export default function AccountDetailPage() {
                   onChange={(e) => setStatementBalance(e.target.value)}
                   className="h-8 text-right font-mono text-[12px]"
                 />
-              </div>
-              <div className="flex flex-col gap-1.5">
+              </Field>
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="recon-date" className="text-muted-foreground text-[11px]">{t('reconcileCard.asOf')}</Label>
                 <Input
                   id="recon-date"
@@ -432,7 +432,7 @@ export default function AccountDetailPage() {
                   onChange={(e) => setStatementDate(e.target.value)}
                   className="h-8 text-[12px]"
                 />
-              </div>
+              </Field>
             </div>
             {recState && (
               <div className="border-border space-y-2 border-t px-[18px] py-3.5">
@@ -744,12 +744,12 @@ export default function AccountDetailPage() {
             <DialogDescription>{name}</DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="acct-name">{t('editDialog.name')}</Label>
               <Input id="acct-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} autoFocus />
-            </div>
+            </Field>
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="acct-type">{t('editDialog.type')}</Label>
                 <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
                   <SelectTrigger id="acct-type" className="w-full"><SelectValue /></SelectTrigger>
@@ -757,9 +757,9 @@ export default function AccountDetailPage() {
                     {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                   </SelectContent>
                 </Select>
-              </div>
+              </Field>
               <div className="flex flex-col gap-1.5">
-                <Label htmlFor="acct-currency">{t('editDialog.currency')}</Label>
+                <label data-slot="label" htmlFor="acct-currency" className={labelClassName}>{t('editDialog.currency')}</label>
                 <div
                   id="acct-currency"
                   className="border-input bg-muted text-muted-foreground flex h-9 w-full items-center rounded-md border px-3 text-sm"
@@ -813,10 +813,10 @@ export default function AccountDetailPage() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="flex flex-col gap-1.5">
-              <Label>{t('adjustDialog.currentBalance')}</Label>
+              <label data-slot="label" className={labelClassName}>{t('adjustDialog.currentBalance')}</label>
               <div className="text-muted-foreground text-sm">{native(balance, currency)}</div>
             </div>
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
               <Input
                 id="adjust-target"
@@ -826,8 +826,8 @@ export default function AccountDetailPage() {
                 onChange={(e) => setAdjustTarget(e.target.value)}
                 autoFocus
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="adjust-note">{t('adjustDialog.noteOptional')}</Label>
               <Input
                 id="adjust-note"
@@ -835,7 +835,7 @@ export default function AccountDetailPage() {
                 onChange={(e) => setAdjustNote(e.target.value)}
                 placeholder={t('adjustDialog.notePlaceholder')}
               />
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>
@@ -855,7 +855,7 @@ export default function AccountDetailPage() {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
               <Input
                 id="opening-amount"
@@ -865,8 +865,8 @@ export default function AccountDetailPage() {
                 onChange={(e) => setOpeningAmount(e.target.value)}
                 autoFocus
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="opening-date">{t('openingDialog.dateOptional')}</Label>
               <Input
                 id="opening-date"
@@ -875,7 +875,7 @@ export default function AccountDetailPage() {
                 onChange={(e) => setOpeningDate(e.target.value)}
               />
               <p className="text-muted-foreground text-[11px]">{t('openingDialog.dateHint')}</p>
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>

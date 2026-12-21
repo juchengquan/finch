@@ -11,7 +11,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { RowActions } from '@/components/row-actions';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -250,11 +250,11 @@ export default function TransferDetailPage() {
           </DialogHeader>
           {editing && (
             <div className="flex flex-col gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{tTransfer('editDialog.sent', { currency: fromCurrency })}</Label>
                 <Input type="number" inputMode="decimal" value={editing.fromAmount} onChange={(e) => setEditing((p) => (p ? { ...p, fromAmount: e.target.value } : p))} autoFocus />
-              </div>
-              <div className="flex flex-col gap-1.5">
+              </Field>
+              <Field className="flex flex-col gap-1.5">
                 <Label>{tTransfer('editDialog.received', { currency: toCurrency })}</Label>
                 <Input type="number" inputMode="decimal" value={editing.toAmount} onChange={(e) => setEditing((p) => (p ? { ...p, toAmount: e.target.value } : p))} />
                 {(() => {
@@ -267,21 +267,21 @@ export default function TransferDetailPage() {
                     </div>
                   );
                 })()}
-              </div>
+              </Field>
               <div className="grid grid-cols-2 gap-3">
-                <div className="flex flex-col gap-1.5">
+                <Field className="flex flex-col gap-1.5">
                   <Label>{tTransfer('editDialog.date')}</Label>
                   <Input type="date" value={editing.date} onChange={(e) => setEditing((p) => (p ? { ...p, date: e.target.value } : p))} />
-                </div>
-                <div className="flex flex-col gap-1.5">
+                </Field>
+                <Field className="flex flex-col gap-1.5">
                   <Label>{tTransfer('editDialog.time')}</Label>
                   <Input type="time" value={editing.time} onChange={(e) => setEditing((p) => (p ? { ...p, time: e.target.value } : p))} />
-                </div>
+                </Field>
               </div>
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{tTransfer('editDialog.noteOptional')}</Label>
                 <Input value={editing.note} onChange={(e) => setEditing((p) => (p ? { ...p, note: e.target.value } : p))} />
-              </div>
+              </Field>
             </div>
           )}
           <DialogFooter>

@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Chev, ChevD, Coins, Plus, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -150,7 +150,7 @@ export function ExchangeRates() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label>{t('dialog.currency')}</Label>
                 <Select value={draft.currency} onValueChange={(v) => setDraft({ ...draft, currency: v })}>
                   <SelectTrigger className="w-full">
@@ -164,8 +164,8 @@ export function ExchangeRates() {
                     ))}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
+              </Field>
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="rate-date">{t('dialog.date')}</Label>
                 <Input
                   id="rate-date"
@@ -173,9 +173,9 @@ export function ExchangeRates() {
                   value={draft.date}
                   onChange={(e) => setDraft({ ...draft, date: e.target.value })}
                 />
-              </div>
+              </Field>
             </div>
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="rate-value">{t('dialog.rateLabel', { currency: draft.currency })}</Label>
               <Input
                 id="rate-value"
@@ -187,8 +187,8 @@ export function ExchangeRates() {
                 placeholder="0.0064"
                 autoFocus
               />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label>{t('dialog.source')}</Label>
               <Select value={draft.source} onValueChange={(v) => setDraft({ ...draft, source: v })}>
                 <SelectTrigger className="w-full">
@@ -202,7 +202,7 @@ export function ExchangeRates() {
                   ))}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>

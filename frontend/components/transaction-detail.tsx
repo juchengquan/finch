@@ -30,7 +30,7 @@ import {
 } from '@/components/ui/select';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -321,7 +321,7 @@ function RefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
         </DialogDescription>
       </DialogHeader>
       <div className="flex flex-col gap-3">
-        <div className="flex flex-col gap-1.5">
+        <Field className="flex flex-col gap-1.5">
           <Label htmlFor="refund-amount">{currency ? t('amountWithCurrency', { currency }) : t('amountLabel')}</Label>
           <Input
             id="refund-amount"
@@ -337,7 +337,7 @@ function RefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
               {t('overWarning', { amount: native(nativeMag, currency) })}
             </p>
           )}
-        </div>
+        </Field>
         <div className="text-muted-foreground flex items-center justify-between text-[12px]">
           <span>{t('category')}</span>
           <span>{catById(tx.category).name}</span>

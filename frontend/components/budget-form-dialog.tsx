@@ -7,7 +7,7 @@ import { useAppLocale } from '@/components/i18n-provider';
 import { Clock, Edit, Plus } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -57,12 +57,12 @@ function ChipMultiSelect({
   const t = useTranslations('budgets.form.chip');
   return (
     <div className="flex flex-col gap-1.5">
-      <Label>
+      <label data-slot="label" className={labelClassName}>
         {label}{' '}
         <span className="text-muted-foreground font-normal">
           {selected.size ? t('summary', { count: selected.size }) : t('all')}
         </span>
-      </Label>
+      </label>
       <div className="flex flex-wrap gap-1.5">
         {options.map((o) => {
           const on = selected.has(o.id);
@@ -314,13 +314,13 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
             itemClassName="flex-1 px-4 py-1.5 text-[13px] font-medium"
           />
 
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="b-name">{t('name')}</Label>
             <Input id="b-name" value={name} onChange={(e) => setName(e.target.value)} autoFocus placeholder={type === 'income' ? t('incomePlaceholder') : t('expensePlaceholder')} />
-          </div>
+          </Field>
 
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="b-amount">{type === 'income' ? t('target') : t('limit')}</Label>
               <Input id="b-amount" type="number" inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="0.00" />
               {budget?.pendingAmount != null && (
@@ -340,8 +340,8 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
                   </button>
                 </div>
               )}
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="b-group">{t('group')}</Label>
               <Select value={groupId} onValueChange={setGroupId}>
                 <SelectTrigger id="b-group" className="w-full"><SelectValue /></SelectTrigger>
@@ -350,14 +350,14 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
                   {ledgerGroups.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
                 </SelectContent>
               </Select>
-            </div>
+            </Field>
           </div>
 
           {/* Cycle / start-date / recurring only apply to expense budgets;
               income goals are one-shot and have no cycle. */}
           {type === 'expense' && (
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="b-freq">{t('cycle')}</Label>
                 <Select value={frequency} onValueChange={setFrequency}>
                   <SelectTrigger id="b-freq" className="w-full"><SelectValue /></SelectTrigger>
@@ -365,26 +365,26 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
                     {FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{t(`frequencies.${f}`)}</SelectItem>)}
                   </SelectContent>
                 </Select>
-              </div>
-              <div className="flex flex-col gap-1.5">
+              </Field>
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="b-start">{t('startDate')}</Label>
                 <Input id="b-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
-              </div>
+              </Field>
             </div>
           )}
 
           {type === 'expense' && (
-            <div className="flex items-center justify-between gap-3 text-sm">
+            <Field className="flex items-center justify-between gap-3 text-sm">
               <Label htmlFor="b-recurring" className="cursor-pointer font-normal">
                 {t('recurring')}
                 <span className="text-muted-foreground">{t('recurringSuffix', { hint: recurring ? t('recurringRepeats') : t('recurringOneTime') })}</span>
               </Label>
               <Switch id="b-recurring" checked={recurring} onCheckedChange={setRecurring} />
-            </div>
+            </Field>
           )}
 
           {type === 'expense' && (
-            <div className={cn('flex items-center justify-between gap-3 text-sm', frequency === 'daily' && 'opacity-50')}>
+            <Field className={cn('flex items-center justify-between gap-3 text-sm', frequency === 'daily' && 'opacity-50')}>
               <Label
                 htmlFor="b-rollover"
                 className={cn('font-normal', frequency === 'daily' ? 'cursor-not-allowed' : 'cursor-pointer')}
@@ -400,7 +400,7 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
                 disabled={frequency === 'daily'}
                 onCheckedChange={setRollover}
               />
-            </div>
+            </Field>
           )}
 
           <ChipMultiSelect label={t('categories')} options={ledgerCats} selected={categoryIds} onToggle={(id) => toggle(categoryIds, setCategoryIds, id)} />
@@ -411,11 +411,11 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
               <ChipMultiSelect label={t('tags')} options={ledgerTags} selected={tagIds} onToggle={(id) => toggle(tagIds, setTagIds, id)} />
               <ChipMultiSelect label={t('merchants')} options={merchants} selected={counterpartyIds} onToggle={(id) => toggle(counterpartyIds, setCounterpartyIds, id)} />
 
-              <div className="flex flex-col gap-1.5">
+              <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="b-saved">{t('savedSoFar')}</Label>
                 <Input id="b-saved" type="number" inputMode="decimal" value={saved} onChange={(e) => setSaved(e.target.value)} placeholder="0.00" />
                 <span className="text-muted-foreground text-[11px]">{t('savedSoFarHelp')}</span>
-              </div>
+              </Field>
 
               {incomeNoDimension && (
                 <div className="text-warning text-[11px]">{t('errors.needDimension')}</div>
