@@ -892,6 +892,11 @@ test('dedupHash formats each leg at its own currency precision', async () => {
   expect(h(-1, 'USD')).toBe(h(-1.004, 'USD'));
   // Zero-decimal currencies round to whole units.
   expect(h(-100, 'JPY')).toBe(h(-100.4, 'JPY'));
+  // Rounding cases the finch-ios mirror must match: JS toFixed rounds
+  // binary-exact ties away from zero (-0.0005 → "-0.001") while a decimal
+  // just below a tie follows the double's binary value (-1.0005 → "-1.000").
+  expect(h(-0.0005, 'KWD')).toBe(h(-0.001, 'KWD'));
+  expect(h(-1.0005, 'KWD')).toBe(h(-1, 'KWD'));
 });
 
 test('a 3-decimal ledger does not treat 1.001 and 1.002 as duplicates', async () => {

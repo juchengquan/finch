@@ -1,7 +1,7 @@
 import { NextResponse } from 'next/server';
 import { restoreBackup } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
-import { isKnownRefusal } from '@/lib/db/core/refusal';
+import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Swap the live DB with the contents of one of the on-disk backups listed by
 // GET /api/backups. Runs through the same validation + autoBackup + swap as
@@ -13,7 +13,17 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const body = (await req.json().catch(() => ({}))) as { name?: string; confirmOverwrite?: unknown };
+    let body: { name?: string; confirmOverwrite?: unknown };
+    try {
+      const parsed: unknown = await req.json();
+      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        throw new Error('not an object');
+      }
+      body = parsed as typeof body;
+    } catch {
+      // A malformed JSON body is bad input, not a server fault.
+      throw new InputRefusal('Invalid JSON body');
+    }
     if (!body.name) {
       return errorMessage('Missing "name"', 400);
     }

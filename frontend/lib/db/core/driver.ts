@@ -169,20 +169,65 @@ export function driverName(): 'bun:sqlite' | 'better-sqlite3' {
     : 'better-sqlite3';
 }
 
-/** Strip string literals, quoted identifiers, line comments, and block
- *  comments before checking for "real" semicolons. Without this, a SQL like
- *  `GROUP_CONCAT(name, '; ')` or `SELECT 1 AS "a; b"` would look
- *  multi-statement to a naive regex. */
+/** Strip string literals, quoted identifiers and comments in a single pass so
+ *  semicolons inside them are ignored. A scanner (not separate regex passes)
+ *  gets mixed quotes right — `"it's"` followed by `'a; b'`, or an apostrophe in
+ *  a comment — where one regex can consume the other region's delimiter. */
+function stripSqlLiteralsAndComments(sql: string): string {
+  let out = '';
+  let i = 0;
+  while (i < sql.length) {
+    const c = sql[i];
+    const next = sql[i + 1];
+    if (c === "'" || c === '"' || c === '`') {
+      // Quoted string/identifier; a doubled quote is an escaped quote.
+      i++;
+      while (i < sql.length) {
+        if (sql[i] === c) {
+          if (sql[i + 1] === c) {
+            i += 2;
+            continue;
+          }
+          i++;
+          break;
+        }
+        i++;
+      }
+      out += ' ';
+      continue;
+    }
+    if (c === '[') {
+      // Bracket-quoted identifier: ends at the first ']'.
+      i++;
+      while (i < sql.length && sql[i] !== ']') i++;
+      if (i < sql.length) i++;
+      out += ' ';
+      continue;
+    }
+    if (c === '-' && next === '-') {
+      // Line comment: to the end of the line.
+      i += 2;
+      while (i < sql.length && sql[i] !== '\n') i++;
+      out += '\n';
+      continue;
+    }
+    if (c === '/' && next === '*') {
+      // Block comment: to the closing */ (or end).
+      i += 2;
+      while (i < sql.length && !(sql[i] === '*' && sql[i + 1] === '/')) i++;
+      if (i < sql.length) i += 2;
+      out += ' ';
+      continue;
+    }
+    out += c;
+    i++;
+  }
+  return out;
+}
+
 function looksMultiStatement(sql: string): boolean {
-  const stripped = sql
-    .replace(/'(?:[^']|'')*'/g, '') // single-quoted strings; SQLite escapes ' as ''
-    .replace(/"(?:[^"]|"")*"/g, '') // double-quoted identifiers; "" escapes a quote
-    .replace(/`(?:[^`]|``)*`/g, '') // backtick-quoted identifiers
-    .replace(/\[[^\]]*\]/g, '') // bracket-quoted identifiers
-    .replace(/--[^\n]*/g, '') // line comments
-    .replace(/\/\*[\s\S]*?\*\//g, ''); // block comments
   // A real terminator followed by more non-whitespace content = multi-statement.
-  return /;\s*\S/.test(stripped);
+  return /;\s*\S/.test(stripSqlLiteralsAndComments(sql));
 }
 
 /** Wrap the sync driver in the async `Exec` shape the existing query layer

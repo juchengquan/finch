@@ -102,3 +102,30 @@ test('a migration that only repairs an old foreign-key violation still commits',
   expect((await exec('SELECT id FROM child_t')).map((r) => String(r.id))).toEqual(['c1']);
   expect(await versionOf(exec)).not.toBe('2000-01-01T00:00:00Z');
 });
+
+test('FK comparison tells WITHOUT ROWID violations apart by their FK values', async () => {
+  const { exec } = await freshDb();
+  await migrate(exec, { fresh: true });
+  await exec(
+    "UPDATE db_metadata SET schema_version = '2000-01-01T00:00:00Z', contract_version = NULL, min_reader_version = NULL WHERE id = 1",
+  );
+  await exec('CREATE TABLE parent_w (id TEXT PRIMARY KEY) WITHOUT ROWID');
+  await exec('CREATE TABLE child_w (id TEXT PRIMARY KEY, parent_id TEXT REFERENCES parent_w(id)) WITHOUT ROWID');
+  await exec("INSERT INTO parent_w VALUES ('p1')");
+  await exec('PRAGMA foreign_keys = OFF');
+  await exec("INSERT INTO child_w VALUES ('c1', 'ghost1')");
+  await exec('PRAGMA foreign_keys = ON');
+  const err = await migrate(exec, { fresh: false }, {
+    '2000-01-02T00:00:00Z': [
+      'PRAGMA foreign_keys = OFF',
+      // rowid is NULL before and after, and the violation count stays 1;
+      // only the offending FK value changes.
+      "UPDATE child_w SET parent_id = 'ghost2' WHERE id = 'c1'",
+      'PRAGMA foreign_keys = ON',
+    ],
+  }).then(() => null, (e) => e);
+  expect(err).toBeTruthy();
+  expect(String((err as Error).message)).toMatch(/foreign key/i);
+  // Rolled back.
+  expect((await exec("SELECT parent_id FROM child_w WHERE id = 'c1'"))[0].parent_id).toBe('ghost1');
+});

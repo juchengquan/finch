@@ -427,7 +427,9 @@ function validateShape(
  *  full ResolvedLeg shape); it reads accountId, amount and currency. Each leg
  *  is formatted at its own currency's precision (3 for KWD/BHD, 0 for JPY) so
  *  a three-decimal ledger doesn't treat 1.001 and 1.002 as the same amount.
- *  Mirrored in FinchCore's dedup hash — the two apps share the index. */
+ *  Mirrored in FinchCore's dedup hash — the two apps share the index. JS
+ *  `toFixed` is the formatter: binary-exact ties round away from zero, and a
+ *  decimal at/over the currency's precision follows its double value. */
 export function dedupHash(
   date: string,
   time: string | null | undefined,

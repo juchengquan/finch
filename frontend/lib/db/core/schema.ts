@@ -581,6 +581,88 @@ export async function migrate(
 const turnsForeignKeysOff = (entry: (typeof MIGRATIONS)[string]) =>
   /PRAGMA foreign_keys\s*=\s*OFF/i.test(typeof entry === 'function' ? entry.toString() : (entry ?? []).join('\n'));
 
+const quoteIdent = (name: string): string => `"${name.replace(/"/g, '""')}"`;
+
+/** Every row PRAGMA foreign_key_check reports, as a canonical key: table,
+ *  rowid, parent, fkid and the offending FK column value(s). rowid is NULL on
+ *  WITHOUT ROWID tables (and not unique there), so the FK values are what keeps
+ *  two different violations from collapsing into one key. */
+async function fkViolationKeys(exec: ExecFn): Promise<string[]> {
+  const rows = await exec('PRAGMA foreign_key_check');
+  if (rows.length === 0) return [];
+
+  type FkCol = { from: string; to: string | null };
+  const fkDefs = new Map<string, FkCol[]>();
+  const fkDef = async (table: string, fkid: number): Promise<FkCol[]> => {
+    const cacheKey = `${table}\u0000${fkid}`;
+    const hit = fkDefs.get(cacheKey);
+    if (hit) return hit;
+    const list = await exec(`PRAGMA foreign_key_list(${quoteIdent(table)})`);
+    const cols = list
+      .filter((r) => Number(r.id) === fkid)
+      .sort((a, b) => Number(a.seq) - Number(b.seq))
+      .map((r) => ({ from: String(r.from), to: r.to == null ? null : String(r.to) }));
+    fkDefs.set(cacheKey, cols);
+    return cols;
+  };
+
+  /** The parent columns an FK points at; when `to` is omitted those are the
+   *  parent table's primary-key columns, in pk order. */
+  const parentCols = async (parent: string, cols: FkCol[]): Promise<string[]> => {
+    if (cols.every((c) => c.to != null)) return cols.map((c) => c.to as string);
+    const info = await exec(`PRAGMA table_info(${quoteIdent(parent)})`);
+    return info
+      .filter((r) => Number(r.pk) > 0)
+      .sort((a, b) => Number(a.pk) - Number(b.pk))
+      .map((r) => String(r.name));
+  };
+
+  // WITHOUT ROWID violations: the offending FK tuples per (table, parent, fkid),
+  // handed out one each as PRAGMA reports the rows.
+  const orphanTuples = new Map<string, string[]>();
+  const keys: string[] = [];
+
+  for (const r of rows) {
+    const table = String(r.table);
+    const parent = String(r.parent);
+    const fkid = Number(r.fkid);
+    const cols = await fkDef(table, fkid);
+    let values: string;
+
+    if (r.rowid != null) {
+      const sel = cols.map((c, i) => `${quoteIdent(c.from)} AS v${i}`).join(', ');
+      const found = await exec(
+        `SELECT ${sel} FROM ${quoteIdent(table)} WHERE rowid = ?`,
+        [Number(r.rowid)],
+      );
+      values = found.length ? JSON.stringify(cols.map((_, i) => found[0][`v${i}`] ?? null)) : '[]';
+    } else {
+      const group = `${table}\u0000${parent}\u0000${fkid}`;
+      let tuples = orphanTuples.get(group);
+      if (!tuples) {
+        const pcols = await parentCols(parent, cols);
+        const sel = cols.map((c, i) => `c.${quoteIdent(c.from)} AS v${i}`).join(', ');
+        const notNull = cols.map((c) => `c.${quoteIdent(c.from)} IS NOT NULL`).join(' AND ');
+        const match = cols
+          .map((c, i) => `p.${quoteIdent(pcols[i] ?? c.from)} = c.${quoteIdent(c.from)}`)
+          .join(' AND ');
+        const orphans = await exec(
+          `SELECT ${sel} FROM ${quoteIdent(table)} AS c
+            WHERE ${notNull}
+              AND NOT EXISTS (SELECT 1 FROM ${quoteIdent(parent)} AS p WHERE ${match})`,
+        );
+        tuples = orphans
+          .map((o) => JSON.stringify(cols.map((_, i) => o[`v${i}`] ?? null)))
+          .sort();
+        orphanTuples.set(group, tuples);
+      }
+      values = tuples.shift() ?? '[]';
+    }
+    keys.push(`${table}|${String(r.rowid)}|${parent}|${fkid}|${values}`);
+  }
+  return keys;
+}
+
 /** One version, all or nothing. It used to run statement by statement with no
  *  transaction and stamp the version only after the last one, so a failure
  *  half-way left a half-migrated file that claimed the old version. Now each
@@ -598,23 +680,28 @@ async function applyMigration(
   if (fkOff) await exec('PRAGMA foreign_keys = OFF');
   // Breakage already in the file is not this step's doing and must not stop the
   // file from opening; only new breakage fails the step. Compare the violations
-  // themselves (table, rowid, parent, fkid), not just their count: a step that
-  // fixes one old violation and breaks another has the same count.
-  const fkKey = (r: Record<string, unknown>) =>
-    `${String(r.table)}|${String(r.rowid)}|${String(r.parent)}|${String(r.fkid)}`;
-  const brokenBefore = fkOff
-    ? new Set((await exec('PRAGMA foreign_key_check')).map(fkKey))
-    : new Set<string>();
+  // themselves, not just their count: a step that fixes one old violation and
+  // breaks another has the same count.
+  const brokenBefore = new Map<string, number>();
+  if (fkOff) {
+    for (const key of await fkViolationKeys(exec)) {
+      brokenBefore.set(key, (brokenBefore.get(key) ?? 0) + 1);
+    }
+  }
   const sp = 'migrate_step';
   await exec(`SAVEPOINT ${sp}`);
   try {
     if (typeof entry === 'function') await entry(exec);
     else for (const sql of entry ?? []) await runMigrationStmt(exec, sql);
     if (fkOff) {
-      const broken = await exec('PRAGMA foreign_key_check');
-      const added = broken.filter((r) => !brokenBefore.has(fkKey(r)));
-      if (added.length > 0) {
-        throw new Error(`Migration ${version} broke ${added.length} foreign key reference(s)`);
+      let added = 0;
+      for (const key of await fkViolationKeys(exec)) {
+        const left = brokenBefore.get(key) ?? 0;
+        if (left > 0) brokenBefore.set(key, left - 1);
+        else added++;
+      }
+      if (added > 0) {
+        throw new Error(`Migration ${version} broke ${added} foreign key reference(s)`);
       }
     }
     // A file from before db_metadata has nowhere to record it yet; the stamp

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { importDbBytes, importPackBytes } from '@/lib/db/core/server';
 import { detectFileKind } from '@/lib/db/core/pack';
 import { errorMessage, errorResponse } from '@/lib/api-error';
-import { isKnownRefusal } from '@/lib/db/core/refusal';
+import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Accepts a multipart upload with field name "file" — either:
 //   - a bare .sqlite3 backup file, or
@@ -22,7 +22,13 @@ export const dynamic = 'force-dynamic';
 
 export async function POST(req: Request) {
   try {
-    const form = await req.formData();
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      // A malformed multipart body is bad input, not a server fault.
+      throw new InputRefusal('Invalid multipart form data');
+    }
     const file = form.get('file');
     if (!(file instanceof File)) {
       return errorMessage('Missing "file" field', 400);

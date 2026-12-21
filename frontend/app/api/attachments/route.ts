@@ -12,7 +12,7 @@ import {
 import { resolveAttachmentPath } from '@/lib/db/core/paths';
 import { detectFile, processBytes } from '@/lib/attachments/process';
 import { errorMessage, errorResponse } from '@/lib/api-error';
-import { I18nError } from '@/lib/i18n-error';
+import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Multipart upload route for receipt photos / PDFs. RECEIPT_PHOTOS_PLAN §5.1.
 // Body: multipart/form-data with parts:
@@ -43,7 +43,13 @@ class HttpError extends Error {
 
 export async function POST(req: Request) {
   try {
-    const form = await req.formData();
+    let form: FormData;
+    try {
+      form = await req.formData();
+    } catch {
+      // A malformed multipart body is bad input, not a server fault.
+      throw new InputRefusal('Invalid multipart form data');
+    }
 
     const transactionId = form.get('transactionId');
     const file = form.get('file');
@@ -140,9 +146,14 @@ export async function POST(req: Request) {
         });
       }));
     } catch (err) {
-      // The transaction rolled back (or never committed): remove the file we
-      // already wrote so no orphan is left on disk.
-      await unlink(absPath).catch(() => {});
+      // withWrite can reject after COMMIT if projecting the state fails, so
+      // only unlink when the row did not commit. If the check itself fails,
+      // keep the file: an orphan is harmless, a committed row pointing at a
+      // missing file is not.
+      const committed = await withDb(async ({ exec }) =>
+        (await exec('SELECT 1 AS ok FROM entry_attachments WHERE id = ?', [id])).length > 0,
+      ).catch(() => true);
+      if (!committed) await unlink(absPath).catch(() => {});
       throw err;
     }
 
@@ -151,10 +162,10 @@ export async function POST(req: Request) {
     if (err instanceof HttpError) {
       return errorMessage(err.message, err.status);
     }
-    // Engine refusals (including a refused/busy ledger) are returned verbatim
+    // Known refusals (engine refusals, a malformed body) are returned verbatim
     // with their own status and code.
-    if (err instanceof I18nError) {
-      return errorResponse(err);
+    if (isKnownRefusal(err)) {
+      return errorResponse(err, 400);
     }
     console.error('POST /api/attachments failed', err);
     return errorMessage('Upload failed', 500);

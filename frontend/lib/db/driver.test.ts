@@ -155,3 +155,36 @@ test('execFor: looksMultiStatement ignores semicolons inside quoted identifiers'
     driver.close();
   }
 });
+
+test('execFor: looksMultiStatement handles mixed quotes, escaped quotes and comment apostrophes', async () => {
+  const driver = await openDb(':memory:');
+  const exec = execFor(driver);
+  try {
+    // A double-quoted identifier containing an apostrophe must not start a
+    // single-quoted string, and the string after it keeps its semicolon.
+    expect(await exec(`SELECT "it's" AS dq, 'a; b' AS sq`)).toEqual([{ dq: "it's", sq: 'a; b' }]);
+    // Doubled quotes are escapes inside strings and identifiers.
+    expect(await exec(`SELECT 'it''s; ok' AS a, 1 AS "say ""hi; there"""`)).toEqual([
+      { a: "it's; ok", 'say "hi; there"': 1 },
+    ]);
+    // Block and line comments with apostrophes/semicolons don't trip the check.
+    expect(await exec('SELECT 1 AS n /* ; */')).toEqual([{ n: 1 }]);
+    expect(await exec("SELECT 1 AS n /* don't; */ -- won't; \n")).toEqual([{ n: 1 }]);
+    // An apostrophe in a block comment must not swallow a terminator after it.
+    await exec("CREATE TABLE bc_t (id INTEGER) /* don't */; INSERT INTO bc_t VALUES (1)");
+    expect(await exec('SELECT id FROM bc_t')).toEqual([{ id: 1 }]);
+    // A real multi-statement batch whose comments contain apostrophes is still
+    // batched (the comment's ' must not swallow the terminator).
+    await exec(
+      "CREATE TABLE lms_t (id INTEGER); -- don't\nINSERT INTO lms_t VALUES (1); -- won't\nINSERT INTO lms_t VALUES (2)",
+    );
+    expect(await exec('SELECT id FROM lms_t ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]);
+    // Two line comments' apostrophes must not pair up and hide the terminator
+    // between them.
+    await exec('CREATE TABLE lc_t (id INTEGER)');
+    await exec("INSERT INTO lc_t VALUES (1) -- don't\n; INSERT INTO lc_t VALUES (2) -- won't\n");
+    expect(await exec('SELECT id FROM lc_t ORDER BY id')).toEqual([{ id: 1 }, { id: 2 }]);
+  } finally {
+    driver.close();
+  }
+});

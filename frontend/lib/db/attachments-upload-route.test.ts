@@ -89,3 +89,38 @@ test('an unexpected file-system fault is a generic 500 that hides its path', asy
   expect(text).not.toContain(dir);
   expect(text).not.toContain('ENOTDIR');
 });
+
+test('a malformed multipart body is a 400 refusal, not a 500', async () => {
+  await getServerDb();
+  const { POST } = await import('@/app/api/attachments/route');
+  const res = await POST(new Request('http://localhost/api/attachments', {
+    method: 'POST',
+    headers: { 'Content-Type': 'multipart/form-data; boundary=missing' },
+    body: 'not multipart',
+  }));
+  expect(res.status).toBe(400);
+  expect(await res.json()).toEqual({ error: { message: 'Invalid multipart form data' } });
+});
+
+test('a post-commit failure keeps the committed row and its file', async () => {
+  await getServerDb();
+  const { postingId } = await firstTransaction();
+  const { _setAfterCommitHookForTests } = await import('@/lib/db/core/server');
+  _setAfterCommitHookForTests(() => {
+    throw new Error('projection failed after commit');
+  });
+  try {
+    const res = await upload(postingId);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: { message: 'Upload failed' } });
+  } finally {
+    _setAfterCommitHookForTests(null);
+  }
+  // The row committed, so its file must still be on disk.
+  const rows = await withDb(async ({ exec }) =>
+    exec('SELECT rel_path FROM entry_attachments'),
+  );
+  expect(rows).toHaveLength(1);
+  const abs = path.join(dir, ...String(rows[0].rel_path).split('/'));
+  expect(await fs.readFile(abs)).toEqual(PDF);
+});

@@ -614,6 +614,14 @@ export async function readState(): Promise<ProjectedState> {
 /** Run a write against the server database, return new state. The write is
  *  wrapped in a BEGIN/COMMIT pair so a partial mutation rolls back on throw —
  *  WAL handles durability on COMMIT via the synchronous=NORMAL bootstrap. */
+let afterCommitHook: (() => void) | null = null;
+
+/** Test-only: run `fn` after COMMIT and before projecting state (a throw
+ *  simulates a post-commit failure). Null turns it off. */
+export function _setAfterCommitHookForTests(fn: (() => void) | null): void {
+  afterCommitHook = fn;
+}
+
 export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
@@ -629,6 +637,7 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
       throw err;
     }
     try {
+      afterCommitHook?.();
       return projectState(db.exec);
     } finally {
       // File unlinks queued by handlers run only after COMMIT succeeded; a

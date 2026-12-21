@@ -96,3 +96,24 @@ test('upgrade-anyway route: refusal verbatim, server fault as a generic 500', as
   expect(JSON.parse(text)).toEqual({ error: { message: 'Upgrade failed' } });
   expect(text).not.toContain('/dev/null');
 });
+
+test('import and restore-backup routes refuse malformed request bodies with 400', async () => {
+  const { POST: importPost } = await import('@/app/api/import/route');
+  const badMultipart = await importPost(new Request('http://localhost/api/import', {
+    method: 'POST',
+    headers: { 'Content-Type': 'multipart/form-data; boundary=missing' },
+    body: 'not multipart',
+  }));
+  expect(badMultipart.status).toBe(400);
+  const badImport = (await badMultipart.json()) as { error: { message: string } };
+  expect(badImport.error.message).toBe('Invalid multipart form data');
+
+  const { POST: restorePost } = await import('@/app/api/restore-backup/route');
+  const badJson = await restorePost(new Request('http://localhost/api/restore-backup', {
+    method: 'POST',
+    body: '{not json',
+  }));
+  expect(badJson.status).toBe(400);
+  const badRestore = (await badJson.json()) as { error: { message: string } };
+  expect(badRestore.error.message).toBe('Invalid JSON body');
+});
