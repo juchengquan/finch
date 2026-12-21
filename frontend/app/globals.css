@@ -4,6 +4,40 @@
 @custom-variant dark (&:is(.dark *));
 
 /* ============================================
+   Dual-matching state variants (Radix -> Base UI)
+   ============================================
+   While the app migrates from Radix to Base UI (epic #984), components/ui/*
+   must style correctly whichever library renders the wrapper. Radix emits
+   `data-state="open|closed|checked|unchecked"`; Base UI emits boolean
+   attributes (`data-open`, `data-closed`, `data-checked`, `data-unchecked`,
+   `data-highlighted`, and `data-panel-open` on Accordion.Trigger). These
+   variants match either form. Drop the Radix half when the last Radix
+   package leaves package.json (#983). */
+@custom-variant state-open (
+  &[data-state="open"],
+  &[data-open]:not([data-open="false"]),
+  &[data-panel-open]:not([data-panel-open="false"])
+);
+@custom-variant state-closed (
+  &[data-state="closed"],
+  &[data-open="false"],
+  &[data-closed]:not([data-closed="false"])
+);
+@custom-variant state-checked (
+  &[data-state="checked"],
+  &[data-checked]:not([data-checked="false"])
+);
+@custom-variant state-unchecked (
+  &[data-state="unchecked"],
+  &[data-checked="false"],
+  &[data-unchecked]:not([data-unchecked="false"])
+);
+@custom-variant state-highlighted (
+  &[data-state="highlighted"],
+  &[data-highlighted]:not([data-highlighted="false"])
+);
+
+/* ============================================
    Light theme — "warm editorial" palette
    ============================================ */
 :root {
@@ -217,6 +251,10 @@
   body {
     @apply bg-background text-foreground;
     -webkit-font-smoothing: antialiased;
+    /* Base UI portals: on iOS 26+ Safari, fixed-position backdrops only cover
+       the scrolled visual viewport when body is the containing block
+       (Base UI quick start). */
+    position: relative;
   }
 }
 
