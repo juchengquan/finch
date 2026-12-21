@@ -2,10 +2,15 @@
 // expense totals, the account and category summaries, then the transaction
 // list, paginated with repeating table headers.
 //
-// Tables are monospaced (Courier): with a fixed character width every column
-// lines up exactly, so the layout needs no font-metrics table.
+// Text is Noto Sans SC (lib/report/font.ts), so every script the font covers
+// prints as itself: Chinese merchant, account and category names included.
+// Nothing is monospaced any more, so columns are laid out in points measured
+// with the font's own metrics: right-aligned (numeric) columns keep their full
+// width, and the left-aligned text columns share what is left.
 
 import { PdfDocument, PdfPage, PAGE_HEIGHT, PAGE_WIDTH } from './pdf';
+import { measureText, FontWeight } from './font';
+import { fill, reportLabels, ReportLabels } from './labels';
 import type { ReportSummaryRow, TransactionsReport } from '@/lib/db/domain/_app/report.types';
 
 const MARGIN = 42;
@@ -13,48 +18,70 @@ const RIGHT = PAGE_WIDTH - MARGIN;
 /** Keep this much clear at the bottom for the footer. */
 const BOTTOM = 62;
 
-const MONO_SIZE = 8;
-const CHAR_W = MONO_SIZE * 0.6; // Courier: 600/1000 em
-const ROW_H = MONO_SIZE + 3.4;
-/** How many characters one table line can hold inside the margins. */
-const MAX_CHARS = Math.floor((RIGHT - MARGIN) / CHAR_W);
+const SIZE = 8;
+const ROW_H = SIZE + 3.4;
+/** Space between table columns, in points. */
+const GAP = 6;
 
 interface Column {
   header: string;
-  chars: number;
+  /** Smallest width the column may shrink to, in points. */
+  min: number;
   align?: 'right';
+  /** Relative share of leftover width (left-aligned columns only). */
+  grow?: number;
 }
 
-/** Right-aligned (numeric) cells are never truncated: their column grows to
- *  the widest value. If the line no longer fits, the space comes out of the
- *  widest left-aligned text columns instead. */
-function fitColumns(cols: Column[], rows: string[][]): Column[] {
-  const out = cols.map((c) => ({ ...c }));
-  out.forEach((c, i) => {
-    if (c.align === 'right') {
-      c.chars = Math.max(c.chars, c.header.length, ...rows.map((r) => (r[i] ?? '').length));
+/** Column widths in points. Numeric columns are sized to their widest value and
+ *  never shrink; text columns start at their content width and then give up (or
+ *  take up) space to fit the page. */
+function columnWidths(cols: Column[], rows: string[][]): number[] {
+  const available = RIGHT - MARGIN - GAP * (cols.length - 1);
+  const wanted = cols.map((c, i) =>
+    Math.max(measureText(c.header, SIZE, 'bold'), ...rows.map((r) => measureText(r[i] ?? '', SIZE))),
+  );
+  const fixed = cols.map((c) => c.align === 'right');
+  const widths = cols.map((c, i) => (fixed[i] ? wanted[i] : Math.max(c.min, wanted[i])));
+
+  const total = () => widths.reduce((s, w) => s + w, 0);
+  if (total() > available) {
+    // Shrink the text columns proportionally to the room above their minimum.
+    const over = total() - available;
+    const room = cols.map((c, i) => (fixed[i] ? 0 : Math.max(0, widths[i] - c.min)));
+    const roomTotal = room.reduce((s, r) => s + r, 0);
+    if (roomTotal > 0) {
+      cols.forEach((_, i) => {
+        widths[i] -= Math.min(room[i], (over * room[i]) / roomTotal);
+      });
     }
-  });
-  const total = () => out.reduce((s, c) => s + c.chars, 0) + (out.length - 1);
-  const shrinkable = out
-    .map((c, i) => ({ i, chars: c.chars }))
-    .filter(({ i }) => out[i].align !== 'right')
-    .sort((a, b) => b.chars - a.chars);
-  for (const { i } of shrinkable) {
-    const over = total() - MAX_CHARS;
-    if (over <= 0) break;
-    out[i].chars -= Math.min(over, Math.max(0, out[i].chars - 12));
+    // Still too wide (very long numbers): scale everything, and let the cell
+    // truncation keep the text inside its column.
+    const after = total();
+    if (after > available) {
+      for (let i = 0; i < widths.length; i++) widths[i] *= available / after;
+    }
+  } else if (total() < available) {
+    const growers = cols.map((c, i) => (fixed[i] ? -1 : i)).filter((i) => i >= 0);
+    const weight = growers.reduce((s, i) => s + (cols[i].grow ?? 1), 0);
+    const extra = available - total();
+    for (const i of growers) widths[i] += (extra * (cols[i].grow ?? 1)) / weight;
   }
-  return out;
+  return widths;
 }
 
-const pad = (value: string, chars: number, align?: 'right'): string => {
-  if (align === 'right') return value.padStart(chars);
-  return value.length > chars ? (chars > 3 ? `${value.slice(0, chars - 3)}...` : value.slice(0, chars)) : value.padEnd(chars);
-};
-
-const line = (cells: string[], cols: Column[]): string =>
-  cells.map((c, i) => pad(c, cols[i].chars, cols[i].align)).join(' ');
+/** `value` cut to `width` points with an ellipsis; whole code points only. */
+function fitText(value: string, width: number, weight: FontWeight = 'regular'): string {
+  if (measureText(value, SIZE, weight) <= width) return value;
+  const chars = Array.from(value);
+  let lo = 0;
+  let hi = chars.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    if (measureText(`${chars.slice(0, mid).join('')}…`, SIZE, weight) <= width) lo = mid;
+    else hi = mid - 1;
+  }
+  return lo === 0 ? '' : `${chars.slice(0, lo).join('')}…`;
+}
 
 /** Money in the ledger's base currency, signed and grouped: "-1,234.50 USD". */
 export function formatMoney(value: number, currency: string): string {
@@ -63,16 +90,20 @@ export function formatMoney(value: number, currency: string): string {
 }
 
 /** The date range as the report states it. */
-export function formatPeriod(from: string | null, to: string | null): string {
-  if (!from && !to) return 'All time';
-  return `${from ?? 'beginning'} to ${to ?? 'today'}`;
+export function formatPeriod(from: string | null, to: string | null, locale?: string): string {
+  const l = reportLabels(locale);
+  if (!from && !to) return l.allTime;
+  return fill(l.range, { from: from ?? l.beginning, to: to ?? l.today });
 }
 
 class Layout {
   private page: PdfPage;
   private y: number;
 
-  constructor(private readonly doc: PdfDocument) {
+  constructor(
+    private readonly doc: PdfDocument,
+    private readonly labels: ReportLabels,
+  ) {
     this.page = doc.addPage();
     this.y = MARGIN + 14;
   }
@@ -80,7 +111,7 @@ class Layout {
   private newPage(): void {
     this.page = this.doc.addPage();
     this.y = MARGIN + 6;
-    this.page.text(MARGIN, this.y, 'finch · Transactions report (continued)', { size: 9, gray: 0.45 });
+    this.page.text(MARGIN, this.y, this.labels.continued, { size: 9, gray: 0.45 });
     this.y += 16;
   }
 
@@ -107,113 +138,122 @@ class Layout {
     this.y += 12;
   }
 
+  private row(cells: string[], cols: Column[], widths: number[], weight: FontWeight): void {
+    let x = MARGIN;
+    cells.forEach((cell, i) => {
+      const value = fitText(cell, widths[i], weight);
+      const w = measureText(value, SIZE, weight);
+      const tx = cols[i].align === 'right' ? x + widths[i] - w : x;
+      this.page.text(tx, this.y, value, { size: SIZE, bold: weight === 'bold' });
+      x += widths[i] + GAP;
+    });
+  }
+
   table(columns: Column[], rows: string[][]): void {
-    const cols = fitColumns(columns, rows);
+    const widths = columnWidths(columns, rows);
+    const header = (): void => {
+      this.row(columns.map((c) => c.header), columns, widths, 'bold');
+      this.y += 2;
+      this.page.rule(MARGIN, this.y, RIGHT, { gray: 0.8, width: 0.4 });
+      this.y += SIZE + 3;
+    };
     this.ensure(ROW_H * 2);
-    this.page.text(MARGIN, this.y, line(cols.map((c) => c.header), cols), { size: MONO_SIZE, monoBold: true });
-    this.y += 2;
-    this.page.rule(MARGIN, this.y, RIGHT, { gray: 0.8, width: 0.4 });
-    this.y += MONO_SIZE + 3;
+    header();
     if (rows.length === 0) {
-      this.page.text(MARGIN, this.y, 'None.', { size: 9, gray: 0.5 });
+      this.page.text(MARGIN, this.y, this.labels.none, { size: 9, gray: 0.5 });
       this.y += 13;
       return;
     }
-    for (const row of rows) {
+    for (const cells of rows) {
       if (this.y > PAGE_HEIGHT - BOTTOM) {
         this.newPage();
-        this.page.text(MARGIN, this.y, line(cols.map((c) => c.header), cols), { size: MONO_SIZE, monoBold: true });
-        this.y += 2;
-        this.page.rule(MARGIN, this.y, RIGHT, { gray: 0.8, width: 0.4 });
-        this.y += MONO_SIZE + 3;
+        header();
       }
-      this.page.text(MARGIN, this.y, line(row, cols), { size: MONO_SIZE });
+      this.row(cells, columns, widths, 'regular');
       this.y += ROW_H;
     }
   }
 }
 
-const ACCOUNT_COLS: Column[] = [
-  { header: 'Account', chars: 46 },
-  { header: 'Entries', chars: 8, align: 'right' },
-  { header: 'Net', chars: 16, align: 'right' },
-];
-
-const CATEGORY_COLS: Column[] = [
-  { header: 'Category', chars: 38 },
-  { header: 'Kind', chars: 8 },
-  { header: 'Entries', chars: 8, align: 'right' },
-  { header: 'Amount', chars: 16, align: 'right' },
-];
-
-const summaryRow = (row: ReportSummaryRow, currency: string): string[] => [
-  row.name,
-  row.kind ?? '',
-  String(row.entries),
-  formatMoney(row.amount, currency),
-];
-
-const TRANSACTION_COLS: Column[] = [
-  { header: 'Date', chars: 10 },
-  { header: 'Account', chars: 18 },
-  { header: 'Description', chars: 40 },
-  { header: 'Category', chars: 20 },
-  { header: 'Amount', chars: 13, align: 'right' },
-];
-
-export function renderTransactionsReportPdf(report: TransactionsReport): Uint8Array {
+export function renderTransactionsReportPdf(report: TransactionsReport, locale?: string): Uint8Array {
   const { ledger, from, to, generatedAt, totals } = report;
+  const l = reportLabels(locale);
+  const period = formatPeriod(from, to, locale);
   const doc = new PdfDocument({
-    title: `finch · Transactions report · ${ledger.name}`,
+    title: `finch · ${l.transactionsTitle} · ${ledger.name}`,
     author: 'finch',
-    subject: `Transactions ${formatPeriod(from, to)}`,
-    footerLeft: `finch · ${ledger.name} · ${formatPeriod(from, to)} · generated ${generatedAt}`,
+    subject: `${l.transactionsTitle} · ${period}`,
+    footerLeft: `finch · ${ledger.name} · ${period} · ${fill(l.generated, { when: generatedAt })}`,
   });
-  const l = new Layout(doc);
+  const layout = new Layout(doc, l);
 
-  l.text('finch', { size: 20, bold: true });
-  l.text('Transactions report', { size: 14, bold: true });
-  l.gap(2);
-  l.text(`${ledger.name} · ${ledger.currency}`, { size: 10 });
-  l.text(`Period: ${formatPeriod(from, to)}`, { size: 10, gray: 0.35 });
-  l.text(`Generated: ${generatedAt}`, { size: 9, gray: 0.45 });
+  layout.text('finch', { size: 20, bold: true });
+  layout.text(l.transactionsTitle, { size: 14, bold: true });
+  layout.gap(2);
+  layout.text(`${ledger.name} · ${ledger.currency}`, { size: 10 });
+  layout.text(fill(l.period, { period }), { size: 10, gray: 0.35 });
+  layout.text(fill(l.generated, { when: generatedAt }), { size: 9, gray: 0.45 });
 
-  l.heading('Summary');
+  layout.heading(l.summary);
   const totalsCols: Column[] = [
-    { header: 'Total', chars: 18 },
-    { header: 'Amount', chars: 16, align: 'right' },
+    { header: l.total, min: 60 },
+    { header: l.amount, min: 60, align: 'right' },
   ];
   const totalRows = [
-    ['Income', formatMoney(totals.income, ledger.currency)],
-    ['Expenses', formatMoney(totals.expenses, ledger.currency)],
+    [l.income, formatMoney(totals.income, ledger.currency)],
+    [l.expenses, formatMoney(totals.expenses, ledger.currency)],
   ];
-  if (totals.adjustments !== 0) totalRows.push(['Adjustments', formatMoney(totals.adjustments, ledger.currency)]);
-  totalRows.push(['Net', formatMoney(totals.net, ledger.currency)]);
-  l.table(totalsCols, totalRows);
+  if (totals.adjustments !== 0) totalRows.push([l.adjustments, formatMoney(totals.adjustments, ledger.currency)]);
+  totalRows.push([l.net, formatMoney(totals.net, ledger.currency)]);
+  layout.table(totalsCols, totalRows);
   const pending = report.transactions.filter((t) => t.status === 'pending').length;
   if (pending > 0) {
-    l.text(
-      `${pending} pending transaction${pending === 1 ? '' : 's'} listed below ${pending === 1 ? 'is' : 'are'} excluded from the summary.`,
-      { size: 8.5, gray: 0.45 },
-    );
+    layout.text(fill(pending === 1 ? l.pendingOne : l.pendingMany, { count: pending }), {
+      size: 8.5,
+      gray: 0.45,
+    });
   }
 
-  l.heading('By account');
-  l.table(
-    ACCOUNT_COLS,
+  layout.heading(l.byAccount);
+  layout.table(
+    [
+      { header: l.account, min: 60, grow: 2 },
+      { header: l.entries, min: 30, align: 'right' },
+      { header: l.net, min: 60, align: 'right' },
+    ],
     report.byAccount.map((r) => [r.name, String(r.entries), formatMoney(r.amount, ledger.currency)]),
   );
 
-  l.heading('By category');
-  l.table(CATEGORY_COLS, report.byCategory.map((r) => summaryRow(r, ledger.currency)));
+  layout.heading(l.byCategory);
+  const summaryRow = (r: ReportSummaryRow): string[] => [
+    r.name,
+    r.kind ?? '',
+    String(r.entries),
+    formatMoney(r.amount, ledger.currency),
+  ];
+  layout.table(
+    [
+      { header: l.category, min: 50, grow: 2 },
+      { header: l.kind, min: 30 },
+      { header: l.entries, min: 30, align: 'right' },
+      { header: l.amount, min: 60, align: 'right' },
+    ],
+    report.byCategory.map(summaryRow),
+  );
 
-  l.heading('Transactions');
-  l.table(
-    TRANSACTION_COLS,
+  layout.heading(l.transactions);
+  layout.table(
+    [
+      { header: l.date, min: 42 },
+      { header: l.account, min: 45, grow: 1 },
+      { header: l.description, min: 60, grow: 3 },
+      { header: l.category, min: 40, grow: 1 },
+      { header: l.amount, min: 55, align: 'right' },
+    ],
     report.transactions.map((t) => [
       t.date,
       t.accounts,
-      `${t.description}${t.status === 'pending' ? ' [pending]' : ''}`,
+      `${t.description}${t.status === 'pending' ? ` ${l.pending}` : ''}`,
       t.category || t.kind.charAt(0).toUpperCase() + t.kind.slice(1),
       formatMoney(t.amount, ledger.currency),
     ]),

@@ -239,7 +239,7 @@ export default function AccountSettingsPage() {
     }
     setPdfBusy(true);
     try {
-      await backup.downloadPdf({ ledgerId: active.id, from: pdfFrom, to: pdfTo });
+      await backup.downloadPdf({ ledgerId: active.id, from: pdfFrom, to: pdfTo, locale });
       setPdfOpen(false);
     } catch (err) {
       toast.error(reasonOf(err, tBackup('exportPdf.failed')));

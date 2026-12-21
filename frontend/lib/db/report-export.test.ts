@@ -48,6 +48,18 @@ test('an empty range still returns a valid PDF', async () => {
   expect(text).toContain('None.');
 });
 
+test('the locale parameter localizes the labels, unknown tags fall back to English', async () => {
+  const zh = await get('?ledger=personal&from=2025-06-01&to=2025-06-30&locale=zh-CN');
+  expect(zh.status).toBe(200);
+  const zhText = validatePdf(new Uint8Array(await zh.arrayBuffer())).text;
+  expect(zhText).toContain('交易报告');
+  expect(zhText).toContain('按账户');
+  expect(zhText).not.toContain('Transactions report');
+
+  const other = await get('?ledger=personal&from=2025-06-01&to=2025-06-30&locale=fr');
+  expect(validatePdf(new Uint8Array(await other.arrayBuffer())).text).toContain('Transactions report');
+});
+
 test('bad input is refused before touching the ledger', async () => {
   // Shape, real calendar days (2025-13-01, 2025-02-30), and order.
   for (const q of ['?from=06-01-2025', '?to=yesterday', '?from=2025-13-01', '?to=2025-02-30', '?from=2025-06-30&to=2025-06-01']) {

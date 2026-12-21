@@ -139,10 +139,54 @@ test('report: a long amount is never truncated', () => {
   expect(text).not.toContain('-12,345,678.9...');
 });
 
+test('report: non-Latin names print as themselves, and labels follow the locale', () => {
+  const report = fixture({
+    ledger: { id: 'cn', name: '家庭账本', currency: 'CNY' },
+    from: '2026-01-01',
+    to: '2026-01-31',
+    byAccount: [{ name: '招商银行', entries: 2, amount: -12.5 }],
+    byCategory: [{ name: '餐饮', kind: 'expense', entries: 2, amount: 12.5 }],
+    transactions: [
+      {
+        date: '2026-01-02',
+        time: '08:00',
+        description: '星巴克',
+        kind: 'expense',
+        status: 'pending',
+        accounts: '信用卡',
+        category: '餐饮',
+        amount: -12.5,
+      },
+    ],
+    totals: { income: 0, expenses: 12.5, adjustments: 0, net: -12.5 },
+  });
+
+  const en = validatePdf(renderTransactionsReportPdf(report)).text;
+  for (const shown of ['家庭账本', '招商银行', '星巴克', '信用卡', '餐饮']) expect(en).toContain(shown);
+  expect(en).toContain('By account');
+  expect(en).toContain('By category');
+  expect(en).toContain('[pending]');
+  expect(en).toContain('Period: 2026-01-01 to 2026-01-31');
+
+  const zh = validatePdf(renderTransactionsReportPdf(report, 'zh-CN')).text;
+  for (const shown of ['家庭账本', '招商银行', '星巴克']) expect(zh).toContain(shown);
+  expect(zh).toContain('按账户');
+  expect(zh).toContain('按类别');
+  expect(zh).toContain('汇总');
+  expect(zh).toContain('期间:2026-01-01 至 2026-01-31');
+  expect(zh).toContain('[待处理]');
+  expect(zh).not.toContain('By account');
+
+  // Any other tag is English.
+  expect(validatePdf(renderTransactionsReportPdf(report, 'fr-FR')).text).toContain('By account');
+});
+
 test('report: formatting helpers', () => {
   expect(formatMoney(-1234.5, 'USD')).toBe('-1,234.50 USD');
   expect(formatMoney(0, 'SGD')).toBe('0.00 SGD');
   expect(formatPeriod(null, null)).toBe('All time');
   expect(formatPeriod('2026-05-01', null)).toBe('2026-05-01 to today');
   expect(formatPeriod(null, '2026-05-31')).toBe('beginning to 2026-05-31');
+  expect(formatPeriod(null, null, 'zh-CN')).toBe('全部时间');
+  expect(formatPeriod('2026-05-01', '2026-05-31', 'zh-CN')).toBe('2026-05-01 至 2026-05-31');
 });
