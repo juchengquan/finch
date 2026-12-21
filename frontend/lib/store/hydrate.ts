@@ -30,18 +30,20 @@ export interface SyncFailedDetail {
 }
 
 /** What a sync resolved to. `count` is present only for actions that report
- *  one (the copies); a failure is `ok: false` after the store has been told to
- *  reload and the user has been warned. Callers that just fire a mutation can
- *  ignore the promise. */
-export type SyncResult = { ok: true; count?: number } | { ok: false; error: unknown };
+ *  one (the copies); `entryId` only for an add that created an entry. A
+ *  failure is `ok: false` after the store has been told to reload and the user
+ *  has been warned. Callers that just fire a mutation can ignore the promise. */
+export type SyncResult =
+  | { ok: true; count?: number; entryId?: string }
+  | { ok: false; error: unknown };
 
 export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
   return import('@/lib/api-client')
     .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args))
-    .then(({ state, count }) => {
+    .then(({ state, count, entryId }) => {
       applyServerState(state);
-      return { ok: true as const, count };
+      return { ok: true as const, count, entryId };
     })
     .catch((err) => {
       console.error(`Sync failed (${action})`, err);

@@ -12,11 +12,14 @@
 //   - <AttachmentViewer> — full-screen Dialog rendering the file. Images get
 //     pinch-zoom via CSS touch-action; PDFs use <embed>. Keyboard ← → cycles
 //     through the transaction's attachments; Delete prompts via toast confirm.
+//   - <PendingAttachments> — the same picker before the transaction exists
+//     (the add sheet): files are held in memory, listed with a remove button,
+//     and uploaded by the save flow once the entry has been created.
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Chev, ChevL, Doc, Download, Paperclip, Sync, Trash } from '@/components/icons';
+import { Chev, ChevL, Doc, Download, Paperclip, Sync, Trash, X } from '@/components/icons';
 import { useFinanceStore } from '@/lib/store';
 import { attachmentUrl } from '@/lib/api-client';
 import { cn } from '@/lib/utils';
@@ -32,11 +35,86 @@ function fmtBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export interface AttachmentsRowProps {
-  transactionId: string;
+export interface PendingAttachmentsProps {
+  /** Chosen files, not yet uploaded (the transaction doesn't exist yet). */
+  files: File[];
+  onChange: (files: File[]) => void;
+  disabled?: boolean;
 }
 
-export function AttachmentsRow({ transactionId }: AttachmentsRowProps) {
+/** The receipt picker for the add sheet: files are chosen and held in memory
+ *  (shown with a remove button) and the save flow uploads them once the entry
+ *  has been created. Mirrors AttachmentsRow's look, without a transaction id. */
+export function PendingAttachments({ files, onChange, disabled }: PendingAttachmentsProps) {
+  const t = useTranslations('attachments');
+  const inputRef = useRef<HTMLInputElement | null>(null);
+
+  const onPick = useCallback(
+    (e: React.ChangeEvent<HTMLInputElement>) => {
+      const picked = Array.from(e.target.files ?? []);
+      // Reset so picking the same file twice in a row still fires onChange.
+      e.target.value = '';
+      if (picked.length) onChange([...files, ...picked]);
+    },
+    [files, onChange],
+  );
+
+  return (
+    <div className="border-border border-b px-5 py-3.5">
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-muted-foreground text-[11px] tracking-[0.4px] uppercase">{t('receipts')}</span>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          disabled={disabled}
+          className={cn(
+            'focus-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium outline-none',
+            'bg-secondary text-foreground hover:bg-muted disabled:opacity-50',
+          )}
+        >
+          <Paperclip size={12} />
+          {t('attach')}
+        </button>
+        <input
+          ref={inputRef}
+          type="file"
+          accept={ACCEPT}
+          multiple
+          aria-label={t('attachReceiptAria')}
+          className="hidden"
+          onChange={onPick}
+        />
+      </div>
+      {files.length > 0 && (
+        <ul className="mt-2 flex flex-col gap-1.5">
+          {files.map((file, i) => (
+            <li
+              key={`${file.name}-${file.size}-${i}`}
+              className="bg-secondary/60 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px]"
+            >
+              <Paperclip size={11} className="text-muted-foreground shrink-0" />
+              <span className="min-w-0 flex-1 truncate">{file.name}</span>
+              <span className="text-muted-foreground shrink-0 tabular-nums">{fmtBytes(file.size)}</span>
+              <button
+                type="button"
+                onClick={() => onChange(files.filter((_, j) => j !== i))}
+                disabled={disabled}
+                aria-label={t('removePendingAria', { name: file.name })}
+                className="focus-ring text-muted-foreground hover:text-destructive rounded-full p-0.5 outline-none disabled:opacity-40"
+              >
+                <X size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
+export interface AttachmentsRowProps {
+  transactionId: string;
+}export function AttachmentsRow({ transactionId }: AttachmentsRowProps) {
   const attachments = useFinanceStore((s) => s.attachments);
   const uploadAttachment = useFinanceStore((s) => s.uploadAttachment);
   const inputRef = useRef<HTMLInputElement | null>(null);

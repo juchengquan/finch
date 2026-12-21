@@ -1344,6 +1344,8 @@
     "attach": "Attach",
     "attachedToast": "Receipt attached",
     "uploadError": "Upload failed",
+    "someFailed": "{failed} of {total} receipts could not be attached",
+    "removePendingAria": "Remove {name}",
     "fileFallback": "receipt",
     "viewer": {
       "titleFallback": "Receipt {id}",
@@ -1518,6 +1520,7 @@
       "income": "Save income",
       "transfer": "Save transfer"
     },
+    "saving": "Saving…",
     "errors": {
       "amount": "Enter an amount",
       "accounts": "Pick both accounts",

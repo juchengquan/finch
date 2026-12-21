@@ -1344,6 +1344,8 @@
     "attach": "附加",
     "attachedToast": "票据已附加",
     "uploadError": "上传失败",
+    "someFailed": "{total} 张票据中有 {failed} 张未能附加",
+    "removePendingAria": "移除 {name}",
     "fileFallback": "票据",
     "viewer": {
       "titleFallback": "票据 {id}",
@@ -1518,6 +1520,7 @@
       "income": "保存收入",
       "transfer": "保存转账"
     },
+    "saving": "保存中…",
     "errors": {
       "amount": "请输入金额",
       "accounts": "请选择两个账户",

@@ -100,5 +100,6 @@ export async function applyMutation(
   return {
     skippedLocked: outcome?.skippedLocked ?? 0,
     ...(outcome?.count !== undefined ? { count: outcome.count } : {}),
+    ...(outcome?.entryId !== undefined ? { entryId: outcome.entryId } : {}),
   };
 }

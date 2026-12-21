@@ -23,3 +23,15 @@ test('mutateWithOutcome leaves count undefined when the action reports none', as
   const out = await mutateWithOutcome('addTransaction', {});
   expect(out.count).toBeUndefined();
 });
+
+test('mutateWithOutcome carries the entry an add created from the response header', async () => {
+  stubFetch({ 'x-finch-entry-id': 'entry-1' });
+  const out = await mutateWithOutcome('addTransaction', {});
+  expect(out.entryId).toBe('entry-1');
+});
+
+test('mutateWithOutcome leaves entryId undefined when nothing was created', async () => {
+  stubFetch({});
+  const out = await mutateWithOutcome('setBackupRetention', { retention: 7 });
+  expect(out.entryId).toBeUndefined();
+});

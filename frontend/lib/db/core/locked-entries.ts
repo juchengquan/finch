@@ -31,6 +31,11 @@ export interface MutationOutcome {
    *  report "N added" (a deduped copy inserts fewer than it matches). Absent
    *  for actions that don't count anything. */
   count?: number;
+  /** The entry an add action created, so a follow-up (a receipt upload) can
+   *  name it. The client mints its own optimistic id, which the server never
+   *  sees, so this is the only way back to the row that was written. Absent
+   *  for actions that create nothing. */
+  entryId?: string;
 }
 
 /** Deleting a ledger deletes its half of every cross-ledger transfer and orphans

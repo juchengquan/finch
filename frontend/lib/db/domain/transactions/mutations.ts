@@ -75,7 +75,10 @@ export const handlers = {
         touches.date,
       );
     }
-    return;
+    // Hand the entry id back so a follow-up write (a receipt upload) can name
+    // the row that was just created: the client's optimistic id is its own and
+    // never reaches the server.
+    return { skippedLocked: 0, entryId: id };
   },
   adjustAccountBalance: async (exec, args: Args['adjustAccountBalance']) => {
     const accountId = str(args.accountId);
