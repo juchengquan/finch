@@ -53,8 +53,9 @@ interface BackupContextValue {
   backups: BackupEntry[];
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
-  /** A printable PDF report for one ledger over an inclusive date range. */
-  downloadPdf: (scope: { ledgerId: string; from: string; to: string }) => Promise<void>;
+  /** A printable PDF report for one ledger over an inclusive date range,
+   *  with its labels in the active UI locale. */
+  downloadPdf: (scope: { ledgerId: string; from: string; to: string; locale: string }) => Promise<void>;
   /** `confirmOverwrite` once the user has seen the overwrite warning (a 409,
    *  error.importOverwrite.*) and chosen to replace the ledger anyway. */
   importFile: (file: File, opts?: OverwriteOptions) => Promise<ImportResult>;
@@ -169,11 +170,12 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
 
   // The PDF report is per-ledger (its summary adds up in one base currency),
   // over an inclusive date range.
-  const downloadPdf = useCallback(async (scope: { ledgerId: string; from: string; to: string }) => {
+  const downloadPdf = useCallback(async (scope: { ledgerId: string; from: string; to: string; locale: string }) => {
     const params = new URLSearchParams();
     if (scope.ledgerId) params.set('ledger', scope.ledgerId);
     if (scope.from) params.set('from', scope.from);
     if (scope.to) params.set('to', scope.to);
+    if (scope.locale) params.set('locale', scope.locale);
     const res = await apiFetch(`export/report?${params.toString()}`);
     if (!res.ok) throw new Error(`PDF export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());

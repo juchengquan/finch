@@ -1,6 +1,7 @@
 import { withDb } from '@/lib/db/core/server';
 import { transactionsReport } from '@/lib/db/domain/_app/report';
 import { renderTransactionsReportPdf } from '@/lib/report/transactions-report';
+import { normalizeReportLocale } from '@/lib/report/labels';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 
 // Human-readable PDF report: one ledger's transactions over a date range,
@@ -10,9 +11,10 @@ import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 //   ledger=<id>     one ledger; omitted (or empty) = the default ledger
 //   from=YYYY-MM-DD inclusive start of the range
 //   to=YYYY-MM-DD   inclusive end of the range
+//   locale=<tag>    the UI locale for the report's labels (zh-CN, or en)
 //
 // An empty parameter is treated as absent (`?ledger=` is not an id), while an
-// unknown ledger id is a 404.
+// unknown ledger id is a 404. An unknown locale falls back to English.
 //
 // A hand-rolled PDF writer (lib/report/pdf.ts) keeps this dependency-free;
 // the alternative was pulling in a PDF library only to draw text and rules.
@@ -35,6 +37,7 @@ export async function GET(req: Request) {
   const ledgerId = url.searchParams.get('ledger') || undefined;
   const from = url.searchParams.get('from') || undefined;
   const to = url.searchParams.get('to') || undefined;
+  const locale = normalizeReportLocale(url.searchParams.get('locale'));
 
   for (const [name, value] of [['from', from], ['to', to]] as const) {
     if (value !== undefined && !isCalendarDate(value)) {
@@ -47,7 +50,7 @@ export async function GET(req: Request) {
     const report = await withDb(({ exec }) => transactionsReport(exec, { ledgerId, from, to }));
     if (!report) return errorMessage('Ledger not found', 404);
 
-    const pdf = renderTransactionsReportPdf(report);
+    const pdf = renderTransactionsReportPdf(report, locale);
     const suffix = [report.ledger.id, from ?? 'all', to ?? 'all'].join('-');
     return new Response(pdf as BodyInit, {
       headers: {

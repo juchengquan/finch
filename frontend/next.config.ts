@@ -21,6 +21,9 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ['192.168.50.*', '*.local', 'blackmount8s-mac-mini.tailfc8710.ts.net'],
   basePath: isDev ? '' : CONFIGURED_BASE_PATH,
   outputFileTracingExcludes: { '/*': ['./next.config.ts'] },
+  // The report route reads its font from disk at runtime (lib/report/font.ts),
+  // so the file has to travel with the build.
+  outputFileTracingIncludes: { '/api/export/report': ['./lib/report/fonts/*.ttf'] },
   experimental: {
     proxyClientMaxBodySize: `${uploadCapMb()}mb`,
   },
