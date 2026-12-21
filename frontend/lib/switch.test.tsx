@@ -77,3 +77,13 @@ test('disabled Switch marks the control as disabled', () => {
   expect(control).toContain('data-disabled:cursor-not-allowed');
   expect(checkboxTag(html)).toContain('disabled=""');
 });
+
+test('Switch merges its own className with the caller', () => {
+  const html = render(
+    <Switch className="tracked-currency" checked onCheckedChange={() => {}} aria-label="FX" />,
+  );
+  const control = openingTag(html, 'data-slot="switch"');
+  expect(control).toContain('tracked-currency');
+  // The wrapper's own classes survive the merge.
+  expect(control).toContain('cursor-pointer');
+});
