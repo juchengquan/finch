@@ -264,7 +264,9 @@ export function txMatchesQuery(t: Tx, query: string, names?: SearchNames): boole
   );
 }
 
-/** Mirrors listTransactions(): filter + sort an in-memory Tx list. */
+/** In-memory counterpart of listTransactions(): filter + sort a Tx list. It
+ *  is not a mirror — see the divergences listed on listTransactions
+ *  (lib/db/queries/transactions.ts). */
 export function selectTransactions(txns: Tx[], opts: ListOptions, names?: SearchNames): Tx[] {
   let out = txns.filter((t) => ledgerOf(t) === opts.ledgerId);
   if (opts.direction === 'in') out = out.filter((t) => t.amount > 0);

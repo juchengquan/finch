@@ -98,6 +98,12 @@ test('FTS5 sync triggers: edits + deletes propagate to the index', async () => {
   expect(res.some((t) => t.id === pid)).toBe(false);
 });
 
+test('a query with no searchable token (punctuation only) returns no rows, not every row', async () => {
+  const exec = await seeded();
+  expect(await listTransactions(exec, { ledgerId: 'personal', query: '!!!' })).toEqual([]);
+  expect(await listTransactions(exec, { ledgerId: 'personal', query: '-- ...' })).toEqual([]);
+});
+
 test('counterparty resolver matches via COLLATE NOCASE (no LOWER in WHERE)', async () => {
   const exec = await seeded();
   const { resolveCounterpartyIdByName } = await import('@/lib/db/queries/counterparties');

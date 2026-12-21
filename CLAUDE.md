@@ -88,7 +88,7 @@ mark their in-content breadcrumb `md:hidden`. Pages are mostly `'use client'`.
    working model, **not** the source of truth.
 3. **The SQLite DB** — `lib/db/*`, file-backed, authoritative
    (`FINCH_DB_DIR`/`FINCH_DB_FILE`, default `./.data/finch.sqlite3`). Cross-runtime
-   driver (`lib/db/driver.ts`): `better-sqlite3` under Node, `bun:sqlite` under Bun,
+   driver (`lib/db/core/driver.ts`): `better-sqlite3` under Node, `bun:sqlite` under Bun,
    same `Exec` shape. **WAL mode** (`synchronous=NORMAL`); no in-memory snapshot dance —
    **the file IS the live DB**. Export = `VACUUM INTO` tmp; import = close → swap file →
    reopen.
@@ -148,7 +148,9 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 `build-issue`; from juchengquan/claude-osprey).
 
 - **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
-- **Check:** `cd frontend && bun run typecheck && bun run lint && bun test lib`. For anything under
+- **Check:** `cd frontend && bun run typecheck && bun run lint && bun test lib && bun run test:driver:node`.
+  `bun test lib` runs the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite
+  under Node over `better-sqlite3` (what production runs). For anything under
   `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.
   Native changes are checked in finch-ios (`cd <finch-ios> && swift test`, or its `scripts/ci-local.sh`).
 - **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`
@@ -173,11 +175,14 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
     `bun contract/tools/sync-ios.ts` carries the shared files over
   - `contract/` (schema, steps) and both generated copies, plus the era fixtures'
     `manifest.json` whenever a step is added or changed
-  - `frontend/lib/db/core/schema.ts` + `frontend/lib/db/core/entries-schema.ts` and
-    `contract/schema.sql` (`frontend/lib/db/core/contract-ddl-guard.test.ts` allows only its
-    `ALLOWLIST` of iOS-only differences)
+  - `contract/schema.sql` (and its generated copies) and the web's fresh-ledger DDL:
+    `frontend/lib/db/core/schema.ts` exports `SCHEMA = CONTRACT_SCHEMA_DDL`, and
+    `frontend/lib/db/core/contract-ddl-guard.test.ts` holds the two byte-for-byte — there is
+    no allowlist of differences. `frontend/lib/db/core/entries-schema.ts` is frozen history
+    (replayed only by the frozen `MIGRATIONS` list and its own tests): never edit it; a
+    shape change goes through `contract/` as a new step
 - **Heavy areas:** `contract/`, `frontend/lib/db/core/schema.ts`,
-  `frontend/lib/db/core/entries-schema.ts`, backup import/export
+  `frontend/lib/db/core/entries-schema.ts` (frozen history — do not edit), backup import/export
   (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`; the Swift half,
   `Pack.swift` and `FinchStore+ImportExport.swift`, is in finch-ios)
 - **Hard rules:**
