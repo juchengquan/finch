@@ -448,6 +448,8 @@
     "newAria": "新建计划项",
     "upcoming": "即将到期",
     "incoming": "+ <amount></amount> 入账",
+    "outgoing": "− <amount></amount> 支出",
+    "unconverted": "未计入合计 —— 缺少汇率:{names}",
     "month": "月份",
     "year": "年份",
     "prevMonth": "上一月",
@@ -622,7 +624,8 @@
       "vsPrev": "比 {month} {dir} {pct}%",
       "spentSoFar": "已花费 · {amount}",
       "runRateRest": "按当前节奏剩余 · {amount}",
-      "scheduled": "已计划 · {amount}"
+      "scheduled": "已计划 · {amount}",
+      "skippedScheduled": "未计入 —— 缺少汇率:{names}"
     },
     "whatIf": {
       "title": "如果…",

@@ -84,6 +84,7 @@ export default function InsightsPage() {
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
   const scheduled = useFinanceStore((s) => s.scheduled);
+  const exchangeRates = useFinanceStore((s) => s.exchangeRates);
   const storeCategories = useFinanceStore((s) => s.categories);
   const today = useToday();
   const hydrated = useHydrated();
@@ -180,7 +181,7 @@ export default function InsightsPage() {
 
   // Spending forecast: project the rest of the current month from run-rate +
   // upcoming scheduled items, as of `lastDate` (today; see above).
-  const forecast = month ? monthForecast(transactions, scheduled, activeId, month, lastDate, active.base) : null;
+  const forecast = month ? monthForecast(transactions, scheduled, activeId, month, lastDate, active.base, { accounts, rates: exchangeRates }) : null;
   const forecastVsPrev =
     forecast && prevSpend > 0 ? Math.round(((forecast.projected - prevSpend) / prevSpend) * 100) : null;
 
@@ -438,6 +439,13 @@ export default function InsightsPage() {
                 </span>
               )}
             </div>
+            {(forecast.skippedScheduled?.length ?? 0) > 0 && (
+              <div className="text-warning mt-1.5 text-[11px]">
+                {t('forecast.skippedScheduled', {
+                  names: forecast.skippedScheduled!.map((s) => `${s.name} (${s.currency})`).join(', '),
+                })}
+              </div>
+            )}
           </div>
         )}
 

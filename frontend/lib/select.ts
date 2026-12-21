@@ -13,8 +13,11 @@ import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
 import { r2, roundSum, roundToMinorUnits } from '@/lib/round';
+import { latestRateMap, convertViaRates } from '@/lib/fx';
+import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
+const templateLedgerOf = (t: ScheduledTemplate) => t.ledgerId ?? 'personal';
 
 /** Groups a row with every other row of the same purchase. Mirrors iOS
  *  `Tx.purchaseKey`; three levels, most specific first:
@@ -403,6 +406,51 @@ export function dailySpending(txns: Tx[], ledgerId: string, endDate: string, n: 
 export type ToBase = (amount: number, currency: string) => number;
 const identityBase: ToBase = (amount) => amount;
 
+/** Accounts + exchange rates needed to value a scheduled template's amount
+ *  (its account's currency) in the ledger's base currency. Without `accounts`
+ *  each template amount is taken to be already in the base currency. */
+export interface ScheduledFxOptions {
+  accounts?: AccountRow[];
+  /** Latest exchange rates, normally the projected `exchange_rates` table. */
+  rates?: ExchangeRate[];
+}
+
+/** A scheduled item left out of a base-currency total because its account's
+ *  currency has no rate to the ledger base. */
+export interface ScheduledFxSkip {
+  id: string;
+  name: string;
+  currency: string;
+}
+
+interface ScheduledCurrencyLookup {
+  currencyOf: (t: ScheduledTemplate) => string;
+  toBase: (amount: number, from: string) => number | null;
+}
+
+function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): ScheduledCurrencyLookup {
+  if (!fx?.accounts) return { currencyOf: () => base, toBase: (amount) => amount };
+  const currencyById = new Map(fx.accounts.map((a) => [a.id, a.currency]));
+  const rateMap = latestRateMap(fx.rates ?? []);
+  return {
+    currencyOf: (t) => currencyById.get(t.accountId) ?? base,
+    toBase: (amount, from) => (from === base ? amount : convertViaRates(amount, from, base, rateMap)),
+  };
+}
+
+function netWorthAccountFilter(ledgerId: string) {
+  return (a: AccountRow) =>
+    a.ledgerId === ledgerId && (a.includeInNetWorth ?? 1) !== 0 && (a.isActive ?? true);
+}
+
+/** Confirmed transactions on the accounts that count toward net worth. The
+ *  walk-back must see the same accounts as the total, or an excluded account's
+ *  activity (a credit card by default) shifts the history. */
+function netWorthTransactions(txns: Tx[], accounts: AccountRow[], ledgerId: string): Tx[] {
+  const included = new Set(accounts.filter(netWorthAccountFilter(ledgerId)).map((a) => a.id));
+  return txns.filter((t) => ledgerOf(t) === ledgerId && !t.pending && included.has(t.account));
+}
+
 /**
  * Net worth at the end of each of the last N months, oldest first. Computes the
  * opening total (current_total − Σ all txns) and accumulates forward, snapshotting
@@ -429,10 +477,11 @@ export function netWorthByMonth(
   // (which filters is_active=1 AND include_in_net_worth=1) and the headline Net-worth
   // card on /accounts. Falsy = include (default), 0 = exclude.
   const total = accounts
-    .filter((a) => a.ledgerId === ledgerId && (a.includeInNetWorth ?? 1) !== 0 && (a.isActive ?? true))
+    .filter(netWorthAccountFilter(ledgerId))
     .reduce((s, a) => s + toBase(a.balance, a.currency), 0);
-  // Pending (unconfirmed) txns aren't in the balance total, so exclude them here too.
-  const ledgerTxns = txns.filter((t) => ledgerOf(t) === ledgerId && !t.pending);
+  // Walk the same included accounts only, and skip pending (unconfirmed) txns:
+  // their balances are not in the total either.
+  const ledgerTxns = netWorthTransactions(txns, accounts, ledgerId);
   const sorted = [...ledgerTxns].sort(byDateAsc);
   const opening = total - sorted.reduce((s, t) => s + t.amount, 0);
   let bal = opening;
@@ -488,7 +537,7 @@ export function netWorthExplained(
   for (let i = 1; i < series.length && i < extendedMonths.length; i++) {
     deltas.set(extendedMonths[i], series[i].v - series[i - 1].v);
   }
-  const ledgerTxns = txns.filter((t) => ledgerOf(t) === ledgerId && !t.pending);
+  const ledgerTxns = netWorthTransactions(txns, accounts, ledgerId);
   return months.map((m) => {
     const inMonth = ledgerTxns.filter((t) => t.date.startsWith(m));
     let income = 0;
@@ -527,6 +576,9 @@ export interface MonthForecast {
   daysInMonth: number;
   /** Average daily spend MTD; 0 when no days elapsed. */
   dailyRunRate: number;
+  /** Scheduled bills left out of `scheduledRest` because their account's
+   *  currency has no exchange rate to the ledger base. Absent when none. */
+  skippedScheduled?: ScheduledFxSkip[];
 }
 
 /**
@@ -547,6 +599,7 @@ export function monthForecast(
   month: string,
   today: string,
   currency = 'USD',
+  fx?: ScheduledFxOptions,
 ): MonthForecast | null {
   if (!month) return null;
   const [y, m] = month.split('-').map(Number);
@@ -568,16 +621,21 @@ export function monthForecast(
   // The scheduled bills still to come this month. Every frequency, through the
   // recurrence: a day-31 bill falls on the 30th, and none after the end date. One
   // already posted is not owed again — confirmed, it is in `mtdSpent`; pending,
-  // it is counted as a row below. Mirrors FinchCore's `monthForecast`, whose
-  // `activity` also values a foreign-currency bill in base (the web has no rates
-  // here). This used to count monthly templates by day of month only: a bill paid
+  // it is counted as a row below. A template only counts in its own ledger, and
+  // its amount is valued in its account's currency then converted to the ledger
+  // base (`fx`); with no rate it is left out and reported in `skippedScheduled`
+  // rather than added at a wrong figure. Mirrors FinchCore's `monthForecast`.
+  // This used to count monthly templates by day of month only: a bill paid
   // early counted twice, one waiting in To confirm not at all, and a day-31 bill
   // dropped out of 30-day months.
   let scheduledRest = 0;
+  const skippedScheduled: ScheduledFxSkip[] = [];
   if (inMonth) {
+    const lookup = scheduledCurrencyLookup(currency, fx);
     const posted = scheduledPostedMap(txns);
     const monthEnd = `${month}-${String(daysInMonth).padStart(2, '0')}`;
     for (const rt of scheduled) {
+      if (templateLedgerOf(rt) !== ledgerId) continue;
       if (rt.type !== 'expense' || rt.amount == null) continue;
       const left = occurrencesUpTo(rt, monthEnd)
         .filter((d) => d > today && d.startsWith(month) && !posted.has(`${rt.id}|${d}`));
@@ -586,7 +644,14 @@ export function monthForecast(
       for (const limit of [rt.installmentTotal, rt.maxExecutions]) {
         if (limit != null) cap = Math.min(cap, Math.max(0, limit - booked));
       }
-      scheduledRest += Math.abs(rt.amount) * cap;
+      if (cap <= 0) continue;
+      const accountCurrency = lookup.currencyOf(rt);
+      const amountBase = lookup.toBase(Math.abs(rt.amount), accountCurrency);
+      if (amountBase == null) {
+        skippedScheduled.push({ id: rt.id, name: rt.name, currency: accountCurrency });
+        continue;
+      }
+      scheduledRest += amountBase * cap;
     }
     for (const t of txns) {
       if (!t.pending || !t.sourceTemplateId) continue;
@@ -608,6 +673,43 @@ export function monthForecast(
     daysRemaining,
     daysInMonth,
     dailyRunRate: roundToMinorUnits(dailyRunRate, currency),
+    ...(skippedScheduled.length ? { skippedScheduled } : {}),
+  };
+}
+
+/** Per-ledger scheduled totals in the ledger's base currency: incoming and
+ *  outgoing magnitudes (each template amount converted from its account's
+ *  currency) and their net, incoming − outgoing. Items whose account currency
+ *  has no rate to the base are left out of the totals and returned in
+ *  `skipped` so the page can say so. */
+export function scheduledSummary(
+  scheduled: ScheduledTemplate[],
+  ledgerId: string,
+  currency = 'USD',
+  fx?: ScheduledFxOptions,
+): { incoming: number; outgoing: number; net: number; skipped: ScheduledFxSkip[] } {
+  const lookup = scheduledCurrencyLookup(currency, fx);
+  let incoming = 0;
+  let outgoing = 0;
+  const skipped: ScheduledFxSkip[] = [];
+  for (const t of scheduled) {
+    if (templateLedgerOf(t) !== ledgerId || t.amount == null) continue;
+    const accountCurrency = lookup.currencyOf(t);
+    const amountBase = lookup.toBase(Math.abs(t.amount), accountCurrency);
+    if (amountBase == null) {
+      skipped.push({ id: t.id, name: t.name, currency: accountCurrency });
+      continue;
+    }
+    if (t.type === 'income') incoming += amountBase;
+    else outgoing += amountBase;
+  }
+  const incomingRounded = roundToMinorUnits(incoming, currency);
+  const outgoingRounded = roundToMinorUnits(outgoing, currency);
+  return {
+    incoming: incomingRounded,
+    outgoing: outgoingRounded,
+    net: roundToMinorUnits(incomingRounded - outgoingRounded, currency),
+    skipped,
   };
 }
 
@@ -1803,9 +1905,9 @@ export function netWorthSeries(
   // (which filters is_active=1 AND include_in_net_worth=1) and the headline Net-worth
   // card on /accounts. Falsy = include (default), 0 = exclude.
   const total = accounts
-    .filter((a) => a.ledgerId === ledgerId && (a.includeInNetWorth ?? 1) !== 0 && (a.isActive ?? true))
+    .filter(netWorthAccountFilter(ledgerId))
     .reduce((s, a) => s + toBase(a.balance, a.currency), 0);
-  return runningSeries(txns.filter((t) => (t.ledgerId ?? 'personal') === ledgerId && !t.pending), total);
+  return runningSeries(netWorthTransactions(txns, accounts, ledgerId), total);
 }
 
 /** Net-worth breakdown by `account.type` (cash / savings / investment /

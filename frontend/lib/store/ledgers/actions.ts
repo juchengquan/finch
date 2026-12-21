@@ -78,7 +78,7 @@ export const ledgerActions = (set: SetState, get: GetState) => ({
         budgets: s.budgets.filter((b) => b.ledgerId !== id),
         budgetGroups: s.budgetGroups.filter((g) => g.ledgerId !== id),
         accountGroups: s.accountGroups.filter((g) => g.ledgerId !== id),
-        scheduled: s.scheduled, // no ledger_id on the projected shape; server filters
+        scheduled: s.scheduled.filter((t) => (t.ledgerId ?? 'personal') !== id),
         holdings: s.holdings.filter((h) => h.ledgerId !== id),
         rules: s.rules.filter((r) => r.ledgerId !== id),
         attachments: s.attachments.filter((a) => a.ledgerId !== id),

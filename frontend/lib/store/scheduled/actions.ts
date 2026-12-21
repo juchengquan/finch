@@ -52,7 +52,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     set((s) => ({
       scheduled: [
         ...s.scheduled,
-        { id, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, startTime, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
+        { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, startTime, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
       ],
     }));
     syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });

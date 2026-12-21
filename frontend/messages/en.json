@@ -448,6 +448,8 @@
     "newAria": "New scheduled item",
     "upcoming": "Upcoming",
     "incoming": "+ <amount></amount> incoming",
+    "outgoing": "− <amount></amount> outgoing",
+    "unconverted": "Not included in totals — no exchange rate: {names}",
     "month": "Month",
     "year": "Year",
     "prevMonth": "Previous month",
@@ -622,7 +624,8 @@
       "vsPrev": "{dir} {pct}% vs {month}",
       "spentSoFar": "Spent so far · {amount}",
       "runRateRest": "Run-rate rest · {amount}",
-      "scheduled": "Scheduled · {amount}"
+      "scheduled": "Scheduled · {amount}",
+      "skippedScheduled": "Not included — no exchange rate: {names}"
     },
     "whatIf": {
       "title": "What if…",

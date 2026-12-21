@@ -103,6 +103,18 @@ test('goal progress picks the closest-to-funded goal', () => {
   expect(g?.tone).toBe('pos');
 });
 
+test('net-worth trend ignores transactions on excluded accounts', () => {
+  const ctx = baseCtx({
+    accounts: [
+      acct({ id: 'chk', balance: 100, includeInNetWorth: 1 }),
+      acct({ id: 'cc', balance: -500, includeInNetWorth: 0 }),
+    ],
+    transactions: [tx({ amount: -40, account: 'cc', date: '2026-05-10' })],
+  });
+  const nw = generateInsights(ctx).find((i) => i.title.key === 'netWorthDown' || i.title.key === 'netWorthUp');
+  expect(nw).toBeUndefined();
+});
+
 test('net-worth trend reflects direction', () => {
   const ctx = baseCtx({
     accounts: [acct({ id: 'cc', balance: 100 })],
