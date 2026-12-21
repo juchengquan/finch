@@ -34,7 +34,7 @@ import { useMoney } from '@/components/use-money';
 import { useFinanceStore } from '@/lib/store';
 import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/queries';
 import { budgetProgress } from '@/lib/select';
-import { applyIdOrder, moveAmongVisible } from '@/lib/order';
+import { ledgerBudgetList, moveAmongVisible } from '@/lib/order';
 import { cn } from '@/lib/utils';
 import { useToday } from '@/components/use-today';
 
@@ -183,12 +183,14 @@ export default function BudgetsPage() {
 
   const ledgerGroups = budgetGroups.filter((g) => g.ledgerId === activeId);
   const storedOrder = budgetOrderByLedger[activeId];
-  const ledgerBudgets = budgets.filter((b) => b.ledgerId === activeId);
-  // The whole flat order we persist on a move: every budget of this ledger,
-  // with the stored order applied. Other groups keep their slots.
-  const flatIds = applyIdOrder(ledgerBudgets, storedOrder).map((b) => b.id);
-  const typed = applyIdOrder(budgets.filter((b) => b.ledgerId === activeId && b.type === tab), storedOrder);
-  const ungrouped = typed.filter((b) => !b.groupId || !ledgerGroups.some((g) => g.id === b.groupId));
+  // The stored per-ledger order applied once here: flatIds is the whole
+  // ledger order a move persists, typed/groups/ungrouped is what's rendered.
+  const { flatIds, typed, groups: budgetGroupsView, ungrouped } = ledgerBudgetList(budgets, {
+    ledgerId: activeId,
+    tab,
+    groups: ledgerGroups,
+    order: storedOrder,
+  });
 
   const moveBudget = (id: string, dir: -1 | 1, visibleIds: string[]) => {
     const next = moveAmongVisible(flatIds, visibleIds, id, dir);
@@ -345,17 +347,29 @@ export default function BudgetsPage() {
           className="mb-5 p-1"
           itemClassName="px-4 py-1.5 text-[13px] font-medium"
         />
-        {/* Desktop add action: the mobile ScreenHeader (and its + button) is
-            md:hidden, so surface the same menu here for md+ viewports. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="mb-5 hidden md:inline-flex">
-              <Plus size={14} />
-              {t('newButton')}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
-        </DropdownMenu>
+        {/* Desktop actions: the mobile ScreenHeader (and its reorder/add
+            buttons) is md:hidden, so surface the same controls here for md+
+            viewports, driven by the same reorderMode state. */}
+        <div className="mb-5 hidden items-center gap-2 md:flex">
+          <Button
+            size="sm"
+            variant={reorderMode ? 'default' : 'outline'}
+            aria-pressed={reorderMode}
+            onClick={() => setReorderMode((r) => !r)}
+          >
+            {reorderMode ? <Check size={14} /> : <Swap size={14} />}
+            {reorderMode ? t('reorderDone') : t('reorder')}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline">
+                <Plus size={14} />
+                {t('newButton')}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div className="px-5 pb-[120px]">
@@ -370,7 +384,10 @@ export default function BudgetsPage() {
           />
         ) : (
           <>
-            {ledgerGroups.map((g) => renderGroup(g.id, g.name, typed.filter((b) => b.groupId === g.id), g.id))}
+            {budgetGroupsView.map(({ id, items }) => {
+              const g = ledgerGroups.find((lg) => lg.id === id);
+              return g ? renderGroup(g.id, g.name, items, g.id) : null;
+            })}
             {ungrouped.length > 0 && renderGroup('__ungrouped__', t('ungroupedLabel'), ungrouped, null)}
           </>
         )}

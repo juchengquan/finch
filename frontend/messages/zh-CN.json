@@ -1508,7 +1508,7 @@
       "moveUpAria": "上移 {name}",
       "moveDownAria": "下移 {name}",
       "trackedCurrenciesSection": "跟踪的货币",
-      "trackedCurrenciesHint": "会获取汇率并在选择器中提供的货币。USD 是枢纽货币,始终可用。",
+      "trackedCurrenciesHint": "在选择器中提供并用于获取汇率的货币。USD 是枢纽货币,始终可用。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",

@@ -1507,7 +1507,7 @@
       "moveUpAria": "Move {name} up",
       "moveDownAria": "Move {name} down",
       "trackedCurrenciesSection": "Tracked currencies",
-      "trackedCurrenciesHint": "The currencies rates are fetched for and pickers offer. USD is the hub and always available.",
+      "trackedCurrenciesHint": "Currencies offered in pickers and used to fetch exchange rates. USD is the hub and is always available.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",
