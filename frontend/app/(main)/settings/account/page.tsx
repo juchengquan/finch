@@ -107,6 +107,8 @@ export default function AccountSettingsPage() {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [pendingFile, setPendingFile] = useState<{ file: File; metadata: DbMetadataView } | null>(null);
   const [restoreTarget, setRestoreTarget] = useState<BackupEntry | null>(null);
+  const [resetOpen, setResetOpen] = useState(false);
+  const [resetBusy, setResetBusy] = useState(false);
   // The overwrite warning (design §7.4): the import or restore would lose
   // changes the file doesn't have. What it says, and the same request again
   // with confirmOverwrite.
@@ -220,6 +222,19 @@ export default function AccountSettingsPage() {
     if (restoreTarget) await runRestore(restoreTarget.name, false);
   };
 
+  const confirmReset = async () => {
+    setResetBusy(true);
+    try {
+      const result = await reset();
+      // On failure syncMutation fires SYNC_FAILED_EVENT; StoreHydration shows
+      // the error and reloads the server's state, so only toast on success.
+      if (result.ok) toast.success(tSettings('data.resetSuccess'));
+      setResetOpen(false);
+    } finally {
+      setResetBusy(false);
+    }
+  };
+
   const onBackupNow = async () => {
     setBusy(true);
     try {
@@ -308,14 +323,7 @@ export default function AccountSettingsPage() {
           {tSettings('data.section')}
         </div>
         <Row icon="sync" label={tSettings('data.sampleRow')}>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => {
-              reset();
-              toast.success(tSettings('data.resetSuccess'));
-            }}
-          >
+          <Button variant="outline" size="sm" onClick={() => setResetOpen(true)}>
             {tSettings('data.resetButton')}
           </Button>
         </Row>
@@ -545,6 +553,22 @@ export default function AccountSettingsPage() {
             </DialogClose>
             <Button variant="destructive" onClick={() => void overwrite?.replace()} disabled={busy}>
               {busy ? tBackup('overwrite.busy') : tBackup('overwrite.confirm')}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog open={resetOpen} onOpenChange={(o) => !resetBusy && setResetOpen(o)}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{tSettings('data.resetDialog.title')}</DialogTitle>
+            <DialogDescription>{tSettings('data.resetDialog.description')}</DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline" disabled={resetBusy}>{tCommon('cancel')}</Button>
+            </DialogClose>
+            <Button variant="destructive" onClick={() => void confirmReset()} disabled={resetBusy}>
+              {tSettings('data.resetDialog.confirm')}
             </Button>
           </DialogFooter>
         </DialogContent>

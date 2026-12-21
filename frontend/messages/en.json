@@ -1649,6 +1649,11 @@
         "sampleRow": "Sample data",
         "resetButton": "Reset",
         "resetSuccess": "Sample data restored",
+        "resetDialog": {
+          "title": "Reset everything?",
+          "description": "This erases all ledgers and all their data on this device, then restores the original sample data. This can't be undone.",
+          "confirm": "Erase and reset"
+        },
         "hint": "Your changes are saved on this device. Reset restores the original sample data."
       },
       "metadata": {

@@ -5,6 +5,7 @@ import { seedReference, insertTransactions, seedTransactionTags } from '../../co
 import transactionsData from '@/data/transactions.json';
 import type { Tx } from '@/lib/store';
 import type { Exec } from '../../core/repo';
+import { unlinkAttachmentFiles } from './attachment-cleanup';
 
 const RESET_TABLES = [
   'holdings',
@@ -18,7 +19,6 @@ const RESET_TABLES = [
   'budgets',
   'budget_groups',
   'counterparties',
-  'transfers',
   'categories',
   'accounts',
   'account_groups',
@@ -29,8 +29,14 @@ const RESET_TABLES = [
 ];
 
 export async function resetDb(exec: Exec): Promise<void> {
+  // Sealed entries refuse posting deletes (tr_post_sealed_delete); unseal
+  // first, then clear the tables children-before-parents.
+  await exec('UPDATE entries SET sealed = 0 WHERE sealed = 1');
+  const relPaths = (await exec('SELECT rel_path FROM entry_attachments')).map((r) => String(r.rel_path));
   for (const t of RESET_TABLES) await exec(`DELETE FROM ${t}`);
   await seedReference(exec);
   await insertTransactions(exec, transactionsData as Tx[]);
   await seedTransactionTags(exec);
+  // The rows are gone; now remove the receipt files they pointed at (best-effort).
+  await unlinkAttachmentFiles(relPaths);
 }

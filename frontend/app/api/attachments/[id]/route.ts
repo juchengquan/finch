@@ -1,30 +1,39 @@
 import { createReadStream } from 'node:fs';
-import { stat } from 'node:fs/promises';
+import { open, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
 import { withDb } from '@/lib/db/core/server';
 import { getAttachmentFile } from '@/lib/db/domain/attachments/queries';
 import { resolveAttachmentPath } from '@/lib/db/core/paths';
 import { ledgerUnavailableResponse } from '@/lib/api-error';
+import { contentDisposition, servedContentType } from '@/lib/attachments/mime';
 
 // Serve route for receipt attachments. RECEIPT_PHOTOS_PLAN §5.2.
 //
 // Looks up the pointer row by id, applies the path-traversal guard, stats
-// the on-disk file, then streams the bytes back with the stored mime type
-// and the original filename in Content-Disposition. The row lookup takes the
+// the on-disk file, then streams the bytes back with a Content-Type derived
+// from the validated kind (sniffed for images) — never the stored mime_type —
+// plus nosniff and a UTF-8-safe Content-Disposition. The row lookup takes the
 // process lock (withDb) like every DB read — there is one shared connection,
 // so WAL gives no isolation between requests. Streaming happens outside it.
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-// Strip characters that would break the Content-Disposition header. Spec
-// allows quoted strings but not CR/LF/quote inside; we collapse them to '_'.
-function safeFilename(name: string): string {
-  return name.replace(/[\r\n"\\]/g, '_');
-}
-
 function fallbackFilename(id: string, kind: 'image' | 'pdf'): string {
   return `attachment-${id}.${kind === 'pdf' ? 'pdf' : 'jpg'}`;
+}
+
+const CONTENT_TYPE_SNIFF_BYTES = 8192;
+
+async function readHead(abs: string, length: number): Promise<Buffer> {
+  const fh = await open(abs, 'r');
+  try {
+    const buf = Buffer.alloc(length);
+    const { bytesRead } = await fh.read(buf, 0, length, 0);
+    return buf.subarray(0, bytesRead);
+  } finally {
+    await fh.close();
+  }
 }
 
 export async function GET(
@@ -55,7 +64,10 @@ export async function GET(
       return new Response('Not found', { status: 404 });
     }
 
-    const filename = safeFilename(row.originalFilename || fallbackFilename(row.id, row.kind));
+    const head = await readHead(abs, Math.min(CONTENT_TYPE_SNIFF_BYTES, actualSize));
+    const contentType = await servedContentType(row.kind, head);
+    const fallback = fallbackFilename(row.id, row.kind);
+    const disposition = contentDisposition(row.originalFilename || fallback, fallback);
 
     // Stream rather than buffer: receipts can be ~50 MB and a single user
     // can have several open viewers/tabs at once.
@@ -68,9 +80,10 @@ export async function GET(
     return new Response(webStream, {
       status: 200,
       headers: {
-        'Content-Type': row.mimeType,
+        'Content-Type': contentType,
+        'X-Content-Type-Options': 'nosniff',
         'Content-Length': String(actualSize),
-        'Content-Disposition': `inline; filename="${filename}"`,
+        'Content-Disposition': disposition,
         // Receipts are personal; never let an intermediate cache hold them.
         'Cache-Control': 'private, max-age=0, must-revalidate',
       },

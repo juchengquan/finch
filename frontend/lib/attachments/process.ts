@@ -16,16 +16,9 @@
 
 import sharp from 'sharp';
 import { fileTypeFromBuffer } from 'file-type';
+import { ALLOWED_IMAGE_MIMES, PDF_MIME } from './mime';
 
-/** Allowed inputs (sniffed mime, not Content-Type header). */
-export const ALLOWED_IMAGE_MIMES = new Set<string>([
-  'image/jpeg',
-  'image/png',
-  'image/webp',
-  'image/heic',
-  'image/heif',
-]);
-export const PDF_MIME = 'application/pdf';
+export { ALLOWED_IMAGE_MIMES, PDF_MIME };
 
 export interface DetectedFile {
   kind: 'image' | 'pdf';

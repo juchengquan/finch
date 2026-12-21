@@ -46,6 +46,34 @@ describe('checkApiRequest — cross-site requests', () => {
   });
 });
 
+describe('checkApiRequest — path variants the router may match', () => {
+  // Next matches the decoded path in production, so the guard must check every
+  // form the router could reach /api through.
+  test('a percent-encoded /api path is still guarded', () => {
+    expect(req({ pathname: '/%61pi/mutate' })?.status).toBe(403);
+    expect(req({ pathname: '/api%2Fmutate' })?.status).toBe(403);
+    expect(req({ pathname: '/%2561pi/mutate' })?.status).toBe(403); // double-encoded
+    expect(req({ method: 'GET', pathname: '/%61pi/export', headers: { host: 'attacker.example' } })?.status).toBe(403);
+  });
+
+  test('encoded or trailing-slash forms under the base path are guarded', () => {
+    expect(req({ pathname: '/finch/%61pi/mutate', basePath: '/finch' })?.status).toBe(403);
+    expect(req({ pathname: '/%66inch/api/mutate', basePath: '/finch' })?.status).toBe(403);
+    expect(req({ pathname: '/api/mutate/', basePath: '' })?.status).toBe(403);
+    expect(req({ pathname: '/finch/api/mutate/', basePath: '/finch' })?.status).toBe(403);
+    expect(req({ pathname: '//api/mutate' })?.status).toBe(403);
+  });
+
+  test('a malformed escape does not crash the guard', () => {
+    expect(req({ method: 'GET', pathname: '/%E0%A4%A' })).toBeNull();
+  });
+
+  test('paths that merely contain /api later are not refused', () => {
+    expect(req({ method: 'GET', pathname: '/foo/%61pi/state' })).toBeNull();
+    expect(req({ method: 'GET', pathname: '/apix/mutate' })).toBeNull();
+  });
+});
+
 describe('checkApiRequest — DNS rebinding', () => {
   test('a request whose Host is someone else\'s domain is refused, even a GET', () => {
     const r = req({ method: 'GET', pathname: '/api/export', headers: { host: 'attacker.example:3000' } });

@@ -1649,6 +1649,11 @@
         "sampleRow": "示例数据",
         "resetButton": "重置",
         "resetSuccess": "示例数据已恢复",
+        "resetDialog": {
+          "title": "重置所有数据？",
+          "description": "这会擦除此设备上的所有账本及其全部数据，然后恢复原始示例数据。此操作无法撤销。",
+          "confirm": "擦除并重置"
+        },
         "hint": "更改保存在此设备上。重置将恢复原始示例数据。"
       },
       "metadata": {

@@ -75,6 +75,6 @@ export const appActions = (set: SetState, get: GetState) => ({
       transactions: SEED_TX,
       scheduled: SEED_SCHEDULED,
     });
-    syncMutation('reset');
+    return syncMutation('reset');
   },
 });
