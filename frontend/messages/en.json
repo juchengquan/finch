@@ -1344,6 +1344,8 @@
     "attach": "Attach",
     "attachedToast": "Receipt attached",
     "uploadError": "Upload failed",
+    "someFailed": "{failed} of {total} receipts could not be attached: {names}",
+    "removePendingAria": "Remove {name}",
     "fileFallback": "receipt",
     "viewer": {
       "titleFallback": "Receipt {id}",
@@ -1360,6 +1362,11 @@
       "prev": "Prev",
       "nextAria": "Next",
       "next": "Next"
+    },
+    "rejected": {
+      "empty": "{name} is empty",
+      "type": "{name} is not an image or PDF",
+      "size": "{name} is too large"
     }
   },
   "txnDetail": {
@@ -1518,6 +1525,7 @@
       "income": "Save income",
       "transfer": "Save transfer"
     },
+    "saving": "Saving…",
     "errors": {
       "amount": "Enter an amount",
       "accounts": "Pick both accounts",
@@ -1535,7 +1543,8 @@
       "incomeAdded": "Income added",
       "expenseAdded": "Expense added",
       "txnDescription": "{merchant} · {amount}"
-    }
+    },
+    "retryReceipts": "Retry receipts"
   },
   "settings": {
     "ledger": {

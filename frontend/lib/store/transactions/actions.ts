@@ -6,47 +6,136 @@
 // domain because every attachment is bound to a transaction.
 //
 // Inlined store references like `useFinanceStore.getState()` are
-// translated to the factory's `get()` parameter; `useFinanceStore.setState(state)`
-// is translated to `set(state, true)` (replace mode — zustand v5).
+// translated to the factory's `get()` parameter; a fresh server state is
+// adopted through `applyServerState` (structural share), never by replacing
+// the whole store.
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { applyServerState, syncMutation, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
 import { r2 } from '@/lib/round';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx, TxSplit, TxSplitInput } from './state';
 
+/** What a create-with-receipts did. `created` is false when the server
+ *  rejected the entry (the store then reloads and drops the optimistic row);
+ *  a failed upload never undoes a created entry. */
+export interface AddWithAttachmentsResult {
+  /** The client's optimistic id (the server mints its own). */
+  id: string;
+  created: boolean;
+  /** The server's entry id, the handle a retry needs. Absent when the create
+   *  was rejected or the server did not report one. */
+  entryId?: string;
+  uploaded: number;
+  failed: { file: File; error: unknown }[];
+}
+
+/** Upload receipts one at a time. Each upload is its own server write, and the
+ *  order keeps the receipts in the order they were picked; one failure does not
+ *  stop the rest, it is collected. */
+async function uploadReceipts(
+  transactionId: string,
+  files: readonly File[],
+): Promise<{ uploaded: number; failed: { file: File; error: unknown }[] }> {
+  let uploaded = 0;
+  const failed: { file: File; error: unknown }[] = [];
+  for (const file of files) {
+    try {
+      await uploadReceipt(transactionId, file);
+      uploaded += 1;
+    } catch (error) {
+      failed.push({ file, error });
+    }
+  }
+  return { uploaded, failed };
+}
+
+/** Insert a transaction optimistically and start its server write. Returns
+ *  the client id and the sync's promise, so a caller that needs the server's
+ *  id (a receipt upload) can wait for it. */
+function insertTransaction(
+  set: SetState,
+  tx: Omit<Tx, 'id'> & { counterpartyId?: string | null },
+  opts?: { cleared?: boolean },
+): { id: string; synced: Promise<SyncResult> } {
+  const id = newId('t', { long: false });
+  const clearedAt = opts?.cleared ? new Date().toISOString() : undefined;
+  set((s) => ({ transactions: [{ ...tx, id, ...(clearedAt ? { clearedAt } : {}) }, ...s.transactions] }));
+  const synced = syncMutation('addTransaction', {
+    ledgerId: tx.ledgerId ?? 'personal',
+    accountId: tx.account,
+    // `amount` is native (what the user entered); `amountBase` drives balances.
+    amount: tx.nativeAmount ?? tx.amount,
+    amountBase: tx.amount,
+    currency: tx.currency,
+    merchant: tx.merchant,
+    categoryId: tx.category,
+    date: tx.date,
+    time: tx.time,
+    note: tx.note,
+    status: tx.pending ? 'pending' : 'confirmed',
+    kind: tx.kind,
+    refundedTransactionId: tx.refundedTransactionId,
+    // Optional explicit counterparty link; the server's addTransaction
+    // is a thin wrapper around insertTxRow which resolves the link
+    // (auto-resolve by name, or accepts an explicit counterpartyId).
+    counterpartyId: tx.counterpartyId ?? null,
+    cleared: opts?.cleared === true,
+  });
+  return { id, synced };
+}
+
+/** Upload one receipt for an existing transaction and adopt the server state.
+ *  Upload bypasses syncMutation (multipart body, not JSON); the route returns
+ *  the same ProjectedState shape, so adoption goes through the same
+ *  applyServerState path. Errors (size cap, mime allowlist, missing entry)
+ *  are thrown for the caller to surface. */
+async function uploadReceipt(transactionId: string, file: File): Promise<string> {
+  const { uploadAttachment } = await import('@/lib/api-client');
+  const state = await uploadAttachment(transactionId, file);
+  applyServerState(state);
+  // The new row is the most recent one for this transaction.
+  const created = [...state.attachments]
+    .filter((a) => a.transactionId === transactionId)
+    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
+  return created?.id ?? '';
+}
+
 export const transactionActions = (set: SetState, get: GetState) => ({
   /** `opts.cleared` books it already cleared (reconcile's "add missing"). It
    *  must ride on the add itself: the returned id is the client's own, and the
    *  server mints a different one, so a follow-up setCleared(id) matched nothing. */
-  addTransaction: (tx: Omit<Tx, 'id'> & { counterpartyId?: string | null }, opts?: { cleared?: boolean }): string => {
-    const id = newId('t', { long: false });
-    const clearedAt = opts?.cleared ? new Date().toISOString() : undefined;
-    set((s) => ({ transactions: [{ ...tx, id, ...(clearedAt ? { clearedAt } : {}) }, ...s.transactions] }));
-    syncMutation('addTransaction', {
-      ledgerId: tx.ledgerId ?? 'personal',
-      accountId: tx.account,
-      // `amount` is native (what the user entered); `amountBase` drives balances.
-      amount: tx.nativeAmount ?? tx.amount,
-      amountBase: tx.amount,
-      currency: tx.currency,
-      merchant: tx.merchant,
-      categoryId: tx.category,
-      date: tx.date,
-      time: tx.time,
-      note: tx.note,
-      status: tx.pending ? 'pending' : 'confirmed',
-      kind: tx.kind,
-      refundedTransactionId: tx.refundedTransactionId,
-      // Optional explicit counterparty link; the server's addTransaction
-      // is a thin wrapper around insertTxRow which resolves the link
-      // (auto-resolve by name, or accepts an explicit counterpartyId).
-      counterpartyId: tx.counterpartyId ?? null,
-      cleared: opts?.cleared === true,
-    });
-    return id;
+  addTransaction: (tx: Omit<Tx, 'id'> & { counterpartyId?: string | null }, opts?: { cleared?: boolean }): string =>
+    insertTransaction(set, tx, opts).id,
+
+  /** Add a transaction and then upload its receipts, in that order: the
+   *  attachment API needs the entry that the server actually wrote, so the
+   *  uploads wait for the create's round-trip and use its entry id. One
+   *  receipt failing does not undo the entry; it is reported back instead. */
+  addTransactionWithAttachments: async (
+    tx: Omit<Tx, 'id'> & { counterpartyId?: string | null },
+    files: File[],
+  ): Promise<AddWithAttachmentsResult> => {
+    const { id, synced } = insertTransaction(set, tx);
+    const result = await synced;
+    if (!result.ok) {
+      return { id, created: false, uploaded: 0, failed: files.map((file) => ({ file, error: result.error })) };
+    }
+    if (!result.entryId) {
+      const error = new Error('The server did not report the created entry');
+      return { id, created: true, uploaded: 0, failed: files.map((file) => ({ file, error })) };
+    }
+    const { uploaded, failed } = await uploadReceipts(result.entryId, files);
+    return { id, created: true, entryId: result.entryId, uploaded, failed };
   },
+
+  /** Upload receipts to an entry that already exists (the retry after a partial
+   *  failure). Same per-file reporting as the create flow. */
+  uploadAttachments: (transactionId: string, files: File[]): Promise<{
+    uploaded: number;
+    failed: { file: File; error: unknown }[];
+  }> => uploadReceipts(transactionId, files),
 
   adjustAccountBalance: (accountId: string, targetBalance: number, note?: string): void => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
@@ -106,20 +195,8 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('markAllReviewed', { ledgerId, accountId });
   },
 
-  uploadAttachment: async (transactionId: string, file: File): Promise<string> => {
-    // Upload bypasses syncMutation (multipart body, not JSON). The route
-    // returns the same ProjectedState shape, so adoption mirrors the
-    // syncMutation path. We let the caller catch errors so the UI can
-    // surface them (size cap, mime allowlist, etc.).
-    const { uploadAttachment } = await import('@/lib/api-client');
-    const state = await uploadAttachment(transactionId, file);
-    set(state, true);
-    // The new row is the most recent one for this transaction.
-    const created = [...state.attachments]
-      .filter((a) => a.transactionId === transactionId)
-      .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-    return created?.id ?? '';
-  },
+  uploadAttachment: (transactionId: string, file: File): Promise<string> =>
+    uploadReceipt(transactionId, file),
 
   removeAttachment: (id: string): void => {
     // Optimistic — drop the projected row immediately; the server

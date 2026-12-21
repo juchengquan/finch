@@ -8,6 +8,7 @@ import type { ListOptions } from '@/lib/db/domain/transactions/types';
 import type { Transfer } from '@/lib/db/domain/transfers/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { Attachment } from '@/lib/db/domain/attachments/types';
 import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
@@ -2268,4 +2269,23 @@ export function budgetMatchedTransactions(
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;
     return (b.time ?? '').localeCompare(a.time ?? '');
   });
+}
+
+/**
+ * The receipts that belong to one transaction row, oldest first.
+ *
+ * `entry_attachments` stores an attachment under its entry id, and
+ * `projectState` remaps that to the entry's FIRST account-posting id so
+ * `Attachment.transactionId` usually matches `Tx.id` (state.ts). A row that is
+ * another leg of the same purchase (split tender), or an attachment whose entry
+ * has no projected posting, only matches by entry id. So accept either.
+ */
+export function attachmentsForTx(
+  attachments: readonly Attachment[],
+  tx: { id: string; entryId?: string },
+): Attachment[] {
+  const entryId = tx.entryId;
+  return attachments
+    .filter((a) => a.transactionId === tx.id || (entryId != null && a.transactionId === entryId))
+    .sort((a, b) => (a.createdAt < b.createdAt ? -1 : 1));
 }

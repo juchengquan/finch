@@ -21,6 +21,8 @@ import { useLedger } from '@/components/ledger-provider';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useMoney } from '@/components/use-money';
 import { useMerchantPicker } from '@/components/merchant-picker-dialog';
+import { PendingAttachments } from '@/components/transaction-attachments';
+import { receiptSavePlan } from '@/lib/attachments/pending';
 import {
   Select,
   SelectContent,
@@ -83,7 +85,10 @@ export function AddExpenseForm({
   className?: string;
 }) {
   const t = useTranslations('add');
+  const ta = useTranslations('attachments');
   const addTransaction = useFinanceStore((s) => s.addTransaction);
+  const addTransactionWithAttachments = useFinanceStore((s) => s.addTransactionWithAttachments);
+  const uploadAttachments = useFinanceStore((s) => s.uploadAttachments);
   const createTransfer = useFinanceStore((s) => s.createTransfer);
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const storeCats = useFinanceStore((s) => s.categories);
@@ -106,6 +111,13 @@ export function AddExpenseForm({
   const [received, setReceived] = useState('');
   const [date, setDate] = useState(localDateTime);
   const [note, setNote] = useState('');
+  // Receipts picked before the entry exists; the save flow uploads them once
+  // the server has created it (the attachment API needs its id).
+  const [receipts, setReceipts] = useState<File[]>([]);
+  // Set when the entry was created but some receipts failed: the sheet stays
+  // open and Save finishes the receipts against this entry (never a new one).
+  const [retryEntryId, setRetryEntryId] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
 
   // Category/account options come from the projected store, scoped to the active
   // ledger; fall back to MOCK until the store is hydrated. Category labels
@@ -227,8 +239,36 @@ export function AddExpenseForm({
     onSaved?.('');
   };
 
-  const save = () => {
+  const save = async () => {
     if (type === 'transfer') return saveTransfer();
+    if (saving) return;
+    const failedToast = (failed: { file: File }[], total: number) =>
+      toast.error(ta('someFailed', {
+        failed: failed.length,
+        total,
+        names: failed.map((f) => f.file.name).join(', '),
+      }));
+
+    // A previous attempt created the entry but some receipts failed: finish
+    // them against that entry, never create a second one.
+    if (retryEntryId) {
+      setSaving(true);
+      try {
+        const res = await uploadAttachments(retryEntryId, receipts);
+        if (res.failed.length > 0) {
+          setReceipts(res.failed.map((f) => f.file));
+          failedToast(res.failed, receipts.length);
+          return;
+        }
+        setReceipts([]);
+        setRetryEntryId(null);
+        onSaved?.(retryEntryId);
+      } finally {
+        setSaving(false);
+      }
+      return;
+    }
+
     const value = parseFloat(amount);
     if (!value || Number.isNaN(value)) {
       toast.error(t('errors.amount'));
@@ -243,7 +283,7 @@ export function AddExpenseForm({
     // honouring what the user picked; a cleared field falls back to "now".
     const when = date || localDateTime();
     const fallbackName = type === 'income' ? t('fallback.income') : t('fallback.untitled');
-    const id = addTransaction({
+    const draft = {
       merchant: merchant.trim() || fallbackName,
       category,
       amount: baseAmount,
@@ -255,14 +295,49 @@ export function AddExpenseForm({
       note: note.trim(),
       pending: false,
       ledgerId: activeId,
-    });
-    toast.success(type === 'income' ? t('toasts.incomeAdded') : t('toasts.expenseAdded'), {
-      description: t('toasts.txnDescription', {
-        merchant: merchant.trim() || fallbackName,
-        amount: native(Math.abs(value), accountCurrency),
-      }),
-    });
-    onSaved?.(id);
+    };
+    const successToast = () =>
+      toast.success(type === 'income' ? t('toasts.incomeAdded') : t('toasts.expenseAdded'), {
+        description: t('toasts.txnDescription', {
+          merchant: merchant.trim() || fallbackName,
+          amount: native(Math.abs(value), accountCurrency),
+        }),
+      });
+    if (receipts.length === 0) {
+      const id = addTransaction(draft);
+      successToast();
+      onSaved?.(id);
+      return;
+    }
+    // Keep the sheet open while the create and its uploads settle: the
+    // receipts can only be attached to the entry the server wrote.
+    setSaving(true);
+    try {
+      const result = await addTransactionWithAttachments(draft, receipts);
+      const plan = receiptSavePlan(result);
+      if (plan.kind === 'close') {
+        setReceipts([]);
+        successToast();
+        onSaved?.(result.id);
+      } else if (plan.kind === 'retry') {
+        // The entry exists; only the receipts are left. Keep them (and the
+        // sheet) so Save can finish the job without a duplicate entry.
+        successToast();
+        setRetryEntryId(plan.entryId);
+        setReceipts(plan.failed);
+        failedToast(result.failed, receipts.length);
+      } else if (plan.kind === 'closeAfterFailure') {
+        // Created, but no entry id came back to retry against: report and close.
+        successToast();
+        failedToast(result.failed, receipts.length);
+        setReceipts([]);
+        onSaved?.(result.id);
+      }
+      // keepOpen: the create was rejected. StoreHydration announces it and
+      // reloads; the sheet keeps the inputs and receipts for another attempt.
+    } finally {
+      setSaving(false);
+    }
   };
 
   return (
@@ -459,6 +534,10 @@ export function AddExpenseForm({
         </Field>
       </div>
 
+      {type !== 'transfer' && (
+        <PendingAttachments files={receipts} onChange={setReceipts} disabled={saving} />
+      )}
+
       {duplicate && (
         <div
           role="status"
@@ -474,9 +553,18 @@ export function AddExpenseForm({
       <button
         type="button"
         onClick={save}
-        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-full text-base font-medium -tracking-[0.2px]"
+        disabled={saving}
+        className="bg-foreground text-background mt-2 flex h-[54px] cursor-pointer items-center justify-center rounded-full text-base font-medium -tracking-[0.2px] disabled:opacity-60"
       >
-        {type === 'transfer' ? t('saveButton.transfer') : type === 'income' ? t('saveButton.income') : t('saveButton.expense')}
+        {saving
+          ? t('saving')
+          : retryEntryId
+            ? t('retryReceipts')
+            : type === 'transfer'
+              ? t('saveButton.transfer')
+              : type === 'income'
+                ? t('saveButton.income')
+                : t('saveButton.expense')}
       </button>
     </div>
   );

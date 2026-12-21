@@ -12,6 +12,7 @@ test('useFinanceStore exposes all expected action names', () => {
   const expected = [
     'addScheduledSplit',
     'addTransaction',
+    'addTransactionWithAttachments',
     'adjustAccountBalance',
     'archiveAccount',
     'backfillRule',
@@ -91,11 +92,12 @@ test('useFinanceStore exposes all expected action names', () => {
     'updateTransaction',
     'updateTransfer',
     'uploadAttachment',
+    'uploadAttachments',
     'verifyCounterparty',
   ];
   const stateAsRecord = state as unknown as Record<string, unknown>;
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(82);
+  expect(expected.length).toBe(84);
 });

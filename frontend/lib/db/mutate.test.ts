@@ -734,3 +734,18 @@ test('an action name that is only on Object.prototype is unknown, not dispatched
     expect(err?.code).toBe('error.unknownAction');
   }
 });
+
+test('addTransaction reports the entry it created, so a follow-up upload can name it', async () => {
+  const exec = await seededAndAudited();
+  const outcome = await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal',
+    accountId: 'chk',
+    amount: -5,
+    merchant: 'Shop',
+    date: '2026-06-01',
+  });
+  expect(outcome.entryId).toBeTruthy();
+  const entryId = outcome.entryId as string;
+  const rows = await exec('SELECT 1 AS found FROM entries WHERE id = ?', [entryId]);
+  expect(rows).toHaveLength(1);
+});
