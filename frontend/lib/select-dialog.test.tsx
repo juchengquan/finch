@@ -9,11 +9,10 @@ mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({
   useIsoLayoutEffect: React.useLayoutEffect,
 }));
 
-// Behavioral tests for the temporary Dialog/Select interop bridge (#981
-// migrates Dialog). While a Base UI Select popup is open inside the still-Radix
-// Dialog, DialogContent must not dismiss the dialog on Escape (the popup owns
-// that Escape) and must keep the popup's focus events away from Radix
-// FocusScope's document listeners, while leaving outside focus events alone.
+// Behavioral tests for a Base UI Select inside the Base UI Dialog wrapper: the
+// open Select owns Escape (closing only itself and returning focus to its
+// trigger), keyboard selection works, and only a second Escape closes the
+// dialog.
 let win: Window;
 let createRoot: typeof import('react-dom/client').createRoot;
 let NextIntlClientProvider: typeof import('next-intl').NextIntlClientProvider;
@@ -119,7 +118,7 @@ afterEach(async () => {
     });
     root = null;
   }
-  // Let Radix Dialog's focus-scope unmount timer and Base UI's timers run
+  // Let Base UI's focus and unmount timers run
   // before the DOM globals are removed or the next test mounts.
   await new Promise((resolve) => setTimeout(resolve, 20));
   container?.remove();
@@ -139,9 +138,17 @@ afterAll(() => {
   }
 });
 
-function SelectField() {
+function SelectField({ onChange }: { onChange?: (value: string) => void }) {
+  const [value, setValue] = React.useState('a');
   return (
-    <Select value="a" items={{ a: 'Alpha', b: 'Beta' }} onValueChange={() => {}}>
+    <Select
+      value={value}
+      items={{ a: 'Alpha', b: 'Beta' }}
+      onValueChange={(next) => {
+        setValue(next);
+        onChange?.(next);
+      }}
+    >
       <SelectTrigger aria-label="Pick">
         <SelectValue />
       </SelectTrigger>
@@ -153,14 +160,20 @@ function SelectField() {
   );
 }
 
-function SelectDialog({ withSelect = true }: { withSelect?: boolean }) {
+function SelectDialog({
+  withSelect = true,
+  onChange,
+}: {
+  withSelect?: boolean;
+  onChange?: (value: string) => void;
+}) {
   const [open, setOpen] = React.useState(true);
   return (
     <NextIntlClientProvider locale="en" messages={{ ui: { dialogClose: 'Close' } }}>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent aria-describedby={undefined}>
           <DialogTitle>Dialog</DialogTitle>
-          {withSelect ? <SelectField /> : <button type="button">Plain</button>}
+          {withSelect ? <SelectField onChange={onChange} /> : <button type="button">Plain</button>}
         </DialogContent>
       </Dialog>
     </NextIntlClientProvider>
@@ -200,25 +213,6 @@ async function pressKey(key: string) {
   return event;
 }
 
-function focusEvent(type: 'focusin' | 'focusout', relatedTarget: EventTarget | null): Event {
-  const event = new win.FocusEvent(type, {
-    bubbles: true,
-    cancelable: true,
-    relatedTarget: relatedTarget as never,
-  });
-  if ((event as unknown as { relatedTarget: EventTarget | null }).relatedTarget !== relatedTarget) {
-    Object.defineProperty(event, 'relatedTarget', { value: relatedTarget, configurable: true });
-  }
-  return event as unknown as Event;
-}
-
-async function dispatchFocus(target: EventTarget, event: Event) {
-  await act(async () => {
-    target.dispatchEvent(event);
-  });
-  await flush(5);
-}
-
 test('Escape with an open Select closes only the Select, then a second Escape closes the dialog', async () => {
   await render(<SelectDialog />);
   await openSelect();
@@ -239,50 +233,21 @@ test('Escape without an open Select closes the dialog', async () => {
   expect(document.querySelector('[data-slot="dialog-content"]')).toBeNull();
 });
 
-test('focusin involving the open Select popup does not propagate to document', async () => {
-  await render(<SelectDialog />);
-  const { trigger, popup } = await openSelect();
-  const seen: string[] = [];
-  const onFocusIn = () => seen.push('focusin');
-  document.addEventListener('focusin', onFocusIn);
-  try {
-    await dispatchFocus(popup, focusEvent('focusin', trigger));
-    await dispatchFocus(trigger, focusEvent('focusin', popup));
-    expect(seen).toEqual([]);
-  } finally {
-    document.removeEventListener('focusin', onFocusIn);
-  }
-});
-
-test('focusout involving the open Select popup does not propagate to document', async () => {
-  await render(<SelectDialog />);
-  const { trigger, popup } = await openSelect();
-  const seen: string[] = [];
-  const onFocusOut = () => seen.push('focusout');
-  document.addEventListener('focusout', onFocusOut);
-  try {
-    await dispatchFocus(popup, focusEvent('focusout', trigger));
-    await dispatchFocus(trigger, focusEvent('focusout', popup));
-    expect(seen).toEqual([]);
-  } finally {
-    document.removeEventListener('focusout', onFocusOut);
-  }
-});
-
-test('focusin and focusout outside the open Select popup still propagate to document', async () => {
-  await render(<SelectDialog />);
-  const { trigger } = await openSelect();
-  const seen: string[] = [];
-  const onFocusIn = () => seen.push('focusin');
-  const onFocusOut = () => seen.push('focusout');
-  document.addEventListener('focusin', onFocusIn);
-  document.addEventListener('focusout', onFocusOut);
-  try {
-    await dispatchFocus(trigger, focusEvent('focusin', document.body));
-    await dispatchFocus(trigger, focusEvent('focusout', document.body));
-    expect(seen).toEqual(['focusin', 'focusout']);
-  } finally {
-    document.removeEventListener('focusin', onFocusIn);
-    document.removeEventListener('focusout', onFocusOut);
-  }
+test('keyboard opens the Select inside the dialog, moves focus into the popup and selects an item', async () => {
+  const changes: string[] = [];
+  await render(<SelectDialog onChange={(value) => changes.push(value)} />);
+  const trigger = document.querySelector('[data-slot="select-trigger"]') as HTMLElement;
+  trigger.focus();
+  await pressKey('ArrowDown');
+  await flush(30);
+  const popup = document.querySelector('[data-slot="select-content"]') as HTMLElement | null;
+  expect(popup).not.toBeNull();
+  expect(popup!.contains(document.activeElement)).toBe(true);
+  await pressKey('ArrowDown');
+  await pressKey('Enter');
+  await flush(30);
+  expect(changes).toEqual(['b']);
+  expect(document.querySelector('[data-slot="select-content"][data-open]')).toBeNull();
+  expect(document.querySelector('[data-slot="dialog-content"]')).not.toBeNull();
+  expect(document.activeElement === trigger).toBe(true);
 });

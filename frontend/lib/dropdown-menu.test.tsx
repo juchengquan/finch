@@ -19,9 +19,9 @@ import {
 // UI's `render`), Content keeps its Portal > Positioner > Popup structure and
 // data-slot/state styling while switching to Base UI's positioning CSS
 // variables, items keep `variant`/`inset` and highlight styling, checkbox
-// items keep Radix's close-on-select default, and menus opened from inside a
-// Radix Dialog portal into that dialog's content so focus and pointer events
-// stay inside the dialog's layers.
+// items keep Radix's close-on-select default, and Content leaves its portal
+// container to Base UI so a menu inside a dialog nests into the dialog's
+// portal automatically.
 
 function openingTagFor(html: string, marker: string): string {
   const tag = html.match(new RegExp(`<[a-z]+[^>]*${marker}[^>]*>`))?.[0];
@@ -48,19 +48,12 @@ type PopupElement = React.ReactElement<{
   children?: React.ReactNode;
 }>;
 type ListElement = React.ReactElement<{ children?: React.ReactNode }>;
-type TriggerContext = { portalContainerRef: React.RefObject<HTMLElement | null> };
-
-// DropdownMenuContent consumes the menu-root context through a Consumer, so
-// the returned element tree can be inspected by calling the render prop.
-function contentPortal(props: ContentProps, context: TriggerContext | null = null): PortalElement {
-  const consumer = DropdownMenuContent(props) as unknown as React.ReactElement<{
-    children: (ctx: TriggerContext | null) => PortalElement;
-  }>;
-  return consumer.props.children(context);
+function contentPortal(props: ContentProps): PortalElement {
+  return DropdownMenuContent(props) as unknown as PortalElement;
 }
 
-function contentPositioner(props: ContentProps, context: TriggerContext | null = null): PositionerElement {
-  const portal = contentPortal(props, context);
+function contentPositioner(props: ContentProps): PositionerElement {
+  const portal = contentPortal(props);
   return React.Children.only(portal.props.children) as PositionerElement;
 }
 
@@ -155,11 +148,10 @@ test('DropdownMenuContent forwards custom sideOffset and collisionPadding to the
   expect(positioner.props.collisionPadding).toBe(8);
 });
 
-test('DropdownMenuContent portals into the dialog content ref supplied by the menu root', () => {
-  const portalContainerRef = React.createRef<HTMLElement>();
-  const portal = contentPortal({ children: null }, { portalContainerRef });
+test('DropdownMenuContent leaves the portal container to Base UI so it can nest inside a dialog', () => {
+  const portal = contentPortal({ children: null });
   expect(portal.type).toBe(Menu.Portal);
-  expect(portal.props.container).toBe(portalContainerRef);
+  expect(portal.props.container).toBeUndefined();
 });
 
 test('DropdownMenuItem keeps variant/inset data attributes and Base UI highlight classes', () => {
