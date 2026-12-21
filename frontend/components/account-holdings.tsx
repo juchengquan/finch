@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Edit, Plus, Sync, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -286,12 +286,12 @@ function AddHoldingDialog({
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-symbol">{t('symbol')}</Label>
               <Input id="h-symbol" value={symbol} onChange={(e) => setSymbol(e.target.value)} placeholder={t('symbolPlaceholder')} autoFocus />
-            </div>
+            </Field>
             <div className="flex flex-col gap-1.5">
-              <Label htmlFor="h-currency">{t('currency')}</Label>
+              <label data-slot="label" htmlFor="h-currency" className={labelClassName}>{t('currency')}</label>
               <div
                 id="h-currency"
                 className="border-input bg-muted text-muted-foreground flex h-9 w-full items-center rounded-md border px-3 text-sm"
@@ -300,29 +300,29 @@ function AddHoldingDialog({
               </div>
             </div>
           </div>
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="h-name">{t('nameOptional')}</Label>
             <Input id="h-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('namePlaceholder')} />
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-shares">{t('shares')}</Label>
               <Input id="h-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} placeholder={t('sharesPlaceholder')} />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-cost">{t('costBasis')}</Label>
               <Input id="h-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} placeholder={t('costBasisPlaceholder')} />
-            </div>
+            </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
-            <div className="flex flex-col gap-1.5">
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-price">{t('priceOptional')}</Label>
               <Input id="h-price" type="number" inputMode="decimal" value={lastPrice} onChange={(e) => setLastPrice(e.target.value)} placeholder={t('pricePlaceholder')} />
-            </div>
-            <div className="flex flex-col gap-1.5">
+            </Field>
+            <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-pdate">{t('priceDate')}</Label>
               <Input id="h-pdate" type="date" value={lastPriceDate} onChange={(e) => setLastPriceDate(e.target.value)} />
-            </div>
+            </Field>
           </div>
         </div>
         <DialogFooter>
@@ -391,12 +391,12 @@ function EditHoldingForm({
       </DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="he-symbol">{tAdd('symbol')}</Label>
             <Input id="he-symbol" value={symbol} onChange={(e) => setSymbol(e.target.value)} />
-          </div>
+          </Field>
           <div className="flex flex-col gap-1.5">
-            <Label htmlFor="he-currency">{tAdd('currency')}</Label>
+            <label data-slot="label" htmlFor="he-currency" className={labelClassName}>{tAdd('currency')}</label>
             <div
               id="he-currency"
               className="border-input bg-muted text-muted-foreground flex h-9 w-full items-center rounded-md border px-3 text-sm"
@@ -405,19 +405,19 @@ function EditHoldingForm({
             </div>
           </div>
         </div>
-        <div className="flex flex-col gap-1.5">
+        <Field className="flex flex-col gap-1.5">
           <Label htmlFor="he-name">{tAdd('nameOptional')}</Label>
           <Input id="he-name" value={name} onChange={(e) => setName(e.target.value)} />
-        </div>
+        </Field>
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="he-shares">{tAdd('shares')}</Label>
             <Input id="he-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
-          </div>
-          <div className="flex flex-col gap-1.5">
+          </Field>
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
             <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
-          </div>
+          </Field>
         </div>
       </div>
       <DialogFooter>
@@ -483,14 +483,14 @@ function PriceForm({
       </DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="hp-price">{t('price')}</Label>
             <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
-          </div>
-          <div className="flex flex-col gap-1.5">
+          </Field>
+          <Field className="flex flex-col gap-1.5">
             <Label htmlFor="hp-date">{t('asOf')}</Label>
             <Input id="hp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-          </div>
+          </Field>
         </div>
       </div>
       <DialogFooter>

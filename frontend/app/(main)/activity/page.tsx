@@ -13,7 +13,7 @@ import { PillGroup } from '@/components/ui/pill-group';
 import { SearchButton } from '@/components/command-palette';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLookups } from '@/components/use-lookups';
@@ -371,17 +371,17 @@ export default function ActivityPage() {
         {filtersOpen && (
           <div className="bg-card border-border mb-4 flex flex-col gap-3 rounded-xl border p-3.5">
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
+              <Field className="flex flex-col gap-1">
                 <Label htmlFor="filter-from" className="text-muted-foreground text-[11px]">{t('filterPanel.from')}</Label>
                 <Input id="filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-[12px]" />
-              </div>
-              <div className="flex flex-col gap-1">
+              </Field>
+              <Field className="flex flex-col gap-1">
                 <Label htmlFor="filter-to" className="text-muted-foreground text-[11px]">{t('filterPanel.to')}</Label>
                 <Input id="filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-[12px]" />
-              </div>
+              </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
-              <div className="flex flex-col gap-1">
+              <Field className="flex flex-col gap-1">
                 <Label htmlFor="filter-min" className="text-muted-foreground text-[11px]">{t('filterPanel.minAmount')}</Label>
                 <Input
                   id="filter-min"
@@ -393,8 +393,8 @@ export default function ActivityPage() {
                   onChange={(e) => setMinAmt(e.target.value)}
                   className="h-8 text-right font-mono text-[12px]"
                 />
-              </div>
-              <div className="flex flex-col gap-1">
+              </Field>
+              <Field className="flex flex-col gap-1">
                 <Label htmlFor="filter-max" className="text-muted-foreground text-[11px]">{t('filterPanel.maxAmount')}</Label>
                 <Input
                   id="filter-max"
@@ -406,7 +406,7 @@ export default function ActivityPage() {
                   onChange={(e) => setMaxAmt(e.target.value)}
                   className="h-8 text-right font-mono text-[12px]"
                 />
-              </div>
+              </Field>
             </div>
             {activeRangeCount > 0 && (
               <div className="flex justify-end">
@@ -687,7 +687,7 @@ export default function ActivityPage() {
           <DialogHeader>
             <DialogTitle>{t('saveDialog.title')}</DialogTitle>
           </DialogHeader>
-          <div className="flex flex-col gap-2">
+          <Field className="flex flex-col gap-2">
             <Label htmlFor="saved-search-name" className="text-muted-foreground text-[11px]">{t('saveDialog.name')}</Label>
             <Input
               id="saved-search-name"
@@ -702,7 +702,7 @@ export default function ActivityPage() {
             <p className="text-muted-foreground text-[11px]">
               {t('saveDialog.hint')}
             </p>
-          </div>
+          </Field>
           <DialogFooter>
             <Button variant="ghost" onClick={() => setSaveOpen(false)}>{tCommon('cancel')}</Button>
             <Button onClick={confirmSaveSearch} disabled={!saveName.trim()}>{tCommon('save')}</Button>

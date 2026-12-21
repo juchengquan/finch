@@ -28,7 +28,7 @@ import {
 } from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label } from '@/components/ui/label';
 import {
   Select,
   SelectContent,
@@ -245,7 +245,7 @@ function NewLedgerDialog({
           <DialogDescription>{t('description')}</DialogDescription>
         </DialogHeader>
         <div className="grid gap-3 py-2">
-          <div className="grid gap-1.5">
+          <Field className="grid gap-1.5">
             <Label htmlFor="new-ledger-name">{t('name')}</Label>
             <Input
               id="new-ledger-name"
@@ -255,9 +255,9 @@ function NewLedgerDialog({
               autoFocus
               maxLength={40}
             />
-          </div>
+          </Field>
           <div className="grid grid-cols-2 gap-3">
-            <div className="grid gap-1.5">
+            <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-base">{t('base')}</Label>
               <Select value={base} onValueChange={setBase}>
                 <SelectTrigger id="new-ledger-base">
@@ -269,8 +269,8 @@ function NewLedgerDialog({
                   ))}
                 </SelectContent>
               </Select>
-            </div>
-            <div className="grid gap-1.5">
+            </Field>
+            <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-color">{t('color')}</Label>
               <div className="flex items-center gap-2">
                 <input
@@ -282,9 +282,9 @@ function NewLedgerDialog({
                 />
                 <span className="text-muted-foreground font-mono text-[11px]">{color}</span>
               </div>
-            </div>
+            </Field>
           </div>
-          <div className="grid gap-1.5">
+          <Field className="grid gap-1.5">
             <Label htmlFor="new-ledger-tagline">{t('tagline')}</Label>
             <Input
               id="new-ledger-tagline"
@@ -293,7 +293,7 @@ function NewLedgerDialog({
               placeholder={t('taglinePlaceholder')}
               maxLength={80}
             />
-          </div>
+          </Field>
         </div>
         <DialogFooter>
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>

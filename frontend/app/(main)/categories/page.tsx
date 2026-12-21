@@ -28,7 +28,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
-import { Label } from '@/components/ui/label';
+import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
   Dialog,
   DialogClose,
@@ -437,7 +437,7 @@ export default function CategoriesPage() {
           </DialogDescription>
         </DialogHeader>
         <div className="flex flex-col gap-3">
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.name')}</Label>
             <Input
               value={draft.name}
@@ -446,12 +446,12 @@ export default function CategoriesPage() {
               autoFocus
               onKeyDown={(e) => e.key === 'Enter' && submit()}
             />
-          </div>
+          </Field>
           {/* Parent picker. The reparentChoices list excludes any candidate
               that would push the editing subtree past depth 3, plus the
               editing subtree itself (cycle defence). Labels render as
               `Parent › Child › Leaf` so a level-2 candidate is unambiguous. */}
-          <div className="flex flex-col gap-1.5">
+          <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.parent')}</Label>
             <Select
               value={draft.parentId ?? '__top__'}
@@ -465,8 +465,8 @@ export default function CategoriesPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
-          <div className="flex flex-col gap-1.5">
+          </Field>
+          <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.type')}</Label>
             <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -476,13 +476,13 @@ export default function CategoriesPage() {
                 ))}
               </SelectContent>
             </Select>
-          </div>
+          </Field>
           <div className="flex flex-col gap-1.5">
-            <Label>{t('dialog.icon')}</Label>
+            <label data-slot="label" className={labelClassName}>{t('dialog.icon')}</label>
             <IconPicker value={draft.icon} onChange={(v) => setDraft({ ...draft, icon: v })} />
           </div>
           <div className="flex flex-col gap-1.5">
-            <Label>{t('dialog.color')}</Label>
+            <label data-slot="label" className={labelClassName}>{t('dialog.color')}</label>
             <ColorPicker value={draft.color} onChange={(v) => setDraft({ ...draft, color: v })} />
           </div>
         </div>
