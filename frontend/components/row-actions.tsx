@@ -79,17 +79,17 @@ export function RowActions({
         </DropdownMenuTrigger>
         <DropdownMenuContent align={align}>
           {onEdit && (
-            <DropdownMenuItem onSelect={() => onEdit()}>
+            <DropdownMenuItem onClick={() => onEdit()}>
               <Edit size={14} />{resolvedEdit}
             </DropdownMenuItem>
           )}
           {onMerge && (
-            <DropdownMenuItem onSelect={() => onMerge()}>
+            <DropdownMenuItem onClick={() => onMerge()}>
               <Swap size={14} />{resolvedMerge}
             </DropdownMenuItem>
           )}
           {onDelete && (
-            <DropdownMenuItem variant="destructive" onSelect={() => setConfirmOpen(true)}>
+            <DropdownMenuItem variant="destructive" onClick={() => setConfirmOpen(true)}>
               <Trash size={14} />{resolvedDelete}
             </DropdownMenuItem>
           )}

@@ -875,7 +875,7 @@ export function TransactionDetail({
                 </DropdownMenuTrigger>
                 <DropdownMenuContent align="start">
                   {available.map((tg) => (
-                    <DropdownMenuItem key={tg.id} onSelect={() => addTag(tg.id)}>
+                    <DropdownMenuItem key={tg.id} onClick={() => addTag(tg.id)}>
                       {tg.name}
                     </DropdownMenuItem>
                   ))}

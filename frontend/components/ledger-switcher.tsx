@@ -136,7 +136,7 @@ export function LedgerSwitcher({
         {ledgers.map((l) => (
           <DropdownMenuItem
             key={l.id}
-            onSelect={() => setActiveId(l.id)}
+            onClick={() => setActiveId(l.id)}
             className="items-start gap-2.5 py-2"
           >
             <span
@@ -162,13 +162,10 @@ export function LedgerSwitcher({
         ))}
         <DropdownMenuSeparator />
         <DropdownMenuItem
-          onSelect={(e) => {
-            // Stop the menu from auto-closing when we open the dialog; the
-            // close happens via the trigger pattern but the dialog handler
-            // wants to mount cleanly.
-            e.preventDefault();
-            setCreateOpen(true);
-          }}
+          // Keep the menu open while the dialog opens; Base UI closes on item
+          // click by default.
+          closeOnClick={false}
+          onClick={() => setCreateOpen(true)}
           className="text-muted-foreground gap-2.5 py-2"
         >
           <Plus size={16} className="shrink-0" />

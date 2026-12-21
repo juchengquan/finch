@@ -233,11 +233,11 @@ export default function BudgetsPage() {
 
   const addMenuItems = (
     <>
-      <DropdownMenuItem onSelect={openCreate}>
+      <DropdownMenuItem onClick={openCreate}>
         <Target size={14} />
         {t('menu.newBudget')}
       </DropdownMenuItem>
-      <DropdownMenuItem onSelect={openCreateGroup}>
+      <DropdownMenuItem onClick={openCreateGroup}>
         <Tags size={14} />
         {t('menu.newGroup')}
       </DropdownMenuItem>
@@ -302,11 +302,11 @@ export default function BudgetsPage() {
               </button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              <DropdownMenuItem onSelect={() => openEditGroup(groupId, name)}>
+              <DropdownMenuItem onClick={() => openEditGroup(groupId, name)}>
                 <Edit size={14} />
                 {t('groupActions.rename')}
               </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onSelect={() => setConfirmDelGroup(groupId)}>
+              <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelGroup(groupId)}>
                 <X size={14} />
                 {t('groupActions.delete')}
               </DropdownMenuItem>
