@@ -57,6 +57,12 @@ export interface ProjectedState extends PersistState {
   mobileTabIds: string[];
   /** Per-ledger display currency (ledgerId → currency). Missing = ledger's base. */
   displayCurrencyByLedger: Record<string, string>;
+  /** Per-ledger manual budget order (ledgerId → budget ids), from app_state. */
+  budgetOrderByLedger: Record<string, string[]>;
+  /** Global manual ledger order, from app_state. [] = never set. */
+  ledgerOrder: string[];
+  /** Tracked FX currencies, from app_state. null = never set (track all). */
+  trackedCurrencies: string[] | null;
   /** Backup frequency + retention. Persisted in app_state so the choice
    *  travels with the database (every .finch pack carries it). */
   backupConfig: import('../state').BackupConfigSlice;

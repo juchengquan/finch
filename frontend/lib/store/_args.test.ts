@@ -58,15 +58,18 @@ test('useFinanceStore exposes all expected action names', () => {
     'reset',
     'setBackupFrequency',
     'setBackupRetention',
+    'setBudgetOrder',
     'setCategoryOrder',
     'setCleared',
     'setDefaultLedger',
     'setDisplayCurrency',
     'setExchangeRate',
     'setHoldingPrice',
+    'setLedgerOrder',
     'setMobileTabIds',
     'setOpeningBalance',
     'setReviewed',
+    'setTrackedCurrencies',
     'setTransactionSplits',
     'setTransactionTags',
     'unarchiveAccount',
@@ -94,5 +97,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(79);
+  expect(expected.length).toBe(82);
 });

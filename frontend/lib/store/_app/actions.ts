@@ -12,6 +12,8 @@
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import { syncMutation } from '../hydrate';
+import { applyIdOrder } from '@/lib/order';
+import { normalizeTrackedCurrencies } from '@/lib/currencies';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx } from '../transactions/state';
 import type { ScheduledTemplate } from '../scheduled/state';
@@ -28,6 +30,23 @@ export const appActions = (set: SetState, get: GetState) => ({
   setDisplayCurrency: (ledgerId: string, currency: string) => {
     set((s) => ({ displayCurrencyByLedger: { ...s.displayCurrencyByLedger, [ledgerId]: currency } }));
     syncMutation('setDisplayCurrency', { ledgerId, currency });
+  },
+
+  setBudgetOrder: (ledgerId: string, budgetIds: string[]) => {
+    set((s) => ({ budgetOrderByLedger: { ...s.budgetOrderByLedger, [ledgerId]: budgetIds } }));
+    syncMutation('setBudgetOrder', { ledgerId, budgetIds });
+  },
+
+  setLedgerOrder: (ledgerIds: string[]) => {
+    // Reorder the local list too, so the switcher follows immediately.
+    set((s) => ({ ledgerOrder: ledgerIds, ledgers: applyIdOrder(s.ledgers, ledgerIds) }));
+    syncMutation('setLedgerOrder', { ledgerIds });
+  },
+
+  setTrackedCurrencies: (codes: string[]) => {
+    const normalized = normalizeTrackedCurrencies(codes);
+    set({ trackedCurrencies: normalized });
+    syncMutation('setTrackedCurrencies', { codes: normalized });
   },
 
   setBackupFrequency: (frequencyMs: number) => {

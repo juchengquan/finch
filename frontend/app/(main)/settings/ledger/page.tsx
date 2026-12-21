@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Chev, Check, Coins, Pencil, Tag, Trash, Wallet } from '@/components/icons';
+import { Chev, ChevD, ChevU, Check, Coins, Pencil, Tag, Trash, Wallet } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
@@ -27,6 +27,8 @@ import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
+import { Switch } from '@/components/ui/switch';
+import { effectiveTrackedCurrencies, TRACKABLE_CURRENCY_CODES } from '@/lib/currencies';
 import { cn } from '@/lib/utils';
 import {
   Select,
@@ -35,8 +37,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-
-const CURRENCIES: Currency[] = ['USD', 'EUR', 'GBP', 'JPY', 'SGD', 'CNY'];
 
 // Row.icon is a string short-name; resolve to the typed lucide component so
 // the row template can stay declarative. Only the icons used in the ledger
@@ -83,6 +83,14 @@ export default function LedgerSettingsPage() {
   const accountCount = useFinanceStore(
     (s) => s.accounts.filter((a) => a.ledgerId === activeId).length,
   );
+  const trackedCurrencies = useFinanceStore((s) => s.trackedCurrencies);
+  const setTrackedCurrencies = useFinanceStore((s) => s.setTrackedCurrencies);
+  const setLedgerOrder = useFinanceStore((s) => s.setLedgerOrder);
+
+  // What the pickers offer: the tracked set, plus whatever is already selected
+  // and the hub, so a ledger's current base can never vanish from its own picker.
+  const tracked = effectiveTrackedCurrencies(trackedCurrencies);
+  const currencyOptions = [...new Set([...tracked, 'USD', active.base, currency])].sort() as Currency[];
 
   const [pendingBase, setPendingBase] = useState<string | null>(null);
   const [editOpen, setEditOpen] = useState(false);
@@ -91,6 +99,11 @@ export default function LedgerSettingsPage() {
   const confirmChange = () => {
     if (!pendingBase) return;
     changeLedgerBase(activeId, pendingBase);
+    // Same as native: picking a base currency activates it in the tracked set
+    // (USD is the hub and is never tracked).
+    if (pendingBase !== 'USD' && !tracked.includes(pendingBase)) {
+      setTrackedCurrencies([...tracked, pendingBase]);
+    }
     toast.success(tLedger('baseCurrencyToast', { currency: pendingBase }), {
       description: tLedger('baseCurrencyToastDescription', { count: txnCount }),
     });
@@ -122,6 +135,45 @@ export default function LedgerSettingsPage() {
         </div>
 
         <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
+          {tLedger('ledgerOrderSection')}
+        </div>
+        {ledgers.map((l, i) => (
+          <Row key={l.id} icon="wallet" label={l.name}>
+            <div className="flex shrink-0 items-center gap-1">
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-8"
+                aria-label={tLedger('moveUpAria', { name: l.name })}
+                disabled={i === 0}
+                onClick={() => {
+                  const ids = ledgers.map((x) => x.id);
+                  [ids[i - 1], ids[i]] = [ids[i], ids[i - 1]];
+                  setLedgerOrder(ids);
+                }}
+              >
+                <ChevU size={14} />
+              </Button>
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-8"
+                aria-label={tLedger('moveDownAria', { name: l.name })}
+                disabled={i === ledgers.length - 1}
+                onClick={() => {
+                  const ids = ledgers.map((x) => x.id);
+                  [ids[i + 1], ids[i]] = [ids[i], ids[i + 1]];
+                  setLedgerOrder(ids);
+                }}
+              >
+                <ChevD size={14} />
+              </Button>
+            </div>
+          </Row>
+        ))}
+        <div className="text-muted-foreground pt-2 text-xs">{tLedger('ledgerOrderHint')}</div>
+
+        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
           {tLedger('thisLedgerSection')}
         </div>
         <Row icon="coins" label={tLedger('baseCurrency')}>
@@ -135,7 +187,7 @@ export default function LedgerSettingsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {CURRENCIES.map((c) => (
+              {currencyOptions.map((c) => (
                 <SelectItem key={c} value={c}>
                   {c}
                 </SelectItem>
@@ -153,7 +205,7 @@ export default function LedgerSettingsPage() {
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
-              {CURRENCIES.map((c) => (
+              {currencyOptions.map((c) => (
                 <SelectItem key={c} value={c}>
                   {c}
                 </SelectItem>
@@ -179,6 +231,22 @@ export default function LedgerSettingsPage() {
             </Button>
           </Row>
         )}
+
+        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
+          {tLedger('trackedCurrenciesSection')}
+        </div>
+        {TRACKABLE_CURRENCY_CODES.map((code) => (
+          <Row key={code} icon="coins" label={code}>
+            <Switch
+              checked={tracked.includes(code)}
+              aria-label={code}
+              onCheckedChange={(on) =>
+                setTrackedCurrencies(on ? [...tracked, code] : tracked.filter((c) => c !== code))
+              }
+            />
+          </Row>
+        ))}
+        <div className="text-muted-foreground pt-2 text-xs">{tLedger('trackedCurrenciesHint')}</div>
 
         <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
           {tLedger('exchangeRatesSection')}

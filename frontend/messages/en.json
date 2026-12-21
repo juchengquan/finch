@@ -682,6 +682,10 @@
       "newGroup": "New group"
     },
     "ungroupedLabel": "Ungrouped",
+    "reorder": "Reorder",
+    "reorderDone": "Done",
+    "moveUpAria": "Move {name} up",
+    "moveDownAria": "Move {name} down",
     "emptyGroup": "No {type} budgets",
     "empty": {
       "title": "No {type} budgets in <ledger></ledger> yet",
@@ -1498,6 +1502,12 @@
       "makeDefaultButton": "Make default",
       "defaultedToast": "{name} is now the default ledger.",
       "exchangeRatesSection": "Exchange rates",
+      "ledgerOrderSection": "Ledger order",
+      "ledgerOrderHint": "The order ledgers appear in the switcher.",
+      "moveUpAria": "Move {name} up",
+      "moveDownAria": "Move {name} down",
+      "trackedCurrenciesSection": "Tracked currencies",
+      "trackedCurrenciesHint": "Currencies offered in pickers and used to fetch exchange rates. USD is the hub and is always available.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",
@@ -1784,6 +1794,10 @@
       "transaction": "Transaction not found"
     },
     "invalidArgs": "Invalid arguments for this action",
+    "order": {
+      "unknownId": "Unknown id \"{id}\"",
+      "duplicateId": "\"{id}\" is listed twice"
+    },
     "category": {
       "depthCap": "Categories nest at most three levels deep",
       "selfParent": "A category cannot be its own parent",

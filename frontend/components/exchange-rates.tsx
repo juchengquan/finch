@@ -17,7 +17,8 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { LEDGER, CURRENCIES } from '@/lib/data';
+import { LEDGER } from '@/lib/data';
+import { effectiveTrackedCurrencies } from '@/lib/currencies';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
@@ -44,6 +45,12 @@ export function ExchangeRates() {
   const rates = storeRates.length ? storeRates : LEDGER.exchangeRates;
   const editable = storeRates.length > 0;
   const currencies = [...new Set(rates.map((r) => r.currency))];
+  // The currencies offered when adding a rate: the tracked set, plus any that
+  // already have rates (so a tracked-off currency with history stays editable).
+  // USD is the hub and never gets a rate row.
+  const storedTracked = useFinanceStore((s) => s.trackedCurrencies);
+  const tracked = effectiveTrackedCurrencies(storedTracked);
+  const addableCurrencies = [...new Set([...tracked, ...currencies])].filter((c) => c !== 'USD').sort();
   const byCurrency = currencies.map((cur) => {
     const series = rates
       .filter((r) => r.currency === cur)
@@ -63,7 +70,7 @@ export function ExchangeRates() {
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
   const openAdd = () => {
-    setDraft({ ...EMPTY, date: today });
+    setDraft({ ...EMPTY, date: today, currency: addableCurrencies[0] ?? 'JPY' });
     setOpen(true);
   };
   const submit = () => {
@@ -127,7 +134,7 @@ export function ExchangeRates() {
             ))}
           </div>
           <div className="mt-2.5 flex items-center justify-end px-1">
-            <Button variant="outline" size="sm" onClick={openAdd}>
+            <Button variant="outline" size="sm" onClick={openAdd} disabled={addableCurrencies.length === 0}>
               <Plus size={12} />
               {t('addRate')}
             </Button>
@@ -150,13 +157,11 @@ export function ExchangeRates() {
                     <SelectValue />
                   </SelectTrigger>
                   <SelectContent>
-                    {Object.keys(CURRENCIES)
-                      .filter((c) => c !== 'USD')
-                      .map((c) => (
-                        <SelectItem key={c} value={c}>
-                          {c}
-                        </SelectItem>
-                      ))}
+                    {addableCurrencies.map((c) => (
+                      <SelectItem key={c} value={c}>
+                        {c}
+                      </SelectItem>
+                    ))}
                   </SelectContent>
                 </Select>
               </div>

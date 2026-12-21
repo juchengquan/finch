@@ -23,6 +23,8 @@ import { listScheduled } from './queries/scheduled';
 import { listHoldings } from './queries/holdings';
 import { listAttachments } from './queries/attachments';
 import { getAppState } from './queries/appState';
+import { applyIdOrder } from '@/lib/order';
+import { normalizeTrackedCurrencies } from '@/lib/currencies';
 import type { Exec, PersistState, ProjectedState } from './core/repo';
 import type { Tx } from '@/lib/store';
 
@@ -119,6 +121,9 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
   const displayCurrencyByLedger = await readDisplayCurrencyByLedger(exec);
   const backupConfig = await readBackupConfig(exec);
   const scheduledSkips = await readScheduledSkips(exec);
+  const budgetOrderByLedger = await readBudgetOrderByLedger(exec);
+  const ledgerOrder = await readLedgerOrder(exec);
+  const trackedCurrencies = await readTrackedCurrencies(exec);
 
   // Cache canonical merchant names by counterparty id so renames on the
   // catalog follow history without touching `entries.description`.
@@ -145,7 +150,7 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
 
   return {
     transactions,
-    ledgers,
+    ledgers: applyIdOrder(ledgers, ledgerOrder),
     accounts,
     accountGroups,
     budgets: namedBudgets,
@@ -160,6 +165,9 @@ export async function projectState(exec: Exec): Promise<ProjectedState> {
     attachments,
     mobileTabIds,
     displayCurrencyByLedger,
+    budgetOrderByLedger,
+    ledgerOrder,
+    trackedCurrencies,
     backupConfig,
     scheduledSkips,
   };
@@ -216,6 +224,53 @@ async function readDisplayCurrencyByLedger(exec: Exec): Promise<Record<string, s
   }
 }
 
+
+// The per-ledger manual budget order (app_state `budgetOrderByLedger`).
+// {} when unset or malformed; only string-array values survive.
+async function readBudgetOrderByLedger(exec: Exec): Promise<Record<string, string[]>> {
+  const raw = await getAppState(exec, 'budgetOrderByLedger');
+  if (!raw) return {};
+  try {
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    const out: Record<string, string[]> = {};
+    for (const [k, v] of Object.entries(parsed)) {
+      if (Array.isArray(v)) out[k] = v.filter((id): id is string => typeof id === 'string');
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+// The global manual ledger order (app_state `ledgerOrder`). [] when unset or
+// malformed; the projection then keeps its query order (today's default).
+async function readLedgerOrder(exec: Exec): Promise<string[]> {
+  const raw = await getAppState(exec, 'ledgerOrder');
+  if (!raw) return [];
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed.filter((id): id is string => typeof id === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+// Tracked FX currencies (app_state `fxTrackedCurrencies`). null when the key
+// was never written (the pickers then offer every currency), [] when the user
+// turned everything off. Normalised like the native setter on read too, so a
+// hand-edited blob can't put USD or duplicates in the pickers.
+async function readTrackedCurrencies(exec: Exec): Promise<string[] | null> {
+  const raw = await getAppState(exec, 'fxTrackedCurrencies');
+  if (raw == null) return null;
+  try {
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return null;
+    return normalizeTrackedCurrencies(parsed.filter((c): c is string => typeof c === 'string'));
+  } catch {
+    return null;
+  }
+}
 
 // Per-DB backup config. Persisted as JSON under app_state['backupConfig'] so
 // it travels with the database (a .finch pack carries it; restoring on

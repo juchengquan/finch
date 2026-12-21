@@ -4,7 +4,7 @@ import Link from 'next/link';
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Dots, Edit, Plus, Tags, Target, X } from '@/components/icons';
+import { Dots, Edit, Plus, Tags, Target, X, ChevU, ChevD, Swap, Check } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { PillGroup } from '@/components/ui/pill-group';
@@ -34,6 +34,7 @@ import { useMoney } from '@/components/use-money';
 import { useFinanceStore } from '@/lib/store';
 import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/queries';
 import { budgetProgress } from '@/lib/select';
+import { ledgerBudgetList, moveAmongVisible } from '@/lib/order';
 import { cn } from '@/lib/utils';
 import { useToday } from '@/components/use-today';
 
@@ -44,6 +45,7 @@ function BudgetCard({
   fmt,
   categories,
   currency,
+  reorder,
 }: {
   budget: BudgetRow;
   txns: Parameters<typeof budgetProgress>[1];
@@ -51,8 +53,12 @@ function BudgetCard({
   fmt: (n: number) => string;
   categories: Parameters<typeof budgetProgress>[3];
   currency: string;
+  /** Set while the page is in reorder mode: the card stops being a link and
+   *  grows a move up/down column. */
+  reorder?: { canUp: boolean; canDown: boolean; onUp: () => void; onDown: () => void };
 }) {
   const t = useTranslations('budgets.card');
+  const tReorder = useTranslations('budgets');
   const p = budgetProgress(budget, txns, today, categories, currency);
   const isIncome = budget.type === 'income';
   const barPct = Math.min(p.pct, 100);
@@ -75,38 +81,72 @@ function BudgetCard({
     Math.ceil((Date.parse(`${p.to}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000)
       - (p.toTime ? 1 : 0),
   );
-  return (
-    <Link href={`/budgets/${budget.id}`} className="mb-2 block">
-      <div className="bg-card border-border rounded-xl border p-3.5">
-        <div className="flex items-baseline justify-between gap-3">
-          <div className="flex min-w-0 items-baseline gap-2">
-            {budget.pendingAmount != null && (
-              <span
-                aria-label={t('pendingAria')}
-                className="bg-warning size-1.5 shrink-0 self-center rounded-full"
-              />
-            )}
-            <div className="truncate text-sm font-medium">{budget.name}</div>
-          </div>
-          <div className={cn('shrink-0 font-mono text-[11px]', p.over ? 'text-destructive' : 'text-foreground')}>
-            {fmt(p.used)} / {fmt(p.base)}
-          </div>
+  const card = (
+    <div className="bg-card border-border rounded-xl border p-3.5">
+      <div className="flex items-baseline justify-between gap-3">
+        <div className="flex min-w-0 items-baseline gap-2">
+          {budget.pendingAmount != null && (
+            <span
+              aria-label={t('pendingAria')}
+              className="bg-warning size-1.5 shrink-0 self-center rounded-full"
+            />
+          )}
+          <div className="truncate text-sm font-medium">{budget.name}</div>
         </div>
-        <div className="text-muted-foreground mt-0.5 text-[10px] capitalize">
-          {budget.frequency} · {p.from.slice(5)}–{p.to.slice(5)} · {t('daysLeft', { days: daysLeft })}
-        </div>
-        <div className="bg-secondary relative mt-2 h-[3px] overflow-hidden rounded-sm">
-          <div className={cn('h-full', barColor)} style={{ width: `${barPct}%` }} />
-        </div>
-        <div className={cn('mt-1 text-[11px]', p.over ? 'text-destructive' : 'text-muted-foreground')}>
-          {isIncome
-            ? t('pctOfTarget', { pct: p.pct })
-            : p.over
-              ? t('over', { amount: fmt(-p.remaining) })
-              : t('left', { amount: fmt(p.remaining) })}
+        <div className={cn('shrink-0 font-mono text-[11px]', p.over ? 'text-destructive' : 'text-foreground')}>
+          {fmt(p.used)} / {fmt(p.base)}
         </div>
       </div>
-    </Link>
+      <div className="text-muted-foreground mt-0.5 text-[10px] capitalize">
+        {budget.frequency} · {p.from.slice(5)}–{p.to.slice(5)} · {t('daysLeft', { days: daysLeft })}
+      </div>
+      <div className="bg-secondary relative mt-2 h-[3px] overflow-hidden rounded-sm">
+        <div className={cn('h-full', barColor)} style={{ width: `${barPct}%` }} />
+      </div>
+      <div className={cn('mt-1 text-[11px]', p.over ? 'text-destructive' : 'text-muted-foreground')}>
+        {isIncome
+          ? t('pctOfTarget', { pct: p.pct })
+          : p.over
+            ? t('over', { amount: fmt(-p.remaining) })
+            : t('left', { amount: fmt(p.remaining) })}
+      </div>
+    </div>
+  );
+
+  if (!reorder) {
+    return (
+      <Link href={`/budgets/${budget.id}`} className="mb-2 block">
+        {card}
+      </Link>
+    );
+  }
+
+  return (
+    <div className="mb-2 flex items-stretch gap-1.5">
+      <div className="min-w-0 flex-1">{card}</div>
+      <div className="flex shrink-0 flex-col justify-center gap-1">
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8"
+          aria-label={tReorder('moveUpAria', { name: budget.name })}
+          disabled={!reorder.canUp}
+          onClick={reorder.onUp}
+        >
+          <ChevU size={14} />
+        </Button>
+        <Button
+          variant="outline"
+          size="icon"
+          className="size-8"
+          aria-label={tReorder('moveDownAria', { name: budget.name })}
+          disabled={!reorder.canDown}
+          onClick={reorder.onDown}
+        >
+          <ChevD size={14} />
+        </Button>
+      </div>
+    </div>
   );
 }
 
@@ -124,8 +164,11 @@ export default function BudgetsPage() {
   const createBudgetGroup = useFinanceStore((s) => s.createBudgetGroup);
   const updateBudgetGroup = useFinanceStore((s) => s.updateBudgetGroup);
   const deleteBudgetGroup = useFinanceStore((s) => s.deleteBudgetGroup);
+  const budgetOrderByLedger = useFinanceStore((s) => s.budgetOrderByLedger);
+  const setBudgetOrder = useFinanceStore((s) => s.setBudgetOrder);
 
   const [tab, setTab] = useState<BudgetType>('expense');
+  const [reorderMode, setReorderMode] = useState(false);
   const [formOpen, setFormOpen] = useState(false);
   const [editBudget, setEditBudget] = useState<BudgetRow | undefined>(undefined);
   const [groupOpen, setGroupOpen] = useState(false);
@@ -139,8 +182,20 @@ export default function BudgetsPage() {
   const today = useToday() ?? (ledgerTxns.reduce((m, t) => (t.date > m ? t.date : m), '') || '2026-05-30');
 
   const ledgerGroups = budgetGroups.filter((g) => g.ledgerId === activeId);
-  const typed = budgets.filter((b) => b.ledgerId === activeId && b.type === tab);
-  const ungrouped = typed.filter((b) => !b.groupId || !ledgerGroups.some((g) => g.id === b.groupId));
+  const storedOrder = budgetOrderByLedger[activeId];
+  // The stored per-ledger order applied once here: flatIds is the whole
+  // ledger order a move persists, typed/groups/ungrouped is what's rendered.
+  const { flatIds, typed, groups: budgetGroupsView, ungrouped } = ledgerBudgetList(budgets, {
+    ledgerId: activeId,
+    tab,
+    groups: ledgerGroups,
+    order: storedOrder,
+  });
+
+  const moveBudget = (id: string, dir: -1 | 1, visibleIds: string[]) => {
+    const next = moveAmongVisible(flatIds, visibleIds, id, dir);
+    if (next) setBudgetOrder(activeId, next);
+  };
 
   const openCreate = () => {
     setEditBudget(undefined);
@@ -189,6 +244,20 @@ export default function BudgetsPage() {
   const trailing = (
     <div className="flex items-center gap-1">
       <SearchButton />
+      <button
+        type="button"
+        aria-label={reorderMode ? t('reorderDone') : t('reorder')}
+        title={reorderMode ? t('reorderDone') : t('reorder')}
+        onClick={() => setReorderMode((r) => !r)}
+        className={cn(
+          'flex size-9 cursor-pointer items-center justify-center rounded-full border',
+          reorderMode
+            ? 'border-primary bg-primary text-primary-foreground'
+            : 'border-border text-foreground',
+        )}
+      >
+        {reorderMode ? <Check size={16} /> : <Swap size={16} />}
+      </button>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
@@ -238,8 +307,26 @@ export default function BudgetsPage() {
         <EmptyState variant="card" size="sm" title={t('emptyGroup', { type: tabLabel })} />
       ) : (
         <div className="md:grid md:grid-cols-2 md:gap-x-4">
-          {items.map((b) => (
-            <BudgetCard key={b.id} budget={b} txns={ledgerTxns} today={today} fmt={fmt} categories={allCategories} currency={active.base} />
+          {items.map((b, i) => (
+            <BudgetCard
+              key={b.id}
+              budget={b}
+              txns={ledgerTxns}
+              today={today}
+              fmt={fmt}
+              categories={allCategories}
+              currency={active.base}
+              reorder={
+                reorderMode
+                  ? {
+                      canUp: i > 0,
+                      canDown: i < items.length - 1,
+                      onUp: () => moveBudget(b.id, -1, items.map((x) => x.id)),
+                      onDown: () => moveBudget(b.id, 1, items.map((x) => x.id)),
+                    }
+                  : undefined
+              }
+            />
           ))}
         </div>
       )}
@@ -260,17 +347,29 @@ export default function BudgetsPage() {
           className="mb-5 p-1"
           itemClassName="px-4 py-1.5 text-[13px] font-medium"
         />
-        {/* Desktop add action: the mobile ScreenHeader (and its + button) is
-            md:hidden, so surface the same menu here for md+ viewports. */}
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button size="sm" variant="outline" className="mb-5 hidden md:inline-flex">
-              <Plus size={14} />
-              {t('newButton')}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
-        </DropdownMenu>
+        {/* Desktop actions: the mobile ScreenHeader (and its reorder/add
+            buttons) is md:hidden, so surface the same controls here for md+
+            viewports, driven by the same reorderMode state. */}
+        <div className="mb-5 hidden items-center gap-2 md:flex">
+          <Button
+            size="sm"
+            variant={reorderMode ? 'default' : 'outline'}
+            aria-pressed={reorderMode}
+            onClick={() => setReorderMode((r) => !r)}
+          >
+            {reorderMode ? <Check size={14} /> : <Swap size={14} />}
+            {reorderMode ? t('reorderDone') : t('reorder')}
+          </Button>
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button size="sm" variant="outline">
+                <Plus size={14} />
+                {t('newButton')}
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
+          </DropdownMenu>
+        </div>
       </div>
 
       <div className="px-5 pb-[120px]">
@@ -285,7 +384,10 @@ export default function BudgetsPage() {
           />
         ) : (
           <>
-            {ledgerGroups.map((g) => renderGroup(g.id, g.name, typed.filter((b) => b.groupId === g.id), g.id))}
+            {budgetGroupsView.map(({ id, items }) => {
+              const g = ledgerGroups.find((lg) => lg.id === id);
+              return g ? renderGroup(g.id, g.name, items, g.id) : null;
+            })}
             {ungrouped.length > 0 && renderGroup('__ungrouped__', t('ungroupedLabel'), ungrouped, null)}
           </>
         )}

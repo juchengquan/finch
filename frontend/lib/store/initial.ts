@@ -39,5 +39,8 @@ export const initialState = {
   attachments: [],
   mobileTabIds: [],
   displayCurrencyByLedger: {},
+  budgetOrderByLedger: {},
+  ledgerOrder: [],
+  trackedCurrencies: null,
   backupConfig: { frequencyMs: 60 * 60 * 1000, retention: 14 },
 };
