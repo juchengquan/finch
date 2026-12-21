@@ -26,7 +26,9 @@ const ACTIVITY_KINDS = ['posted', 'pending', 'skipped'] as const;
  *
  *  The activity toggles choose whether occurrences already posted/pending, or
  *  skipped, are counted. All three are on by default, the projection before
- *  the filter existed; turning off posted (and skipped) matches iOS. */
+ *  the filter existed. Turning off posted and skipped matches iOS for
+ *  occurrences after today; a pending row on or before today is not shown (the
+ *  walk keeps its strictly-after-today window), it only spends a plan's caps. */
 export function AccountForecast({ account }: { account: AccountRow }) {
   const scheduled = useFinanceStore((s) => s.scheduled);
   const txns = useFinanceStore((s) => s.transactions);
@@ -58,7 +60,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
           value={horizon}
           onChange={setHorizon}
           className="p-0.5 text-[11px]"
-          itemClassName="px-2.5 py-0.5"
+          itemClassName="min-h-6 px-2.5 py-0.5"
         />
       </div>
 
@@ -79,7 +81,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
               aria-pressed={on}
               onClick={() => setInclude((prev) => ({ ...prev, [kind]: !on }))}
               className={cn(
-                'cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
+                'min-h-6 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
                 on
                   ? 'border-primary/40 bg-primary/10 text-foreground'
                   : 'border-border text-muted-foreground hover:text-foreground',
