@@ -256,7 +256,11 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         if (!cat) throw new Error('Category not found');
         if (String(cat.ledger_id) !== ledgerId) throw new Error('Category is in a different ledger');
       }
-      legs.push(categoryLeg(leg.id, leg.categoryId, roundToMinorUnits(leg.amountBase, base), base, leg.memo ?? null));
+      // A carried rebuild keeps a category leg's stored base figure verbatim
+      // too (#944): the leg is in the ledger base, and rounding a pre-#926
+      // yen expense's 1000.49 to 1000 just to book the cent as fx loses the
+      // cent the user never edited.
+      legs.push(categoryLeg(leg.id, leg.categoryId, carriedAmounts ? leg.amountBase : roundToMinorUnits(leg.amountBase, base), base, leg.memo ?? null));
     }
   }
   // A transfer's two amounts are both what the user stated moved, so they imply
@@ -279,9 +283,21 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     const other = accountLegs.find((j) => j !== i);
     // unreachable for partnerValued, which implies two account legs
     if (accountLegs.length !== 2 || other === undefined) throw unrated?.error;
-    legs[i].amountBase = roundToMinorUnits(-legs[other].amountBase, base);
-    legs[i].exchangeRate = legs[i].amount !== 0
-      ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
+    // A carried base-currency partner keeps its exact figure (#944): rounding
+    // it to the base's precision would leave the other leg's sub-minor amount
+    // unbalanced and invent an fx leg for the difference. If the partner-valued
+    // leg itself is a carried base leg, its own amount is the anchor instead.
+    if (carriedAmounts && legs[i].currency === base) {
+      legs[i].amountBase = legs[i].amount;
+      legs[i].exchangeRate = 1;
+      legs[other].amountBase = roundSum(-legs[i].amountBase);
+      legs[other].exchangeRate = legs[other].amount !== 0
+        ? Math.round((legs[other].amountBase / legs[other].amount) * 1e6) / 1e6 : 0;
+    } else {
+      legs[i].amountBase = roundSum(-legs[other].amountBase);
+      legs[i].exchangeRate = legs[i].amount !== 0
+        ? Math.round((legs[i].amountBase / legs[i].amount) * 1e6) / 1e6 : 0;
+    }
   }
   return legs;
 }
@@ -901,10 +917,15 @@ export async function rebuildEntry(
           .filter((l) => l.accountId != null)
           .reduce((s, l) => s + l.amountBase, 0);
         const scale = oldSum !== 0 ? newSum / oldSum : 1;
-        for (const l of resolved) {
-          if (l.accountId == null) {
-            l.amountBase = roundToMinorUnits(l.amountBase * scale, base);
-            l.amount = l.amountBase; // category legs keep amount == amount_base (I9)
+        // scale 1 means the account side did not move: keep the category legs
+        // exactly. Rounding × 1 to the base's precision would strip a carried
+        // legacy cent (a pre-#926 yen expense's 1000.49, #944).
+        if (scale !== 1) {
+          for (const l of resolved) {
+            if (l.accountId == null) {
+              l.amountBase = roundToMinorUnits(l.amountBase * scale, base);
+              l.amount = l.amountBase; // category legs keep amount == amount_base (I9)
+            }
           }
         }
       }

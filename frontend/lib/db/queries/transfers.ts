@@ -272,18 +272,24 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
   if (Object.keys(headerPatch).length === 0) return;
 
   if (patch.date !== undefined) {
-    // Date-carrying patch: supply explicit legs to prevent rate re-lock.
-    const fromBase = Number(fromLeg.amount_base);
-    const toBase = Number(toLeg.amount_base);
-    const fromRate = Number(fromLeg.exchange_rate);
-    const toRate = Number(toLeg.exchange_rate);
+    // Date-carrying patch: supply explicit legs to prevent rate re-lock. A leg
+    // with no rate on or before the new date was valued from its partner
+    // (resolveLegs) — its stored base is that implied pairing, not a pinned
+    // rate — so leave its base/rate out and let it be valued from the partner
+    // again. That keeps a carried base leg's exact figure paired (#944).
+    const base = await ledgerBaseCurrency(exec, String(entry.ledger_id));
+    const crossCurrency = fromCurrency !== toCurrency;
+    const fromRated = !crossCurrency || await hasRateOnOrBefore(exec, fromCurrency, base, patch.date);
+    const toRated = !crossCurrency || await hasRateOnOrBefore(exec, toCurrency, base, patch.date);
+    // Only when exactly one side is unrated is it valued from its partner.
+    const fromPair = fromRated || !toRated ? { amountBase: Number(fromLeg.amount_base), exchangeRate: Number(fromLeg.exchange_rate) } : {};
+    const toPair = toRated || !fromRated ? { amountBase: Number(toLeg.amount_base), exchangeRate: Number(toLeg.exchange_rate) } : {};
     headerPatch.legs = [
       {
         id: String(fromLeg.id),
         accountId: String(fromLeg.account_id),
         amount: Number(fromLeg.amount),
-        amountBase: fromBase,
-        exchangeRate: fromRate,
+        ...fromPair,
         clearedAt: fromLeg.cleared_at == null ? null : String(fromLeg.cleared_at),
         memo: fromLeg.memo == null ? null : String(fromLeg.memo),
       },
@@ -291,8 +297,7 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
         id: String(toLeg.id),
         accountId: String(toLeg.account_id),
         amount: Number(toLeg.amount),
-        amountBase: toBase,
-        exchangeRate: toRate,
+        ...toPair,
         clearedAt: toLeg.cleared_at == null ? null : String(toLeg.cleared_at),
         memo: toLeg.memo == null ? null : String(toLeg.memo),
       },

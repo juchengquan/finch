@@ -31,6 +31,10 @@ async function db(): Promise<Exec> {
                   VALUES (?,?,?,'cash',?,0,0,1,1,${N},${N})`, [`${id}-${n}`, id, `${id}-${n}`, ccy]);
     }
   }
+  // A foreign-currency account in the yen ledger, with no rate on or before the
+  // transfer's date (a later row stops the static fallback from applying).
+  await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+              VALUES ('jpy-eur','jpy','jpy-eur','cash','EUR',0,0,1,1,${N},${N})`);
   return exec;
 }
 
@@ -81,7 +85,7 @@ test('a legacy yen transfer survives a date edit with a clean audit', async () =
 test("a legacy yen transfer survives a base change away and back", async () => {
   const exec = await db();
   await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'EUR', rate: 1.087 });
-  const id = await storedYenApart(exec, 1000.49, 1000.5);
+  await storedYenApart(exec, 1000.49, 1000.5);
 
   await applyMutation(exec, 'changeLedgerBase', { ledgerId: 'jpy', newBase: 'EUR' });
   expect(await codes(exec)).toEqual([]);
@@ -109,5 +113,66 @@ test('a precision-clean transfer gets no sub-minor fx leg on a date edit', async
   const id = (await lastTransfer(exec)).id;
   await applyMutation(exec, 'updateTransfer', { id, patch: { date: '2026-05-02' } });
   expect((await lastTransfer(exec)).legs.length).toBe(2);
+  expect(await codes(exec)).toEqual([]);
+});
+
+/** A JPY ledger transfer to an unrated EUR account, stored the legacy way:
+ *  the JPY side at −1000.49 against a whole-yen −1000 base, the EUR side
+ *  +7.11 valued at the partner's whole-yen 1000. A EUR rate exists, but only
+ *  after the transfer's date, so the EUR leg has no rate on or before it. */
+async function storedPartnerValuedApart(exec: Exec) {
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-06-01', currency: 'EUR', rate: 1.087 });
+  await applyMutation(exec, 'createTransfer', { fromAccountId: 'jpy-1', toAccountId: 'jpy-eur', fromAmount: 1000, toAmount: 7.11, date: '2026-05-01' });
+  const { id } = await lastTransfer(exec);
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec("UPDATE postings SET amount = -1000.49, amount_base = -1000 WHERE entry_id = ? AND account_id = 'jpy-1'", [id]);
+  await exec("UPDATE postings SET amount = 7.11, amount_base = 1000 WHERE entry_id = ? AND account_id = 'jpy-eur'", [id]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  for (const a of ['jpy-1', 'jpy-eur']) await recomputeAccountFromPostings(exec, a);
+  return id;
+}
+
+test('a date edit of a partner-valued legacy transfer keeps no fx leg (updateTransfer)', async () => {
+  const exec = await db();
+  const id = await storedPartnerValuedApart(exec);
+  await applyMutation(exec, 'updateTransfer', { id, patch: { date: '2026-05-02' } });
+
+  // Both legs only: the unrated EUR leg is worth exactly the JPY leg's exact
+  // base (1000.49), not a whole-yen 1000 that would leave a +0.49 fx leg.
+  const { legs } = await lastTransfer(exec);
+  expect(legs).toEqual([[-1000.49, -1000.49, 'JPY'], [7.11, 1000.49, 'EUR']]);
+  expect(await codes(exec)).toEqual([]);
+});
+
+test('a date edit of a partner-valued legacy transfer through updateTransaction keeps no fx leg', async () => {
+  const exec = await db();
+  const id = await storedPartnerValuedApart(exec);
+  await applyMutation(exec, 'updateTransaction', { id, patch: { date: '2026-05-02' } });
+
+  const { legs } = await lastTransfer(exec);
+  expect(legs).toEqual([[-1000.49, -1000.49, 'JPY'], [7.11, 1000.49, 'EUR']]);
+  expect(await codes(exec)).toEqual([]);
+});
+
+test('a date edit of a legacy yen expense keeps its cent and no fx leg', async () => {
+  const exec = await db();
+  await exec(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at)
+              VALUES ('jpy-food','jpy',NULL,'Food','expense',0,${N},${N})`);
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'jpy', accountId: 'jpy-1', amount: -5, merchant: 'Shop', categoryId: 'jpy-food', date: '2026-05-01', skipRules: true,
+  });
+  const [row] = await exec("SELECT id FROM entries WHERE kind = 'expense' ORDER BY rowid DESC LIMIT 1");
+  const id = String(row.id);
+  // Rewrite to the legacy shape: account and category both at −1000.49 / +1000.49.
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec("UPDATE postings SET amount = -1000.49, amount_base = -1000.49 WHERE entry_id = ? AND account_id IS NOT NULL", [id]);
+  await exec("UPDATE postings SET amount = 1000.49, amount_base = 1000.49 WHERE entry_id = ? AND account_id IS NULL", [id]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  await recomputeAccountFromPostings(exec, 'jpy-1');
+
+  await applyMutation(exec, 'updateTransaction', { id, patch: { date: '2026-05-02' } });
+  const rows = await exec('SELECT account_id, amount, amount_base, currency FROM postings WHERE entry_id = ? ORDER BY sort_order', [id]);
+  expect(rows.map((r) => [r.account_id == null ? 'category' : String(r.account_id), Number(r.amount), Number(r.amount_base), String(r.currency)]))
+    .toEqual([['jpy-1', -1000.49, -1000.49, 'JPY'], ['category', 1000.49, 1000.49, 'JPY']]);
   expect(await codes(exec)).toEqual([]);
 });
