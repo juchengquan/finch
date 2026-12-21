@@ -5,12 +5,13 @@ import { useFinanceStore } from '@/lib/store';
 // `syncMutation` short-circuits when `typeof window === 'undefined'`, so
 // install a window-shaped object before exercising the action.
 const g = globalThis as { window?: EventTarget };
-const realFetch = globalThis.fetch;
 
 type FetchCall = { url: string; init?: RequestInit };
 let calls: FetchCall[];
 
+let realFetch: typeof fetch;
 beforeEach(() => {
+  realFetch = globalThis.fetch;
   g.window = new EventTarget();
   calls = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {

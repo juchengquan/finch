@@ -6,7 +6,6 @@ import { useFinanceStore } from './index';
 
 // syncMutation only runs in a browser; give it a window to dispatch on.
 const g = globalThis as { window?: EventTarget };
-const realFetch = globalThis.fetch;
 
 type Call =
   | { kind: 'create'; action: string; args?: Record<string, unknown> }
@@ -44,7 +43,9 @@ function errorResponse(message: string): Response {
   return new Response(JSON.stringify({ error: { message } }), { status: 400 });
 }
 
+let realFetch: typeof fetch;
 beforeEach(() => {
+  realFetch = globalThis.fetch;
   g.window = new EventTarget();
   calls = [];
   uploadFails = new Set();

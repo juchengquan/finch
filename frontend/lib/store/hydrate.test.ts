@@ -4,10 +4,11 @@ import { useFinanceStore } from './index';
 
 // syncMutation only runs in a browser; give it a window to dispatch on.
 const g = globalThis as { window?: EventTarget };
-const realFetch = globalThis.fetch;
 
 let respond: () => Response;
+let realFetch: typeof fetch;
 beforeEach(() => {
+  realFetch = globalThis.fetch;
   g.window = new EventTarget();
   respond = () => new Response('{}', { status: 200 });
   globalThis.fetch = (async () => respond()) as unknown as typeof fetch;
