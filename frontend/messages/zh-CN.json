@@ -30,10 +30,12 @@
     "collapse": "折叠 {name}",
     "newSubAria": "在 {name} 下新建子类",
     "newSubSubAria": "在 {name} 下新建三级类别",
+    "newNestedAria": "在 {name} 下新建子类",
     "newSubTitle": "新建子类",
     "newSubSubTitle": "新建三级类别",
+    "newNestedTitle": "新建子类",
     "dragHint": "拖动行可排序;拖到行中间可嵌套到该行下。",
-    "dragInvalid": "不能把类别放到它自己下面,也不能超过三级嵌套。",
+    "dragInvalid": "不能把类别放到它自己下面,也不能超过五级嵌套。",
     "types": {
       "expense": "支出",
       "income": "收入",
@@ -43,14 +45,18 @@
       "categoryToast": "类别已删除",
       "subcategoryToast": "子类已删除",
       "subSubcategoryToast": "三级类别已删除",
+      "nestedToast": "子类已删除",
       "promotedSub": "{name} —— {count} 个子类已提升为一级。",
       "promotedSubSub": "{name} —— {count} 个三级类别已提升。",
+      "promotedNested": "{name} —— {count} 个子类已提升为一级。",
       "confirmTitle": "删除 {name}?",
       "parentWithChildrenDescription": "其 {count} 个子类将提升为一级(原三级类别会随之移到新父级下)。归在此父级的交易将变为未分类。",
       "parentEmptyDescription": "归在此类别下的交易将变为未分类。",
       "childWithGrandDescription": "其 {count} 个三级类别将提升一级。该子类下的交易将变为未分类。",
       "childEmptyDescription": "该子类下的交易将变为未分类。",
-      "grandDescription": "该三级类别下的交易将变为未分类。"
+      "grandDescription": "该三级类别下的交易将变为未分类。",
+      "nestedWithChildrenDescription": "其 {count} 个子类将提升为一级。该类别下的交易将变为未分类。",
+      "nestedDescription": "该类别下的交易将变为未分类。"
     },
     "dialog": {
       "newTitle": "新建类别",
@@ -1841,7 +1847,7 @@
       "duplicateId": "「{id}」重复出现"
     },
     "category": {
-      "depthCap": "类别最多嵌套三层",
+      "depthCap": "类别最多嵌套五层",
       "selfParent": "类别不能成为自己的父级",
       "underDescendant": "类别不能移动到自己的后代之下",
       "system": "「{name}」是账本记账所需的系统类别，无法删除或更改",

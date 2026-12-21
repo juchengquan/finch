@@ -1,5 +1,6 @@
 import type { Exec } from '../../core/repo';
 import { I18nError } from '@/lib/i18n-error';
+import { MAX_CATEGORY_DEPTH } from './types';
 
 export async function categoryDepth(exec: Exec, id: string): Promise<number> {
   let cur: string | null = id;
@@ -47,7 +48,7 @@ export async function isInSubtreeOf(
 
 export async function assertCanBeParent(exec: Exec, parentId: string): Promise<void> {
   const d = await categoryDepth(exec, parentId);
-  if (d >= 3) throw new I18nError('error.category.depthCap', {}, 'Categories nest at most three levels deep');
+  if (d >= MAX_CATEGORY_DEPTH) throw new I18nError('error.category.depthCap', {}, 'Categories nest at most five levels deep');
 }
 
 export async function assertSubtreeFitsUnder(
@@ -57,7 +58,7 @@ export async function assertSubtreeFitsUnder(
 ): Promise<void> {
   const pd = await categoryDepth(exec, newParentId);
   const sd = await subtreeDepth(exec, movingId);
-  if (pd + sd > 3) {
-    throw new I18nError('error.category.depthCap', {}, 'Categories nest at most three levels deep');
+  if (pd + sd > MAX_CATEGORY_DEPTH) {
+    throw new I18nError('error.category.depthCap', {}, 'Categories nest at most five levels deep');
   }
 }

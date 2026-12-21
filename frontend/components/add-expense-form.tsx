@@ -109,8 +109,8 @@ export function AddExpenseForm({
 
   // Category/account options come from the projected store, scoped to the active
   // ledger; fall back to MOCK until the store is hydrated. Category labels
-  // render as `Parent › Child › Leaf` so depth-3 picks are unambiguous
-  // (CATEGORIES_LEVEL3_PLAN §5.1); siblings cluster via the path sort.
+  // render as the full `Parent › Child › Leaf` path, so picks are unambiguous
+  // at any depth; siblings cluster via the path sort.
   const ledgerCats = storeCats.filter((c) => c.ledgerId === activeId);
   const ledgerCatById = new Map(ledgerCats.map((c) => [c.id, c]));
   const cats: Option[] = ledgerCats

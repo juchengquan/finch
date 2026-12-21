@@ -79,8 +79,8 @@ export function EditTransactionForm({
   // means the row was deleted between the click and the form render.
   const ledgerId = tx?.ledgerId ?? 'personal';
   const initialNative = tx ? (tx.nativeAmount ?? tx.amount) : 0;
-  // Labels render as `Parent › Child › Leaf` so depth-3 picks read
-  // unambiguously (CATEGORIES_LEVEL3_PLAN §5.1).
+  // Labels render as the full `Parent › Child › Leaf` path, so picks read
+  // unambiguously at any depth.
   const ledgerCats = storeCats.filter((c) => c.ledgerId === ledgerId);
   const ledgerCatById = new Map(ledgerCats.map((c) => [c.id, c]));
   const cats: Option[] = ledgerCats

@@ -10,62 +10,52 @@ import os from 'node:os';
 import { I18nError } from '@/lib/i18n-error';
 import { listCategories, monthlyByCategory, categorySpend } from '@/lib/db/queries/categories';
 
-test('createCategory allows depth-3 (parent under a child) but rejects depth-4', async () => {
+// Categories nest at most MAX_CATEGORY_DEPTH (5) levels; the seeded tree is
+// food (1) -> food-coffee (2). These build on top of that.
+const catId = async (exec: Awaited<ReturnType<typeof seededAndAudited>>, name: string) =>
+  (await listCategories(exec, 'personal')).find((c) => c.name === name)!.id;
+
+test('createCategory allows a 5-deep chain and rejects a 6th level', async () => {
   const exec = await seededAndAudited();
-
-  // Depth 3 OK: food (1) -> food-coffee (2) -> Espresso (3)
-  await applyMutation(exec, 'createCategory', {
-    ledgerId: 'personal', name: 'Espresso', parentId: 'food-coffee',
-  });
+  // food (1) -> food-coffee (2) -> L3 (3) -> L4 (4) -> L5 (5).
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L3', parentId: 'food-coffee' });
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L4', parentId: await catId(exec, 'L3') });
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L5', parentId: await catId(exec, 'L4') });
   const cats = await listCategories(exec, 'personal');
-  const espresso = cats.find((c) => c.name === 'Espresso')!;
-  expect(espresso.parentId).toBe('food-coffee');
+  expect(cats.find((c) => c.name === 'L5')!.parentId).toBe(await catId(exec, 'L4'));
 
-  // Depth 4 rejected.
-  await expect(
-    applyMutation(exec, 'createCategory', {
-      ledgerId: 'personal', name: 'Doppio', parentId: espresso.id,
-    }),
-  ).rejects.toThrow(/three levels/i);
+  // A 6th level is rejected with the structured depth-cap error.
+  let err: unknown;
+  try {
+    await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L6', parentId: await catId(exec, 'L5') });
+  } catch (e) {
+    err = e;
+  }
+  expect(err).toBeInstanceOf(I18nError);
+  expect((err as I18nError).code).toBe('error.category.depthCap');
 });
 
-test('createCategory throws I18nError when parent is already at depth 3', async () => {
+test('updateCategory move: a subtree that fits within 5 levels is allowed, one that does not is rejected', async () => {
   const exec = await seededAndAudited();
-  await applyMutation(exec, 'createCategory', {
-    ledgerId: 'personal', name: 'Espresso', parentId: 'food-coffee',
-  });
-  const cats = await listCategories(exec, 'personal');
-  const espresso = cats.find((c) => c.name === 'Espresso')!;
-  await expect(
-    applyMutation(exec, 'createCategory', {
-      ledgerId: 'personal', name: 'Doppio', parentId: espresso.id,
-    }),
-  ).rejects.toThrow(I18nError);
-});
+  // food-coffee's subtree becomes 3 deep: food-coffee -> L3 -> L4.
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L3', parentId: 'food-coffee' });
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L4', parentId: await catId(exec, 'L3') });
+  // A depth-3 destination: trans (1) -> trans-fuel (2) -> T3 (3).
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'T3', parentId: 'trans-fuel' });
 
-test('updateCategory subtree move: depth-3 subtree fits only under a top-level parent', async () => {
-  const exec = await seededAndAudited();
-
-  // Build a depth-3 chain under food: food -> food-coffee -> Espresso.
-  await applyMutation(exec, 'createCategory', {
-    ledgerId: 'personal', name: 'Espresso', parentId: 'food-coffee',
-  });
-
-  // Try to move food-coffee (depth 2, with a depth-3 child) under
-  // food-groceries (also depth 2). Would push Espresso to depth 4 -> reject.
+  // 3 (destination) + 3 (subtree) = 6 > 5 -> reject.
   await expect(
     applyMutation(exec, 'updateCategory', {
-      id: 'food-coffee', patch: { parentId: 'food-groceries' },
+      id: 'food-coffee', patch: { parentId: await catId(exec, 'T3') },
     }),
-  ).rejects.toThrow(/three levels/i);
+  ).rejects.toThrow(/five levels/i);
 
-  // Same subtree under a TOP-LEVEL parent (rent) is fine — chain becomes
-  // rent -> food-coffee -> Espresso, depth 3.
+  // Exactly at the cap: 2 (destination) + 3 (subtree) = 5 -> allowed.
   await applyMutation(exec, 'updateCategory', {
-    id: 'food-coffee', patch: { parentId: 'rent' },
+    id: 'food-coffee', patch: { parentId: 'food-groceries' },
   });
   const cats = await listCategories(exec, 'personal');
-  expect(cats.find((c) => c.id === 'food-coffee')!.parentId).toBe('rent');
+  expect(cats.find((c) => c.id === 'food-coffee')!.parentId).toBe('food-groceries');
 });
 
 test('updateCategory rejects moving a node under its own descendant (cycle)', async () => {
@@ -426,21 +416,27 @@ test('setCategoryOrder rejects a row moved onto itself and leaves every row unch
 
 test('setCategoryOrder rejects a move past the depth cap and leaves every row unchanged', async () => {
   const exec = await seededAndAudited();
-  // food -> food-coffee -> Espresso is already three levels.
-  await applyMutation(exec, 'createCategory', {
-    ledgerId: 'personal',
-    name: 'Espresso',
-    parentId: 'food-coffee',
-  });
+  // food-coffee's subtree becomes 3 deep: food-coffee -> L3 -> L4.
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L3', parentId: 'food-coffee' });
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'L4', parentId: await catId(exec, 'L3') });
+  // A depth-3 destination: trans (1) -> trans-fuel (2) -> T3 (3).
+  await applyMutation(exec, 'createCategory', { ledgerId: 'personal', name: 'T3', parentId: 'trans-fuel' });
   const snap = () => exec('SELECT id, parent_id, sort_order, updated_at FROM categories ORDER BY id');
   const before = await snap();
-  // food-coffee (depth 2, subtree 2) under food-groceries (depth 2) would be depth 4.
+  // 3 (destination) + 3 (subtree) = 6 > 5 -> reject.
   await expect(
     applyMutation(exec, 'setCategoryOrder', {
-      moves: [{ id: 'food-coffee', parentId: 'food-groceries', sortOrder: 0 }],
+      moves: [{ id: 'food-coffee', parentId: await catId(exec, 'T3'), sortOrder: 0 }],
     }),
-  ).rejects.toThrow(/three levels/i);
+  ).rejects.toThrow(/five levels/i);
   expect(await snap()).toEqual(before);
+
+  // Exactly at the cap: 2 (destination) + 3 (subtree) = 5 -> allowed.
+  await applyMutation(exec, 'setCategoryOrder', {
+    moves: [{ id: 'food-coffee', parentId: 'food-groceries', sortOrder: 0 }],
+  });
+  const [moved] = await exec('SELECT parent_id FROM categories WHERE id = ?', ['food-coffee']);
+  expect(String(moved.parent_id)).toBe('food-groceries');
 });
 
 test('setCategoryOrder: a later move is guarded against an earlier move in the same batch', async () => {

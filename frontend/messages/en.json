@@ -30,10 +30,12 @@
     "collapse": "Collapse {name}",
     "newSubAria": "New subcategory under {name}",
     "newSubSubAria": "New sub-subcategory under {name}",
+    "newNestedAria": "New subcategory under {name}",
     "newSubTitle": "New subcategory",
     "newSubSubTitle": "New sub-subcategory",
+    "newNestedTitle": "New subcategory",
     "dragHint": "Drag a row to reorder; drop on its middle to nest it there.",
-    "dragInvalid": "Can't drop a category inside itself or past the three-level limit.",
+    "dragInvalid": "Can't drop a category inside itself or past the five-level limit.",
     "types": {
       "expense": "expense",
       "income": "income",
@@ -43,14 +45,18 @@
       "categoryToast": "Category deleted",
       "subcategoryToast": "Subcategory deleted",
       "subSubcategoryToast": "Sub-subcategory deleted",
+      "nestedToast": "Subcategory deleted",
       "promotedSub": "{name} — {count, plural, one {# subcategory} other {# subcategories}} promoted to top-level.",
       "promotedSubSub": "{name} — {count, plural, one {# sub-subcategory} other {# sub-subcategories}} promoted.",
+      "promotedNested": "{name} — {count, plural, one {# subcategory} other {# subcategories}} promoted to top-level.",
       "confirmTitle": "Delete {name}?",
       "parentWithChildrenDescription": "Its {count, plural, one {subcategory} other {subcategories}} will be promoted to top-level (any sub-sub categories ride along under their new parent). Transactions filed against this parent become uncategorised.",
       "parentEmptyDescription": "Transactions filed against this category become uncategorised.",
       "childWithGrandDescription": "Its {count, plural, one {sub-subcategory} other {sub-subcategories}} will be promoted one level up. Transactions in this subcategory become uncategorised.",
       "childEmptyDescription": "Transactions in this subcategory become uncategorised.",
-      "grandDescription": "Transactions in this sub-subcategory become uncategorised."
+      "grandDescription": "Transactions in this sub-subcategory become uncategorised.",
+      "nestedWithChildrenDescription": "Its {count, plural, one {subcategory} other {subcategories}} will be promoted to top-level. Transactions in this category become uncategorised.",
+      "nestedDescription": "Transactions in this category become uncategorised."
     },
     "dialog": {
       "newTitle": "New category",
@@ -1841,7 +1847,7 @@
       "duplicateId": "\"{id}\" is listed twice"
     },
     "category": {
-      "depthCap": "Categories nest at most three levels deep",
+      "depthCap": "Categories nest at most five levels deep",
       "selfParent": "A category cannot be its own parent",
       "underDescendant": "A category cannot be moved under its own descendant",
       "system": "\"{name}\" is one of the ledger's own bookkeeping categories and can't be deleted or changed",

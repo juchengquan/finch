@@ -56,6 +56,7 @@ import {
   resolveCategoryColor,
   type CategoryRow,
 } from '@/lib/db/domain/categories/queries';
+import { MAX_CATEGORY_DEPTH } from '@/lib/db/domain/categories/types';
 import { cn } from '@/lib/utils';
 import { categoryDropMoves, type DropPosition, type ReorderRow } from '@/lib/category-reorder';
 
@@ -132,7 +133,7 @@ type CatDraft = {
   type: string;
   icon: string;
   color: string;
-  /** null = top-level; otherwise the id of a top-level row. */
+  /** null = top-level; otherwise the id of the parent category. */
   parentId: string | null;
 };
 
@@ -144,6 +145,20 @@ const EMPTY_DRAFT: CatDraft = {
   color: DEFAULT_CATEGORY_HEX,
   parentId: null,
 };
+
+/** One row of the category forest and everything nested under it. */
+type ForestNode = { node: CategoryRow; children: ForestNode[] };
+
+/** How many descendants sit under a node, at any depth. */
+function countDescendants(n: ForestNode): number {
+  return n.children.reduce((sum, c) => sum + 1 + countDescendants(c), 0);
+}
+
+/** Row indent by level. The first three levels keep their original 32px
+ *  steps; deeper levels use 24px so level 5 still leaves a phone-width
+ *  name column. */
+const indentFor = (depth: number) =>
+  depth <= 3 ? 16 + (depth - 1) * 32 : 80 + (depth - 3) * 24;
 
 export default function CategoriesPage() {
   const { active, activeId, ledgers } = useLedger();
@@ -169,10 +184,8 @@ export default function CategoriesPage() {
     [categories, activeId],
   );
   const byId = useMemo(() => new Map(list.map((c) => [c.id, c])), [list]);
-  // 3-level forest (CATEGORIES_LEVEL3_PLAN §5.2). Each top-level node has
-  // its subcategories; each subcategory has its sub-subcategories.
-  // Orphan rows (parent missing) are promoted to top-level so the forest
-  // is always exhaustive — same fallback the prior buildCategoryTree had.
+  // Category forest, arbitrarily deep (up to MAX_CATEGORY_DEPTH). Orphan rows
+  // (parent missing) are promoted to top-level so the forest is exhaustive.
   const forest = useMemo(() => {
     const childrenOf = new Map<string, CategoryRow[]>();
     for (const c of list) {
@@ -182,16 +195,15 @@ export default function CategoriesPage() {
         else childrenOf.set(c.parentId, [c]);
       }
     }
-    type Node = { node: CategoryRow; children: { node: CategoryRow; grand: CategoryRow[] }[] };
-    const tops = list.filter((c) => c.parentId == null || !byId.has(c.parentId));
-    const out: Node[] = tops.map((p) => ({
-      node: p,
-      children: (childrenOf.get(p.id) ?? []).map((c) => ({
-        node: c,
-        grand: childrenOf.get(c.id) ?? [],
-      })),
-    }));
-    return out;
+    const build = (c: CategoryRow, ancestors: Set<string>): ForestNode => {
+      // Cycle safety: the schema forbids loops, but never recurse forever.
+      if (ancestors.has(c.id)) return { node: c, children: [] };
+      const next = new Set(ancestors).add(c.id);
+      return { node: c, children: (childrenOf.get(c.id) ?? []).map((k) => build(k, next)) };
+    };
+    return list
+      .filter((c) => c.parentId == null || !byId.has(c.parentId))
+      .map((c) => build(c, new Set()));
   }, [list, byId]);
   // Depth of a category id in the current ledger (top-level = 1).
   const depthOfId = (id: string): number => {
@@ -205,7 +217,7 @@ export default function CategoriesPage() {
     }
     return d;
   };
-  // Subtree depth of a node (leaf = 1, with children = 2, grandchildren = 3).
+  // Subtree depth of a node (leaf = 1, one more per level of descendants).
   const subtreeDepthOfId = (id: string): number => {
     let frontier = [id];
     let d = 1;
@@ -253,7 +265,7 @@ export default function CategoriesPage() {
     const destParent = position === 'into' ? targetId : (target?.parentId ?? null);
     if (destParent != null && isInSubtreeOf(destParent, sourceId)) return false;
     const destDepth = destParent == null ? 0 : depthOfId(destParent);
-    return destDepth + subtreeDepthOfId(sourceId) <= 3;
+    return destDepth + subtreeDepthOfId(sourceId) <= MAX_CATEGORY_DEPTH;
   };
   const dragProps = (id: string) => ({
     draggable: !q,
@@ -320,22 +332,18 @@ export default function CategoriesPage() {
 
   const [query, setQuery] = useState('');
   const q = query.trim().toLowerCase();
-  // Filter the 3-level forest. A query keeps a node whose own name matches
-  // (with its subtree), or narrows it down to just the matching descendants
-  // otherwise. Search walks all three levels.
+  // Filter the forest. A query keeps a node whose own name matches (with its
+  // subtree), or narrows it down to just the matching descendants otherwise.
   const filteredForest = useMemo(() => {
     if (!q) return forest;
-    return forest.flatMap(({ node: parent, children }) => {
-      const parentMatch = parent.name.toLowerCase().includes(q);
-      if (parentMatch) return [{ node: parent, children }];
-      const filteredChildren = children.flatMap(({ node: child, grand }) => {
-        const childMatch = child.name.toLowerCase().includes(q);
-        if (childMatch) return [{ node: child, grand }];
-        const matchingGrand = grand.filter((g) => g.name.toLowerCase().includes(q));
-        return matchingGrand.length ? [{ node: child, grand: matchingGrand }] : [];
-      });
-      return filteredChildren.length ? [{ node: parent, children: filteredChildren }] : [];
-    });
+    const filter = (n: ForestNode): ForestNode | null => {
+      if (n.node.name.toLowerCase().includes(q)) return n;
+      const children = n.children
+        .map(filter)
+        .filter((c): c is ForestNode => c != null);
+      return children.length ? { node: n.node, children } : null;
+    };
+    return forest.map(filter).filter((n): n is ForestNode => n != null);
   }, [forest, q]);
 
   // Main categories are collapsed by default; their ids are added when the
@@ -356,7 +364,7 @@ export default function CategoriesPage() {
     setDraft(EMPTY_DRAFT);
     setDialogOpen(true);
   };
-  // New child or grandchild — pre-fills the parent + inherits its type so the
+  // New child at any level — pre-fills the parent + inherits its type so the
   // user only has to type a name.
   const openCreateUnder = (parent: CategoryRow) => {
     setDraft({
@@ -407,16 +415,15 @@ export default function CategoriesPage() {
     setDialogOpen(false);
   };
 
-  // CATEGORIES_LEVEL3_PLAN §5.2: at depth ≤ 3, the picker accepts any
-  // category whose depth + the editing subtree's depth ≤ 3, AND that
-  // doesn't sit inside the editing subtree (cycle defence). For a new
-  // category (no id) the subtree depth is 1 (just itself).
+  // The picker accepts any category whose depth + the editing subtree's depth
+  // stays within MAX_CATEGORY_DEPTH, AND that doesn't sit inside the editing
+  // subtree (cycle defence). For a new category (no id) the subtree depth is 1.
   const editingSubtreeDepth = draft.id ? subtreeDepthOfId(draft.id) : 1;
   const reparentChoices = list
     .filter((p) => {
       if (draft.id && (p.id === draft.id || isInSubtreeOf(p.id, draft.id))) return false;
       const pd = depthOfId(p.id);
-      return pd + editingSubtreeDepth <= 3;
+      return pd + editingSubtreeDepth <= MAX_CATEGORY_DEPTH;
     })
     .map((c) => ({ id: c.id, label: categoryPath(c, byId) }))
     .sort((a, b) => a.label.localeCompare(b.label));
@@ -448,9 +455,9 @@ export default function CategoriesPage() {
             />
           </Field>
           {/* Parent picker. The reparentChoices list excludes any candidate
-              that would push the editing subtree past depth 3, plus the
-              editing subtree itself (cycle defence). Labels render as
-              `Parent › Child › Leaf` so a level-2 candidate is unambiguous. */}
+              that would push the editing subtree past MAX_CATEGORY_DEPTH, plus
+              the editing subtree itself (cycle defence). Labels render as the
+              full `Parent › Child › Leaf` path so they stay unambiguous. */}
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.parent')}</Label>
             <Select
@@ -503,6 +510,121 @@ export default function CategoriesPage() {
       </DialogContent>
     </Dialog>
   );
+
+  // One row per category, styled and indented by its level, with its expanded
+  // descendants rendered under it. Levels past 2 share the compact leaf style;
+  // only the indent keeps growing, so levels 4 and 5 stay readable.
+  const renderNode = (n: ForestNode, depth: number, inheritedIcon: string | null): React.ReactNode[] => {
+    const c = n.node;
+    const hasChildren = n.children.length > 0;
+    // While searching, a node kept only for matching descendants is forced
+    // open so the matches are visible.
+    const forcedOpen = !!q && !c.name.toLowerCase().includes(q);
+    const open = expanded.has(c.id) || forcedOpen;
+    const canHaveMore = depth < MAX_CATEGORY_DEPTH;
+    const iconName = c.icon ?? inheritedIcon ?? 'tag';
+    const Glyph = ICON_FOR[iconName] ?? Tag;
+    const isTop = depth === 1;
+    const isSecond = depth === 2;
+    const isDeep = depth >= 4;
+    const descendantCount = countDescendants(n);
+    const deleteToast = isTop
+      ? t('delete.categoryToast')
+      : isSecond
+        ? t('delete.subcategoryToast')
+        : isDeep
+          ? t('delete.nestedToast')
+          : t('delete.subSubcategoryToast');
+    const deleteDescription = hasChildren
+      ? isTop
+        ? t('delete.promotedSub', { name: c.name, count: n.children.length })
+        : isDeep
+          ? t('delete.promotedNested', { name: c.name, count: n.children.length })
+          : t('delete.promotedSubSub', { name: c.name, count: n.children.length })
+      : c.name;
+    const confirmDescription = hasChildren
+      ? isTop
+        ? t('delete.parentWithChildrenDescription', { count: n.children.length })
+        : isDeep
+          ? t('delete.nestedWithChildrenDescription', { count: n.children.length })
+          : t('delete.childWithGrandDescription', { count: n.children.length })
+      : isTop
+        ? t('delete.parentEmptyDescription')
+        : isSecond
+          ? t('delete.childEmptyDescription')
+          : isDeep
+            ? t('delete.nestedDescription')
+            : t('delete.grandDescription');
+    const row = (
+      <div
+        key={c.id}
+        style={{ paddingLeft: indentFor(depth) }}
+        className={cn(
+          'flex items-center transition-colors hover:bg-secondary/50',
+          isTop ? 'gap-3 py-3.5 pr-4' : isSecond ? 'gap-2 py-2 pr-3' : 'gap-2 py-1.5 pr-3',
+          !q && 'cursor-grab',
+          dropClass(c.id),
+        )}
+        {...dragProps(c.id)}
+      >
+        <div
+          className={cn(
+            'flex flex-shrink-0 items-center justify-center text-white',
+            isTop ? 'size-9 rounded-lg' : isSecond ? 'size-6 rounded-md' : 'size-5 rounded-md',
+          )}
+          style={{ background: colorOf(c) }}
+        >
+          <Glyph size={isTop ? 16 : isSecond ? 12 : 10} />
+        </div>
+        {isTop ? (
+          <div className="min-w-0 flex-1">
+            <div className="truncate text-sm font-medium">{c.name}</div>
+            <div className="text-muted-foreground mt-0.5 font-mono text-[10px] tracking-[0.5px] uppercase">
+              {t(`types.${c.type as 'expense' | 'income' | 'transfer'}`)}
+              {descendantCount > 0 && t('subSummary', { count: descendantCount })}
+            </div>
+          </div>
+        ) : (
+          <div className={cn('min-w-0 flex-1 truncate', isSecond ? 'text-[13px]' : 'text-[12px]')}>{c.name}</div>
+        )}
+        {hasChildren && (
+          <button
+            type="button"
+            onClick={() => toggleExpanded(c.id)}
+            className="text-muted-foreground hover:text-foreground -mr-1 rounded-md p-1"
+            aria-label={open ? t('collapse', { name: c.name }) : t('expand', { name: c.name })}
+            aria-expanded={open}
+          >
+            {open ? <ChevD size={isTop ? 14 : 12} /> : <Chev size={isTop ? 14 : 12} />}
+          </button>
+        )}
+        {canHaveMore && (
+          <button
+            type="button"
+            onClick={() => openCreateUnder(c)}
+            className="text-muted-foreground hover:text-foreground rounded-md p-1"
+            aria-label={isTop ? t('newSubAria', { name: c.name }) : isDeep ? t('newNestedAria', { name: c.name }) : t('newSubSubAria', { name: c.name })}
+            title={isTop ? t('newSubTitle') : isDeep ? t('newNestedTitle') : t('newSubSubTitle')}
+          >
+            <Plus size={isTop ? 14 : 12} />
+          </button>
+        )}
+        <RowActions
+          onEdit={() => openEdit(c)}
+          onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
+          mergeLabel={t('merge.action')}
+          onDelete={() => {
+            deleteCategory(c.id);
+            toast.success(deleteToast, { description: deleteDescription });
+          }}
+          confirmTitle={t('delete.confirmTitle', { name: c.name })}
+          confirmDescription={confirmDescription}
+        />
+      </div>
+    );
+    if (!hasChildren || !open) return [row];
+    return [row, ...n.children.flatMap((child) => renderNode(child, depth + 1, iconName))];
+  };
 
   return (
     <MobilePage header={<ScreenHeader title={t('title')} />}>
@@ -567,173 +689,7 @@ export default function CategoriesPage() {
         // padding + 52px search row) so the list scrolls internally instead
         // of the page. Mobile keeps natural page scrolling.
         <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-          {filteredForest.flatMap(({ node: parent, children }) => {
-            // While searching, a parent kept only for matching descendants is
-            // forced open so the matches are visible.
-            const parentForcedOpen = !!q && !parent.name.toLowerCase().includes(q);
-            const parentOpen = expanded.has(parent.id) || parentForcedOpen;
-            const totalDescendantCount =
-              children.length + children.reduce((s, c) => s + c.grand.length, 0);
-            const parentRow = (
-              <div
-                key={parent.id}
-                className={cn('flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(parent.id))}
-                {...dragProps(parent.id)}
-              >
-                <div
-                  className="flex size-9 flex-shrink-0 items-center justify-center rounded-lg text-white"
-                  style={{ background: colorOf(parent) }}
-                >
-                  {(() => {
-                    const ParentIcon = ICON_FOR[parent.icon ?? 'tag'] ?? Tag;
-                    return <ParentIcon size={16} />;
-                  })()}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="truncate text-sm font-medium">{parent.name}</div>
-                  <div className="text-muted-foreground mt-0.5 font-mono text-[10px] tracking-[0.5px] uppercase">
-                    {t(`types.${parent.type as 'expense' | 'income' | 'transfer'}`)}{totalDescendantCount > 0 && t('subSummary', { count: totalDescendantCount })}
-                  </div>
-                </div>
-                {children.length > 0 && (
-                  <button
-                    type="button"
-                    onClick={() => toggleExpanded(parent.id)}
-                    className="text-muted-foreground hover:text-foreground -mr-1 rounded-md p-1"
-                    aria-label={parentOpen ? t('collapse', { name: parent.name }) : t('expand', { name: parent.name })}
-                    aria-expanded={parentOpen}
-                  >
-                    {parentOpen ? <ChevD size={14} /> : <Chev size={14} />}
-                  </button>
-                )}
-                <button
-                  type="button"
-                  onClick={() => openCreateUnder(parent)}
-                  className="text-muted-foreground hover:text-foreground rounded-md p-1"
-                  aria-label={t('newSubAria', { name: parent.name })}
-                  title={t('newSubTitle')}
-                >
-                  <Plus size={14} />
-                </button>
-                <RowActions
-                  onEdit={() => openEdit(parent)}
-                  onMerge={() => setMerging({ sourceIds: [parent.id], multi: false })}
-                  mergeLabel={t('merge.action')}
-                  onDelete={() => {
-                    deleteCategory(parent.id);
-                    toast.success(t('delete.categoryToast'), {
-                      description: children.length
-                        ? t('delete.promotedSub', { name: parent.name, count: children.length })
-                        : parent.name,
-                    });
-                  }}
-                  confirmTitle={t('delete.confirmTitle', { name: parent.name })}
-                  confirmDescription={
-                    children.length
-                      ? t('delete.parentWithChildrenDescription', { count: children.length })
-                      : t('delete.parentEmptyDescription')
-                  }
-                />
-              </div>
-            );
-            if (!parentOpen) return [parentRow];
-
-            const childRows = children.flatMap(({ node: child, grand }) => {
-              // Forced-open if the query matched a grandchild but not the child.
-              const childForcedOpen = !!q && !child.name.toLowerCase().includes(q);
-              const childOpen = expanded.has(child.id) || childForcedOpen;
-              const childCanHaveMore = depthOfId(child.id) < 3; // depth 2 → grandchild OK
-              const childRow = (
-                <div
-                  key={child.id}
-                  className={cn('flex items-center gap-2 py-2 pr-3 pl-12 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(child.id))}
-                  {...dragProps(child.id)}
-                >
-                  <div
-                    className="flex size-6 flex-shrink-0 items-center justify-center rounded-md text-white"
-                    style={{ background: colorOf(child) }}
-                  >
-                    {(() => {
-                      const ChildIcon = ICON_FOR[child.icon ?? parent.icon ?? 'tag'] ?? Tag;
-                      return <ChildIcon size={12} />;
-                    })()}
-                  </div>
-                  <div className="min-w-0 flex-1 truncate text-[13px]">{child.name}</div>
-                  {grand.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={() => toggleExpanded(child.id)}
-                      className="text-muted-foreground hover:text-foreground -mr-1 rounded-md p-1"
-                      aria-label={childOpen ? t('collapse', { name: child.name }) : t('expand', { name: child.name })}
-                      aria-expanded={childOpen}
-                    >
-                      {childOpen ? <ChevD size={12} /> : <Chev size={12} />}
-                    </button>
-                  )}
-                  {childCanHaveMore && (
-                    <button
-                      type="button"
-                      onClick={() => openCreateUnder(child)}
-                      className="text-muted-foreground hover:text-foreground rounded-md p-1"
-                      aria-label={t('newSubSubAria', { name: child.name })}
-                      title={t('newSubSubTitle')}
-                    >
-                      <Plus size={12} />
-                    </button>
-                  )}
-                  <RowActions
-                    onEdit={() => openEdit(child)}
-                    onMerge={() => setMerging({ sourceIds: [child.id], multi: false })}
-                    mergeLabel={t('merge.action')}
-                    onDelete={() => {
-                      deleteCategory(child.id);
-                      toast.success(t('delete.subcategoryToast'), {
-                        description: grand.length
-                          ? t('delete.promotedSubSub', { name: child.name, count: grand.length })
-                          : child.name,
-                      });
-                    }}
-                    confirmTitle={t('delete.confirmTitle', { name: child.name })}
-                    confirmDescription={
-                      grand.length
-                        ? t('delete.childWithGrandDescription', { count: grand.length })
-                        : t('delete.childEmptyDescription')
-                    }
-                  />
-                </div>
-              );
-              if (!childOpen) return [childRow];
-
-              const grandRows = grand.map((g) => (
-                <div
-                  key={g.id}
-                  className={cn('flex items-center gap-2 py-1.5 pr-3 pl-20 transition-colors hover:bg-secondary/50', !q && 'cursor-grab', dropClass(g.id))}
-                  {...dragProps(g.id)}
-                >
-                  <div
-                    className="flex size-5 flex-shrink-0 items-center justify-center rounded-md text-white"
-                    style={{ background: colorOf(g) }}
-                  >
-                    {(() => {
-                      const GrandIcon = ICON_FOR[g.icon ?? child.icon ?? parent.icon ?? 'tag'] ?? Tag;
-                      return <GrandIcon size={10} />;
-                    })()}
-                  </div>
-                  <div className="min-w-0 flex-1 truncate text-[12px]">{g.name}</div>
-                  <RowActions
-                    onEdit={() => openEdit(g)}
-                    onMerge={() => setMerging({ sourceIds: [g.id], multi: false })}
-                    mergeLabel={t('merge.action')}
-                    onDelete={() => { deleteCategory(g.id); toast.success(t('delete.subSubcategoryToast'), { description: g.name }); }}
-                    confirmTitle={t('delete.confirmTitle', { name: g.name })}
-                    confirmDescription={t('delete.grandDescription')}
-                  />
-                </div>
-              ));
-              return [childRow, ...grandRows];
-            });
-            return [parentRow, ...childRows];
-          })}
+          {filteredForest.flatMap((root) => renderNode(root, 1, null))}
         </div>
         )}
       </div>

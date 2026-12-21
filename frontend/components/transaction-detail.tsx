@@ -512,8 +512,8 @@ export function TransactionDetail({
   const rowLinkLabel = useRowLinkLabel();
 
   // Category options come from the projected store, scoped to this tx's ledger.
-  // Labels render as `Parent › Child › Leaf` so the 3-level taxonomy
-  // (CATEGORIES_LEVEL3_PLAN §5.1) is unambiguous in the Select.
+  // Labels render as the full `Parent › Child › Leaf` path so the taxonomy is
+  // unambiguous in the Select at any depth.
   const ledgerId = tx?.ledgerId ?? 'personal';
   const ledgerCats = storeCats.filter((c) => c.ledgerId === ledgerId);
   const catByIdMap = new Map(ledgerCats.map((c) => [c.id, c]));

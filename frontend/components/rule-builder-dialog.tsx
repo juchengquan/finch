@@ -107,8 +107,8 @@ export function RuleBuilderDialog({
   }
   if (open !== wasOpen) setWasOpen(open);
 
-  // Labels render as `Parent › Child › Leaf` for unambiguous depth-3
-  // picks (CATEGORIES_LEVEL3_PLAN §5.1). Sorted by path so siblings cluster.
+  // Labels render as the full `Parent › Child › Leaf` path, so picks read
+  // unambiguously at any depth. Sorted by path so siblings cluster.
   const ledgerCategoriesRaw = categories.filter((c) => c.ledgerId === activeId);
   const ledgerCatByIdMap = new Map(ledgerCategoriesRaw.map((c) => [c.id, c]));
   const ledgerCategories = ledgerCategoriesRaw
