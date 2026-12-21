@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
@@ -1423,4 +1423,46 @@ test('dayHeading adds the year only for days outside the current year', () => {
   // No "today" (server render / unknown clock): show the year rather than guess.
   expect(dayHeading('2026-12-08')).toBe('Tue, Dec 8, 2026');
   expect(dayHeading('2026-12-08', null)).toBe('Tue, Dec 8, 2026');
+});
+
+test('activitySections hoists pending rows into kind sections, due before upcoming, then day groups', () => {
+  const rows = [
+    tx({ id: 'a', date: '2026-05-03', pending: true, pendingKind: 'upcoming' }),
+    tx({ id: 'b', date: '2026-05-02' }),
+    tx({ id: 'c', date: '2026-05-02', pending: true, pendingKind: 'due' }),
+    tx({ id: 'd', date: '2026-05-01' }),
+    tx({ id: 'e', date: '2026-05-04', pending: true, pendingKind: 'upcoming' }),
+    tx({ id: 'f', date: '2026-05-02', pending: true, pendingKind: 'due' }),
+  ];
+  const sections = activitySections(rows);
+  expect(sections.map((s) => (s.kind === 'pending' ? s.pendingKind : s.date))).toEqual([
+    'due',
+    'upcoming',
+    '2026-05-02',
+    '2026-05-01',
+  ]);
+  // Input order (newest first from the page's sort) is kept inside each section.
+  expect(sections[0].items.map((t) => t.id)).toEqual(['c', 'f']);
+  expect(sections[1].items.map((t) => t.id)).toEqual(['a', 'e']);
+  expect(sections[2].items.map((t) => t.id)).toEqual(['b']);
+  expect(sections[3].items.map((t) => t.id)).toEqual(['d']);
+});
+
+test('activitySections treats a missing pendingKind as due and keeps one day in one group', () => {
+  const rows = [
+    tx({ id: 'a', date: '2026-05-02' }),
+    tx({ id: 'b', date: '2026-05-02', pending: true, pendingKind: null }),
+    tx({ id: 'c', date: '2026-05-02' }),
+  ];
+  const sections = activitySections(rows);
+  expect(sections.map((s) => (s.kind === 'pending' ? s.pendingKind : s.date))).toEqual(['due', '2026-05-02']);
+  // The pending row in between doesn't split the day: both rows share one group.
+  expect(sections[1].items.map((t) => t.id)).toEqual(['a', 'c']);
+  expect(sections[0].items.map((t) => t.id)).toEqual(['b']);
+});
+
+test('activitySections has no pending sections when nothing is pending', () => {
+  const sections = activitySections([tx({ date: '2026-05-02' }), tx({ date: '2026-05-02' }), tx({ date: '2026-05-01' })]);
+  expect(sections.map((s) => (s.kind === 'pending' ? s.pendingKind : s.date))).toEqual(['2026-05-02', '2026-05-01']);
+  expect(sections[0].items.length).toBe(2);
 });

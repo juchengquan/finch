@@ -1,6 +1,6 @@
 'use client';
 
-import { useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CatBar } from '@/components/ui/cat-bar';
@@ -29,7 +29,7 @@ import { EmptyState } from '@/components/empty-state';
 import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 import { amountKindClass, amountKindFor } from '@/lib/amount';
-import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading } from '@/lib/select';
+import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
@@ -53,6 +53,9 @@ export default function ActivityPage() {
   const [reviewOnly, setReviewOnly] = useState(false);
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
+  // The pending sections reuse the badge's own words for the two kinds, so a
+  // row reads "Upcoming" in its section exactly as its badge would.
+  const tBadges = useTranslations('badges');
   const allTxns = useFinanceStore((s) => s.transactions);
   const allTags = useFinanceStore((s) => s.tags);
   const allCategories = useFinanceStore((s) => s.categories);
@@ -201,15 +204,19 @@ export default function ActivityPage() {
     setSaveOpen(false);
   };
 
-  const groups: { date: string; items: typeof txns }[] = [];
-  for (const t of shown) {
-    const last = groups[groups.length - 1];
-    if (last && last.date === t.date) last.items.push(t);
-    else groups.push({ date: t.date, items: [t] });
-  }
-
   const hydrated = useHydrated();
   const today = useToday();
+
+  // Pending rows come out of the date flow into one section per pendingKind
+  // (the pure grouping is tested in lib/select.test.ts); the rest keep their
+  // day groups. The sort above already ordered each section newest-first.
+  const sections = activitySections(shown);
+  const sectionKey = (s: (typeof sections)[number]) =>
+    s.kind === 'pending' ? `pending-${s.pendingKind}` : s.date;
+  const sectionLabel = (s: (typeof sections)[number]) =>
+    s.kind === 'pending'
+      ? s.pendingKind === 'upcoming' ? tBadges('upcoming') : tBadges('pending')
+      : dayHeading(s.date, today);
 
   // What the row calls its category slot. A transfer or an adjustment has no
   // category by nature, and "Uncategorized" there was simply wrong (native
@@ -452,13 +459,16 @@ export default function ActivityPage() {
 
         {/* Mobile: grouped feed */}
         {isDesktop !== true && <div className="md:hidden">
-          {groups.map((group) => (
-            <div key={group.date} className="mb-4">
-              <div className="text-muted-foreground mb-1 px-1 font-mono text-[10px] tracking-wider uppercase">
-                {dayHeading(group.date, today)}
+          {sections.map((section) => (
+            <div key={sectionKey(section)} className="mb-4">
+              <div className={cn(
+                'mb-1 px-1 font-mono text-[10px] tracking-wider uppercase',
+                section.kind === 'pending' ? 'text-warning' : 'text-muted-foreground',
+              )}>
+                {sectionLabel(section)}
               </div>
               <div className="bg-card border-border overflow-hidden rounded-xl border">
-                {group.items.map((tx, i) => {
+                {section.items.map((tx, i) => {
                   const cat = catById(tx.category);
                   const inc = tx.amount > 0;
                   const selected = selectedIds.has(tx.id);
@@ -568,66 +578,77 @@ export default function ActivityPage() {
                 </tr>
               </thead>
               <tbody>
-                {shown.map((tx) => {
-                  const cat = catById(tx.category);
-                  const inc = tx.amount > 0;
-                  const selected = selectedIds.has(tx.id);
-                  const linkLabel = rowLinkLabel(tx);
-                  const tone = amountKindFor(kindOf(tx), tx.amount);
-                  return (
-                    <tr
-                      key={tx.id}
-                      onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
-                      aria-pressed={selectMode ? selected : undefined}
-                      className={cn(
-                        'border-border hover:bg-secondary/40 cursor-pointer border-t first:border-t-0',
-                        selectMode && selected && 'bg-primary/5',
-                      )}
-                    >
-                      <td className="text-muted-foreground px-4 py-2.5 font-mono text-xs whitespace-nowrap">
-                        {whenLabel(tx.date, tx.time)}
-                      </td>
-                      <td className="px-4 py-2.5">
-                        <div className="flex items-center gap-2.5">
-                          {selectMode ? (
-                            <span
-                              className={cn(
-                                'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                                selected ? 'bg-primary border-primary text-primary-foreground' : 'border-border',
-                              )}
-                              aria-hidden
-                            >
-                          {selected && <Check size={10} />}
-                            </span>
-                          ) : (
-                            <CatBar color={cat.color} className="h-4" />
+                {sections.map((section) => (
+                  <Fragment key={sectionKey(section)}>
+                    {section.kind === 'pending' && (
+                      <tr className="bg-secondary/40">
+                        <td colSpan={6} className="text-warning px-4 py-2 font-mono text-[10px] tracking-wider uppercase">
+                          {sectionLabel(section)}
+                        </td>
+                      </tr>
+                    )}
+                    {section.items.map((tx) => {
+                      const cat = catById(tx.category);
+                      const inc = tx.amount > 0;
+                      const selected = selectedIds.has(tx.id);
+                      const linkLabel = rowLinkLabel(tx);
+                      const tone = amountKindFor(kindOf(tx), tx.amount);
+                      return (
+                        <tr
+                          key={tx.id}
+                          onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
+                          aria-pressed={selectMode ? selected : undefined}
+                          className={cn(
+                            'border-border hover:bg-secondary/40 cursor-pointer border-t first:border-t-0',
+                            selectMode && selected && 'bg-primary/5',
                           )}
-                          <div className="min-w-0">
-                            {tx.merchant}
-                            {linkLabel && <div className="text-muted-foreground text-[11px]">{linkLabel}</div>}
-                          </div>
-                          {tx.kind === 'refund' && <RefundBadge />}
-                          {(() => {
-                            const a = anomalyScore(tx, stats);
-                            return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
-                          })()}
-                        </div>
-                      </td>
-                      <td className="text-muted-foreground px-4 py-2.5">{categoryLabel(tx)}</td>
-                      <td className="text-muted-foreground px-4 py-2.5">{acctById(tx.account).name}</td>
-                      <td className="px-4 py-2.5 text-xs">
-                        {tx.pending ? (
-                          <span className="text-warning">{t('table.pending')}</span>
-                        ) : (
-                          <span className="text-muted-foreground">{t('table.posted')}</span>
-                        )}
-                      </td>
-                      <td className="px-4 py-2.5 text-right">
-                        <Amount value={tx.amount} kind={tone} signed={inc} />
-                      </td>
-                    </tr>
-                  );
-                })}
+                        >
+                          <td className="text-muted-foreground px-4 py-2.5 font-mono text-xs whitespace-nowrap">
+                            {whenLabel(tx.date, tx.time)}
+                          </td>
+                          <td className="px-4 py-2.5">
+                            <div className="flex items-center gap-2.5">
+                              {selectMode ? (
+                                <span
+                                  className={cn(
+                                    'flex size-4 shrink-0 items-center justify-center rounded-full border',
+                                    selected ? 'bg-primary border-primary text-primary-foreground' : 'border-border',
+                                  )}
+                                  aria-hidden
+                                >
+                              {selected && <Check size={10} />}
+                                </span>
+                              ) : (
+                                <CatBar color={cat.color} className="h-4" />
+                              )}
+                              <div className="min-w-0">
+                                {tx.merchant}
+                                {linkLabel && <div className="text-muted-foreground text-[11px]">{linkLabel}</div>}
+                              </div>
+                              {tx.kind === 'refund' && <RefundBadge />}
+                              {(() => {
+                                const a = anomalyScore(tx, stats);
+                                return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
+                              })()}
+                            </div>
+                          </td>
+                          <td className="text-muted-foreground px-4 py-2.5">{categoryLabel(tx)}</td>
+                          <td className="text-muted-foreground px-4 py-2.5">{acctById(tx.account).name}</td>
+                          <td className="px-4 py-2.5 text-xs">
+                            {tx.pending ? (
+                              <span className="text-warning">{t('table.pending')}</span>
+                            ) : (
+                              <span className="text-muted-foreground">{t('table.posted')}</span>
+                            )}
+                          </td>
+                          <td className="px-4 py-2.5 text-right">
+                            <Amount value={tx.amount} kind={tone} signed={inc} />
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </Fragment>
+                ))}
               </tbody>
             </table>
           </div>
