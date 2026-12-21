@@ -9,6 +9,7 @@ import {
   type CategoryPatch,
 } from './queries';
 import { assertCanBeParent, assertSubtreeFitsUnder, categoryDepth, isInSubtreeOf, subtreeDepth } from './_depth';
+import { MAX_CATEGORY_DEPTH } from './types';
 import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
@@ -151,9 +152,9 @@ export const handlers = {
         if (inSubtree(move.parentId, move.id)) {
           throw new I18nError('error.category.underDescendant', {}, 'A category cannot be moved under its own descendant');
         }
-        // Same 3-level cap updateCategory enforces (see _depth.ts).
-        if (depthOf(move.parentId) + subtreeDepthOf(move.id) > 3) {
-          throw new I18nError('error.category.depthCap', {}, 'Categories nest at most three levels deep');
+        // Same depth cap updateCategory enforces (see _depth.ts).
+        if (depthOf(move.parentId) + subtreeDepthOf(move.id) > MAX_CATEGORY_DEPTH) {
+          throw new I18nError('error.category.depthCap', {}, 'Categories nest at most five levels deep');
         }
       }
       if (parent.has(move.id)) parent.set(move.id, move.parentId);
@@ -205,7 +206,7 @@ async function mergeOne(exec: Exec, source: string, target: string): Promise<voi
   const children = await exec('SELECT id FROM categories WHERE parent_id = ?', [source]);
   for (const child of children) {
     const childId = String(child.id);
-    const fits = (await categoryDepth(exec, target)) + (await subtreeDepth(exec, childId)) <= 3;
+    const fits = (await categoryDepth(exec, target)) + (await subtreeDepth(exec, childId)) <= MAX_CATEGORY_DEPTH;
     await exec("UPDATE categories SET parent_id = ?, updated_at = datetime('now') WHERE id = ?", [
       fits ? target : null,
       childId,

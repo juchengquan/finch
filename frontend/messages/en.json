@@ -1841,7 +1841,7 @@
       "duplicateId": "\"{id}\" is listed twice"
     },
     "category": {
-      "depthCap": "Categories nest at most three levels deep",
+      "depthCap": "Categories nest at most five levels deep",
       "selfParent": "A category cannot be its own parent",
       "underDescendant": "A category cannot be moved under its own descendant",
       "system": "\"{name}\" is one of the ledger's own bookkeeping categories and can't be deleted or changed",

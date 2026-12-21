@@ -118,18 +118,26 @@ test('mergeCategory re-parents children under the target when the subtree fits',
 
 test('mergeCategory promotes a child to top level when its subtree would pass the depth cap', async () => {
   const exec = await seededAndAudited();
-  // Give food-coffee a grandchild (its subtree is now 2 deep).
+  // Give food-coffee a 4-deep subtree: Espresso (3) -> L4 (4) -> L5 (5).
   await applyMutation(exec, 'createCategory', {
     ledgerId: 'personal', name: 'Espresso', parentId: 'food-coffee',
   });
-  // food into trans-fuel (depth 2): a leaf child fits (2 + 1 <= 3), the
-  // two-deep one does not (2 + 2 > 3) and is promoted to top level.
+  const espresso = (await exec("SELECT id FROM categories WHERE name = 'Espresso'"))[0].id;
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal', name: 'L4', parentId: String(espresso),
+  });
+  const l4 = (await exec("SELECT id FROM categories WHERE name = 'L4'"))[0].id;
+  await applyMutation(exec, 'createCategory', {
+    ledgerId: 'personal', name: 'L5', parentId: String(l4),
+  });
+  // food into trans-fuel (depth 2): a leaf child fits (2 + 1 <= 5), the
+  // four-deep one does not (2 + 4 > 5) and is promoted to top level.
   await applyMutation(exec, 'mergeCategory', { sourceId: 'food', targetId: 'trans-fuel' });
   const [leaf] = await exec('SELECT parent_id FROM categories WHERE id = ?', ['food-groceries']);
   expect(String(leaf.parent_id)).toBe('trans-fuel');
   const [deep] = await exec('SELECT parent_id FROM categories WHERE id = ?', ['food-coffee']);
   expect(deep.parent_id).toBeNull();
-  // Its grandchild rides along under it.
+  // Its descendants ride along under it.
   const [grand] = await exec("SELECT parent_id FROM categories WHERE name = 'Espresso'");
   expect(String(grand.parent_id)).toBe('food-coffee');
 });
