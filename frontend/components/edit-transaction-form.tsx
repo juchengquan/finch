@@ -10,10 +10,10 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chev, Check, Clock, Coins, Fork, Tag, Wallet } from '@/components/icons';
-import { CURRENCIES, convertAmount } from '@/lib/data';
+import { CURRENCIES } from '@/lib/data';
 import { minorUnits } from '@/lib/currency';
 import { roundToMinorUnits } from '@/lib/round';
-import { convertViaRates, latestRateMap } from '@/lib/fx';
+import { convertAtDate, rateToHubAt } from '@/lib/fx';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { useFinanceStore, type Tx } from '@/lib/store';
@@ -43,18 +43,6 @@ const FIELD_ICON: Record<string, typeof Wallet> = {
 
 type Option = { id: string; name: string };
 
-// Static last-resort table (USD per 1 unit), mirroring the server's
-// lib/db/queries/rates.ts fallback. Used only when the projected rates table
-// has no row for a currency at all.
-const FALLBACK_USD_PER_UNIT: Record<string, number> = {
-  USD: 1,
-  EUR: 1.087,
-  GBP: 1.266,
-  JPY: 0.0064,
-  SGD: 0.741,
-  CNY: 0.138,
-};
-
 /** USD-per-1-unit of `currency` as of `date`, matching the server's
  *  `rateToHub`: nearest non-derived row on-or-before, else nearest on-or-after,
  *  else the static fallback; null when the currency is unknown. */
@@ -63,17 +51,7 @@ export function hubRateAtDate(
   currency: string,
   date: string,
 ): number | null {
-  if (currency === 'USD') return 1;
-  const rows = rates.filter((r) => r.currency === currency && r.source !== 'derived');
-  if (rows.length === 0) return FALLBACK_USD_PER_UNIT[currency] ?? null;
-  const before = rows
-    .filter((r) => r.date <= date)
-    .sort((a, b) => b.date.localeCompare(a.date))[0];
-  if (before) return before.rate;
-  const after = rows
-    .filter((r) => r.date >= date)
-    .sort((a, b) => a.date.localeCompare(b.date))[0];
-  return after ? after.rate : null;
+  return rateToHubAt([...rates], currency, date);
 }
 
 /** Convert an amount between two currencies at a date, rounded to the target
@@ -86,11 +64,8 @@ export function convertAmountAtDate(
   date: string,
   rates: readonly ExchangeRate[],
 ): number | null {
-  if (from === to) return amount;
-  const rf = hubRateAtDate(rates, from, date);
-  const rt = hubRateAtDate(rates, to, date);
-  if (rf == null || rt == null || rt === 0) return null;
-  return roundToMinorUnits((amount * rf) / rt, to);
+  const converted = convertAtDate(amount, from, to, [...rates], date);
+  return converted == null ? null : roundToMinorUnits(converted, to);
 }
 
 /** The edit form's starting amount/currency: the transaction's own currency
@@ -118,19 +93,14 @@ export function convertOnAccountChange(
   toCurrency: string,
   date: string,
   rates: ExchangeRate[],
-): { amount: string; currency: string } {
+): { amount: string; currency: string } | null {
   if (fromCurrency === toCurrency) return { amount: amountText, currency: fromCurrency };
   const value = parseFloat(amountText);
   if (!Number.isFinite(value)) return { amount: amountText, currency: toCurrency };
-  const atDate = convertAmountAtDate(value, fromCurrency, toCurrency, date, rates);
-  let converted = atDate;
-  if (converted == null) {
-    // Same fallback chain as useMoney: latest projected rate, then the static
-    // table, so the user always sees a converted figure.
-    const latest = latestRateMap(rates);
-    const v = convertViaRates(value, fromCurrency, toCurrency, latest);
-    converted = roundToMinorUnits(v != null ? v : convertAmount(value, fromCurrency, toCurrency), toCurrency);
-  }
+  const converted = convertAmountAtDate(value, fromCurrency, toCurrency, date, rates);
+  // Never fabricate a rate: no conversion means the form switches currency
+  // and asks the user to enter the amount themselves.
+  if (converted == null) return null;
   return { amount: converted.toFixed(minorUnits(toCurrency)), currency: toCurrency };
 }
 
@@ -203,6 +173,7 @@ export function EditTransactionForm({
   const [currency, setCurrency] = useState(initialMoney.currency);
   const [status, setStatus] = useState<'pending' | 'confirmed'>(tx?.pending ? 'pending' : 'confirmed');
   const [note, setNote] = useState(tx?.note ?? '');
+  const [rateMissing, setRateMissing] = useState<{ from: string; to: string } | null>(null);
 
   if (!tx) {
     return (
@@ -221,6 +192,15 @@ export function EditTransactionForm({
     const nextCcy = storeAccts.find((a) => a.id === nextId)?.currency;
     if (!nextCcy || nextCcy === currency) return;
     const converted = convertOnAccountChange(amount, currency, nextCcy, date || tx.date, exchangeRates);
+    if (!converted) {
+      // No rate to convert: switch the currency and clear the box so the user
+      // must enter the amount in the new currency rather than guessing one.
+      setRateMissing({ from: currency, to: nextCcy });
+      setAmount('');
+      setCurrency(nextCcy);
+      return;
+    }
+    setRateMissing(null);
     setAmount(converted.amount);
     setCurrency(converted.currency);
   };
@@ -251,7 +231,9 @@ export function EditTransactionForm({
     const patch: Partial<Tx> = {
       merchant: merchant.trim() || tx.merchant,
       account,
-      category,
+      // An adjustment's system side is the ledger's adjustment equity leg; it
+      // has no spending category to edit or send.
+      ...(tx.kind !== 'adjustment' ? { category } : {}),
       date,
       time: time || undefined,
       amount: signed,
@@ -273,7 +255,10 @@ export function EditTransactionForm({
             <span className="text-muted-foreground text-[15px]">{currencySym}</span>
             <input
               value={amount}
-              onChange={(e) => setAmount(e.target.value.replace(/[^0-9.]/g, ''))}
+              onChange={(e) => {
+                setAmount(e.target.value.replace(/[^0-9.]/g, ''));
+                if (rateMissing) setRateMissing(null);
+              }}
               inputMode="decimal"
               aria-label={t('amountAria')} placeholder="0"
               autoFocus
@@ -281,6 +266,11 @@ export function EditTransactionForm({
             />
           </div>
         </Field>
+        {rateMissing && (
+          <div className="border-border text-warning border-b px-5 py-2 text-[11px]">
+            {t('rateMissing', { from: rateMissing.from, to: rateMissing.to })}
+          </div>
+        )}
         <Field icon="coins" label={t('currency')}>
           <span className="text-muted-foreground text-[15px]" title={t('currencyHint')}>
             {currency}
@@ -308,24 +298,26 @@ export function EditTransactionForm({
             <Chev size={12} className="text-muted-foreground shrink-0" />
           </button>
         </Field>
-        <Field icon="fork" label={t('category')}>
-          <Select
-            value={category ?? 'uncategorized'}
-            onValueChange={(v) => setCategory(v === 'uncategorized' ? null : v)}
-            items={{ uncategorized: '', ...Object.fromEntries(cats.map((c) => [c.id, c.name])) }}
-          >
-            <SelectTrigger size="sm" className="border-0 shadow-none">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {cats.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
-        </Field>
+        {tx.kind !== 'adjustment' && (
+          <Field icon="fork" label={t('category')}>
+            <Select
+              value={category ?? 'uncategorized'}
+              onValueChange={(v) => setCategory(v === 'uncategorized' ? null : v)}
+              items={{ uncategorized: '', ...Object.fromEntries(cats.map((c) => [c.id, c.name])) }}
+            >
+              <SelectTrigger size="sm" className="border-0 shadow-none">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {cats.map((c) => (
+                  <SelectItem key={c.id} value={c.id}>
+                    {c.name}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+        )}
         <Field icon="wallet" label={t('account')}>
           <Select
             value={account}

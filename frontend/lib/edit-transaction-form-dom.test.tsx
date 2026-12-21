@@ -184,3 +184,19 @@ test('a foreign-currency row opens in its own currency and saves that native fig
   expect(body.args.patch.amount).toBe(-3820);
   expect(body.args.patch.nativeAmount).toBe(-3820);
 });
+
+test('an adjustment form hides Category and omits it from the patch', async () => {
+  setupStore();
+  const txs = useFinanceStore.getState().transactions;
+  useFinanceStore.setState({
+    transactions: [{ ...txs[0]!, kind: 'adjustment', category: null, merchant: 'Balance adjustment' }],
+  } as never);
+  const el = await render(<EditTransactionForm txId="t-1" />);
+  expect(el.textContent).not.toContain(en.editTxnForm.category);
+  await click(buttonByText(el, en.editTxnForm.save));
+  await flush(60);
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.action).toBe('updateTransaction');
+  expect('category' in body.args.patch).toBe(false);
+});

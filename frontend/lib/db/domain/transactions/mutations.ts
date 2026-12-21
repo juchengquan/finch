@@ -31,6 +31,7 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
+import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -471,29 +472,19 @@ export const handlers = {
             [entryId],
           );
           const base = String(ledger?.base_currency ?? 'USD');
-          const tolerance = halfMinorUnit(splitCcy);
-          if (splitTotal > 0 && Math.abs(splitTotal - splitTarget) > tolerance * splits.length) {
+          if (splitTotal > 0 && splitSumOutOfTolerance(splitTarget, splitTotal, splitCcy, splits.length)) {
             throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
           }
-          // Scale each split into the ledger base proportionally.
-          const baseRatio = splitTarget > 0 ? totalBase / splitTarget : 1;
-          // Last leg absorbs rounding remainders.
-          let usedBase = 0;
+          // Scale each split into the ledger base proportionally by largest
+          // remainder, so the legs sum to -acctBase exactly (zero fx residue)
+          // and no single leg absorbs all the rounding dust.
+          const baseMags = allocateByLargestRemainder(splits.map((sp) => sp.amount), totalBase, base);
+          const baseSign = -Math.sign(Number(acctLeg.amount_base));
           for (let i = 0; i < splits.length; i++) {
             const sp = splits[i];
-            const isLast = i === splits.length - 1;
-            const spBase = isLast
-              // Absorb the remainder so category legs sum to -acctBase (zero fx
-              // residue). Must be -(acctBase + usedBase): the previous
-              // `acctBase + usedBase` flipped the last leg's sign and left a
-              // phantom fx residue (a 60/40 split of -100 → +60/-40 + 80 residue).
-              // Fixed 2026-06-14 (mirrored in the iOS port).
-              ? roundToMinorUnits(-(Number(acctLeg.amount_base) + usedBase), base)
-              : roundToMinorUnits(-Math.abs(sp.amount) * baseRatio * Math.sign(Number(acctLeg.amount_base)), base);
-            if (!isLast) usedBase += spBase;
             legs.push({
               categoryId: sp.categoryId,
-              amountBase: spBase,
+              amountBase: baseSign * baseMags[i],
               memo: sp.description,
             });
           }

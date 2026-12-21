@@ -24,6 +24,7 @@ import type {
 import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
+import { allocateByLargestRemainder } from '@/lib/split-allocation';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
  *  Each run of unicode letters/numbers becomes a case-folded prefix term
@@ -209,22 +210,26 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
       // splits in sort_order; negate amounts back to legacy parent-signed convention.
       // Category legs are stored in the ledger base; the store's `splits.amount`
       // is what the split editor works in — the transaction's own currency
-      // (orig_currency ?? account currency) — so convert back through the same
-      // ratio the account leg was booked at. `amountBase` stays the base figure.
-      const baseAmount = tx.amount;
-      const nativeAmount = tx.nativeAmount ?? baseAmount;
-      const toNative = baseAmount !== 0 ? nativeAmount / baseAmount : 1;
-      tx.splits = legs
-        .slice()
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((l) => ({
-          // Use the stable posting id for split fidelity (DOUBLE_ENTRY_PLAN §8.3).
-          id: l.id,
-          categoryId: l.categoryId,
-          amount: roundToMinorUnits(-l.amountBase * toNative, tx.currency ?? ''),
-          amountBase: -l.amountBase,
-          description: null,
-        }));
+      // (orig_currency ?? account currency). Allocate that currency's native
+      // total across the legs by largest remainder so the shares always sum to
+      // it exactly (independent rounding could lose a yen on non-divisible
+      // splits); `amountBase` stays the base figure.
+      const sortedLegs = legs.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      const nativeAmount = tx.nativeAmount ?? tx.amount;
+      const nativeMags = allocateByLargestRemainder(
+        sortedLegs.map((l) => l.amountBase),
+        Math.abs(nativeAmount),
+        tx.currency ?? '',
+      );
+      const nativeSign = nativeAmount < 0 ? -1 : 1;
+      tx.splits = sortedLegs.map((l, i) => ({
+        // Use the stable posting id for split fidelity (DOUBLE_ENTRY_PLAN §8.3).
+        id: l.id,
+        categoryId: l.categoryId,
+        amount: nativeSign * nativeMags[i],
+        amountBase: -l.amountBase,
+        description: null,
+      }));
     }
 
     // `kind`, not the leg count: since split tender, `acct >= 2` no longer
@@ -709,6 +714,16 @@ export async function updateTransaction(
   // rebuilt to match the new amount instead. Replacing it with a plain category
   // would fail the entry-shape check.
   if (cur.kind === 'adjustment') {
+    // The system side is always the ledger's adjustment equity category; a
+    // spending category cannot be chosen for an adjustment. Allow an omitted
+    // or null category (an older form sent null), reject a real one.
+    if (patch.category !== undefined && patch.category !== null) {
+      throw new I18nError(
+        'error.entry.adjustmentCategory',
+        {},
+        'An adjustment entry has no category to change',
+      );
+    }
     const oldEquity = oldLegs.find((l) => l.account_id == null
       && (fxCatId == null || String(l.category_id) !== fxCatId));
     const adjustmentCatId = oldEquity?.category_id != null

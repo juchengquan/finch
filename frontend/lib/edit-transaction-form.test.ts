@@ -71,3 +71,11 @@ test('convertOnAccountChange shows the converted figure in the new account curre
     currency: 'JPY',
   });
 });
+
+test('no rate means no fabricated conversion: the form must ask for an amount', () => {
+  // KRW has no rate in the table or the static fallback — never invent one.
+  expect(convertAmountAtDate(3820, 'JPY', 'KRW', '2026-05-13', rates)).toBeNull();
+  expect(convertOnAccountChange('3820', 'JPY', 'KRW', '2026-05-13', rates)).toBeNull();
+  // A currency in the shared static fallback still converts.
+  expect(convertAmountAtDate(100, 'USD', 'GBP', '2026-05-13', rates)).toBe(78.99);
+});

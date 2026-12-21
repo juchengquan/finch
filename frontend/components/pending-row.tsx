@@ -135,6 +135,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
           tx={tx}
           match={match}
           resolution={resolution}
+          override={override}
           newName={newName}
           onNewNameChange={setNewName}
           onPick={handlePick}
@@ -177,6 +178,8 @@ interface MerchantRowProps {
   tx: Tx;
   match: Match;
   resolution: MerchantResolution | null;
+  /** The user's explicit pick, when they made one (candidate chip, Other… picker). */
+  override: MerchantResolution | null;
   newName: string;
   onNewNameChange: (s: string) => void;
   onPick: (seed: string) => void;
@@ -184,21 +187,23 @@ interface MerchantRowProps {
   onClearOverride: () => void;
 }
 
-function MerchantRow({ tx, match, resolution, newName, onNewNameChange, onPick, onSelectCandidate, onClearOverride }: MerchantRowProps) {
+function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange, onPick, onSelectCandidate, onClearOverride }: MerchantRowProps) {
   const t = useTranslations('pendingRow');
-  // If the user explicitly picked something (or the match is a single
-  // verified/unverified candidate), show that resolution. An ambiguous match
-  // always shows its candidate chips so the user can click the one they mean.
-  if (resolution && (match.kind !== 'ambiguous' || resolution.kind === 'new')) {
+  // An explicit pick (a chip, or an existing/new merchant chosen through
+  // Other…) is always shown — including on an ambiguous row where the pick is
+  // not one of the candidate chips. Otherwise a single verified/unverified
+  // match shows its chip, and an ambiguous match shows its candidate chips.
+  const shown = override ?? (match.kind !== 'ambiguous' ? resolution : null);
+  if (shown) {
     return (
       <div className="mt-3 flex items-center gap-1.5">
         <span className="text-muted-foreground text-[11px]">{t('merchantLabel')}</span>
         <button
           type="button"
-          onClick={() => onPick(resolution.kind === 'new' ? resolution.name : tx.merchant)}
+          onClick={() => onPick(shown.kind === 'new' ? shown.name : tx.merchant)}
           className="border-success/30 bg-success/10 text-success inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
         >
-          {resolution.name}
+          {shown.name}
           <Chev size={10} className="-rotate-180" />
         </button>
         <button

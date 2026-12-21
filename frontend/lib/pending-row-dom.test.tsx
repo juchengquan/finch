@@ -189,8 +189,8 @@ test('clicking an ambiguous candidate confirms with that candidate, not the top 
   const second = chips.find((b) => b.textContent?.includes('Starbucks MB'))!;
   expect(second).toBeTruthy();
   await click(second);
-  // The clicked chip is now the selected one.
-  expect(second.getAttribute('aria-pressed')).toBe('true');
+  // The clicked candidate is now the row's shown resolution.
+  expect(el.textContent).toContain('Starbucks MB');
   await click(buttonByText(el, en.pendingRow.confirm.default));
   await flush();
   expect(calls).toHaveLength(1);
@@ -218,4 +218,34 @@ test('a no-match row confirms with the name the user typed', async () => {
   expect(body.action).toBe('confirmPendingWithMerchant');
   expect(body.args.counterpartyId).toBeNull();
   expect(body.args.newCounterpartyName).toBe('My Corner Shop');
+});
+
+test('picking a non-candidate merchant through Other shows it and confirms with it', async () => {
+  setupStore(
+    [
+      { id: 'cp-1', name: 'Starbucks Suntec', verified: true },
+      { id: 'cp-2', name: 'Starbucks MB', verified: true },
+      { id: 'cp-3', name: 'Starbucks ION', verified: true },
+      { id: 'cp-4', name: 'Starbucks Jewel', verified: true },
+    ],
+    'STARBUCKS',
+  );
+  const el = await render(<PendingRow tx={tx()} />);
+  // The top 3 are candidate chips; the 4th is reached through Other….
+  expect(el.textContent).not.toContain('Starbucks Jewel');
+  await click(buttonByText(el, en.pendingRow.other));
+  await flush(60);
+  const options = [...document.body.querySelectorAll('button')] as HTMLButtonElement[];
+  const other = options.find((b) => b.textContent?.includes('Starbucks Jewel'));
+  expect(other).toBeTruthy();
+  await click(other!);
+  await flush(60);
+  // The chosen merchant is visible as the row's resolution chip.
+  expect(el.textContent).toContain('Starbucks Jewel');
+  await click(buttonByText(el, en.pendingRow.confirm.default));
+  await flush();
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.action).toBe('confirmPendingWithMerchant');
+  expect(body.args.counterpartyId).toBe('cp-4');
 });

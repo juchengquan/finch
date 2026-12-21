@@ -48,6 +48,7 @@ import { txnDetailActions } from '@/lib/txn-detail-actions';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { r2, roundToMinorUnits } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
+import { splitSumOutOfTolerance } from '@/lib/split-allocation';
 import { localToday } from '@/lib/local-today';
 
 interface SplitRow {
@@ -81,6 +82,21 @@ function rowsFromTx(tx: Tx, fallbackCategoryId: string): SplitRow[] {
     { key: nextKey(), categoryId: tx.category ?? fallbackCategoryId, amount: half.toFixed(digits), description: '' },
     { key: nextKey(), categoryId: fallbackCategoryId, amount: roundToMinorUnits(targetAbs - half, currency).toFixed(digits), description: '' },
   ];
+}
+
+/** The split editor's Save gate, pure so tests can pin its tolerance to the
+ *  server's: half a minor unit per row (#758), not a single flat half-unit. */
+export function splitEditorState(
+  rows: { amount: string; categoryId: string }[],
+  targetAbs: number,
+  currency: string,
+): { diff: number; invalidRow: boolean; tooFew: boolean; sumOff: boolean; canSave: boolean } {
+  const parsedSum = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+  const diff = roundToMinorUnits(targetAbs - parsedSum, currency);
+  const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0) || !r.categoryId);
+  const tooFew = rows.length < 2;
+  const sumOff = splitSumOutOfTolerance(targetAbs, parsedSum, currency, rows.length);
+  return { diff, invalidRow, tooFew, sumOff, canSave: !tooFew && !invalidRow && !sumOff };
 }
 
 /**
@@ -122,12 +138,7 @@ function SplitEditorBody({
     });
   };
 
-  const parsedSum = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
-  const diff = roundToMinorUnits(targetAbs - parsedSum, currency);
-  const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0) || !r.categoryId);
-  const tooFew = rows.length < 2;
-  const sumOff = Math.abs(diff) > halfMinorUnit(currency);
-  const canSave = !tooFew && !invalidRow && !sumOff;
+  const { diff, sumOff, canSave } = splitEditorState(rows, targetAbs, currency);
 
   const save = () => {
     const inputs: TxSplitInput[] = rows.map((r) => ({

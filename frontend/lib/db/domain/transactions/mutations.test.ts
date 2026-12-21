@@ -1522,6 +1522,118 @@ test('splitting a foreign-currency account transaction works in the account curr
   expect(tx.splits?.map((s) => s.amountBase)).toEqual([-39, -26]);
 });
 
+test('a non-divisible 2-way foreign split round-trips with exact literal figures', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('jpyw','personal','JPY Wallet','cash','JPY',0,1,datetime('now'),datetime('now'))",
+  );
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'jpyw', amount: -1000, currency: 'JPY',
+    merchant: 'Konbini', categoryId: 'food', date: '2026-05-13', skipRules: true,
+  });
+  const [{ id }] = await exec(
+    "SELECT p.id FROM postings p JOIN entries e ON e.id = p.entry_id WHERE p.account_id = 'jpyw' AND e.kind != 'opening' ORDER BY p.rowid DESC LIMIT 1",
+  );
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(id),
+    splits: [
+      { categoryId: 'food', amount: -333, description: null },
+      { categoryId: 'shop', amount: -667, description: null },
+    ],
+  });
+  const legs = await exec(
+    `SELECT p.category_id AS c, p.amount_base AS b FROM postings p
+      WHERE p.entry_id = (SELECT entry_id FROM postings WHERE id = ?)
+        AND p.account_id IS NULL AND p.category_id IS NOT NULL
+      ORDER BY p.sort_order`,
+    [String(id)],
+  );
+  // ¥1000 at 0.0065 = $6.50 → $2.16 / $4.34.
+  expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 2.16], ['shop', 4.34]]);
+
+  const { projectState } = await import('@/lib/db/state');
+  const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
+  expect(tx.splits?.map((s) => s.amount)).toEqual([-332, -668]);
+  expect(tx.splits?.map((s) => s.amountBase)).toEqual([-2.16, -4.34]);
+  expect(tx.splits?.reduce((s, sp) => s + sp.amount, 0)).toBe(-1000);
+});
+
+test('a non-divisible 3-way foreign split round-trips with exact literal figures', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('jpyw','personal','JPY Wallet','cash','JPY',0,1,datetime('now'),datetime('now'))",
+  );
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'jpyw', amount: -1000, currency: 'JPY',
+    merchant: 'Konbini', categoryId: 'food', date: '2026-05-13', skipRules: true,
+  });
+  const [{ id }] = await exec(
+    "SELECT p.id FROM postings p JOIN entries e ON e.id = p.entry_id WHERE p.account_id = 'jpyw' AND e.kind != 'opening' ORDER BY p.rowid DESC LIMIT 1",
+  );
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(id),
+    splits: [
+      { categoryId: 'food', amount: -333, description: null },
+      { categoryId: 'shop', amount: -333, description: null },
+      { categoryId: 'trans', amount: -334, description: null },
+    ],
+  });
+  const legs = await exec(
+    `SELECT p.category_id AS c, p.amount_base AS b FROM postings p
+      WHERE p.entry_id = (SELECT entry_id FROM postings WHERE id = ?)
+        AND p.account_id IS NULL AND p.category_id IS NOT NULL
+      ORDER BY p.sort_order`,
+    [String(id)],
+  );
+  // $6.50 across ¥333/333/334 by largest remainder → $2.17 / $2.16 / $2.17.
+  expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 2.17], ['shop', 2.16], ['trans', 2.17]]);
+
+  const { projectState } = await import('@/lib/db/state');
+  const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
+  expect(tx.splits?.map((s) => s.amount)).toEqual([-334, -332, -334]);
+  expect(tx.splits?.map((s) => s.amountBase)).toEqual([-2.17, -2.16, -2.17]);
+  expect(tx.splits?.reduce((s, sp) => s + sp.amount, 0)).toBe(-1000);
+});
+
+test('a 3-way foreign split that would lose a yen under independent rounding still sums exactly', async () => {
+  const exec = await seededAndAudited();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,is_active,created_at,updated_at) VALUES ('jpyw','personal','JPY Wallet','cash','JPY',0,1,datetime('now'),datetime('now'))",
+  );
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'jpyw', amount: -1000, currency: 'JPY',
+    merchant: 'Konbini', categoryId: 'food', date: '2026-05-13', skipRules: true,
+  });
+  const [{ id }] = await exec(
+    "SELECT p.id FROM postings p JOIN entries e ON e.id = p.entry_id WHERE p.account_id = 'jpyw' AND e.kind != 'opening' ORDER BY p.rowid DESC LIMIT 1",
+  );
+  await applyMutation(exec, 'setTransactionSplits', {
+    id: String(id),
+    splits: [
+      { categoryId: 'food', amount: -3, description: null },
+      { categoryId: 'shop', amount: -498, description: null },
+      { categoryId: 'trans', amount: -499, description: null },
+    ],
+  });
+  const legs = await exec(
+    `SELECT p.category_id AS c, p.amount_base AS b FROM postings p
+      WHERE p.entry_id = (SELECT entry_id FROM postings WHERE id = ?)
+        AND p.account_id IS NULL AND p.category_id IS NOT NULL
+      ORDER BY p.sort_order`,
+    [String(id)],
+  );
+  // $6.50 across ¥3/¥498/¥499 by largest remainder → $0.02 / $3.24 / $3.24.
+  expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 0.02], ['shop', 3.24], ['trans', 3.24]]);
+
+  const { projectState } = await import('@/lib/db/state');
+  const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
+  // Independent rounding projects -3/-498/-498 (short ¥1); largest remainder
+  // gives the leftover yen to the tied largest fraction (the second leg).
+  expect(tx.splits?.map((s) => s.amount)).toEqual([-3, -499, -498]);
+  expect(tx.splits?.map((s) => s.amountBase)).toEqual([-0.02, -3.24, -3.24]);
+  expect(tx.splits?.reduce((s, sp) => s + sp.amount, 0)).toBe(-1000);
+});
+
 test('splitting a row entered in a foreign currency keeps orig and works in that currency', async () => {
   const exec = await seededAndAudited();
   await applyMutation(exec, 'setTransactionSplits', {
@@ -1572,6 +1684,14 @@ test('editing an adjustment row rebuilds its equity side to match the new amount
   expect(String(cat.kind)).toBe('equity');
   expect(String(cat.system)).toBe('adjustment');
   expect(await balanceOf(exec, 'chk')).toBeCloseTo(before + 100, 2);
+
+  // A chosen category is explicitly refused rather than silently ignored.
+  await expect(
+    applyMutation(exec, 'updateTransaction', {
+      id,
+      patch: { amount: 100, currency: 'USD', category: 'food' },
+    }),
+  ).rejects.toMatchObject({ code: 'error.entry.adjustmentCategory' });
 
   await expect(
     applyMutation(exec, 'setTransactionSplits', {
