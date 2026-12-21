@@ -172,7 +172,8 @@
       "set_merchant": "Rename merchant",
       "set_note": "Set note",
       "set_kind": "Set kind",
-      "mark_reviewed": "Mark reviewed"
+      "mark_reviewed": "Mark reviewed",
+      "split": "Split"
     },
     "weekdays": {
       "sun": "Sun",
@@ -199,12 +200,18 @@
       "rerunOnEditTitle": "Re-fire when an existing transaction is edited (default off — safer)",
       "when": "When",
       "then": "Then",
-      "allOfThese": "ALL of these",
-      "anyOfThese": "ANY of these",
       "addCondition": "+ Add condition",
+      "addGroup": "+ Add group",
       "addAction": "+ Add action",
+      "addSplit": "+ Add split",
       "removeConditionAria": "Remove condition",
-      "removeActionAria": "Remove action"
+      "removeGroupAria": "Remove group",
+      "removeActionAria": "Remove action",
+      "removeSplitAria": "Remove split",
+      "wrapInGroupAria": "Wrap in group",
+      "wrapAll": "Wrap in ALL group",
+      "wrapAny": "Wrap in ANY group",
+      "wrapNot": "Wrap in NOT"
     },
     "placeholders": {
       "text": "text",
@@ -212,6 +219,7 @@
       "noteText": "text in note",
       "canonicalName": "canonical name",
       "noteContent": "note text",
+      "splitDescription": "description (optional)",
       "pickA": "pick a {label}"
     },
     "refLabel": {
@@ -227,9 +235,26 @@
       "noMatchesYet": "No matches yet — refine the conditions.",
       "summary": "Summary"
     },
+    "groups": {
+      "all": "ALL",
+      "any": "ANY",
+      "not": "NOT",
+      "hint": {
+        "all": "every condition below must match",
+        "any": "at least one condition below must match",
+        "not": "must not match the condition below"
+      }
+    },
+    "split": {
+      "shareAria": "Split share, percent",
+      "total": "Total {percent}%",
+      "mustTotal": "Shares must total 100%."
+    },
     "actionHints": {
-      "markReviewed": "No parameters — the row is marked reviewed.",
-      "split": "Splits are not yet editable in the builder; hand-craft via the API."
+      "markReviewed": "No parameters — the row is marked reviewed."
+    },
+    "warnings": {
+      "emptyGroup": "An empty ALL matches everything; an empty ANY matches nothing."
     },
     "footer": {
       "saveChanges": "Save changes",
@@ -237,7 +262,12 @@
     },
     "errors": {
       "noConditions": "Add at least one condition",
-      "noActions": "Add at least one action"
+      "noActions": "Add at least one action",
+      "splitNeedsTwo": "A split needs at least two rows",
+      "splitNotBalanced": "Split shares must total 100%",
+      "emptyGroup": "An empty group matches everything or nothing — remove it or give it a condition",
+      "splitZeroRow": "A split row cannot be 0%",
+      "splitNeedsCategory": "Pick a category for every split row"
     },
     "toasts": {
       "updated": "Rule {name} updated",
