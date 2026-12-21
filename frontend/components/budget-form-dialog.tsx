@@ -343,7 +343,11 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
             </Field>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="b-group">{t('group')}</Label>
-              <Select value={groupId} onValueChange={setGroupId}>
+              <Select
+                value={groupId}
+                onValueChange={setGroupId}
+                items={{ none: t('noGroup'), ...Object.fromEntries(ledgerGroups.map((g) => [g.id, g.name])) }}
+              >
                 <SelectTrigger id="b-group" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   <SelectItem value="none">{t('noGroup')}</SelectItem>
@@ -359,7 +363,11 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
             <div className="grid grid-cols-2 gap-3">
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="b-freq">{t('cycle')}</Label>
-                <Select value={frequency} onValueChange={setFrequency}>
+                <Select
+                  value={frequency}
+                  onValueChange={setFrequency}
+                  items={Object.fromEntries(FREQUENCIES.map((f) => [f, t(`frequencies.${f}`)]))}
+                >
                   <SelectTrigger id="b-freq" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{t(`frequencies.${f}`)}</SelectItem>)}

@@ -121,6 +121,8 @@ export function AddExpenseForm({
   type Mock = { id: string; name: string; ledger?: string };
   const categoryOptions = cats.length ? cats : mockOptions(MOCK.categories as Mock[], activeId);
   const accountOptions = accts.length ? accts : mockOptions(MOCK.accounts as Mock[], activeId);
+  const categoryItems = Object.fromEntries(categoryOptions.map((c) => [c.id, c.name]));
+  const accountItems = Object.fromEntries(accountOptions.map((a) => [a.id, a.name]));
 
   // Keep the current selection valid as options load / the ledger switches.
   if (categoryOptions.length && !categoryOptions.some((o) => o.id === category)) setCategory(categoryOptions[0].id);
@@ -316,7 +318,7 @@ export function AddExpenseForm({
         {type === 'transfer' ? (
           <>
             <Field icon="wallet" label={t('fields.from')}>
-              <Select value={fromAccount} onValueChange={setFromAccount}>
+              <Select value={fromAccount} onValueChange={setFromAccount} items={accountItems}>
                 <SelectTrigger size="sm" className="border-0 shadow-none">
                   <SelectValue />
                 </SelectTrigger>
@@ -330,7 +332,7 @@ export function AddExpenseForm({
               </Select>
             </Field>
             <Field icon="arrow-r" label={t('fields.to')}>
-              <Select value={toAccount} onValueChange={setToAccount}>
+              <Select value={toAccount} onValueChange={setToAccount} items={accountItems}>
                 <SelectTrigger size="sm" className="border-0 shadow-none">
                   <SelectValue />
                 </SelectTrigger>
@@ -396,7 +398,7 @@ export function AddExpenseForm({
               </button>
             </Field>
             <Field icon="fork" label={t('fields.category')}>
-              <Select value={category} onValueChange={setCategory}>
+              <Select value={category} onValueChange={setCategory} items={categoryItems}>
                 <SelectTrigger size="sm" className="border-0 shadow-none">
                   <SelectValue />
                 </SelectTrigger>
@@ -424,7 +426,7 @@ export function AddExpenseForm({
               </div>
             )}
             <Field icon="wallet" label={t('fields.account')}>
-              <Select value={account} onValueChange={setAccount}>
+              <Select value={account} onValueChange={setAccount} items={accountItems}>
                 <SelectTrigger size="sm" className="border-0 shadow-none">
                   <SelectValue />
                 </SelectTrigger>

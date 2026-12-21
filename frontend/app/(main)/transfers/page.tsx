@@ -92,6 +92,9 @@ export default function TransfersPage() {
   const toCurrency = toAccount?.currency ?? '';
   const newIsCrossCurrency = !!fromCurrency && !!toCurrency && fromCurrency !== toCurrency;
   const newIsCrossLedger = !!fromAccount && !!toAccount && fromAccount.ledgerId !== toAccount.ledgerId;
+  const accountItems = Object.fromEntries(
+    accounts.map((a) => [a.id, a.ledgerId !== activeId ? `${a.name} · ${a.ledgerName}` : a.name]),
+  );
 
   const submitEdit = () => {
     if (!editing) return;
@@ -167,12 +170,12 @@ export default function TransfersPage() {
         <div className="flex flex-col gap-3">
           <Field className="flex flex-col gap-1.5">
             <Label>{t('newDialog.from')}</Label>
-            <Select value={from} onValueChange={setFrom}>
+            <Select value={from} onValueChange={setFrom} items={accountItems}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {accounts.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
-                    {a.name}{a.ledgerId !== activeId ? ` · ${a.ledgerName}` : ''}
+                    {accountItems[a.id]}
                   </SelectItem>
                 ))}
               </SelectContent>
@@ -180,12 +183,12 @@ export default function TransfersPage() {
           </Field>
           <Field className="flex flex-col gap-1.5">
             <Label>{t('newDialog.to')}</Label>
-            <Select value={to} onValueChange={setTo}>
+            <Select value={to} onValueChange={setTo} items={accountItems}>
               <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
               <SelectContent>
                 {accounts.map((a) => (
                   <SelectItem key={a.id} value={a.id}>
-                    {a.name}{a.ledgerId !== activeId ? ` · ${a.ledgerName}` : ''}
+                    {accountItems[a.id]}
                   </SelectItem>
                 ))}
               </SelectContent>

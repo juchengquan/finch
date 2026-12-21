@@ -44,6 +44,7 @@ export function MobileTabsEditor() {
   };
 
   const used = new Set(tabIds);
+  const catalogItems = Object.fromEntries(catalog.map((opt) => [opt.id, opt.label]));
 
   return (
     <div>
@@ -58,7 +59,7 @@ export function MobileTabsEditor() {
             <div className="bg-secondary text-secondary-foreground flex size-[30px] shrink-0 items-center justify-center rounded-full">
               <SectionIcon size={14} />
             </div>
-            <Select value={id} onValueChange={(v) => replace(i, v)}>
+            <Select value={id} onValueChange={(v) => replace(i, v)} items={catalogItems}>
               <SelectTrigger size="sm" className="flex-1">
                 <SelectValue />
               </SelectTrigger>

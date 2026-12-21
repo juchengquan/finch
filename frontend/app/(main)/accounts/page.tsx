@@ -398,7 +398,7 @@ export default function AccountsPage() {
           <div className="grid grid-cols-2 gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-type">{t('createDialog.type')}</Label>
-              <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
+              <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })} items={ACCOUNT_TYPE_OPTIONS}>
                 <SelectTrigger id="new-type" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
@@ -407,7 +407,11 @@ export default function AccountsPage() {
             </Field>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-group">{t('createDialog.group')}</Label>
-              <Select value={draft.group} onValueChange={(v) => setDraft({ ...draft, group: v })}>
+              <Select
+                value={draft.group}
+                onValueChange={(v) => setDraft({ ...draft, group: v })}
+                items={Object.fromEntries(groupShells.map((g) => [g.id, g.name]))}
+              >
                 <SelectTrigger id="new-group" className="w-full"><SelectValue /></SelectTrigger>
                 <SelectContent>
                   {groupShells.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}

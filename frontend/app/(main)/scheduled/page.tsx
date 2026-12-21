@@ -288,6 +288,18 @@ export default function ScheduledPage() {
   };
   // A range centered on the current view year so the selected value is always present.
   const YEARS = Array.from({ length: 13 }, (_, i) => view.y - 6 + i);
+  const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId);
+  const ledgerAccountItems = Object.fromEntries(ledgerAccounts.map((a) => [a.id, a.name]));
+  const scheduleCategoryOptions = (() => {
+    // Labels render as Parent › Child › Leaf so depth-3 picks are
+    // unambiguous (CATEGORIES_LEVEL3_PLAN §5.1).
+    const filtered = categories.filter((c) => c.type === 'expense' || c.type === 'income');
+    const byId = new Map(filtered.map((c) => [c.id, c]));
+    return filtered
+      .map((c) => ({ id: c.id, label: categoryPath(c, byId) }))
+      .sort((a, b) => a.label.localeCompare(b.label));
+  })();
+  const scheduleCategoryItems = Object.fromEntries(scheduleCategoryOptions.map((o) => [o.id, o.label]));
 
   const monthItems = daysForMonth(scheduled, view.y, view.m);
   const onSelectedDay = selectedDay != null ? monthItems.filter((i) => i.day === selectedDay) : [];
@@ -361,7 +373,11 @@ export default function ScheduledPage() {
         <div className="bg-card border-border rounded-xl border p-4 md:p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="-ml-1.5 flex items-center gap-0.5">
-              <Select value={String(view.m)} onValueChange={(v) => goTo(view.y, Number(v))}>
+              <Select
+                value={String(view.m)}
+                onValueChange={(v) => goTo(view.y, Number(v))}
+                items={Object.fromEntries(MONTH_NAMES.map((m, i) => [String(i), m]))}
+              >
                 <SelectTrigger
                   size="sm"
                   aria-label={t('month')}
@@ -375,7 +391,11 @@ export default function ScheduledPage() {
                   ))}
                 </SelectContent>
               </Select>
-              <Select value={String(view.y)} onValueChange={(v) => goTo(Number(v), view.m)}>
+              <Select
+                value={String(view.y)}
+                onValueChange={(v) => goTo(Number(v), view.m)}
+                items={Object.fromEntries(YEARS.map((y) => [String(y), String(y)]))}
+              >
                 <SelectTrigger
                   size="sm"
                   aria-label={t('year')}
@@ -627,19 +647,27 @@ export default function ScheduledPage() {
               <>
                 <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.toAccount')}</Label>
-                  <Select value={draft.accountId} onValueChange={(v) => setDraft({ ...draft, accountId: v })}>
+                  <Select
+                    value={draft.accountId}
+                    onValueChange={(v) => setDraft({ ...draft, accountId: v })}
+                    items={ledgerAccountItems}
+                  >
                     <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                     <SelectContent>
-                      {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                      {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </Field>
                 <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.fromAccount')}</Label>
-                  <Select value={draft.fromAccountId} onValueChange={(v) => setDraft({ ...draft, fromAccountId: v })}>
+                  <Select
+                    value={draft.fromAccountId}
+                    onValueChange={(v) => setDraft({ ...draft, fromAccountId: v })}
+                    items={ledgerAccountItems}
+                  >
                     <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                     <SelectContent>
-                      {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                      {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
                   </Select>
                 </Field>
@@ -647,29 +675,30 @@ export default function ScheduledPage() {
             ) : (
               <Field className="flex flex-col gap-1.5">
                 <Label>{t('form.account')}</Label>
-                <Select value={draft.accountId} onValueChange={(v) => setDraft({ ...draft, accountId: v })}>
+                <Select
+                  value={draft.accountId}
+                  onValueChange={(v) => setDraft({ ...draft, accountId: v })}
+                  items={ledgerAccountItems}
+                >
                   <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                   <SelectContent>
-                    {accounts.filter(a => a.ledgerId === activeId).map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
+                    {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </Field>
             )}
             <Field className="flex flex-col gap-1.5">
               <Label>{t('form.category')}</Label>
-              <Select value={draft.category} onValueChange={(v) => setDraft({ ...draft, category: v })}>
+              <Select
+                value={draft.category}
+                onValueChange={(v) => setDraft({ ...draft, category: v })}
+                items={scheduleCategoryItems}
+              >
                 <SelectTrigger className="w-full"><SelectValue placeholder={t('form.categoryNone')} /></SelectTrigger>
                 <SelectContent>
-                  {(() => {
-                    // Labels render as Parent › Child › Leaf so depth-3
-                    // picks are unambiguous (CATEGORIES_LEVEL3_PLAN §5.1).
-                    const filtered = categories.filter(c => c.type === 'expense' || c.type === 'income');
-                    const byId = new Map(filtered.map((c) => [c.id, c]));
-                    return filtered
-                      .map((c) => ({ id: c.id, label: categoryPath(c, byId) }))
-                      .sort((a, b) => a.label.localeCompare(b.label))
-                      .map((o) => <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>);
-                  })()}
+                  {scheduleCategoryOptions.map((o) => (
+                    <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>
+                  ))}
                 </SelectContent>
               </Select>
             </Field>
@@ -698,12 +727,12 @@ export default function ScheduledPage() {
                   </div>
                 ))}
                 <div className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
-                  <Select value={newSplitAccount} onValueChange={setNewSplitAccount}>
+                  <Select value={newSplitAccount} onValueChange={setNewSplitAccount} items={ledgerAccountItems}>
                     <SelectTrigger className="h-8 w-full" aria-label={t('form.splitAccount')}>
                       <SelectValue placeholder={t('form.selectAccount')} />
                     </SelectTrigger>
                     <SelectContent>
-                      {accounts.filter((a) => a.ledgerId === activeId).map((a) => (
+                      {ledgerAccounts.map((a) => (
                         <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>
                       ))}
                     </SelectContent>
@@ -746,7 +775,11 @@ export default function ScheduledPage() {
                 <div className="grid grid-cols-2 gap-3">
                   <Field className="flex flex-col gap-1.5">
                     <Label>{t('form.frequency')}</Label>
-                    <Select value={draft.frequency} onValueChange={(v) => setDraft({ ...draft, frequency: v })}>
+                    <Select
+                      value={draft.frequency}
+                      onValueChange={(v) => setDraft({ ...draft, frequency: v })}
+                      items={Object.fromEntries(FREQUENCIES.map((f) => [f, t(`form.frequencies.${f}`)]))}
+                    >
                       <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                       <SelectContent>
                         {FREQUENCIES.map((f) => <SelectItem key={f} value={f}>{t(`form.frequencies.${f}`)}</SelectItem>)}
@@ -756,7 +789,11 @@ export default function ScheduledPage() {
                   {(draft.frequency === 'weekly' || draft.frequency === 'biweekly') ? (
                     <Field className="flex flex-col gap-1.5">
                       <Label>{t('form.dayOfWeek')}</Label>
-                      <Select value={draft.weekDay} onValueChange={(v) => setDraft({ ...draft, weekDay: v })}>
+                      <Select
+                        value={draft.weekDay}
+                        onValueChange={(v) => setDraft({ ...draft, weekDay: v })}
+                        items={Object.fromEntries(WEEKDAY_LABELS.map((l, i) => [String(i), l]))}
+                      >
                         <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectPlaceholder')} /></SelectTrigger>
                         <SelectContent>
                           {WEEKDAY_LABELS.map((l, i) => <SelectItem key={i} value={String(i)}>{l}</SelectItem>)}

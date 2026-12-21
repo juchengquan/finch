@@ -751,7 +751,7 @@ export default function AccountDetailPage() {
             <div className="grid grid-cols-2 gap-3">
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="acct-type">{t('editDialog.type')}</Label>
-                <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })}>
+                <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })} items={ACCOUNT_TYPE_OPTIONS}>
                   <SelectTrigger id="acct-type" className="w-full"><SelectValue /></SelectTrigger>
                   <SelectContent>
                     {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}

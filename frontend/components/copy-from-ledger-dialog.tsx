@@ -126,6 +126,7 @@ export function CopyFromLedgerDialog({
                   setFrom(v);
                   setSelected(new Set());
                 }}
+                items={Object.fromEntries(sources.map((l) => [l.id, l.name]))}
               >
                 <SelectTrigger className="w-full">
                   <SelectValue />

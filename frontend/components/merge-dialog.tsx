@@ -138,7 +138,11 @@ export function MergeDialog({
                 {noTargetsHint}
               </div>
             ) : (
-              <Select value={effectiveTarget} onValueChange={setTargetId}>
+              <Select
+                value={effectiveTarget}
+                onValueChange={setTargetId}
+                items={Object.fromEntries(options.map((o) => [o.id, o.label]))}
+              >
                 <SelectTrigger className="w-full">
                   <SelectValue placeholder={targetLabel} />
                 </SelectTrigger>
