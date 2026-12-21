@@ -13,7 +13,7 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, syncMutation, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
-import { r2 } from '@/lib/round';
+import { allocateByLargestRemainder } from '@/lib/split-allocation';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx, TxSplit, TxSplitInput } from './state';
 
@@ -307,14 +307,17 @@ export const transactionActions = (set: SetState, get: GetState) => ({
           void _drop;
           return rest;
         }
-        const ratio = t.amount !== 0 && t.nativeAmount != null && t.nativeAmount !== 0
-          ? t.amount / t.nativeAmount
-          : 1;
+        // Splits are in the transaction's own currency; the optimistic base
+        // figures are allocated by largest remainder to the row's base total
+        // (the server projection replaces them).
+        const base = get().ledgers.find((l) => l.id === t.ledgerId)?.base ?? 'USD';
+        const baseMags = allocateByLargestRemainder(splits.map((sp) => sp.amount), Math.abs(t.amount), base);
+        const baseSign = t.amount < 0 ? -1 : 1;
         const optimistic: TxSplit[] = splits.map((sp, i) => ({
           id: `${transactionId}-s-${i}`,
           categoryId: sp.categoryId,
           amount: sp.amount,
-          amountBase: r2(sp.amount * ratio),
+          amountBase: baseSign * baseMags[i],
           description: sp.description ?? null,
         }));
         return { ...t, splits: optimistic };

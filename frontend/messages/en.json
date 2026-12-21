@@ -1286,6 +1286,7 @@
     "amountAria": "Amount",
     "currency": "Currency",
     "currencyHint": "Follows the selected account",
+    "rateMissing": "No exchange rate for {from} → {to}. Enter the amount in {to}.",
     "merchant": "Merchant",
     "merchantAria": "Select merchant",
     "merchantPlaceholder": "Pick a merchant",
@@ -1937,6 +1938,12 @@
     "interledger": {
       "sameLedger": "Both accounts are in the same ledger — use an ordinary transfer",
       "editAsPair": "This is one half of a transfer between ledgers. Edit it from the Transfers page."
+    },
+    "entry": {
+      "adjustmentCategory": "An adjustment entry has no category to change"
+    },
+    "split": {
+      "adjustment": "An adjustment entry cannot be split"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",

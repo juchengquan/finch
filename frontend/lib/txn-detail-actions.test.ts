@@ -79,4 +79,12 @@ describe('every other row offers what it did', () => {
       split: true, refund: false, toRefund: false, edit: true, delete: true,
     });
   });
+
+  test('an adjustment: Edit and Delete only — Split is not offered', async () => {
+    const rows = await rowsByEntry();
+    const adjustment = { ...rows.get(IOS_ROWS.plain)!, kind: 'adjustment' as const };
+    expect(txnDetailActions(adjustment)).toEqual({
+      split: false, refund: false, toRefund: false, edit: true, delete: true,
+    });
+  });
 });

@@ -21,9 +21,10 @@ import type {
   NewTxRow,
   TransactionPatch,
 } from '@/lib/db/domain/transactions/types';
-import { roundTo, roundToMinorUnits } from '@/lib/round';
+import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
+import { allocateByLargestRemainder } from '@/lib/split-allocation';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
  *  Each run of unicode letters/numbers becomes a case-folded prefix term
@@ -206,18 +207,29 @@ export async function enrichLegTxs(exec: Exec, rows: Tx[], entryIds: string[]): 
       const dominant = legs.reduce((best, l) =>
         Math.abs(l.amountBase) > Math.abs(best.amountBase) ? l : best, legs[0]);
       tx.category = dominant.categoryId;
-      // splits in sort_order; negate amounts back to legacy parent-signed convention
-      tx.splits = legs
-        .slice()
-        .sort((a, b) => a.sortOrder - b.sortOrder)
-        .map((l) => ({
-          // Use the stable posting id for split fidelity (DOUBLE_ENTRY_PLAN §8.3).
-          id: l.id,
-          categoryId: l.categoryId,
-          amount: -l.amountBase,
-          amountBase: -l.amountBase,
-          description: null,
-        }));
+      // splits in sort_order; negate amounts back to legacy parent-signed convention.
+      // Category legs are stored in the ledger base; the store's `splits.amount`
+      // is what the split editor works in — the transaction's own currency
+      // (orig_currency ?? account currency). Allocate that currency's native
+      // total across the legs by largest remainder so the shares always sum to
+      // it exactly (independent rounding could lose a yen on non-divisible
+      // splits); `amountBase` stays the base figure.
+      const sortedLegs = legs.slice().sort((a, b) => a.sortOrder - b.sortOrder);
+      const nativeAmount = tx.nativeAmount ?? tx.amount;
+      const nativeMags = allocateByLargestRemainder(
+        sortedLegs.map((l) => l.amountBase),
+        Math.abs(nativeAmount),
+        tx.currency ?? '',
+      );
+      const nativeSign = nativeAmount < 0 ? -1 : 1;
+      tx.splits = sortedLegs.map((l, i) => ({
+        // Use the stable posting id for split fidelity (DOUBLE_ENTRY_PLAN §8.3).
+        id: l.id,
+        categoryId: l.categoryId,
+        amount: nativeSign * nativeMags[i],
+        amountBase: -l.amountBase,
+        description: null,
+      }));
     }
 
     // `kind`, not the leg count: since split tender, `acct >= 2` no longer
@@ -614,12 +626,36 @@ export async function updateTransaction(
   const [newAcctRow] = await exec('SELECT currency FROM accounts WHERE id = ?', [newAccountId]);
   const newAcctCcy = String(newAcctRow?.currency ?? String(oldAcctLeg.currency));
 
+  // What the row is currently denominated in as the user sees it: the typed
+  // currency when it was entered in another currency, else the account's.
+  const oldTypedCcy = oldAcctLeg.orig_currency != null
+    ? String(oldAcctLeg.orig_currency) : String(oldAcctLeg.currency);
+  const oldTypedAmount = oldAcctLeg.orig_amount != null
+    ? Number(oldAcctLeg.orig_amount) : Number(oldAcctLeg.amount);
+
   const nativeTypedAmount = patch.amount !== undefined ? patch.amount : Number(oldAcctLeg.amount);
   const patchCcy = patch.currency ?? (patch.account !== undefined ? newAcctCcy : String(oldAcctLeg.currency));
 
+  // A full-form save restates every field, money included. When the money
+  // values are the row's current ones and account/date did not move, keep the
+  // locked figure and rate instead of re-deriving them — a category-only edit
+  // on a foreign-currency row must leave its posting exactly as it was.
+  //
+  // An amount sent without a currency is in the account's currency (the
+  // updateTransaction contract), so it only matches a foreign-originated row's
+  // typed figure when the patch names that currency.
+  const accountChanged = patch.account !== undefined && patch.account !== String(oldAcctLeg.account_id);
+  const moneyFieldGiven = patch.amount !== undefined || patch.currency !== undefined;
+  const patchMoneyCcy = patch.currency ?? String(oldAcctLeg.currency);
+  const typedMoneyUnchanged = !accountChanged
+    && (patch.date === undefined || patch.date === String(cur.date))
+    && (!moneyFieldGiven
+      || (patchMoneyCcy === oldTypedCcy
+        && (patch.amount === undefined || sameStoredAmount(patch.amount, oldTypedAmount, oldTypedCcy))));
+
   // Re-lock when amount/currency/date/account changed.
-  const willRelock = patch.amount !== undefined || patch.currency !== undefined
-    || patch.date !== undefined || patch.account !== undefined;
+  const willRelock = !typedMoneyUnchanged && (patch.amount !== undefined || patch.currency !== undefined
+    || patch.date !== undefined || patch.account !== undefined);
 
   let resolvedAmountBase: number;
   let resolvedRate: number;
@@ -646,12 +682,21 @@ export async function updateTransaction(
     nativeAmount = nativeTypedAmount;
     resolvedAmountBase = conv.amountBase;
     resolvedRate = conv.rate;
-    // Preserve existing orig fields (no currency flip).
-    origAmount = oldAcctLeg.orig_amount == null ? null : Number(oldAcctLeg.orig_amount);
-    origCurrency = oldAcctLeg.orig_currency == null ? null : String(oldAcctLeg.orig_currency);
+    // An edited amount or currency is now in the account's currency: the old
+    // orig_* pair described the replaced figure, so clear it rather than
+    // carrying stale data over. An account-only move (same currency) or a
+    // date-only re-lock keeps the typed figure, which is still what was entered.
+    if (patch.amount !== undefined || patch.currency !== undefined) {
+      origAmount = null;
+      origCurrency = null;
+    } else {
+      origAmount = oldAcctLeg.orig_amount == null ? null : Number(oldAcctLeg.orig_amount);
+      origCurrency = oldAcctLeg.orig_currency == null ? null : String(oldAcctLeg.orig_currency);
+    }
   } else {
-    // Pure category change: preserve the locked base/rate and orig fields.
-    nativeAmount = nativeTypedAmount;
+    // Pure category change (or a form restating the current money): preserve
+    // the locked base/rate, the account-currency amount and the orig fields.
+    nativeAmount = Number(oldAcctLeg.amount);
     resolvedAmountBase = Number(oldAcctLeg.amount_base);
     resolvedRate = Number(oldAcctLeg.exchange_rate);
     origAmount = oldAcctLeg.orig_amount == null ? null : Number(oldAcctLeg.orig_amount);
@@ -662,6 +707,51 @@ export async function updateTransaction(
   // residue, not a category. Counted, it made a plain purchase read as a split, and
   // a split ignores a category patch — so the edit did nothing.
   const fxCatId = await fxSystemCategoryId(exec, String(cur.ledger_id));
+
+  // An adjustment entry's system side is the ledger's adjustment equity leg. It
+  // has no spending category (the projection shows category: null), so a form
+  // save sends category: null; a category patch is ignored and the equity leg is
+  // rebuilt to match the new amount instead. Replacing it with a plain category
+  // would fail the entry-shape check.
+  if (cur.kind === 'adjustment') {
+    // The system side is always the ledger's adjustment equity category; a
+    // spending category cannot be chosen for an adjustment. Allow an omitted
+    // or null category (an older form sent null), reject a real one.
+    if (patch.category !== undefined && patch.category !== null) {
+      throw new I18nError(
+        'error.entry.adjustmentCategory',
+        {},
+        'An adjustment entry has no category to change',
+      );
+    }
+    const oldEquity = oldLegs.find((l) => l.account_id == null
+      && (fxCatId == null || String(l.category_id) !== fxCatId));
+    const adjustmentCatId = oldEquity?.category_id != null
+      ? String(oldEquity.category_id)
+      : await adjustmentSystemCategoryId(exec, String(cur.ledger_id));
+    entryPatch.legs = [
+      {
+        id: String(oldAcctLeg.id),
+        accountId: newAccountId,
+        amount: nativeAmount,
+        amountBase: resolvedAmountBase,
+        exchangeRate: resolvedRate,
+        origAmount,
+        origCurrency,
+        clearedAt: oldAcctLeg.cleared_at == null ? null : String(oldAcctLeg.cleared_at),
+        memo: oldAcctLeg.memo == null ? null : String(oldAcctLeg.memo),
+      },
+      {
+        id: oldEquity ? String(oldEquity.id) : undefined,
+        categoryId: adjustmentCatId,
+        amountBase: roundToMinorUnits(-resolvedAmountBase, ledgerBase),
+        memo: oldEquity?.memo == null ? null : String(oldEquity.memo),
+      },
+    ];
+    await rebuildEntry(exec, entryId, entryPatch);
+    return { oldAccountId: newAccountId !== (oldAccountId ?? '') ? (oldAccountId ?? null) : null };
+  }
+
   const plainCatLegs = oldLegs.filter(
     (l) => l.account_id == null && (fxCatId == null || String(l.category_id) !== fxCatId),
   );
@@ -733,6 +823,11 @@ export async function updateTransaction(
 
 async function fxSystemCategoryId(exec: Exec, ledgerId: string): Promise<string | null> {
   const [row] = await exec("SELECT id FROM categories WHERE ledger_id = ? AND system = 'fx'", [ledgerId]);
+  return row ? String(row.id) : null;
+}
+
+async function adjustmentSystemCategoryId(exec: Exec, ledgerId: string): Promise<string | null> {
+  const [row] = await exec("SELECT id FROM categories WHERE ledger_id = ? AND system = 'adjustment'", [ledgerId]);
   return row ? String(row.id) : null;
 }
 

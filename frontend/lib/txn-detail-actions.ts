@@ -5,7 +5,8 @@
 // an ordinary entry, and a cross-ledger half is changed as a pair (its Edit
 // opens the Transfers page; deleting it takes both halves). A cross-ledger half
 // is not splittable: it is one transfer leg against an equity category, not a
-// purchase.
+// purchase. An adjustment is the account leg against the ledger's adjustment
+// equity leg — its system side follows the amount, so Split is not offered.
 
 import type { Tx } from '@/lib/store';
 
@@ -26,7 +27,7 @@ export function txnDetailActions(tx: Tx): TxnDetailActions {
   // already-typed non-income rows can't.
   const toRefund = !tx.transferGroupId && (tx.kind === 'income' || (tx.kind == null && tx.amount > 0));
   return {
-    split: tx.kind !== 'interledger',
+    split: tx.kind !== 'interledger' && tx.kind !== 'adjustment',
     refund,
     toRefund,
     edit: true,

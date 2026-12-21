@@ -1286,6 +1286,7 @@
     "amountAria": "金额",
     "currency": "货币",
     "currencyHint": "跟随所选账户",
+    "rateMissing": "还没有 {from} → {to} 的汇率。请输入 {to} 金额。",
     "merchant": "商户",
     "merchantAria": "选择商户",
     "merchantPlaceholder": "选择商户",
@@ -1937,6 +1938,12 @@
     "interledger": {
       "sameLedger": "两个账户在同一个账本中 — 请使用普通转账",
       "editAsPair": "这是跨账本转账的一侧,请在转账页面修改整笔转账。"
+    },
+    "entry": {
+      "adjustmentCategory": "调整记录没有可更改的分类"
+    },
+    "split": {
+      "adjustment": "调整记录无法拆分"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
