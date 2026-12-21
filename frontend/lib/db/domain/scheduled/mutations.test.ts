@@ -8,6 +8,7 @@ import type { Exec } from '@/lib/db/core/repo';
 import { listScheduled } from '@/lib/db/queries/scheduled';
 import { projectState } from '@/lib/db/state';
 import { scheduledPostedMap } from '@/lib/select';
+import { startFieldsFromTemplate } from '@/lib/scheduled-start';
 import { openDb, execFor } from '@/lib/db/core/driver';
 import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
 import { auditLedger } from '@/lib/db/core/entries';
@@ -241,6 +242,83 @@ test('createScheduled inserts a template that lists and posts', async () => {
 
   await expect(applyMutation(exec, 'createScheduled', { name: 'X', type: 'expense', frequency: 'monthly', accountId: '' })).rejects.toThrow();
   await expect(applyMutation(exec, 'createScheduled', { name: 'Y', type: 'nope', accountId: 'cc' })).rejects.toThrow();
+});
+
+test('createScheduled and updateScheduled keep start_time through the projection', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-time', ledgerId: 'personal', name: 'Standup', type: 'expense',
+    amount: 5, frequency: 'monthly', dayOfMonth: 3, accountId: 'cc',
+    startDate: '2026-06-03', startTime: '09:30',
+  });
+  const read = async () => (await listScheduled(exec, 'personal')).find((r) => r.id === 'sch-time')!;
+  let t = await read();
+  // The date stays a date; the time lives in its own column.
+  expect(t.startDate).toBe('2026-06-03');
+  expect(t.startTime).toBe('09:30');
+
+  await applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '18:45' } });
+  t = await read();
+  expect(t.startDate).toBe('2026-06-03');
+  expect(t.startTime).toBe('18:45');
+
+  // Clearing from the form sends '', which must land as NULL (unset), not ''.
+  await applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '' } });
+  t = await read();
+  expect(t.startTime ?? null).toBe(null);
+  expect((await exec("SELECT start_time FROM scheduled_templates WHERE id = 'sch-time'"))[0].start_time).toBe(null);
+
+  // A non-time is refused rather than stored: the native app parses this column.
+  await expect(applyMutation(exec, 'updateScheduled', { id: 'sch-time', patch: { startTime: '9:30' } })).rejects.toThrow();
+  await expect(applyMutation(exec, 'createScheduled', {
+    name: 'Bad time', type: 'expense', frequency: 'monthly', accountId: 'cc', startTime: '25:00',
+  })).rejects.toThrow();
+});
+
+test('clearing a legacy start_date time sticks, and a date edit persists', async () => {
+  const exec = await seededAndAudited();
+  // An old web row kept the whole datetime in start_date, with no start_time.
+  await exec("UPDATE scheduled_templates SET start_date = '2026-06-03T18:45', start_time = NULL WHERE id = 'rt-spotify'");
+  const read = async () => (await listScheduled(exec, 'personal')).find((r) => r.id === 'rt-spotify')!;
+  expect(startFieldsFromTemplate(await read()).startTime).toBe('18:45');
+
+  // Clearing the time must also strip it from start_date, or the legacy
+  // fallback would show it again on the next edit.
+  await applyMutation(exec, 'updateScheduled', { id: 'rt-spotify', patch: { startTime: null } });
+  let t = await read();
+  expect(t.startDate).toBe('2026-06-03');
+  expect(startFieldsFromTemplate(t).startTime).toBe('');
+
+  // The date field is editable too (it used to be dropped by the column map).
+  await applyMutation(exec, 'updateScheduled', { id: 'rt-spotify', patch: { startDate: '2026-07-01' } });
+  t = await read();
+  expect(t.startDate).toBe('2026-07-01');
+});
+
+test('postScheduled posts at the template start_time, and an explicit time wins', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-timed', name: 'Timed', type: 'expense', amount: 3, frequency: 'monthly',
+    dayOfMonth: 1, accountId: 'cc', startDate: '2026-06-01', startTime: '09:30',
+  });
+  await applyMutation(exec, 'postScheduled', { templateId: 'sch-timed', date: '2026-06-01', occurrenceDate: '2026-06-01' });
+  let [row] = await exec("SELECT time FROM entries WHERE source_template_id = 'sch-timed'");
+  expect(String(row.time)).toBe('09:30');
+
+  await applyMutation(exec, 'postScheduled', {
+    templateId: 'sch-timed', date: '2026-07-01', occurrenceDate: '2026-07-01', time: '07:05',
+  });
+  [row] = await exec("SELECT time FROM entries WHERE source_template_id = 'sch-timed' AND occurrence_date = '2026-07-01'");
+  expect(String(row.time)).toBe('07:05');
+});
+
+test('generateDueScheduled posts at the template start_time', async () => {
+  const exec = await seededAndAudited();
+  await exec("UPDATE scheduled_templates SET start_date = '2026-05-01', start_time = '09:30' WHERE id = 'rt-spotify'");
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
+  const rows = await exec("SELECT time FROM entries WHERE source_template_id = 'rt-spotify'");
+  expect(rows.length).toBeGreaterThan(0);
+  for (const r of rows) expect(String(r.time)).toBe('09:30');
 });
 
 test('addScheduledSplit / removeScheduledSplit manage splits + splits_enabled', async () => {

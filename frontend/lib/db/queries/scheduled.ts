@@ -79,6 +79,7 @@ export async function listScheduled(exec: Exec, ledgerId?: string): Promise<Sche
       color: r.color == null ? null : String(r.color),
       category: r.category_id == null ? null : String(r.category_id),
       startDate: r.start_date == null ? undefined : String(r.start_date),
+      startTime: r.start_time == null ? null : String(r.start_time),
       endDate: r.end_date == null ? null : String(r.end_date),
       maxExecutions: r.max_executions == null ? null : Number(r.max_executions),
       installmentTotal: r.installment_total == null ? null : Number(r.installment_total),
@@ -139,6 +140,7 @@ export async function getScheduled(exec: Exec, id: string): Promise<ScheduledTem
     color: r.color == null ? null : String(r.color),
     category: r.category_id == null ? null : String(r.category_id),
     startDate: r.start_date == null ? undefined : String(r.start_date),
+    startTime: r.start_time == null ? null : String(r.start_time),
     endDate: r.end_date == null ? null : String(r.end_date),
     maxExecutions: r.max_executions == null ? null : Number(r.max_executions),
     installmentTotal: r.installment_total == null ? null : Number(r.installment_total),
@@ -151,7 +153,7 @@ export async function updateScheduled(exec: Exec, id: string, patch: ScheduledPa
   const cols: Record<string, string> = {
     name: 'name', description: 'description', amount: 'amount', frequency: 'frequency', dayOfMonth: 'day_of_month',
     weekDay: 'day_of_week', autoPost: 'auto_post', color: 'color', type: 'kind',
-    category: 'category_id', endDate: 'end_date', maxExecutions: 'max_executions',
+    category: 'category_id', startDate: 'start_date', startTime: 'start_time', endDate: 'end_date', maxExecutions: 'max_executions',
     installmentTotal: 'installment_total',
   };
   const sets: string[] = [];
@@ -175,10 +177,10 @@ export async function createScheduled(exec: Exec, t: NewScheduled): Promise<void
   await exec(
     `INSERT INTO scheduled_templates
        (id,ledger_id,name,description,kind,amount,amount_varies,splits_enabled,account_id,
-        from_account_id,category_id,frequency,day_of_month,day_of_week,start_date,
+        from_account_id,category_id,frequency,day_of_month,day_of_week,start_date,start_time,
         end_date,max_executions,installment_total,next_run,last_run,auto_post,color,is_active,created_at,updated_at)
-     VALUES (?,?,?,?,?,?,0,0,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,1,datetime('now'),datetime('now'))`,
-    [t.id, t.ledgerId, t.name, t.description, t.type, t.amount, t.accountId, t.fromAccountId, t.category, t.frequency, t.dayOfMonth, t.weekDay, t.startDate, t.endDate, t.maxExecutions, t.installmentTotal, t.autoPost, t.color],
+     VALUES (?,?,?,?,?,?,0,0,?,?,?,?,?,?,?,?,?,?,?,NULL,NULL,?,?,1,datetime('now'),datetime('now'))`,
+    [t.id, t.ledgerId, t.name, t.description, t.type, t.amount, t.accountId, t.fromAccountId, t.category, t.frequency, t.dayOfMonth, t.weekDay, t.startDate, t.startTime, t.endDate, t.maxExecutions, t.installmentTotal, t.autoPost, t.color],
   );
 }
 

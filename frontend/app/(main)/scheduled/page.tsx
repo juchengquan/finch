@@ -24,7 +24,8 @@ import { parseInstallmentTotal } from '@/lib/installment';
 import { occurrenceDaysInMonth } from '@/lib/recurrence';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { cn } from '@/lib/utils';
-import { localDateTime } from '@/lib/local-today';
+import { localToday } from '@/lib/local-today';
+import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 import { useToday } from '@/components/use-today';
 
 const WEEKDAYS = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
@@ -56,6 +57,8 @@ interface DraftForm {
   color: string;
   category: string;
   startDate: string;
+  /** 'HH:mm', or '' for unspecified. start_date holds only the date. */
+  startTime: string;
   endDate: string;
   maxExecutions: string;
   installmentTotal: string;
@@ -80,12 +83,14 @@ const nextSplitKey = (() => {
 const EMPTY_DRAFT: DraftForm = {
   id: '', name: '', description: '', amount: '', type: 'expense', frequency: 'monthly',
   dayOfMonth: '1', weekDay: '', accountId: '', account: '', fromAccountId: '', from: '', autoPost: false, color: '#c96442',
-  category: '', startDate: '', endDate: '', maxExecutions: '', installmentTotal: '', isRecurring: true,
+  category: '', startDate: '', startTime: '', endDate: '', maxExecutions: '', installmentTotal: '', isRecurring: true,
 };
-// A new item starts now, read when the form opens (not when the page module loaded).
-const newDraft = (): DraftForm => ({ ...EMPTY_DRAFT, startDate: localDateTime() });
+// A new item starts today, read when the form opens (not when the page module
+// loaded). The time is left unset: it is optional metadata, not a posting time.
+const newDraft = (): DraftForm => ({ ...EMPTY_DRAFT, startDate: localToday() });
 
 function templateToDraft(t: ScheduledTemplate): DraftForm {
+  const start = startFieldsFromTemplate(t);
   return {
     id: t.id,
     name: t.name,
@@ -102,7 +107,8 @@ function templateToDraft(t: ScheduledTemplate): DraftForm {
     autoPost: !!t.autoPost,
     color: t.color ?? '#c96442',
     category: t.category ?? '',
-    startDate: t.startDate ?? localDateTime(),
+    startDate: start.startDate || localToday(),
+    startTime: start.startTime,
     endDate: t.endDate ?? '',
     maxExecutions: t.maxExecutions != null ? String(t.maxExecutions) : '',
     installmentTotal: t.installmentTotal != null ? String(t.installmentTotal) : '',
@@ -177,7 +183,8 @@ export default function ScheduledPage() {
     // engine does; their day-of-month input is hidden and would send a stale 1.
     const dayOfMonth = (recursOnStartDay(frequency) ? startDayOf(draft.startDate) : Number(draft.dayOfMonth)) || 1;
     const category = draft.category || null;
-    const startDate = draft.startDate || undefined;
+    // start_date is a date; the time the user picked goes to start_time.
+    const { startDate, startTime } = startArgsFromDraft(draft);
     const endDate = draft.endDate || null;
     const maxExecutions = draft.maxExecutions ? Number(draft.maxExecutions) : null;
     let installmentTotal: number | null;
@@ -208,6 +215,7 @@ export default function ScheduledPage() {
         color: draft.color,
         category,
         startDate,
+        startTime,
         endDate,
         maxExecutions,
         installmentTotal,
@@ -248,6 +256,8 @@ export default function ScheduledPage() {
           autoPost: draft.autoPost ? 1 : 0,
           color: draft.color,
           category,
+          startDate,
+          startTime,
           endDate,
           maxExecutions,
           installmentTotal,
@@ -320,6 +330,9 @@ export default function ScheduledPage() {
   // effect, and what a bare "Post now" would post. Empty until today resolves.
   const todayIso = today ?? '';
   const detail = detailId ? scheduled.find((s) => s.id === detailId) : undefined;
+  // The same date/time fields the form edits: a legacy start_date's embedded
+  // time shows here too, instead of the raw datetime.
+  const detailStart = detail ? startFieldsFromTemplate(detail) : null;
   const detailSkips = detail ? scheduledSkips[detail.id] : undefined;
   const detailUpcoming = detail && todayIso ? upcomingOccurrences(detail, occPending, detailSkips, todayIso) : [];
   const detailSkipped = detail ? activeSkips(detail, occPending, detailSkips) : [];
@@ -517,6 +530,7 @@ export default function ScheduledPage() {
                   weekDay: item.weekDay,
                   account: item.account ?? '',
                   from: item.from,
+                  time: startFieldsFromTemplate(item).startTime || undefined,
                   autoPost: item.autoPost,
                   color: item.color ?? 'var(--primary)',
                   category: item.category ?? null,
@@ -537,6 +551,11 @@ export default function ScheduledPage() {
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{detail?.name}</DialogTitle>
+            {detailStart?.startDate ? (
+              <div className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                {detailStart.startDate}{detailStart.startTime ? ` · ${detailStart.startTime}` : ''}
+              </div>
+            ) : null}
           </DialogHeader>
           {detail && (
             <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
@@ -762,10 +781,16 @@ export default function ScheduledPage() {
                 <p className="text-muted-foreground text-[11px]">{t('form.splitsHint')}</p>
               </div>
             )}
-            <Field className="flex flex-col gap-1.5">
-              <Label>{t('form.date')}</Label>
-              <Input type="datetime-local" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
-            </Field>
+            <div className="grid grid-cols-[1fr_110px] gap-3">
+              <Field className="flex flex-col gap-1.5">
+                <Label>{t('form.date')}</Label>
+                <Input type="date" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
+              </Field>
+              <Field className="flex flex-col gap-1.5">
+                <Label>{t('form.time')}</Label>
+                <Input type="time" value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
+              </Field>
+            </div>
             <Field className="flex items-center justify-between">
               <Label htmlFor="sch-recurring">{t('form.recurring')}</Label>
               <Switch id="sch-recurring" checked={draft.isRecurring} onCheckedChange={(v) => setDraft({ ...draft, isRecurring: v })} />
@@ -861,6 +886,8 @@ interface CalendarItem {
   weekDay?: number;
   account: string;
   from?: string;
+  /** Intended time-of-day, 'HH:mm', when the template sets one. */
+  time?: string;
   autoPost: number;
   color: string;
   category?: string | null;
@@ -886,6 +913,7 @@ function daysForMonth(items: ScheduledTemplate[], viewYear: number, viewMonth: n
       weekDay: it.weekDay,
       account: it.account ?? '',
       from: it.from,
+      time: startFieldsFromTemplate(it).startTime || undefined,
       autoPost: it.autoPost,
       color: it.color ?? 'var(--primary)',
       category: it.category ?? null,
@@ -947,6 +975,7 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
             {tForm(`types.${item.type as 'expense' | 'income' | 'transfer'}`)}
             {item.category ? <> · {categories.find(c => c.id === item.category)?.name ?? item.category}</> : null}
             {item.account ? <> · {item.account}</> : null}
+            {item.time ? <span className="font-mono tabular-nums">· {item.time}</span> : null}
             {item.autoPost ? <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px] text-secondary-foreground">{tCard('autoChip')}</span> : null}
             {item.installmentTotal != null && (
               <span

@@ -43,6 +43,8 @@ export interface ScheduledTemplate {
   color?: string | null;
   category?: string | null;
   startDate?: string;
+  /** Intended time-of-day for postings, 'HH:mm'. Null/undefined = unspecified. */
+  startTime?: string | null;
   endDate?: string | null;
   maxExecutions?: number | null;
   /** Total payments in a finite installment plan (e.g. 24 for a 24-month

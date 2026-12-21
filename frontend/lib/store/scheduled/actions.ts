@@ -24,6 +24,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     color?: string | null;
     category?: string | null;
     startDate?: string;
+    startTime?: string | null;
     endDate?: string | null;
     maxExecutions?: number | null;
     installmentTotal?: number | null;
@@ -44,16 +45,17 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     const fromAccountId = input.fromAccountId;
     const category = input.category ?? null;
     const startDate = input.startDate ?? '';
+    const startTime = input.startTime ?? null;
     const endDate = input.endDate ?? null;
     const maxExecutions = input.maxExecutions ?? null;
     const installmentTotal = input.installmentTotal ?? null;
     set((s) => ({
       scheduled: [
         ...s.scheduled,
-        { id, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
+        { id, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, startTime, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
       ],
     }));
-    syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, endDate, maxExecutions, installmentTotal });
+    syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });
     return id;
   },
 
@@ -69,6 +71,8 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       autoPost?: number;
       color?: string | null;
       category?: string | null;
+      startDate?: string;
+      startTime?: string | null;
       endDate?: string | null;
       maxExecutions?: number | null;
       installmentTotal?: number | null;
