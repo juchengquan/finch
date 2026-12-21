@@ -165,6 +165,16 @@ afterAll(() => {
   else delete (globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT;
 });
 
+
+async function setInputValue(el: HTMLInputElement, value: string) {
+  const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')?.set;
+  await act(async () => {
+    if (setter) setter.call(el, value); else el.value = value;
+    el.dispatchEvent(new win.Event('input', { bubbles: true }) as unknown as Event);
+  });
+  await flush();
+}
+
 test('a foreign-currency row opens in its own currency and saves that native figure', async () => {
   setupStore();
   const el = await render(<EditTransactionForm txId="t-1" />);
@@ -199,4 +209,34 @@ test('an adjustment form hides Category and omits it from the patch', async () =
   const body = JSON.parse(String(calls[0]!.init?.body));
   expect(body.action).toBe('updateTransaction');
   expect('category' in body.args.patch).toBe(false);
+});
+
+test('the Pending toggle saves status=pending, not a pending flag', async () => {
+  setupStore();
+  const el = await render(<EditTransactionForm txId="t-1" />);
+  await click(buttonByText(el, en.editTxnForm.statusPending));
+  await click(buttonByText(el, en.editTxnForm.save));
+  await flush(60);
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.action).toBe('updateTransaction');
+  expect(body.args.patch.status).toBe('pending');
+  expect('pending' in body.args.patch).toBe(false);
+});
+
+test('clearing note and time sends null so the server clears them', async () => {
+  setupStore();
+  const el = await render(<EditTransactionForm txId="t-1" />);
+  const note = el.querySelector(`input[aria-label="${en.editTxnForm.noteAria}"]`) as HTMLInputElement;
+  const time = el.querySelector(`input[aria-label="${en.editTxnForm.timeAria}"]`) as HTMLInputElement;
+  expect(note.value).toBe('Earbuds · rate locked at import');
+  expect(time.value).toBe('16:20');
+  await setInputValue(note, '');
+  await setInputValue(time, '');
+  await click(buttonByText(el, en.editTxnForm.save));
+  await flush(60);
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.args.patch.note).toBeNull();
+  expect(body.args.patch.time).toBeNull();
 });

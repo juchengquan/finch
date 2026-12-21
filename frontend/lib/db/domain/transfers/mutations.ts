@@ -277,7 +277,7 @@ export const handlers = {
       if (patch.date != null) ep.date = str(patch.date);
       if (patch.time != null) ep.time = str(patch.time);
       if (patch.note != null) ep.notes = str(patch.note);
-      await rebuildEntry(exec, half.entryId, ep);
+      await rebuildEntry(exec, half.entryId, ep, { skipRules: true });
     }
   },
 

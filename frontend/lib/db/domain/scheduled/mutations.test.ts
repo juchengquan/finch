@@ -212,6 +212,23 @@ test('deleteScheduled removes the template and cascades its splits', async () =>
   expect(Number((await exec("SELECT COUNT(*) AS n FROM scheduled_splits WHERE template_id = 'rt-salary'"))[0].n)).toBe(0);
 });
 
+test('updateScheduled saves account changes and a transfer\'s from account', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'updateScheduled', { id: 'rt-spotify', patch: { accountId: 'sav' } });
+  let t = (await listScheduled(exec, 'personal')).find((r) => r.id === 'rt-spotify')!;
+  expect(t.accountId).toBe('sav');
+  expect(t.account).toBe('Marcus Savings');
+
+  await applyMutation(exec, 'updateScheduled', {
+    id: 'rt-sweep', patch: { accountId: 'chk', fromAccountId: 'sav' },
+  });
+  t = (await listScheduled(exec, 'personal')).find((r) => r.id === 'rt-sweep')!;
+  expect(t.accountId).toBe('chk');
+  expect(t.account).toBe('Chase Checking');
+  expect(t.fromAccountId).toBe('sav');
+  expect(t.from).toBe('Marcus Savings');
+});
+
 test('updateScheduled silently skips unknown keys without throwing a SQL error', async () => {
   const exec = await seededAndAudited();
   // A stray patch key (typo, stale field name) used to become `undefined = ?`
@@ -387,9 +404,9 @@ test('installmentPaid counts only CONFIRMED transactions; cancelling a pending l
   await applyMutation(exec, 'createScheduled', {
     id: 'sch-plan', name: 'Furniture 0%', type: 'expense', frequency: 'monthly',
     dayOfMonth: 1, accountId: 'chk', amount: 200, installmentTotal: 12,
-    autoPost: true, startDate: '2026-01-01',
+    autoPost: false, startDate: '2026-01-01',
   });
-  // generateDueScheduled creates pending rows — they shouldn't count toward
+  // auto_post=0 creates pending rows — they shouldn't count toward
   // "paid" (the user hasn't confirmed them yet).
   await applyMutation(exec, 'generateDueScheduled', { today: '2026-03-15' });
   // §2: entries replaces transactions.
@@ -450,8 +467,9 @@ test('generateDueScheduled materializes due occurrences, idempotently', async ()
 
   await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
   // rt-spotify (cc, day 22), rt-icloud (cc, day 8), rt-rent (chk, day 1) →
-  // 3 pending expense entries. rt-sweep (chk → sav, day 28) → 1 confirmed
-  // transfer entry with 2 account postings.
+  // 3 expense entries. rt-sweep (chk → sav, day 28) → 1 transfer entry with
+  // 2 account postings. All four templates have auto_post=1, so all four are
+  // confirmed and move balances at once.
   // §2: entries replace transactions; 1 expense entry = 1 entry (not 2 rows).
   // For transfers: 1 entry, but we check by source_template_id on entries.
   const gen = await exec(
@@ -459,25 +477,77 @@ test('generateDueScheduled materializes due occurrences, idempotently', async ()
   );
   // 3 expense entries + 1 transfer entry = 4 total entries.
   expect(gen.length).toBe(4);
-  const pending = gen.filter((r) => String(r.status) === 'pending');
-  const confirmed = gen.filter((r) => String(r.status) === 'confirmed');
-  expect(pending.length).toBe(3); // expense entries stay pending
-  expect(confirmed.length).toBe(1); // 1 transfer entry confirmed
-  expect(confirmed.every((r) => String(r.t) === 'rt-sweep')).toBe(true);
-  // Pending didn't touch cc; the confirmed sweep moved chk and sav.
-  expect(await balanceOf(exec, 'cc')).toBeCloseTo(cc0, 2);
-  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 800, 2);
+  expect(gen.every((r) => String(r.status) === 'confirmed')).toBe(true);
+  // Confirmed expenses and the sweep all moved their accounts.
+  expect(await balanceOf(exec, 'cc')).toBeCloseTo(cc0 - 11.99 - 9.99, 2);
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 1850 - 800, 2);
   expect(await balanceOf(exec, 'sav')).toBeCloseTo(sav0 + 800, 2);
 
   // Idempotent: a second run adds nothing (dedup via source_template_id + date).
   await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
   const again = await exec("SELECT id FROM entries WHERE source_template_id IS NOT NULL");
   expect(again.length).toBe(4);
+});
 
-  // Confirming the Spotify pending (11.99 expense) pulls it into cc's balance.
-  const spotify = gen.find((r) => String(r.t) === 'rt-spotify')!;
-  await applyMutation(exec, 'confirmTransaction', { id: String(spotify.id) });
-  expect(await balanceOf(exec, 'cc')).toBeCloseTo(cc0 - 11.99, 2);
+test('generateDueScheduled: auto_post=0 materializes a pending row that does not move balances until confirmed', async () => {
+  const exec = await seededAndAudited();
+  await exec('UPDATE scheduled_templates SET is_active = 0');
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-manual', ledgerId: 'personal', name: 'Manual bill', type: 'expense',
+    amount: 75, frequency: 'monthly', dayOfMonth: 1, accountId: 'chk',
+    autoPost: false, startDate: '2026-05-01',
+  });
+  const chk0 = await balanceOf(exec, 'chk');
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
+  const [row] = await exec("SELECT id, status FROM entries WHERE source_template_id = 'sch-manual'");
+  expect(String(row.status)).toBe('pending');
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0, 2);
+  await applyMutation(exec, 'confirmTransaction', { id: String(row.id) });
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 75, 2);
+});
+
+test('generateDueScheduled: auto_post=0 on a transfer materializes it pending too', async () => {
+  const exec = await seededAndAudited();
+  await exec('UPDATE scheduled_templates SET is_active = 0');
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-manual-xfer', ledgerId: 'personal', name: 'Manual sweep', type: 'transfer',
+    amount: 50, frequency: 'monthly', dayOfMonth: 1, accountId: 'sav', fromAccountId: 'chk',
+    autoPost: false, startDate: '2026-05-01',
+  });
+  const chk0 = await balanceOf(exec, 'chk');
+  const sav0 = await balanceOf(exec, 'sav');
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
+  const rows = await exec(
+    "SELECT id, status, description, counterparty_id FROM entries WHERE source_template_id = 'sch-manual-xfer'",
+  );
+  expect(rows.map((r) => String(r.status))).toEqual(['pending']);
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0, 2);
+  expect(await balanceOf(exec, 'sav')).toBeCloseTo(sav0, 2);
+  // Confirming it is a plain status flip: no merchant match/description rewrite.
+  await applyMutation(exec, 'confirmTransaction', { id: String(rows[0].id) });
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 50, 2);
+  expect(await balanceOf(exec, 'sav')).toBeCloseTo(sav0 + 50, 2);
+  const [after] = await exec(
+    "SELECT status, description, counterparty_id FROM entries WHERE source_template_id = 'sch-manual-xfer'",
+  );
+  expect(String(after.status)).toBe('confirmed');
+  expect(String(after.description)).toBe('Transfer');
+  expect(after.counterparty_id).toBeNull();
+});
+
+test('generateDueScheduled: auto_post=1 confirms the generated row and moves balances', async () => {
+  const exec = await seededAndAudited();
+  await exec('UPDATE scheduled_templates SET is_active = 0');
+  await applyMutation(exec, 'createScheduled', {
+    id: 'sch-auto', ledgerId: 'personal', name: 'Auto bill', type: 'expense',
+    amount: 40, frequency: 'monthly', dayOfMonth: 1, accountId: 'chk',
+    autoPost: true, startDate: '2026-05-01',
+  });
+  const chk0 = await balanceOf(exec, 'chk');
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-30' });
+  const [row] = await exec("SELECT status FROM entries WHERE source_template_id = 'sch-auto'");
+  expect(String(row.status)).toBe('confirmed');
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(chk0 - 40, 2);
 });
 
 test('generateDueScheduled: recurring transfer caps at installment_total like other templates', async () => {

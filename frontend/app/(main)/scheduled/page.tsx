@@ -259,6 +259,8 @@ export default function ScheduledPage() {
           frequency,
           dayOfMonth,
           weekDay,
+          accountId: draft.accountId,
+          ...(draft.type === 'transfer' ? { fromAccountId: draft.fromAccountId || null } : {}),
           autoPost: draft.autoPost ? 1 : 0,
           color: draft.color,
           category,
@@ -655,10 +657,12 @@ export default function ScheduledPage() {
                 <button
                   key={tv}
                   type="button"
-                  onClick={() => setDraft({ ...draft, type: tv })}
+                  disabled={!isNew}
+                  onClick={() => { if (isNew) setDraft({ ...draft, type: tv }); }}
                   className={cn(
                     'flex-1 rounded-md py-1.5 text-[13px] font-medium transition-colors',
                     draft.type === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
+                    !isNew && 'cursor-not-allowed opacity-60',
                   )}
                 >
                   {t(`form.types.${tv}`)}

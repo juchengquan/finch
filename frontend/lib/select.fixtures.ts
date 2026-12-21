@@ -16,7 +16,7 @@ import type { Holding } from '@/lib/db/domain/holdings/types';
  *  selectors as they are ported batch-by-batch. */
 export type SelectorName =
   | 'accountBalance' | 'selectTransactions' | 'categorySpend'
-  | 'budgetProgress' | 'cycleWindow' | 'merchantStats' | 'anomalyScore'
+  | 'budgetProgress' | 'cycleWindow' | 'budgetCycleHistory' | 'merchantStats' | 'anomalyScore'
   // Phase 1.5 — batch 1 (time series / deltas)
   | 'currentMonth' | 'prevMonth' | 'monthlySpending' | 'dailySpending'
   | 'monthlyCashflow' | 'topCategoryDeltas'
@@ -276,6 +276,15 @@ export const CASES: SelectorCase[] = [
     input: { frequency: 'weekly', startDate: '2026-01-01', today: '2026-05-15', isRecurring: 1 } },
   { name: 'non-recurring', selector: 'cycleWindow',
     input: { frequency: 'monthly', startDate: '2026-05-01', today: '2026-05-15', endDate: '2026-05-31', isRecurring: 0 } },
+  // A 31st anchor after short months: every period steps from the original
+  // anchor (Jan 31 → Feb 28 → Mar 31), not by stepping the clamped date.
+  { name: 'monthly-31st-anchor', selector: 'cycleWindow',
+    input: { frequency: 'monthly', startDate: '2026-01-31', today: '2026-04-15', isRecurring: 1 } },
+
+  // ── budgetCycleHistory(budget, txns, today, categories?, cycles?, currency?) ──
+  { name: 'monthly-31st-anchor', selector: 'budgetCycleHistory',
+    input: { budget: budgetOf({ id: 'b31', startDate: '2026-01-31', amount: 500 }),
+      txns: [], today: '2026-04-15' } },
 
   // ── budgetProgress(budget, txns, today, categories?) — UNTESTED on web ──
   { name: 'under-budget', selector: 'budgetProgress',

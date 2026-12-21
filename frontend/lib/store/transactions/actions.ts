@@ -146,7 +146,17 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     set((s) => ({
       transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
     }));
-    syncMutation('updateTransaction', { id, patch });
+    // The server patch names the row's `status`, not the client's `pending`
+    // flag, and JSON drops `undefined` — so a cleared note/time must travel as
+    // an explicit null or the server keeps the old value. Only keys the caller
+    // sent are mapped, so a partial patch never clears a field it did not
+    // mention.
+    const { pending, ...rest } = patch;
+    const serverPatch: Record<string, unknown> = { ...rest };
+    if (pending !== undefined) serverPatch.status = pending ? 'pending' : 'confirmed';
+    if ('note' in patch) serverPatch.note = patch.note ?? null;
+    if ('time' in patch) serverPatch.time = patch.time ?? null;
+    syncMutation('updateTransaction', { id, patch: serverPatch });
   },
 
   bulkRecategorize: (ids: string[], categoryId: string | null): void => {
@@ -233,7 +243,14 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // Pending items are transactions with status='pending'. Confirming flips the
   // status (flowing into reports/balances); cancelling voids the transaction.
   confirmPending: (id: string): void => {
-    set((s) => ({ transactions: s.transactions.map((t) => (t.id === id ? { ...t, pending: false } : t)) }));
+    set((s) => {
+      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
+      return {
+        transactions: s.transactions.map((t) =>
+          t.id === id || (entryId != null && t.entryId === entryId) ? { ...t, pending: false } : t,
+        ),
+      };
+    });
     syncMutation('confirmTransaction', { id });
   },
 
@@ -279,7 +296,14 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // Also skips the scheduled occurrence the row fulfilled, so the next load
   // doesn't generate it again.
   cancelPending: (id: string): void => {
-    set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
+    set((s) => {
+      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
+      return {
+        transactions: s.transactions.filter((t) =>
+          !(t.id === id || (entryId != null && t.entryId === entryId)),
+        ),
+      };
+    });
     syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 

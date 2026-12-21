@@ -15,6 +15,7 @@ mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({
 let win: Window;
 let createRoot: typeof import('react-dom/client').createRoot;
 let PendingRow: typeof import('@/components/pending-row').PendingRow;
+let PendingTransferRow: typeof import('@/components/pending-row').PendingTransferRow;
 let LedgerProvider: typeof import('@/components/ledger-provider').LedgerProvider;
 let MerchantPickerDialogProvider: typeof import('@/components/merchant-picker-dialog').MerchantPickerDialogProvider;
 let useFinanceStore: typeof import('@/lib/store').useFinanceStore;
@@ -65,7 +66,7 @@ beforeAll(async () => {
   }) as typeof fetch;
 
   ({ createRoot } = await import('react-dom/client'));
-  ({ PendingRow } = await import('@/components/pending-row'));
+  ({ PendingRow, PendingTransferRow } = await import('@/components/pending-row'));
   ({ LedgerProvider } = await import('@/components/ledger-provider'));
   ({ MerchantPickerDialogProvider } = await import('@/components/merchant-picker-dialog'));
   ({ useFinanceStore } = await import('@/lib/store'));
@@ -248,4 +249,43 @@ test('picking a non-candidate merchant through Other shows it and confirms with 
   const body = JSON.parse(String(calls[0]!.init?.body));
   expect(body.action).toBe('confirmPendingWithMerchant');
   expect(body.args.counterpartyId).toBe('cp-4');
+});
+
+
+test('a pending transfer shows both accounts and confirms with a plain status flip', async () => {
+  previousState = useFinanceStore.getState();
+  useFinanceStore.setState({
+    counterparties: [],
+    categories: [{ id: 'food', ledgerId: 'personal', parentId: null, name: 'Food', kind: 'expense' }] as never,
+    accounts: [
+      { id: 'chk', ledgerId: 'personal', name: 'Checking', currency: 'USD', type: 'checking', color: null, groupId: null },
+      { id: 'sav', ledgerId: 'personal', name: 'Savings', currency: 'USD', type: 'savings', color: null, groupId: null },
+    ] as never,
+    ledgers: [{ id: 'personal', name: 'Personal', base: 'USD', isDefault: 1, color: null, tagline: null, accounts: 2, txns: 1 }] as never,
+    transactions: [
+      {
+        id: 'p-out', merchant: 'Transfer to Savings', category: null, amount: -50, nativeAmount: -50,
+        currency: 'USD', account: 'chk', date: '2026-05-25', pending: true, kind: 'transfer',
+        ledgerId: 'personal', entryId: 'e-xfer', transferGroupId: 'e-xfer', accountLegCount: 2,
+      },
+      {
+        id: 'p-in', merchant: 'Transfer from Checking', category: null, amount: 50, nativeAmount: 50,
+        currency: 'USD', account: 'sav', date: '2026-05-25', pending: true, kind: 'transfer',
+        ledgerId: 'personal', entryId: 'e-xfer', transferGroupId: 'e-xfer', accountLegCount: 2,
+      },
+    ] as never,
+  } as never);
+  const legs = useFinanceStore.getState().transactions;
+  const el = await render(<PendingTransferRow legs={legs} />);
+  expect(el.textContent).toContain('Checking');
+  expect(el.textContent).toContain('Savings');
+  expect(el.textContent).not.toContain(en.pendingRow.merchantLabel);
+  expect(el.querySelector('input')).toBeNull();
+  await click(buttonByText(el, en.pendingRow.confirm.default));
+  await flush(60);
+  expect(calls).toHaveLength(1);
+  const body = JSON.parse(String(calls[0]!.init?.body));
+  expect(body.action).toBe('confirmTransaction');
+  expect(body.args).toEqual({ id: 'p-out' });
+  expect(useFinanceStore.getState().transactions.every((t) => !t.pending)).toBe(true);
 });

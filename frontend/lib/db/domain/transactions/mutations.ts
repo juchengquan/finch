@@ -299,7 +299,7 @@ export const handlers = {
         },
       ];
       legs.push({ categoryId: categoryId ?? null, amountBase: -Number(acctLeg.amount_base) });
-      await rebuildEntry(exec, entryId, { legs });
+      await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
     }
 
     if (cats.size > 0 && earliest) {
@@ -489,7 +489,7 @@ export const handlers = {
             });
           }
         }
-        await rebuildEntry(exec, entryId, { legs });
+        await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
       }
     }
     const after = await txTouches(exec, txId);

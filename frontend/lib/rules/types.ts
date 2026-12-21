@@ -95,6 +95,12 @@ export interface NewRule {
 
 /** The merged patch the engine produces for a transaction. Consumed by
  *  insertTxRow (on insert) or the backfill mutation (on existing rows). */
+export interface RuleContribution {
+  ruleId: string;
+  /** The actions this rule offered to the merge (after allowSplits). */
+  actions: Action[];
+}
+
 export interface RulePatch {
   categoryId?: string | null;
   counterpartyId?: string | null;
@@ -107,4 +113,7 @@ export interface RulePatch {
   splits?: SplitTemplate[];
   /** Ids of every rule that contributed to this patch, in apply order. */
   appliedRuleIds: string[];
+  /** Per-rule actions behind `appliedRuleIds`; callers use it to drop a rule
+   *  whose actions were all guards/no-ops on the entry. Omitted when empty. */
+  ruleActions?: RuleContribution[];
 }

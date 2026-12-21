@@ -283,7 +283,7 @@ export async function recomputeAmountBases(
         }
       }
 
-      await rebuildEntry(exec, entryId, { legs }, { deferRecompute: deferred });
+      await rebuildEntry(exec, entryId, { legs }, { deferRecompute: deferred, skipRules: true });
     }
     for (const id of deferred) await recomputeAccountFromPostings(exec, id);
 

@@ -13,6 +13,8 @@ export interface ScheduledPatch {
   autoPost?: number;
   color?: string | null;
   type?: string;
+  accountId?: string;
+  fromAccountId?: string | null;
   category?: string | null;
   startDate?: string;
   startTime?: string | null;

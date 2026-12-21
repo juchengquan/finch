@@ -25,6 +25,7 @@ import { useFinanceStore, type NewBudgetInput } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
 import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
 import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/lib/budgets/period';
+import { budgetEditPatch } from '@/lib/budgets/form-patch';
 import { MOCK } from '@/lib/data';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
 import { cn } from '@/lib/utils';
@@ -88,7 +89,19 @@ function ChipMultiSelect({
   );
 }
 
-export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'expense' }: BudgetFormDialogProps) {
+export function BudgetFormDialog(props: BudgetFormDialogProps) {
+  return (
+    <Dialog open={props.open} onOpenChange={props.onOpenChange}>
+      {/* Mount the form only while open so every open starts from the current
+       * budget's values — the previous budget's edits used to linger. */}
+      {props.open && (
+        <BudgetFormBody key={props.budget?.id ?? 'new'} {...props} />
+      )}
+    </Dialog>
+  );
+}
+
+function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: BudgetFormDialogProps) {
   const { active, activeId } = useLedger();
   const { fmt } = useMoney();
   const t = useTranslations('budgets.form');
@@ -153,21 +166,35 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
     setter(next);
   };
 
+  const savedParsed = parseFloat(saved);
+  const savedNum = Number.isFinite(savedParsed) ? savedParsed : 0;
+
   // What's actually changed vs the source row — drives the cycle-change /
-  // amount-staging routing per BUDGET_CYCLES_PLAN §4.
+  // amount-staging routing per BUDGET_CYCLES_PLAN §4. The patch carries only
+  // the changed fields; an amount-only patch is what the server stages on a
+  // recurring budget.
   const cycleChanged = editing && budget != null
     && (frequency !== budget.frequency || startDate !== budget.startDate);
   const amountChanged = editing && budget != null
     && parseFloat(amount || '0') !== budget.amount;
   const recurringNow = editing ? (budget?.isRecurring === 1) : recurring;
-  const stagingPath = editing && !cycleChanged && amountChanged && recurringNow
-    && [name.trim()].every((v) => v === budget?.name) // only the amount differed
-    && groupId === (budget?.groupId ?? 'none')
-    && (recurring ? 1 : 0) === (budget?.isRecurring ?? 1)
-    && (type === 'expense' && rollover ? 1 : 0) === (budget?.rollover ?? 0)
-    && JSON.stringify([...accountIds].sort()) === JSON.stringify([...(budget?.accountIds ?? [])].sort())
-    && JSON.stringify([...categoryIds].sort()) === JSON.stringify([...(budget?.categoryIds ?? [])].sort())
-    && type === budget?.type;
+  const livePatch = editing && budget != null
+    ? budgetEditPatch(budget, {
+        name: name.trim(),
+        type,
+        groupId: groupId === 'none' ? null : groupId,
+        amount: parseFloat(amount || '0'),
+        isRecurring: type === 'income' ? 0 : recurring ? 1 : 0,
+        rollover: type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0,
+        accountIds: [...accountIds],
+        categoryIds: [...categoryIds],
+        tagIds: [...tagIds],
+        counterpartyIds: [...counterpartyIds],
+        saved: savedNum,
+      })
+    : {};
+  const stagingPath = editing && !cycleChanged && recurringNow
+    && Object.keys(livePatch).length === 1 && livePatch.amount !== undefined;
 
   // Period-label hint for "takes effect next period" / "applies now".
   const nextPeriodLabel = editing && budget != null && recurringNow
@@ -202,9 +229,6 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
     accountIds.size === 0 &&
     tagIds.size === 0 &&
     counterpartyIds.size === 0;
-  const savedParsed = parseFloat(saved);
-  const savedNum = Number.isFinite(savedParsed) ? savedParsed : 0;
-
   const submit = () => {
     const n = name.trim();
     const amt = parseFloat(amount);
@@ -243,23 +267,25 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
         if (hasSide) updateBudget(budget.id, sidePatch);
         toast.success(t('toasts.cycleUpdated'), { description: `${n} · ${t(`frequencies.${frequency as Frequency}`)}` });
       } else {
-        updateBudget(budget.id, {
+        const patch = budgetEditPatch(budget, {
           name: n,
           type,
-          amount: amt,
           groupId: group,
+          amount: amt,
           // Income goals are always one-shot (no cycle).
           isRecurring: type === 'income' ? 0 : recurring ? 1 : 0,
           rollover: rolloverInt,
           accountIds: accts,
           categoryIds: cats,
-          ...(type === 'income'
-            ? { tagIds: tags, counterpartyIds: cps, saved: savedNum }
-            : {}),
+          tagIds: tags,
+          counterpartyIds: cps,
+          saved: savedNum,
         });
+        if (Object.keys(patch).length > 0) updateBudget(budget.id, patch);
+        const staged = Object.keys(patch).length === 1 && patch.amount !== undefined && budget.isRecurring === 1;
         toast.success(
-          stagingPath ? t('toasts.amountStaged') : t('toasts.updated'),
-          { description: stagingPath && nextPeriodLabel ? t('toasts.stagedTakesEffect', { period: nextPeriodLabel }) : n },
+          staged ? t('toasts.amountStaged') : t('toasts.updated'),
+          { description: staged && nextPeriodLabel ? t('toasts.stagedTakesEffect', { period: nextPeriodLabel }) : n },
         );
       }
     } else {
@@ -287,8 +313,7 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
+    <DialogContent className="max-h-[88vh] overflow-y-auto sm:max-w-lg">
         <DialogHeader>
           <DialogTitle>{editing ? t('editTitle') : t('newTitle')}</DialogTitle>
           <DialogDescription>
@@ -444,7 +469,6 @@ export function BudgetFormDialog({ open, onOpenChange, budget, defaultType = 'ex
             {editing ? tCommon('save') : tCommon('create')}
           </Button>
         </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    </DialogContent>
   );
 }

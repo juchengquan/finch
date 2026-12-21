@@ -1175,7 +1175,8 @@
     },
     "toasts": {
       "confirmed": "Confirmed {account} · {label}",
-      "voided": "Voided {merchant}"
+      "voided": "Voided {merchant}",
+      "transferConfirmed": "Transfer confirmed"
     },
     "confirm": {
       "default": "Confirm",

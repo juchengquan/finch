@@ -6,6 +6,7 @@
 import { newId } from '../_shared/ids';
 import { syncMutation } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
+import type { ScheduledTemplate } from './state';
 
 export const scheduledActions = (set: SetState, get: GetState) => ({
   createScheduled: (input: {
@@ -68,6 +69,8 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       frequency?: string;
       dayOfMonth?: number;
       weekDay?: number;
+      accountId?: string;
+      fromAccountId?: string | null;
       autoPost?: number;
       color?: string | null;
       category?: string | null;
@@ -78,7 +81,17 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       installmentTotal?: number | null;
     },
   ): void => {
-    set((s) => ({ scheduled: s.scheduled.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
+    set((s) => ({
+      scheduled: s.scheduled.map((t) => {
+        if (t.id !== id) return t;
+        const next: ScheduledTemplate = {
+          ...t,
+          ...(patch as Omit<typeof patch, 'fromAccountId'>),
+          ...('fromAccountId' in patch ? { fromAccountId: patch.fromAccountId ?? undefined } : {}),
+        };
+        return next;
+      }),
+    }));
     syncMutation('updateScheduled', { id, patch });
   },
 

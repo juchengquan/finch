@@ -56,6 +56,26 @@ test('cycleWindow clamps day across short months (Jan 31 → Feb)', () => {
   expect(cycleWindow('monthly', '2026-01-31', '2026-02-15')).toEqual({ from: '2026-01-31', to: '2026-02-27' });
 });
 
+test('cycleWindow computes every month from the original anchor after a short month', () => {
+  // Jan 31 anchor: Feb clamps to 28, but March returns to the 31st rather than
+  // drifting to Mar 28 forever.
+  expect(cycleWindow('monthly', '2026-01-31', '2026-02-15')).toEqual({ from: '2026-01-31', to: '2026-02-27' });
+  expect(cycleWindow('monthly', '2026-01-31', '2026-02-28')).toEqual({ from: '2026-02-28', to: '2026-03-30' });
+  expect(cycleWindow('monthly', '2026-01-31', '2026-03-31')).toEqual({ from: '2026-03-31', to: '2026-04-29' });
+  // Quarterly anchors too: Jan 31 → Apr 30 → Jul 31 (anchor re-clamped each time).
+  expect(cycleWindow('quarterly', '2026-01-31', '2026-05-15')).toEqual({ from: '2026-04-30', to: '2026-07-30' });
+});
+
+test('budgetCycleHistory steps each window from the original anchor', () => {
+  const b = budget({ id: 'b-anchor', frequency: 'monthly', startDate: '2026-01-31', amount: 500 });
+  const pts = budgetCycleHistory(b, [], '2026-04-15');
+  expect(pts.map((p) => ({ from: p.from, to: p.to }))).toEqual([
+    { from: '2026-01-31', to: '2026-02-27' },
+    { from: '2026-02-28', to: '2026-03-30' },
+    { from: '2026-03-31', to: '2026-04-29' },
+  ]);
+});
+
 test('cycleWindow non-recurring spans start..end', () => {
   expect(cycleWindow('monthly', '2026-01-15', '2026-05-20', '2026-12-31', 0)).toEqual({
     from: '2026-01-15',
