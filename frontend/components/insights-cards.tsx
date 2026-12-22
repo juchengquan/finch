@@ -24,7 +24,7 @@ import { dayName, monthRange, monthShort } from '@/lib/month-label';
 import { roundTo } from '@/lib/round';
 import {
   dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
-  savingsRate, spendingByCategory, topCategoryDeltas,
+  savingsRate, spendingByCategory, topCategoryDeltas, UNCATEGORIZED,
 } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
@@ -313,11 +313,15 @@ function IncomeSankeyCard() {
   const flow = incomeCategoryFlow(transactions, [], ledgerId, month, TOP_CATEGORIES);
   const parts = flow.categories.map((c) => {
     if (c.id === '__other__') return { id: c.id, name: t('other'), color: REST, value: c.spent };
-    if (c.id === '__uncategorized__') return { id: c.id, name: tCommon('uncategorized'), color: REST, value: c.spent };
+    if (c.id === UNCATEGORIZED) return { id: c.id, name: tCommon('uncategorized'), color: REST, value: c.spent };
     const { name, color } = catById(c.id);
     return { id: c.id, name, color: color ?? REST, value: c.spent };
   });
   if (flow.saved > 0) parts.push({ id: '__saved__', name: t('incomeFlow.saved'), color: 'var(--success)', value: flow.saved });
+  const refunded = (flow.refunded ?? []).map(({ id, back }) => {
+    const { name, color } = catById(id === UNCATEGORIZED ? null : id);
+    return { id, name, color: color ?? REST, value: back };
+  });
   return (
     <InsightsPanel id="incomeSankey" period={monthName}>
       {flow.income <= 0 ? (
@@ -328,7 +332,7 @@ function IncomeSankeyCard() {
             {t('income')} <Amount value={flow.income} className="text-foreground ml-1 text-[15px] font-semibold" />
           </div>
           <Sankey
-            left={[{ name: t('income'), value: flow.income, color: 'var(--success)' }]}
+            left={[{ name: t('income'), value: flow.income, color: 'var(--success)' }, ...refunded]}
             right={parts}
             width={520}
             height={180}
@@ -342,6 +346,14 @@ function IncomeSankeyCard() {
                 <span className="tabular-nums">{fmt(p.value)}</span>
               </li>
             ))}
+            {refunded.map((p) => (
+              <li key={p.id} className="flex items-center gap-2">
+                <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: p.color }} />
+                <span className="min-w-0 flex-1 truncate">{p.name}</span>
+                <span className="text-muted-foreground text-xs">{t('refunded')}</span>
+                <span className="tabular-nums">{fmt(-p.value)}</span>
+              </li>
+            ))}
           </ul>
         </>
       )}
@@ -351,9 +363,12 @@ function IncomeSankeyCard() {
 
 function CategoryDeltasCard() {
   const t = useTranslations('insights');
+  const tCommon = useTranslations('common');
   const { transactions, ledgerId, month, locale } = useInsights();
   const categories = useFinanceStore((s) => s.categories);
-  const deltas = topCategoryDeltas(transactions, ledgerId, month, categories, 5);
+  const deltas = topCategoryDeltas(
+    transactions, ledgerId, month, [...categories, { id: UNCATEGORIZED, name: tCommon('uncategorized') }], 5,
+  );
   return (
     <InsightsPanel id="categoryDeltas" period={month && monthRange(prevMonth(month), month, locale)}>
       {deltas.length ? <AprVsMay data={deltas} /> : (

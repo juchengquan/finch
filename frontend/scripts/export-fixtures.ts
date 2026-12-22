@@ -192,6 +192,13 @@ function runSelector(c: SelectorCase): unknown {
   }
 }
 
+/** iOS's wording where the web's differs on purpose: the web says which time a figure
+ *  covers, iOS says "this period". The fixtures compare the figures. */
+const IOS_WORDS: Record<string, string> = {
+  topCategoryBody: '{amount} — {pct}% of expenses this period.',
+  netWorthBody: "{sign}{delta} across this period's activity.",
+};
+
 /** The insight cards as a reader sees them in English: iOS renders its copy
  *  in Swift, the web through `messages/en.json`, so the two compare as text.
  *  Money is a fixed 2-dp figure on both sides (`String(format: "%.2f")` in the
@@ -200,7 +207,7 @@ function runSelector(c: SelectorCase): unknown {
 function renderedInsights(i: Record<string, unknown>): { tone: string; title: string; body: string }[] {
   const cards = en.insightCards as unknown as Record<string, string> & { weekdays: Record<string, string> };
   const render = (m: Insight['title']) =>
-    cards[m.key].replace(/\{(\w+)\}/g, (_, p: string) => String(m.params?.[p] ?? `{${p}}`));
+    (IOS_WORDS[m.key] ?? cards[m.key]).replace(/\{(\w+)\}/g, (_, p: string) => String(m.params?.[p] ?? `{${p}}`));
   const insights = generateInsights({
     transactions: i.txns as Tx[],
     categories: (i.categories as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name })),

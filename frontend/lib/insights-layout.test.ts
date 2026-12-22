@@ -1,6 +1,6 @@
 import { test, expect, describe } from 'bun:test';
 import {
-  INSIGHTS_CARDS, defaultLayout, parseLayout, sameLayout, serializeLayout, shownCards, withCardAt, withCardShown,
+  INSIGHTS_CARDS, columnsOf, defaultLayout, parseLayout, sameLayout, serializeLayout, shownCards, withCardAt, withCardShown,
 } from './insights-layout';
 
 const SIX = ['tips', 'monthlySpending', 'savingsRate', 'netWorth', 'categoryBreakdown', 'forecast'] as const;
@@ -47,6 +47,32 @@ describe('a saved layout', () => {
 
   test('nothing saved, or something unreadable, is no layout', () => {
     for (const raw of [null, '', 'not json', 'null', '[]', '{"order":"tips"}']) expect(parseLayout(raw)).toBeNull();
+  });
+});
+
+describe('two columns', () => {
+  test('left and right take turns', () => {
+    expect(columnsOf(defaultLayout(true))).toEqual([
+      ['tips', 'savingsRate', 'categoryBreakdown', 'cashflow', 'categoryDeltas'],
+      ['monthlySpending', 'netWorth', 'forecast', 'incomeSankey', 'weeklyDigest'],
+    ]);
+  });
+
+  test('turning any one card off leaves every other in its column', () => {
+    const [left, right] = columnsOf(defaultLayout(true));
+    for (const id of [...left, ...right]) {
+      const off = columnsOf(withCardShown(defaultLayout(true), id, false));
+      expect(off).toEqual([left.filter((c) => c !== id), right.filter((c) => c !== id)]);
+    }
+  });
+
+  test('no column is left empty beside a full one', () => {
+    for (const side of [0, 1]) {
+      const hidden = new Set(INSIGHTS_CARDS.filter((_, i) => i % 2 === side));
+      const [left, right] = columnsOf({ order: INSIGHTS_CARDS, hidden });
+      expect(left.length + right.length).toBe(INSIGHTS_CARDS.length - hidden.size);
+      expect(Math.abs(left.length - right.length)).toBeLessThanOrEqual(2);
+    }
   });
 });
 

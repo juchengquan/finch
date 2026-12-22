@@ -236,12 +236,12 @@ export function renderTransactionsReportPdf(report: TransactionsReport, locale?:
       { header: l.entries, min: 30, align: 'right' },
       { header: l.net, min: 60, align: 'right' },
     ],
-    report.byAccount.map((r) => [r.name, String(r.entries), formatMoney(r.amount, ledger.currency, locale)]),
+    report.byAccount.map((r) => [r.name ?? '', String(r.entries), formatMoney(r.amount, ledger.currency, locale)]),
   );
 
   layout.heading(l.byCategory);
   const summaryRow = (r: ReportSummaryRow): string[] => [
-    r.name,
+    r.name ?? l.uncategorized,
     r.kind ?? '',
     String(r.entries),
     formatMoney(r.amount, ledger.currency, locale),

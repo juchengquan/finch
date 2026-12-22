@@ -16,6 +16,10 @@ export interface InsightsCardProps {
   months: number;
   /** Go to the Breakdown view. */
   onBreakdown: () => void;
+  /** What if…'s cuts, in percent by category. The page holds them: a card starts over
+   *  when it changes columns, or while Breakdown is open. */
+  cuts: Record<string, number>;
+  onCuts: (cuts: Record<string, number>) => void;
 }
 
 /** One Insights card: its name, the time it covers, and its content. */

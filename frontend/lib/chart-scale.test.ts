@@ -25,6 +25,14 @@ describe('axisScale', () => {
     expect(axisScale([0.7]).ticks).toEqual([0, 0.2, 0.4, 0.6, 0.8]);
   });
 
+  test('no line stands on an amount the currency cannot hold', () => {
+    expect(axisScale([3], 0).ticks).toEqual([0, 1, 2, 3]);
+    expect(axisScale([1], 0).ticks).toEqual([0, 1]);
+    expect(axisScale([9], 0).ticks).toEqual([0, 5, 10]); // not 2.5
+    expect(axisScale([90], 0).ticks).toEqual([0, 25, 50, 75, 100]);
+    expect(axisScale([0.02], 2).ticks).toEqual([0, 0.01, 0.02]);
+  });
+
   test('nothing but zeros is one line at the bottom', () => {
     const scale = axisScale([0, 0]);
     expect(scale.ticks).toEqual([0]);
@@ -49,6 +57,10 @@ describe('axisLabel', () => {
       const all = labels([top, -top / 3]);
       expect(new Set(all).size).toBe(all.length);
     }
+  });
+
+  test('a currency without a symbol goes by its code', () => {
+    expect(labels([30], 'KWD').at(-1)).toBe('KWD\u00a030');
   });
 
   test('below zero has a minus sign, and zero none', () => {

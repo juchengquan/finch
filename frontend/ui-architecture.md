@@ -227,8 +227,8 @@ the ledger's base currency.
 
 - **Don't stretch text.** A chart is HTML in percentages, with SVG only for lines, so it
   keeps its shape at any width.
-- **The axis** comes from `lib/chart-scale.ts`: round steps that always include zero, one
-  unit for the whole axis. Convert with `useMoney().toDisplay` before scaling.
+- **The axis** comes from `lib/chart-scale.ts`: round steps the currency can hold, always
+  with zero, one unit for the whole axis. Convert with `useMoney().toDisplay` before scaling.
 - **Colours:** income `--success`, spending `--negative` beside income and `--primary` on
   its own. Never tell two things apart by colour alone.
 - **Month and range names** come from `lib/month-label.ts`, never from an English list.
@@ -243,6 +243,8 @@ saved layout shows the new card last, without a reset.
 - A card is an `InsightsPanel` whose `period` says the time it covers: `usePeriod(months)`
   for the page's own, otherwise its month, week or day.
 - It is never blank or missing: with nothing to count it says so (`NothingToShow`).
+- It starts over when it changes columns or while Breakdown is open. What the user set in
+  it is held by the page (`cuts` for What if…).
 - Two cards that show one thing use one selector. A month's spending is `monthlySpending`;
   by category it is `spendingByCategory`, whose rows add up to it.
 - `SortableList` (`components/sortable-list.tsx`) is a list put in order by dragging, with

@@ -69,6 +69,22 @@ export function shownCards({ order, hidden }: InsightsLayout): InsightsCardId[] 
   return order.filter((id) => !hidden.has(id));
 }
 
+/**
+ * The shown cards in two columns. Left and right take turns down the whole order,
+ * hidden cards included, so turning one off leaves the others where they are. Only
+ * where a column would run two ahead does the next card go to the shorter one.
+ */
+export function columnsOf(layout: InsightsLayout): [InsightsCardId[], InsightsCardId[]] {
+  const columns: [InsightsCardId[], InsightsCardId[]] = [[], []];
+  layout.order.forEach((id, i) => {
+    if (layout.hidden.has(id)) return;
+    const own = i % 2;
+    const ahead = columns[own].length - columns[1 - own].length;
+    columns[ahead >= 2 ? 1 - own : own].push(id);
+  });
+  return columns;
+}
+
 export function withCardShown(layout: InsightsLayout, id: InsightsCardId, shown: boolean): InsightsLayout {
   const hidden = new Set(layout.hidden);
   if (shown) hidden.delete(id);

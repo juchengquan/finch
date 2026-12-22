@@ -2,7 +2,7 @@
 // that every card counting the same thing gets the same number.
 
 import { test, expect, describe } from 'bun:test';
-import { incomeCategoryFlow, monthlySpending, savingsRate, spendingByCategory } from '@/lib/select';
+import { UNCATEGORIZED, incomeCategoryFlow, monthlySpending, savingsRate, spendingByCategory, topCategoryDeltas } from '@/lib/select';
 import { generateInsights } from '@/lib/insights';
 import { makeTx } from '@/lib/dom.fixtures';
 import type { Tx } from '@/lib/store';
@@ -114,7 +114,30 @@ describe('cards that count the same thing agree', () => {
     expect(byCategory.rows.reduce((s, r) => s + r.spent, 0)).toBeCloseTo(spent, 6);
     const flow = incomeCategoryFlow(txns, [], 'personal', DEC, 6);
     expect(flow.saved).toBe(1000 - spent);
-    expect(flow.categories.map((c) => c.id)).toEqual(['rent', 'food', '__uncategorized__']);
+    expect(flow.categories.map((c) => c.id)).toEqual(['rent', 'food', UNCATEGORIZED]);
+    expect(flow.refunded).toMatchObject([{ id: 'clothes', back: 40 }]);
+    // What came in is what went out.
+    const sum = (values: number[]) => values.reduce((s, v) => s + v, 0);
+    expect(flow.income + sum(flow.refunded!.map((c) => c.back))).toBeCloseTo(sum(flow.categories.map((c) => c.spent)) + flow.saved, 6);
+  });
+
+  test('money flow names no refunds when there are none to name', () => {
+    expect(incomeCategoryFlow([earn(10), spend('food', 5), refund('food', 2)], [], 'personal', DEC)).not.toHaveProperty('refunded');
+  });
+
+  test('no category leads while most of the money has none', () => {
+    const tips = generateInsights({
+      transactions: [spend(null, 800), spend('rent', 200)], categories: [{ id: 'rent', name: 'Rent' }], goals: [], accounts: [],
+      ledgerId: 'personal', month: DEC, fmt: String, weekdayName: String,
+    });
+    expect(tips.map((i) => i.title.key)).not.toContain('topCategory');
+  });
+
+  test('month changes counts money without a category', () => {
+    const rows = topCategoryDeltas([spend(null, 80), spend(null, 20, { date: '2026-11-15' }), spend('food', 5)], 'personal', DEC, [
+      { id: UNCATEGORIZED, name: 'No category' }, { id: 'food', name: 'Food' },
+    ]);
+    expect(rows).toEqual([{ name: 'No category', a: 20, b: 80, d: 300 }, { name: 'Food', a: 0, b: 5, d: 100 }]);
   });
 
   test('the highlights', () => {

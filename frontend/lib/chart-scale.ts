@@ -1,7 +1,7 @@
 // The value axis of the money charts: where the lines go and what they say.
 // React-free, so the rules are testable; components/primitives.tsx draws them.
 
-import { CURRENCIES } from '@/lib/data';
+import { currencyStyle } from '@/lib/data';
 import { roundTo } from '@/lib/round';
 
 export interface AxisScale {
@@ -18,16 +18,19 @@ const STEPS = [1, 2, 2.5, 5, 10];
 
 /**
  * A round scale around `values`, with about `lines` lines above zero. Bars and
- * washes are measured from zero, so zero is always on it.
+ * washes are measured from zero, so zero is always on it. With `decimals`, the
+ * currency's, no line stands on an amount it can't hold: ¥2.5, or a tenth of a cent.
  */
-export function axisScale(values: readonly number[], lines = 4): AxisScale {
+export function axisScale(values: readonly number[], decimals = 2, lines = 4): AxisScale {
   const finite = values.filter(Number.isFinite);
   const low = Math.min(0, ...finite);
   const high = Math.max(0, ...finite);
   if (low === high) return { min: 0, max: 1, step: 1, ticks: [0] };
-  const rough = (high - low) / lines;
-  const power = 10 ** Math.floor(Math.log10(rough));
-  const step = STEPS.find((s) => s * power >= rough * 0.999)! * power;
+  const smallest = 10 ** -decimals;
+  const rough = Math.max((high - low) / lines, smallest);
+  const power = 10 ** Math.floor(Math.log10(rough) + 1e-9);
+  const whole = (s: number) => roundTo((s * power) / smallest, 6) % 1 === 0;
+  const step = STEPS.find((s) => s * power >= rough * 0.999 && whole(s))! * power;
   const first = Math.floor(low / step + 1e-9);
   const last = Math.ceil(high / step - 1e-9);
   // Counted in whole steps, so 0.1 + 0.2 never shows up on the axis.
@@ -52,7 +55,7 @@ const UNITS = [
  * same. `value` is already in `currency`.
  */
 export function axisLabel(value: number, scale: AxisScale, currency: string): string {
-  const { sym, locale } = CURRENCIES[currency as keyof typeof CURRENCIES] ?? CURRENCIES.USD;
+  const { sym, locale } = currencyStyle(currency);
   const largest = Math.max(Math.abs(scale.min), Math.abs(scale.max));
   const unit = UNITS.find((u) => largest >= u.size);
   const per = unit ? (unit.per ?? unit.size) : 1;

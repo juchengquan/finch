@@ -1,8 +1,7 @@
 'use client';
 
-import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { InsightsPanel, NothingToShow, useInsights } from '@/components/insights-panel';
+import { InsightsPanel, NothingToShow, useInsights, type InsightsCardProps } from '@/components/insights-panel';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { monthRange } from '@/lib/month-label';
@@ -12,12 +11,11 @@ import { cn } from '@/lib/utils';
 /** Interactive hypotheticals over the trailing-months baseline: drag a
  *  category's slider to a % cut and see the monthly/annual savings plus the
  *  effect on the average monthly net. Nothing is saved. */
-export function WhatIfCard() {
+export function WhatIfCard({ cuts, onCuts }: InsightsCardProps) {
   const { transactions, ledgerId, month, locale } = useInsights();
   const { catById } = useLookups();
   const { fmt, short } = useMoney();
   const t = useTranslations('insights.whatIf');
-  const [cuts, setCuts] = useState<Record<string, number>>({});
   const baseline = whatIfBaseline(transactions, ledgerId, month);
   if (!baseline) return <InsightsPanel id="whatIf" period=""><NothingToShow>{t('empty')}</NothingToShow></InsightsPanel>;
 
@@ -32,7 +30,7 @@ export function WhatIfCard() {
 
   return (
     <InsightsPanel id="whatIf" period={monthRange(baseline.months[0], baseline.months[baseline.months.length - 1], locale)}>
-      <p className="text-muted-foreground mb-3 text-[13px]">{t('subtitle', { count: baseline.months.length })}</p>
+      <p className="text-muted-foreground mb-3 text-[13px]">{baseline.months[0] === month ? t('subtitleThisMonth') : t('subtitle', { count: baseline.months.length })}</p>
 
       <div className="space-y-2.5">
         {rows.map((r) => {
@@ -55,7 +53,7 @@ export function WhatIfCard() {
                   value={r.pct}
                   aria-label={t('sliderAria', { category: r.name })}
                   aria-valuetext={r.pct > 0 ? t('rowSaves', { pct: r.pct, amount: short(save) }) : '0%'}
-                  onChange={(e) => setCuts((c) => ({ ...c, [r.categoryId]: Number(e.target.value) }))}
+                  onChange={(e) => onCuts({ ...cuts, [r.categoryId]: Number(e.target.value) })}
                   className="h-1.5 flex-1 cursor-pointer appearance-none rounded-full bg-secondary accent-[var(--primary)]"
                   style={{ accentColor: 'var(--primary)' }}
                 />
@@ -84,7 +82,7 @@ export function WhatIfCard() {
               </span>
               <button
                 type="button"
-                onClick={() => setCuts({})}
+                onClick={() => onCuts({})}
                 className="text-muted-foreground focus-ring ml-auto cursor-pointer text-xs underline-offset-2 outline-none hover:underline"
               >
                 {t('reset')}

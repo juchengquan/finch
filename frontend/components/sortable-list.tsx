@@ -47,7 +47,11 @@ export function SortableList<T extends string>({ items, onMove, control, dimmed,
   useLayoutEffect(() => {
     const at = refocus.current;
     refocus.current = null;
-    if (at) listRef.current?.querySelector<HTMLElement>(`[data-id="${at.id}"] [data-dir="${at.dir}"]`)?.focus();
+    if (!at) return;
+    const button = listRef.current?.querySelector<HTMLElement>(`[data-id="${at.id}"] [data-dir="${at.dir}"]`);
+    button?.focus();
+    // A button that kept the focus doesn't scroll the list by itself.
+    button?.closest('li')?.scrollIntoView({ block: 'nearest' });
   }, [items]);
 
   const move = useCallback((id: T, name: string, index: number) => {

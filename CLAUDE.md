@@ -116,7 +116,7 @@ corners, with finch's own accents), toggled by `next-themes`. `text-<accent>` cl
 to a readable shade of the accent, checked by `lib/theme-contrast.test.ts`. No `lib/theme.ts` / `styles/tokens.css`. Use semantic
 Tailwind classes (`bg-card`, `text-muted-foreground`, `border-border`, `text-success`,
 `text-warning`). `components/primitives.tsx` holds `Money` + the chart primitives (Sparkline,
-MoneyChart, BarList, BarChart, Ring, Sankey, CalendarHeatmap),
+MoneyChart, BarList, Ring, Sankey, CalendarHeatmap),
 all reading the token variables.
 
 **Provider order** (`app/layout.tsx`): `ThemeProvider` → `LedgerProvider` →

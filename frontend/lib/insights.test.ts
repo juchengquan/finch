@@ -102,6 +102,15 @@ test('a budget on several categories counts what is under them, in its own cycle
   expect(over?.body.params?.spent).toBe('$120.00');
 });
 
+test('a budget that has ended, or not started, is not over', () => {
+  const spent = [tx({ amount: -500 })]; // May 1st
+  expect(overBudget({ transactions: spent, budgets: [budget({ endDate: '2026-03-31' })] })).toBeUndefined();
+  expect(overBudget({ transactions: spent, budgets: [budget({ isRecurring: 0, startDate: '2026-05-01', endDate: '2026-05-10' })] })).toBeUndefined();
+  expect(overBudget({ transactions: [tx({ amount: -500, date: '2026-06-02' })], budgets: [budget({ startDate: '2026-06-01' })] })).toBeUndefined();
+  // Its last day still counts.
+  expect(overBudget({ transactions: spent, budgets: [budget({ endDate: '2026-05-20' })] })).toBeDefined();
+});
+
 test('a goal, another ledger and a budget within its limit are not over', () => {
   const spent = [tx({ amount: -120 })];
   expect(overBudget({ transactions: spent, budgets: [budget({ amount: 120 })] })).toBeUndefined();

@@ -25,6 +25,7 @@
     "account": "账户",
     "entries": "笔数",
     "category": "类别",
+    "uncategorized": "未分类",
     "kind": "类型",
     "date": "日期",
     "description": "描述",
@@ -573,7 +574,7 @@
     "pending": "{count} 笔待复核",
     "pendingBody": "{total} 待在「待处理」页面确认。",
     "topCategory": "{name} 是你的最大支出类别",
-    "topCategoryBody": "{amount} —— 占本期支出 {pct}%。",
+    "topCategoryBody": "{amount} —— 占当月支出 {pct}%。",
     "weekendVsWeekday": "周末花得比工作日多",
     "weekendVsWeekdayBody": "周末日均花费是工作日的 {ratio} 倍({weekend} vs {weekday})。",
     "topCategoryByWeekday": "{day}主要花在{name}",
@@ -588,7 +589,7 @@
     "goalProgressBody": "已存 {saved} / 目标 {target}。",
     "netWorthUp": "净资产呈上升趋势",
     "netWorthDown": "净资产下滑",
-    "netWorthBody": "本期变化 {sign}{delta}。"
+    "netWorthBody": "自第一笔交易以来变化 {sign}{delta}。"
   },
   "insights": {
     "title": "洞察",
@@ -662,6 +663,7 @@
     },
     "whatIf": {
       "subtitle": "拖动滑块削减某个分类。基于最近 {count} 个有支出的完整月份。",
+      "subtitleThisMonth": "拖动滑块削减某个分类。目前还没有完整的有支出月份，因此基于本月至今的支出。",
       "avgPerMonth": "均 {amount}/月",
       "sliderAria": "按百分比削减{category}",
       "rowSaves": "−{pct}% · {amount}/月",

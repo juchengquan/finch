@@ -141,6 +141,70 @@ describe('the charts', () => {
     expect(slider.getAttribute('aria-valuetext')).toBe('Dec 2026: $800.00');
   });
 
+  // A plot 600 wide: a hundred for each of the six months.
+  const touch = async (slider: HTMLElement, moves: [type: string, x: number, y?: number][]) => {
+    slider.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 160 }) as DOMRect;
+    for (const [type, clientX, clientY = 50] of moves) {
+      await act(async () => {
+        slider.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'touch', clientX, clientY }));
+      });
+    }
+  };
+  const month = (slider: Element) => slider.getAttribute('aria-valuetext')!.split(':')[0];
+
+  test('a swipe that scrolls the page picks no month, and keeps the one tapped before', async () => {
+    const slider = plot(await page(), 'monthlySpending');
+    const swipe: [string, number, number?][] = [['pointerdown', 150, 100], ['pointermove', 152, 80], ['pointercancel', 152, 60]];
+    for (const step of swipe) {
+      await touch(slider, [step]);
+      expect(month(slider)).toBe('Dec 2026');
+    }
+    await touch(slider, [['pointerdown', 350], ['pointerup', 351]]);
+    expect(month(slider)).toBe('Oct 2026');
+    await touch(slider, swipe);
+    expect(month(slider)).toBe('Oct 2026');
+  });
+
+  test('a finger moved sideways reads along', async () => {
+    const slider = plot(await page(), 'monthlySpending');
+    await touch(slider, [['pointerdown', 50], ['pointermove', 150]]);
+    expect(month(slider)).toBe('Aug 2026');
+    await touch(slider, [['pointermove', 250]]);
+    expect(month(slider)).toBe('Sep 2026');
+  });
+
+  test('a picked month stays that month when the period changes, or goes', async () => {
+    const el = await page();
+    const slider = plot(el, 'monthlySpending');
+    // As a browser does: the press takes the focus from the chart, then clicks.
+    const press = async (name: string) => {
+      await act(async () => { button(el, name).focus(); });
+      await dom.click(button(el, name));
+    };
+    await act(async () => { slider.focus(); });
+    await touch(slider, [['pointerdown', 150], ['pointerup', 150]]);
+    expect(month(slider)).toBe('Aug 2026');
+    await press('1Y1 year');
+    expect(document.activeElement === slider).toBe(false);
+    expect(month(slider)).toBe('Aug 2026');
+    await press('3M3 months');
+    expect(month(slider)).toBe('Dec 2026');
+  });
+
+  test('a mouse only looks: the picked month is back when it leaves', async () => {
+    const slider = plot(await page(), 'monthlySpending');
+    slider.getBoundingClientRect = () => ({ left: 0, top: 0, width: 600, height: 160 }) as DOMRect;
+    const mouse = (type: string, clientX: number) => act(async () => {
+      slider.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', clientX, clientY: 50 }));
+    });
+    await press(slider, 'ArrowLeft');
+    expect(month(slider)).toBe('Nov 2026');
+    await mouse('pointermove', 50);
+    expect(month(slider)).toBe('Jul 2026');
+    await mouse('pointerout', 700); // React's pointerleave
+    expect(month(slider)).toBe('Nov 2026');
+  });
+
   test('a table carries the same figures', async () => {
     const el = await page();
     const last = [...card(el, 'monthlySpending').querySelectorAll('tbody tr')].at(-1)!;
@@ -156,6 +220,109 @@ describe('the charts', () => {
     expect(el.textContent).not.toMatch(/\$\s?\d/);
     expect(cardsIn(el)).toEqual([...INSIGHTS_CARDS]);
     expect(plot(el, 'monthlySpending').getAttribute('aria-valuetext')).toBe('Dec 2026: ••••');
+  });
+});
+
+describe('foreign money', () => {
+  const only = (...ids: string[]) => window.localStorage.setItem(LAYOUT, JSON.stringify({ order: ids, hidden: [] }));
+  const RATES = [{ date: '2026-12-01', currency: 'EUR', rate: 2, source: 'manual' }];
+  const account = (id: string, currency: string, balance: number) => ({
+    id, ledgerId: 'personal', name: id, currency, type: 'cash', color: null, groupId: null, balance,
+    openingBalance: 0, openingBalanceBase: 0, isActive: true, includeInNetWorth: 1, sortOrder: 0,
+  });
+
+  test('a chart is drawn and read in the display currency', async () => {
+    dom.setStore({ transactions: LEDGER_ROWS(), categories: CATEGORIES, budgets: [], exchangeRates: RATES, displayCurrencyByLedger: { personal: 'EUR' } });
+    const chart = card(await page(), 'monthlySpending');
+    // $800 is €400: the axis stops there, and the bar reaches the top.
+    expect(chart.querySelector('[role="slider"]')!.getAttribute('aria-valuetext')).toBe('Dec 2026: €400,00');
+    expect(chart.textContent).toContain('€400');
+    expect(chart.textContent).not.toContain('€800');
+    expect([...chart.querySelectorAll<HTMLElement>('[style*="var(--primary)"]')].at(-1)!.style.height).toBe('100%');
+  });
+
+  test('net worth adds a euro account at its rate', async () => {
+    only('netWorth', 'netWorthByType');
+    dom.setStore({ transactions: [], categories: [], budgets: [], exchangeRates: RATES, accounts: [account('usd', 'USD', 100), account('eur', 'EUR', 50)] });
+    const el = await page();
+    expect(plot(el, 'netWorth').getAttribute('aria-valuetext')).toBe('Dec 2026: $200.00');
+    expect(card(el, 'netWorthByType').textContent).toContain('$200.00');
+  });
+
+  test('the forecast adds a euro bill at its rate', async () => {
+    only('forecast');
+    dom.setStore({
+      transactions: [], categories: [], budgets: [], exchangeRates: RATES, accounts: [account('eur', 'EUR', 50)],
+      scheduled: [{
+        id: 'bill', ledgerId: 'personal', name: 'Bill', type: 'expense', amount: 30, accountId: 'eur', frequency: 'monthly',
+        dayOfMonth: 28, startDate: '2026-12-28', next: '2026-12-28', isActive: true, autoPost: false,
+      }],
+    });
+    expect(card(await page(), 'forecast').textContent).toContain('Upcoming scheduled$60.00');
+  });
+});
+
+describe('Net worth explained', () => {
+  test('what was earned stands above zero and what was spent below it', async () => {
+    window.localStorage.setItem(LAYOUT, JSON.stringify({ order: ['netWorthExplained'], hidden: [] }));
+    dom.setStore({ transactions: [earn(1000), spend('food', 1000)], categories: CATEGORIES, budgets: [] });
+    const el = await page();
+    expect(plot(el, 'netWorthExplained').getAttribute('aria-valuetext')).toBe('Dec 2026: Income $1,000.00, Spent −$1,000.00, Net $0.00');
+    const bar = (token: string) => plot(el, 'netWorthExplained').querySelector<HTMLElement>(`[style*="var(--${token})"]`)!;
+    expect([bar('success').style.top, bar('success').style.height]).toEqual(['0%', '50%']);
+    expect([bar('negative').style.top, bar('negative').style.height]).toEqual(['50%', '50%']);
+  });
+
+  test('a sliver has no gap drawn over it', async () => {
+    window.localStorage.setItem(LAYOUT, JSON.stringify({ order: ['netWorthExplained'], hidden: [] }));
+    const adjust = (amount: number) => makeTx({ id: `a${n++}`, category: null, amount, nativeAmount: amount, kind: 'adjustment' });
+    const gaps = async (amount: number) => {
+      dom.setStore({ transactions: [earn(10000), adjust(amount)], categories: CATEGORIES, budgets: [] });
+      return plot(await page(), 'netWorthExplained').querySelectorAll('[data-slot="gap"]').length;
+    };
+    expect(await gaps(5000)).toBe(1);
+    expect(await gaps(100)).toBe(0);
+  });
+});
+
+describe('Money flow', () => {
+  test('a refunded category is listed, so the rows add up to the income', async () => {
+    window.localStorage.setItem(LAYOUT, JSON.stringify({ order: ['incomeSankey'], hidden: [] }));
+    dom.setStore({
+      transactions: [earn(3000), spend('food', 1000), makeTx({ id: 'back', category: 'rent', amount: 75, nativeAmount: 75, kind: 'refund' })],
+      categories: CATEGORIES, budgets: [],
+    });
+    const rows = [...card(await page(), 'incomeSankey').querySelectorAll('li')].map((li) => li.textContent);
+    expect(rows).toEqual(['Groceries$1,000.00', 'Saved$2,075.00', 'Rentrefunded−$75.00']);
+  });
+});
+
+describe('What if…', () => {
+  const only = () => window.localStorage.setItem(LAYOUT, JSON.stringify({ order: ['whatIf'], hidden: [] }));
+
+  test('says so while there is no full month to go by', async () => {
+    only();
+    dom.setStore({ transactions: [spend('food', 50)], categories: CATEGORIES, budgets: [] });
+    expect(card(await page(), 'whatIf').textContent).toContain('Based on this month so far');
+    only();
+    dom.setStore({ transactions: [spend('food', 50, { date: '2026-11-05' })], categories: CATEGORIES, budgets: [] });
+    expect(card(await page(), 'whatIf').textContent).toContain('Based on the last full month');
+  });
+
+  test('a cut stays while Breakdown is open', async () => {
+    only();
+    dom.setStore({ transactions: [spend('food', 50)], categories: CATEGORIES, budgets: [] });
+    const el = await page();
+    const slider = () => card(el, 'whatIf').querySelector<HTMLInputElement>('input[type="range"]')!;
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(Object.getPrototypeOf(slider()), 'value')!.set!.call(slider(), '20');
+      slider().dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    expect(slider().value).toBe('20');
+    const tab = (name: string) => [...el.querySelectorAll('[role="tab"]')].find((x) => x.textContent === name)!;
+    await dom.click(tab('Breakdown'));
+    await dom.click(tab('Trends'));
+    expect(slider().value).toBe('20');
   });
 });
 
@@ -185,6 +352,39 @@ describe('Customize', () => {
     expect(cardsIn(el)).toEqual(['monthlySpending', 'tips', ...SIX.slice(2)]);
     expect((document.activeElement as HTMLElement)?.getAttribute('aria-label') === 'Move Highlights down').toBe(true);
     expect(dialog().querySelector('[role="status"]')!.textContent).toBe('Highlights moved to 2 of 15');
+  });
+
+  test('the list follows a card moved with the buttons', async () => {
+    await open();
+    const seen: (string | null)[] = [];
+    const proto = HTMLElement.prototype as { scrollIntoView?: unknown };
+    const before = Object.getOwnPropertyDescriptor(proto, 'scrollIntoView');
+    proto.scrollIntoView = function (this: HTMLElement, how: { block?: string }) { if (how?.block === 'nearest') seen.push(this.getAttribute('data-id')); };
+    try {
+      await dom.click(button(dialog(), 'Move Highlights down'));
+    } finally {
+      if (before) Object.defineProperty(proto, 'scrollIntoView', before);
+      else delete proto.scrollIntoView;
+    }
+    expect(seen).toEqual(['tips']);
+  });
+
+  test('Escape during a drag puts the card back and leaves the dialog open', async () => {
+    await open();
+    const at = (type: string, clientY: number) => new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientY });
+    const escape = () => act(async () => {
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    await act(async () => { dialog().querySelector('[data-id="tips"] [data-slot="grip"]')!.dispatchEvent(at('pointerdown', 100)); });
+    await act(async () => { window.dispatchEvent(at('pointermove', 300)); });
+    await escape();
+    await act(async () => { window.dispatchEvent(at('pointerup', 300)); });
+    expect(names()[0]).toBe('tips');
+    expect(window.localStorage.getItem(LAYOUT)).toBeNull();
+    // With nothing dragged it closes, so the key did reach the dialog's own handling.
+    await escape();
+    expect(document.querySelector('[role="dialog"]') === null).toBe(true);
   });
 
   test('at the top, up does nothing and stays reachable', async () => {

@@ -25,6 +25,7 @@
     "account": "Account",
     "entries": "Entries",
     "category": "Category",
+    "uncategorized": "Uncategorized",
     "kind": "Kind",
     "date": "Date",
     "description": "Description",
@@ -573,7 +574,7 @@
     "pending": "{count} pending to review",
     "pendingBody": "{total} awaiting confirmation on the Pending screen.",
     "topCategory": "{name} leads your spending",
-    "topCategoryBody": "{amount} — {pct}% of expenses this period.",
+    "topCategoryBody": "{amount} — {pct}% of the month's expenses.",
     "weekendVsWeekday": "Weekends cost more than weekdays",
     "weekendVsWeekdayBody": "Weekend days run {ratio}× weekday spend ({weekend} vs {weekday} per day).",
     "topCategoryByWeekday": "{day}s are mostly {name}",
@@ -588,7 +589,7 @@
     "goalProgressBody": "{saved} of {target} saved.",
     "netWorthUp": "Net worth is trending up",
     "netWorthDown": "Net worth dipped",
-    "netWorthBody": "{sign}{delta} across this period's activity."
+    "netWorthBody": "{sign}{delta} since your first transaction."
   },
   "insights": {
     "title": "Insights",
@@ -662,6 +663,7 @@
     },
     "whatIf": {
       "subtitle": "Drag a slider to cut a category. Based on {count, plural, one {the last full month} other {the last # full months}} with spending.",
+      "subtitleThisMonth": "Drag a slider to cut a category. Based on this month so far; there is no full month with spending yet.",
       "avgPerMonth": "{amount}/mo avg",
       "sliderAria": "Cut {category} by percentage",
       "rowSaves": "−{pct}% · {amount}/mo",

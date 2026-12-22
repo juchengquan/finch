@@ -1,9 +1,10 @@
 'use client';
 
-import { useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
+import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { useMoney } from '@/components/use-money';
 import { axisLabel, axisOffset, axisScale } from '@/lib/chart-scale';
+import { minorUnits } from '@/lib/currency';
 import { cn } from '@/lib/utils';
 
 interface MoneyProps {
@@ -69,107 +70,31 @@ export function Sparkline({ values, height = 50, color = 'var(--primary)', step,
   );
 }
 
-interface BarChartProps {
-  values: number[];
-  labels?: string[];
-  width?: number;
-  height?: number;
-  color?: string;
-  highlight?: string;
-  muted?: string;
-  className?: string;
-  /** Per-bar fill overrides (e.g. over-budget red); fall back to highlight/muted. */
-  barColors?: string[];
-  /** Per-bar opacity overrides; default 1. */
-  barOpacities?: number[];
-  /** Accessible labels used when the bars are interactive (`onBarTap`). */
-  barLabels?: string[];
-  /** Pressed state per bar (exposed as aria-pressed when interactive). */
-  barSelected?: boolean[];
-  /** When provided, each bar becomes a keyboard-focusable button. */
-  onBarTap?: (index: number) => void;
-}
-
-export function BarChart({ values, labels, width = 280, height = 80, color = 'var(--foreground)', highlight = 'var(--primary)', muted = 'var(--border)', className, barColors, barOpacities, barLabels, barSelected, onBarTap }: BarChartProps) {
-  const max = Math.max(...values, 1);
-  const n = values.length;
-  const gap = 4;
-  const bw = (width - gap * (n - 1)) / n;
-
-  return (
-    <svg
-      aria-hidden={onBarTap ? undefined : true}
-      role={onBarTap ? 'group' : undefined}
-      width={width}
-      height={height + 14}
-      viewBox={`0 0 ${width} ${height + 14}`}
-      className={className}
-      preserveAspectRatio={onBarTap ? 'xMidYMid meet' : 'none'}
-    >
-      {values.map((v, i) => {
-        const h = (Math.max(0, Math.min(v, max)) / max) * height;
-        const x = i * (bw + gap);
-        const isLast = i === n - 1;
-        const fill = barColors?.[i] ?? (isLast ? highlight : muted);
-        const opacity = barOpacities?.[i] ?? 1;
-        const content = (
-          <>
-            {onBarTap && <rect x={x} y={0} width={bw} height={height} fill="transparent" pointerEvents="all" />}
-            <rect x={x} y={height - h} width={bw} height={h} style={{ fill, opacity }} rx={1.5} />
-            {onBarTap && (
-              <rect
-                x={x - 1}
-                y={0}
-                width={bw + 2}
-                height={height}
-                rx={2}
-                fill="none"
-                stroke="var(--ring)"
-                strokeWidth={2}
-                className="pointer-events-none opacity-0 transition-opacity group-focus-visible:opacity-100"
-              />
-            )}
-            {labels && <text x={x + bw / 2} y={height + 11} fontSize="9" style={{ fill: color }} opacity="0.55" textAnchor="middle" fontFamily="inherit">{labels[i]}</text>}
-          </>
-        );
-        if (!onBarTap) return <g key={i}>{content}</g>;
-        return (
-          <g
-            key={i}
-            className="group cursor-pointer"
-            role="button"
-            tabIndex={0}
-            aria-label={barLabels?.[i] ?? `${labels?.[i] ?? i + 1}: ${values[i]}`}
-            aria-pressed={barSelected?.[i]}
-            onClick={() => onBarTap(i)}
-            onKeyDown={(e) => {
-              if (e.key === 'Enter' || e.key === ' ') {
-                e.preventDefault();
-                onBarTap(i);
-              }
-            }}
-          >
-            {content}
-          </g>
-        );
-      })}
-    </svg>
-  );
-}
+/** How far a finger goes before it is reading the chart sideways, not tapping. */
+const SCRUB_PX = 6;
 
 /**
  * Lets the user read a chart one mark at a time, by pointer, touch or arrow keys.
  * The plot is one slider to assistive technology: its value is the mark's name and
- * figures. Nothing picked (`fallback`) is where it starts and returns to.
+ * figures. With nothing picked it shows the last mark. A pick stays when the focus goes
+ * elsewhere, and is kept by the mark's key: after a change of period it is still the
+ * same month, or the last one where that month isn't shown. A mouse only looks: the pick
+ * is back when it leaves.
+ *
+ * A finger picks when it is lifted, or moves sideways. One that scrolls the page picks
+ * nothing: the browser then takes the gesture and sends `pointercancel`.
  */
-function useChartCursor(count: number, fallback: number) {
-  const [picked, setPicked] = useState<number | null>(null);
-  const active = Math.min(picked ?? fallback, count - 1);
+function useChartCursor(keys: readonly string[]) {
+  const [picked, setPicked] = useState<string | null>(null);
+  const [hovered, setHovered] = useState<string | null>(null);
+  const touch = useRef<{ x: number; y: number; before: string | null; reading: boolean } | null>(null);
+  const count = keys.length;
+  const active = [hovered, picked].map((key) => (key === null ? -1 : keys.indexOf(key))).find((i) => i >= 0) ?? count - 1;
+  const keyAt = (index: number | null) => (index === null ? null : keys[index]);
   return {
     active,
-    pick: setPicked,
-    /** Spread on the plot; `keys` is how far each arrow moves. */
-    props: (label: string, text: string, keys: Record<string, number>, indexAt: (e: PointerEvent<HTMLElement>) => number | null) => ({
+    /** Spread on the plot; `arrows` is how far each arrow moves. */
+    props: (label: string, text: string, arrows: Record<string, number>, indexAt: (e: PointerEvent<HTMLElement>) => number | null) => ({
       role: 'slider' as const,
       tabIndex: 0,
       'aria-label': label,
@@ -178,16 +103,37 @@ function useChartCursor(count: number, fallback: number) {
       'aria-valuenow': active + 1,
       'aria-valuetext': text,
       onKeyDown: (e: KeyboardEvent<HTMLElement>) => {
-        const to = e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : e.key in keys ? active + keys[e.key] : null;
+        const to = e.key === 'Home' ? 0 : e.key === 'End' ? count - 1 : e.key in arrows ? active + arrows[e.key] : null;
         if (to === null) return;
         e.preventDefault();
-        if (to >= 0 && to < count) setPicked(to);
+        if (to < 0 || to >= count) return;
+        setPicked(keys[to]);
+        setHovered(null);
       },
-      onBlur: () => setPicked(null),
-      onPointerDown: (e: PointerEvent<HTMLElement>) => setPicked(indexAt(e)),
-      onPointerMove: (e: PointerEvent<HTMLElement>) => setPicked(indexAt(e)),
-      // A finger lifted leaves its mark picked; a mouse gone does not.
-      onPointerLeave: (e: PointerEvent<HTMLElement>) => { if (e.pointerType === 'mouse') setPicked(null); },
+      onPointerDown: (e: PointerEvent<HTMLElement>) => {
+        if (e.pointerType !== 'mouse') touch.current = { x: e.clientX, y: e.clientY, before: picked, reading: false };
+      },
+      onPointerMove: (e: PointerEvent<HTMLElement>) => {
+        if (e.pointerType === 'mouse') return setHovered(keyAt(indexAt(e)));
+        const from = touch.current;
+        if (!from) return;
+        if (!from.reading) {
+          const across = Math.abs(e.clientX - from.x);
+          if (across < SCRUB_PX || across < Math.abs(e.clientY - from.y)) return;
+          from.reading = true;
+        }
+        setPicked(keyAt(indexAt(e)));
+      },
+      onPointerUp: (e: PointerEvent<HTMLElement>) => {
+        if (!touch.current) return;
+        touch.current = null;
+        setPicked(keyAt(indexAt(e)));
+      },
+      onPointerCancel: () => {
+        if (touch.current) setPicked(touch.current.before);
+        touch.current = null;
+      },
+      onPointerLeave: () => setHovered(null),
     }),
   };
 }
@@ -216,6 +162,10 @@ interface MoneyChartProps {
   className?: string;
 }
 
+const PLOT_PX = 160;
+/** A segment shorter than this is drawn over its neighbours, without a gap to eat it. */
+const THIN_PX = 4;
+
 /**
  * Money over time, with a value axis: the one chart for a figure per month. It is HTML
  * rather than a stretched drawing, so its text and marks keep their shape at any width.
@@ -230,14 +180,14 @@ export function MoneyChart({ label, points, series, total, kind = 'bars', classN
   const t = useTranslations('charts');
   const { fmt, toDisplay, display, privacy } = useMoney();
   const n = points.length;
-  const cursor = useChartCursor(n, n - 1);
+  const cursor = useChartCursor(points.map((p) => p.key));
   if (n === 0) return null;
 
   const shown = series.map((s) => ({ ...s, at: s.values.map(toDisplay) }));
   const extent = kind === 'stacked'
     ? points.flatMap((_, i) => [1, -1].map((sign) => shown.reduce((sum, s) => sum + (s.at[i] * sign > 0 ? s.at[i] : 0), 0)))
     : shown.flatMap((s) => s.at);
-  const scale = axisScale(extent);
+  const scale = axisScale(extent, minorUnits(display));
   const zero = axisOffset(0, scale);
   const { active } = cursor;
   const named: { label: string; values: number[]; color?: string }[] = total ? [...series, total] : series;
@@ -272,7 +222,8 @@ export function MoneyChart({ label, points, series, total, kind = 'bars', classN
             const box = e.currentTarget.getBoundingClientRect();
             return Math.max(0, Math.min(n - 1, Math.floor(((e.clientX - box.left) / box.width) * n)));
           })}
-          className={cn('relative h-40 touch-pan-y', PLOT_FOCUS)}
+          className={cn('relative touch-pan-y', PLOT_FOCUS)}
+          style={{ height: PLOT_PX }}
         >
           <span
             aria-hidden
@@ -312,7 +263,7 @@ export function MoneyChart({ label, points, series, total, kind = 'bars', classN
           )}
         </div>
         {/* As wide as its widest label: they share one grid cell. */}
-        <div aria-hidden className="text-muted-foreground grid h-40 text-[11px] leading-none tabular-nums">
+        <div aria-hidden className="text-muted-foreground grid text-[11px] leading-none tabular-nums" style={{ height: PLOT_PX }}>
           {!privacy && scale.ticks.map((v) => (
             <span key={v} className="relative h-0 [grid-area:1/1]" style={{ top: `${axisOffset(v, scale)}%` }}>
               <span className="block -translate-y-1/2">{axisLabel(v, scale, display)}</span>
@@ -363,12 +314,12 @@ export function MoneyChart({ label, points, series, total, kind = 'bars', classN
 
 /** One mark of a bar chart, from `from` to `from + value`, up or down. `zero` is where
  *  the baseline is, in percent from the top; `span` what the whole height stands for. */
-function Bar({ from, value, zero, span, color, end }: { from: number; value: number; zero: number; span: number; color: string; end: boolean }) {
+function Bar({ from, value, zero, span, color, end, thin }: { from: number; value: number; zero: number; span: number; color: string; end: boolean; thin?: boolean }) {
   if (value === 0) return null;
   const top = zero - (Math.max(from, from + value) / span) * 100;
   return (
     <span
-      className={cn('absolute inset-x-0 min-h-0.5', end && (value > 0 ? 'rounded-t-[4px]' : 'rounded-b-[4px]'))}
+      className={cn('absolute inset-x-0 min-h-0.5', thin && 'z-10', end && (value > 0 ? 'rounded-t-[4px]' : 'rounded-b-[4px]'))}
       style={{ top: `${top}%`, height: `${(Math.abs(value) / span) * 100}%`, background: color }}
     />
   );
@@ -377,14 +328,16 @@ function Bar({ from, value, zero, span, color, end }: { from: number; value: num
 function StackedColumn({ values, colors, zero, span }: { values: number[]; colors: string[]; zero: number; span: number }) {
   const lastOf = (sign: number) => values.reduce((last, v, i) => (v * sign > 0 ? i : last), -1);
   const ends = [lastOf(1), lastOf(-1)];
+  const thin = (v: number) => (Math.abs(v) / span) * PLOT_PX < THIN_PX;
   return values.map((value, i) => {
-    const from = values.slice(0, i).reduce((sum, v) => sum + (v * value > 0 ? v : 0), 0);
+    const under = values.slice(0, i).filter((v) => v * value > 0);
+    const from = under.reduce((sum, v) => sum + v, 0);
     return (
       <span key={i} className="contents">
-        <Bar from={from} value={value} zero={zero} span={span} color={colors[i]} end={ends.includes(i)} />
+        <Bar from={from} value={value} zero={zero} span={span} color={colors[i]} end={ends.includes(i)} thin={thin(value)} />
         {/* A gap between two segments, in the card's colour. */}
-        {from !== 0 && value !== 0 && (
-          <span className="bg-card absolute inset-x-0 h-0.5 -translate-y-1/2" style={{ top: `${zero - (from / span) * 100}%` }} />
+        {under.length > 0 && !thin(value) && !thin(under[under.length - 1]) && (
+          <span data-slot="gap" className="bg-card absolute inset-x-0 h-0.5 -translate-y-1/2" style={{ top: `${zero - (from / span) * 100}%` }} />
         )}
       </span>
     );
@@ -640,7 +593,7 @@ interface CalendarHeatmapProps {
  */
 export function CalendarHeatmap({ label, values, dayName, monthName }: CalendarHeatmapProps) {
   const { fmt } = useMoney();
-  const cursor = useChartCursor(values.length, values.length - 1);
+  const cursor = useChartCursor(values.map((v) => v.date));
   if (!values.length) return null;
   const CELL = 11;
   const PITCH = CELL + 2;

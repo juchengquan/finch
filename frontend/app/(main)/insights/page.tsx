@@ -17,7 +17,7 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useInsightsLayout } from '@/components/use-insights-layout';
 import { useMediaQuery } from '@/components/use-media-query';
 import { useFinanceStore } from '@/lib/store';
-import { WIDE_QUERY, shownCards, type InsightsCardId } from '@/lib/insights-layout';
+import { WIDE_QUERY, columnsOf, shownCards, type InsightsCardId } from '@/lib/insights-layout';
 
 const VIEWS = ['trends', 'breakdown'] as const;
 const PERIODS = [
@@ -34,6 +34,7 @@ export default function InsightsPage() {
   const [view, setView] = useState<(typeof VIEWS)[number]>('trends');
   const [months, setMonths] = useState<number>(6);
   const [customizing, setCustomizing] = useState(false);
+  const [cuts, setCuts] = useState<Record<string, number>>({});
   const wide = !!useMediaQuery(WIDE_QUERY);
   const insights = useInsightsLayout(wide);
   const empty = useFinanceStore((s) =>
@@ -51,11 +52,10 @@ export default function InsightsPage() {
   };
 
   const cards = useMemo(() => shownCards(insights.layout), [insights.layout]);
-  // Side by side, one after the other goes left and right; each column stacks on its own.
-  const columns = wide ? [0, 1].map((side) => cards.filter((_, i) => i % 2 === side)) : [cards];
+  const columns = useMemo(() => (wide ? columnsOf(insights.layout) : [cards]), [wide, insights.layout, cards]);
   const draw = (id: InsightsCardId) => {
     const Shown = INSIGHTS_CARD[id];
-    return <Shown key={id} months={months} onBreakdown={openBreakdown} />;
+    return <Shown key={id} months={months} onBreakdown={openBreakdown} cuts={cuts} onCuts={setCuts} />;
   };
 
   return (

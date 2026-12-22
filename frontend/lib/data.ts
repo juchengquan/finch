@@ -47,10 +47,17 @@ export function convertAmount(amount: number, from: string, to: string) {
 // Id → name lookups live in components/use-lookups.ts (they read the store;
 // these seed lists are only their pre-hydration fallback).
 
+/** How a currency's amounts are written. One we have no symbol for goes by its code
+ *  (`KWD 12.500`), never by another currency's symbol. */
+export function currencyStyle(currency: string): { sym: string; locale: string } {
+  return (CURRENCIES as Record<string, { sym: string; locale: string } | undefined>)[currency]
+    ?? { sym: `${currency}\u00a0`, locale: 'en-US' };
+}
+
 // Formats an amount that is already denominated in `currency` (no FX
 // conversion). Use for ledger data where amounts are stored natively.
 export function fmtNative(amount: number, currency: string, opts: { signed?: boolean } = {}) {
-  const c = CURRENCIES[currency as keyof typeof CURRENCIES] || CURRENCIES.USD;
+  const c = currencyStyle(currency);
   const decimals = minorUnits(currency);
   const abs = Math.abs(amount).toLocaleString(c.locale, {
     minimumFractionDigits: decimals,
@@ -61,7 +68,7 @@ export function fmtNative(amount: number, currency: string, opts: { signed?: boo
 }
 
 export function fmtNativeShort(amount: number, currency: string) {
-  const c = CURRENCIES[currency as keyof typeof CURRENCIES] || CURRENCIES.USD;
+  const c = currencyStyle(currency);
   const v = Math.abs(amount);
   const sign = amount < 0 ? '−' : '';
   if (v >= 1000) return sign + c.sym + (v / 1000).toFixed(1).replace(/\.0$/, '') + 'k';

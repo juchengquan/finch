@@ -1,15 +1,15 @@
 // Computed insights (INSIGHTS_PLAN.md Phase A): pure, ranked rules over the
-// projected store. Each rule returns an Insight or null; the page falls back to
-// curated copy when the engine produces nothing (cold/empty ledger).
+// projected store. Each rule returns an Insight or null; the Highlights card
+// (components/insights-cards.tsx) says so when none has anything to report.
 //
-// Insight titles and bodies are returned as ICU message keys + interpolation
-// params so the InsightCard can translate via `useTranslations('insightCards')`.
-// Pre-formatted monetary strings come from `ctx.fmt`; weekday names come from
-// `ctx.weekdayName` so the caller can supply locale-aware labels.
+// Titles and bodies are ICU message keys with their params, translated by the card
+// (`insightCards`). Money arrives formatted by `ctx.fmt`, weekday names by
+// `ctx.weekdayName`, so the caller decides the language.
 
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import { budgetPhase } from '@/lib/budgets/summary';
 import { budgetProgress, byPurchase, kindOf, monthlySpending, netWorthSeries, spendingByCategory } from '@/lib/select';
 
 type Params = Record<string, string | number>;
@@ -87,13 +87,14 @@ const spendingTrend: Rule = (ctx) => {
 };
 
 // The budget furthest over its limit in its current cycle, whatever its period or
-// what it covers. Mirrors iOS's `overBudgetInsight`; the figures are the Budgets page's.
+// what it covers. Only budgets running today count, as in the Budgets page's totals:
+// one that ended has no current cycle. iOS's `overBudgetInsight` counts those too.
 const overBudget: Rule = (ctx) => {
   if (!ctx.today) return null;
   const nodes = ctx.categories.map((c) => ({ id: c.id, parentId: c.parentId ?? null }));
   let worst: { name: string; used: number; base: number; over: number } | null = null;
   for (const b of ctx.budgets ?? []) {
-    if (b.ledgerId !== ctx.ledgerId || b.type !== 'expense') continue;
+    if (b.ledgerId !== ctx.ledgerId || b.type !== 'expense' || budgetPhase(b, ctx.today) !== 'running') continue;
     const { over, used, base, remaining } = budgetProgress(b, ctx.transactions, ctx.today, nodes, ctx.currency);
     if (over && (!worst || -remaining > worst.over)) worst = { name: b.name, used, base, over: -remaining };
   }
@@ -123,9 +124,10 @@ const pending: Rule = (ctx) => {
 
 // Top spending category + its share, as the category card and Breakdown print them.
 const topCategory: Rule = (ctx) => {
-  const top = spendingByCategory(ctx.transactions, ctx.ledgerId, ctx.month).rows.find((r) => r.categoryId !== null);
-  if (!top?.share) return null;
-  const name = ctx.categories.find((c) => c.id === top.categoryId)?.name ?? top.categoryId!;
+  const top = spendingByCategory(ctx.transactions, ctx.ledgerId, ctx.month).rows[0];
+  // No category leads when most of the money has none.
+  if (!top?.share || top.categoryId === null) return null;
+  const name = ctx.categories.find((c) => c.id === top.categoryId)?.name ?? top.categoryId;
   return {
     tone: 'neut',
     icon: 'fork',
@@ -344,7 +346,6 @@ const netWorthTrend: Rule = (ctx) => {
   return {
     tone: up ? 'pos' : 'warn',
     icon: up ? 'arrow-u' : 'arrow-d',
-    span: 'all',
     title: { key: up ? 'netWorthUp' : 'netWorthDown' },
     body: { key: 'netWorthBody', params: { sign: up ? '+' : '−', delta: ctx.fmt(Math.abs(delta)) } },
   };
