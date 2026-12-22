@@ -4,7 +4,7 @@
 import { test, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import * as React from 'react';
 import en from '@/messages/en.json';
-import { detailsOf, makeTx, setupDom } from './dom.fixtures';
+import { detailsOf, makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 import { SIDEBAR_ATTRIBUTE, SIDEBAR_SCRIPT, SIDEBAR_STORAGE_KEY } from '@/lib/sidebar-state';
 
 const dom = setupDom();
@@ -55,7 +55,7 @@ test('Account page: reconciling, a row on the statement shows its tick and a pre
   const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
   dom.setStore({ transactions: [makeTx({ id: 'done', clearedAt: '2026-12-21' }), makeTx({ id: 'open', date: '2026-12-10' })] });
   const el = await dom.render(<AccountPage />, { params: { id: 'chk' } });
-  await dom.click(button(el, en.accounts.detail.reconcile));
+  await pressMenuItem(dom, el, 'Actions for Checking', en.accounts.detail.reconcile);
   const ticks = () => rows(el).map((r) => r.querySelector('button')!.getAttribute('aria-pressed'));
   expect(ticks()).toEqual(['true', 'false']);
   await dom.click(rows(el)[1].querySelector('button')!);

@@ -281,7 +281,8 @@ test('Account: reconcile mode shows every row at once', async () => {
   const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
   setupStore({ transactions: Array.from({ length: 60 }, (_, i) => txn(`shop-${i}`)) });
   const el = await render(<AccountPage />, { id: 'chk' });
-  await click(buttonByText(el, en.accounts.detail.reconcile));
+  await click(el.querySelector('[aria-label="Actions for Checking"]')!);
+  await click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === en.accounts.detail.reconcile)!);
   expect(el.querySelectorAll('button[aria-pressed="false"]').length).toBeGreaterThanOrEqual(60);
   expect(el.textContent).toContain('shop-59');
   expect(el.textContent).not.toContain('Show more');
@@ -291,11 +292,9 @@ test('Account: no invented sync facts and no dead Filter label', async () => {
   const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
   setupStore({ transactions: [txn('shop')] });
   const el = await render(<AccountPage />, { id: 'chk' });
-  await click(el.querySelector(`[aria-label="${en.accounts.detail.detailsAria}"]`)!);
-  const text = document.body.textContent!;
-  expect(text).toContain(en.accounts.detail.detailsDialog.title);
+  const text = el.textContent!;
   for (const gone of ['Last sync', '2 min ago', 'Linked since', 'Auto-categorize', 'Filter']) expect(text).not.toContain(gone);
-  expect(text).toContain(en.accounts.detail.details.currency);
+  expect(text).toContain('· USD');
 });
 
 test('Scheduled: the type gives the sign and the stripe, and no amount reads Variable', async () => {

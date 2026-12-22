@@ -34,16 +34,3 @@ export const isAccountType = (t: string): t is AccountType =>
  */
 export const defaultIncludeInNetWorth = (t: string): 0 | 1 =>
   t === 'credit_card' ? 0 : 1;
-
-// Legacy display names ('checking'/'invest') → canonical, for mock fallbacks.
-const DISPLAY_TO_DB: Record<string, AccountType> = {
-  checking: 'savings',
-  savings: 'savings',
-  credit: 'credit_card',
-  invest: 'investment',
-  cash: 'cash',
-  fx: 'fx',
-  virtual: 'virtual',
-};
-export const toDbType = (t: string): AccountType =>
-  DISPLAY_TO_DB[t] ?? (isAccountType(t) ? t : 'savings');

@@ -33,7 +33,11 @@ test('phone tabs are Accounts, Budgets, Scheduled, Insights and Settings, whatev
 test('on a phone every page in the desktop sidebar is reached by tapping', async () => {
   dom.setStore({ transactions: [makeTx()] });
   const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
-    '/accounts': () => import('@/app/(main)/accounts/page'),
+    // The list is in the section's layout, beside whatever is open.
+    '/accounts': async () => {
+      const { default: Layout } = await import('@/app/(main)/accounts/layout');
+      return { default: () => <Layout>{null}</Layout> };
+    },
     '/budgets': () => import('@/app/(main)/budgets/page'),
     '/scheduled': () => import('@/app/(main)/scheduled/page'),
     '/insights': () => import('@/app/(main)/insights/page'),

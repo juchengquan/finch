@@ -913,7 +913,9 @@
     "title": "账户",
     "allAccounts": "全部账户",
     "allTransactions": "全部交易",
-    "recentActivity": "最近动态",
+    "netWorth": "净资产",
+    "liabilities": "负债",
+    "selectAccount": "选择一个账户",
     "addAria": "添加",
     "newButton": "新建",
     "menu": {
@@ -925,36 +927,26 @@
       "notFoundHeader": "此处无账户",
       "notFoundBody": "未找到 id 为 {id} 的账户。可能已被删除,或链接有误。",
       "backToAccounts": "返回账户",
-      "detailsAria": "账户详情",
-      "editAria": "编辑账户",
       "fxGain": "汇兑收益 {amount}",
       "fxLoss": "汇兑损失 {amount}",
       "holdingsLine": "+ 持仓 {holdings} · 合计 {total}",
+      "actionsAria": "{name} 的操作",
+      "edit": "编辑",
       "adjustBalance": "调整余额",
       "openingBalance": "期初余额",
       "reconcile": "对账",
-      "details": {
-        "type": "类型",
-        "currency": "货币"
-      },
-      "detailsHeaderShort": "账户详情",
-      "detailsDialog": {
-        "title": "账户详情",
-        "description": "该账户的元信息。",
-        "editButton": "编辑详情"
-      },
+      "archive": "归档",
       "editDialog": {
         "title": "编辑账户",
         "name": "名称",
         "type": "类型",
         "currency": "货币",
         "currencyHint": "在账户创建时确定,无法更改。如需使用其他货币,请新建账户。",
-        "archive": "归档",
         "updatedToast": "账户已更新"
       },
       "archiveDialog": {
         "title": "归档 {name}?",
-        "description": "账户会从列表中隐藏,但其交易历史保留。无法从应用内撤销。",
+        "description": "账户会从列表中隐藏,但其交易历史保留。可通过账户列表的筛选按钮显示已归档账户并恢复。",
         "confirm": "归档",
         "archivedToast": "账户已归档"
       },
@@ -1024,7 +1016,7 @@
         "confirmedToast": "已确认 {merchant}",
         "voidedToast": "已作废 {merchant}"
       },
-      "allTransactions": "全部交易 · {count}",
+      "noTransactions": "暂无交易",
       "showMore": "显示更多（还剩 {total} 条）"
     },
     "groupActionsAria": "分组操作:{name}",
@@ -1043,7 +1035,6 @@
     "archived": {
       "subtitle": "归档于 {date}"
     },
-    "ungroupedLabel": "未分组",
     "emptyGroup": "无账户",
     "empty": {
       "title": "<ledger></ledger> 还未关联任何账户。",
@@ -1055,10 +1046,11 @@
       "name": "名称",
       "type": "类型",
       "group": "分组",
+      "noGroup": "不分组",
       "currency": "货币",
       "openingBalance": "初始余额({currency})",
       "openingBalancePlaceholder": "0.00",
-      "cardColor": "卡片颜色",
+      "cardColor": "颜色",
       "createdToast": "账户已创建"
     },
     "groupDialog": {
@@ -1223,7 +1215,9 @@
     "yesterday": "昨天",
     "daysAgo": "{count} 天前",
     "reconciledTo": "已对账至 {balance} · {when}",
-    "title": "对账日期:{date}"
+    "title": "对账日期:{date}",
+    "reconciled": "已对账",
+    "overdue": "该对账了"
   },
   "accountForecast": {
     "title": "预测",
@@ -1240,7 +1234,12 @@
     "include": "包含",
     "posted": "已入账",
     "pending": "待处理",
-    "skipped": "已跳过"
+    "skipped": "已跳过",
+    "nextDays": "未来 {days} 天",
+    "more": "60 天和 90 天",
+    "scheduledOnly": "仅含计划项,未计划的不计入。",
+    "dropsBelowZero": "{date} 将低于零",
+    "belowZero": "已低于零"
   },
   "weeklyDigest": {
     "title": "上周",
@@ -1286,6 +1285,10 @@
       "transfer": "转账",
       "adjustment": "调整"
     }
+  },
+  "monthHeader": {
+    "in": "收入",
+    "out": "支出"
   },
   "rowLink": {
     "transferTo": "转账至「{ledger}」",
@@ -1872,7 +1875,8 @@
     "accountMenu": "账户菜单",
     "breadcrumb": "面包屑",
     "userLabel": "个人",
-    "goBack": "返回"
+    "goBack": "返回",
+    "closeDetail": "关闭"
   },
   "palette": {
     "title": "搜索与命令",

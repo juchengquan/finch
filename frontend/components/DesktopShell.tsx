@@ -58,7 +58,7 @@ const TAB_ICON: Record<string, typeof Wallet> = {
 /** True when `path` is the active nav route (accounts also covers `/`, its home alias). */
 function isActivePath(pathname: string, path?: string) {
   if (!path) return false;
-  if (path === '/accounts') return pathname === '/accounts' || pathname === '/';
+  if (path === '/accounts' && pathname === '/') return true;
   return pathname === path || pathname.startsWith(`${path}/`);
 }
 
@@ -255,8 +255,9 @@ export function DesktopTopBar({
 
   return (
     <div className="border-border hidden shrink-0 border-b md:block">
-      {/* The same centred column as the page below it (PageShell + PageBody). */}
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-8 py-3.5">
+      {/* The same centred column as the page below it (PageShell + PageBody), or
+          edge to edge over a ColumnFrame, as that is. */}
+      <div className="mx-auto flex w-full max-w-6xl items-center [body:has([data-slot=column-frame])_&]:max-w-none justify-between gap-4 px-8 py-3.5">
         {crumb ? (
           // `min-w-0 flex-1` lets the flex container shrink past its content's
           // natural width; `shrink-0` on the parent label + chevron keeps

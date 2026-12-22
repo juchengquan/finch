@@ -7,6 +7,15 @@
    it looks collapsed goes through this, so it is right from the first paint. */
 @custom-variant sidebar-collapsed (&:is([data-sidebar='collapsed'] *));
 
+/* Inside a ColumnFrame that has room for the list and the open item side by side
+   (components/column-frame.tsx): about a 1140px window with the sidebar open, 980px
+   with it collapsed. Below that the frame shows one of them at a time. */
+@custom-variant columns {
+  @container columns (width >= 57.5rem) {
+    @slot;
+  }
+}
+
 /* ============================================
    Base UI state variants
    ============================================

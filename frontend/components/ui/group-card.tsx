@@ -57,7 +57,7 @@ export function GroupCard({
             aria-hidden
             className="text-muted-foreground shrink-0 -rotate-90 transition-transform duration-200 group-data-[panel-open]:rotate-0"
           />
-          <span className="min-w-0 flex-1 truncate text-[15px] font-semibold">{title}</span>
+          <span className="line-clamp-2 min-w-0 flex-1 text-[15px] leading-5 font-semibold">{title}</span>
           {figure != null && (
             <span className="text-muted-foreground shrink-0 text-[15px] font-normal tabular-nums">{figure}</span>
           )}
