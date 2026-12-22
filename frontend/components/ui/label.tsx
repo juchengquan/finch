@@ -10,10 +10,20 @@ import { cn } from '@/lib/utils';
 const labelClassName =
   'flex items-center gap-2 text-sm leading-none font-medium select-none group-data-[disabled=true]:pointer-events-none group-data-[disabled=true]:opacity-50 peer-disabled:cursor-not-allowed peer-disabled:opacity-50';
 
+// Tracks whether a Label sits inside our Field wrapper. Base UI's Field.Label
+// reads Field.Root's context, so it must not render outside a Field; this flag
+// lets Label pick Field.Label inside a Field and the plain fallback outside
+// without reaching into Base UI's internal FieldRootContext.
+const FieldContext = React.createContext(false);
+
 // Base UI has no standalone Label: Field.Label reads its field context from
 // Field.Root, so consumers wrap each label + control pair in <Field>.
 function Field(props: React.ComponentProps<typeof FieldPrimitive.Root>) {
-  return <FieldPrimitive.Root data-slot="field" {...props} />;
+  return (
+    <FieldContext.Provider value={true}>
+      <FieldPrimitive.Root data-slot="field" {...props} />
+    </FieldContext.Provider>
+  );
 }
 
 type LabelProps = Omit<React.ComponentProps<'label'>, 'className'> & {
@@ -22,24 +32,33 @@ type LabelProps = Omit<React.ComponentProps<'label'>, 'className'> & {
 
 function Label({ className, htmlFor, ...props }: LabelProps) {
   const classes = cn(labelClassName, className);
+  const inField = React.useContext(FieldContext);
 
-  // Without an htmlFor, Field.Label would use the field provider's generated
-  // control id for `for` (and generate an id for itself), pointing at nothing
-  // when the sibling control isn't a Base UI field control. Render a plain
-  // native label instead — no `for`, no generated id. Field.Control isn't used
-  // in this app; a control that wants association gets an explicit htmlFor.
-  if (htmlFor === undefined) {
-    return <label data-slot="label" className={classes} {...props} />;
+  // Inside a Field, render Base UI's Field.Label even without an explicit
+  // htmlFor: it registers the label with the field's labelable context, which
+  // is how Base UI controls without a native labelable element (Select's
+  // trigger, Switch) take their accessible name from it. Field.Label binds
+  // `for` to the field provider's generated control id; when no Base UI
+  // control registers one the `for` points at nothing, which is harmless.
+  //
+  // Outside a Field always render a plain native <label>: Field.Label reads
+  // Field.Root's context and throws (Base UI error #28) without it. With
+  // htmlFor the native label wires itself; without it there is no generated
+  // id and no dangling `for`.
+  if (inField) {
+    // Only pass htmlFor when set: an explicit `htmlFor: undefined` would
+    // overwrite Field.Label's computed `for` in Base UI's prop merge.
+    return (
+      <FieldPrimitive.Label
+        data-slot="label"
+        className={classes}
+        {...(htmlFor !== undefined ? { htmlFor } : {})}
+        {...props}
+      />
+    );
   }
 
-  return (
-    <FieldPrimitive.Label
-      data-slot="label"
-      className={classes}
-      htmlFor={htmlFor}
-      {...props}
-    />
-  );
+  return <label data-slot="label" className={classes} htmlFor={htmlFor} {...props} />;
 }
 
 export { Field, Label, labelClassName };

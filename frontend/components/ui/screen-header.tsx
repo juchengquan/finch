@@ -1,7 +1,9 @@
 // frontend/components/ui/screen-header.tsx
 // The mobile-only fixed
 // top header with a leading slot (back/profile), centered title, and
-// trailing slot (search). z-40 keeps it under modal/dialog overlays
+// trailing slot (search). Its height (above the safe-area inset) comes from
+// MOBILE_SCREEN_HEADER_HEIGHT_PX so the mobile toaster can clear it.
+// z-40 keeps it under modal/dialog overlays
 // (z-50). Button sizes are size-11 (44px) to meet WCAG 2.5.5 touch
 // targets; desktop instances of SearchButton elsewhere keep the
 // default 36px.
@@ -11,6 +13,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { ChevL } from '@/components/icons';
 import { SearchButton } from '@/components/command-palette';
+import { MOBILE_SCREEN_HEADER_HEIGHT_PX } from '@/components/shell-metrics';
 import { Button } from './button';
 import { ProfileChip } from './profile-chip';
 
@@ -32,8 +35,14 @@ export function ScreenHeader({ title, back = false, backHref, leading, trailing 
           bar. z-40 keeps it under modal/sheet overlays (z-50).
           Button sizes are size-11 (44px) to meet WCAG 2.5.5 touch targets;
           desktop instances of SearchButton elsewhere keep the default 36px. */}
-      <header className="bg-background fixed inset-x-0 top-0 z-40 md:hidden">
-        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-4">
+      <header
+        className="bg-background fixed inset-x-0 top-0 z-40 md:hidden"
+        style={{
+          height: `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))`,
+          paddingTop: 'env(safe-area-inset-top)',
+        }}
+      >
+        <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-2 px-5 pt-4 pb-4">
           <div className="flex min-h-11 items-center gap-2 justify-self-start">
             {leading ??
               (back ? (
@@ -59,10 +68,12 @@ export function ScreenHeader({ title, back = false, backHref, leading, trailing 
         </div>
       </header>
       {/* Spacer: reserves the fixed header's height in the scroll flow so the
-          page content starts below it. Mirrors the header's vertical sizing. */}
-      <div aria-hidden className="px-5 pt-[calc(1rem+env(safe-area-inset-top))] pb-4 md:hidden">
-        <div className="min-h-11" />
-      </div>
+          page content starts below it. Same height expression as the header. */}
+      <div
+        aria-hidden
+        className="md:hidden"
+        style={{ height: `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))` }}
+      />
     </>
   );
 }
