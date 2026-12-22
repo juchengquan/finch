@@ -34,7 +34,7 @@ export function FormBar({ title, center, onClose, onSave, saving, saveDisabled, 
   return (
     <div
       data-slot="form-bar"
-      className="bg-background/95 border-border sticky top-0 z-10 box-content flex shrink-0 items-center gap-2 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:pt-0"
+      className="bg-background md:bg-background/95 border-border sticky top-0 z-10 box-content flex shrink-0 items-center gap-2 border-b px-4 pt-[env(safe-area-inset-top)] md:pt-0 md:backdrop-blur-md"
       style={{ height: MOBILE_SCREEN_HEADER_HEIGHT_PX }}
     >
       <HeaderButton aria-label={t('close')} title={t('close')} onClick={() => onClose()}><X /></HeaderButton>
