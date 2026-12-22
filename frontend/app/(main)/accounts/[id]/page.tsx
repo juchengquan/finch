@@ -731,7 +731,7 @@ export default function AccountDetailPage() {
             )}
           </div>
 
-          <div className="bg-card border-border hidden rounded-lg border p-[18px] md:block">
+          <div className="bg-card border-border hidden self-start rounded-lg border p-[18px] md:block">
             <div className="text-muted-foreground mb-2.5 font-mono text-[10px] tracking-[1.2px]">
               {t('detailsHeaderShort')}
             </div>

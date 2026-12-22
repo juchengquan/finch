@@ -229,7 +229,7 @@ test('Pending: the button counts and confirms only what is due, a transfer once'
   expect(buttonByText(el, 'Confirm due (0)').disabled).toBe(true);
 });
 
-test('Account: the whole history is reachable, and reconcile still lists every row', async () => {
+test('Account: the whole history is reachable, a page at a time', async () => {
   const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
   setupStore({ transactions: Array.from({ length: 120 }, (_, i) => txn(`shop-${i}`)) });
   const el = await render(<AccountPage />, { id: 'chk' });
