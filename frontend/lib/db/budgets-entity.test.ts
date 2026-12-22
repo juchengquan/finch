@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { migrate } from './core/schema';
+import { cycleWindow } from '@/lib/select';
 import { applyMutation } from '@/lib/db/mutate';
 import { projectState } from '@/lib/db/state';
 import { listBudgetGroups as listGroups } from '@/lib/db/queries/budgetGroups';
@@ -125,7 +126,7 @@ test('updateBudget on a one-shot (is_recurring=0) budget applies amount immediat
   expect(row.pending_amount).toBeNull();
 });
 
-test('updateBudgetCycle writes amount + cycle + clears pending + resets last_rolled', async () => {
+test('updateBudgetCycle writes amount + cycle + clears pending + carries nothing over', async () => {
   const exec = await seeded();
   await applyMutation(exec, 'createBudget', {
     id: 'bgt-cyc', ledgerId: 'personal', name: 'Food', type: 'expense', amount: 700,
@@ -142,10 +143,11 @@ test('updateBudgetCycle writes amount + cycle + clears pending + resets last_rol
   const [row] = await exec("SELECT amount, frequency, start_date, pending_amount, last_rolled_period, carry_forward FROM budgets WHERE id = 'bgt-cyc'");
   expect(Number(row.amount)).toBe(175);
   expect(String(row.frequency)).toBe('weekly');
-  expect(String(row.start_date)).toBe('2026-05-04');
+  // It starts over at the week in progress (#1053).
+  expect(String(row.start_date)).toBe(cycleWindow('weekly', '2026-05-04', new Date().toISOString().slice(0, 10)).from);
   expect(row.pending_amount).toBeNull();
   expect(row.last_rolled_period).toBeNull();
-  expect(Number(row.carry_forward)).toBe(80); // preserved
+  expect(Number(row.carry_forward)).toBe(0);
 });
 
 test('updateBudgetCycle without amount keeps the existing amount', async () => {

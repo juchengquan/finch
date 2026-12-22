@@ -3,6 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
+import { editBudgetWithRollover } from '@/lib/budgets/rollover';
 import {
   createBudget as qCreateBudget,
   updateBudget as qUpdateBudget,
@@ -77,7 +78,7 @@ export const handlers = {
         return;
       }
     }
-    await qUpdateBudget(exec, str(args.id), patch);
+    await editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch));
   },
   updateBudgetCycle: async (exec, args: Args['updateBudgetCycle']) => {
     const patch = (args.patch ?? {}) as BudgetCyclePatch;
@@ -89,7 +90,7 @@ export const handlers = {
     // plain 'HH:mm' string comparison.
     if (patch.startTime != null && !/^\d{2}:\d{2}$/.test(String(patch.startTime))) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
-    await qUpdateBudgetCycle(exec, str(args.id), patch);
+    await withDedupMessage(() => qUpdateBudgetCycle(exec, str(args.id), patch));
   },
   clearPendingAmount: (exec, args: Args['clearPendingAmount']) =>
     qClearPendingAmount(exec, str(args.id)),

@@ -117,6 +117,7 @@ export const budgetActions = (set: SetState, get: GetState) => ({
           frequency: patch.frequency,
           startDate: patch.startDate,
           endDate: patch.endDate === undefined ? b.endDate : patch.endDate,
+          carryForward: 0,
           pendingAmount: null,
           lastRolledPeriod: null,
         };

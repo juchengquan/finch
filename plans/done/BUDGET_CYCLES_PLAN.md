@@ -96,9 +96,14 @@ Put the four behaviours from the original plan back on top of the new
 named-budget model:
 
 1. **Cycle change is immediate, amount carries over** — same dollar
-   number, new unit. `last_rolled_period` resets to NULL.
-   `pending_amount` discarded. `carry_forward` + `rollover_limit`
-   preserved (cycle-agnostic absolute amounts).
+   number, new unit. `pending_amount` discarded, `rollover_limit`
+   preserved. `carry_forward` resets to 0, and a running
+   budget starts over: its `start_date` becomes the start of the new cycle's
+   current period and `last_rolled_period` NULL, so no later replay can bring
+   the closed periods back (#1053). A period shortened by a short month (Feb 28
+   for a cycle on the 31st) can't be a `start_date`, as the cycle would stay on
+   the 28th: then it is the last start on the cycle's own day, and the periods
+   closed since are marked as rolled.
 2. **Amount change is staged** in a new `pending_amount` column. The
    current period's `budgetProgress.base` keeps using the existing
    `amount`. The rollover loop commits `pending_amount → amount` as
@@ -227,8 +232,10 @@ case 'updateBudgetCycle': {
   //   frequency      = patch.frequency ?? row.frequency
   //   start_date     = patch.startDate ?? row.start_date
   //   pending_amount = NULL              (discard)
-  //   last_rolled_period = NULL          (new cycle's clock starts fresh)
-  // carry_forward + rollover_limit preserved.
+  //   carry_forward  = 0                 (it belonged to the old cycle, #1053)
+  //   start_date     = the start of the new cycle's current period
+  //   last_rolled_period = NULL
+  // rollover_limit preserved.
 }
 ```
 
@@ -355,6 +362,14 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 - **Dormant (`start_date > today`):** rollover loop skips.
 - **Past `end_date`:** rollover loop skips. The budget shows
   "ended {date}" in the header.
+- **Not running (ended, one-shot, or not started) and a backdated edit:**
+  `invalidateRollover` skips it, so it keeps the `carry_forward` it has. The
+  loop would never rebuild it after a reset (#1053).
+- **Filters changed (`account_ids` / `category_ids`), or an ended or one-shot
+  budget made to run again:** `updateBudget` works `carry_forward` out again for
+  the periods already rolled (#1053).
+- **Backdated edit with a `pending_amount` staged:** `carry_forward` is worked
+  out again in place, so the staged amount still waits for the boundary (#1053).
 - **`category_ids = []`:** budget matches any tx — `invalidateRollover`
   treats this as "always overlapping".
 - **`account_ids = []`:** same.
@@ -398,7 +413,7 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 
 `lib/db/budgets-entity.test.ts` (extend):
 - `updateBudgetCycle` applies immediately, clears `pending_amount`,
-  resets `last_rolled_period`, preserves `carry_forward`.
+  resets `carry_forward`, starts at the current period.
 - `updateBudget` with amount-only patch stages to `pending_amount`.
 - `updateBudget` with amount + filters patches amount immediately.
 

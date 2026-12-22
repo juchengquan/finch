@@ -4,6 +4,9 @@
 // budgets and the goals table were removed in the budgets redesign.
 
 import type { Exec } from '../core/repo';
+import { lastClosedPeriod, restartDate } from '@/lib/budgets/rollover';
+import type { Frequency } from '@/lib/budgets/period';
+import { nowIso } from '@/lib/db/domain/_shared/clock';
 import { I18nError } from '@/lib/i18n-error';
 import { BUDGET_ERROR_CODES } from '@/lib/db/domain/budgets/errors';
 import type {
@@ -176,12 +179,19 @@ export async function clearPendingAmount(exec: Exec, id: string): Promise<void> 
 
 /**
  * Apply a cycle change immediately. Writes amount + frequency + start_date
- * in one shot, **discards** pending_amount, **resets** last_rolled_period
- * to NULL (the new cycle's periods don't share IDs with the old). Preserves
- * carry_forward and rollover_limit (absolute amounts, cycle-agnostic).
+ * in one shot, **discards** pending_amount, and starts the budget over with
+ * nothing carried over: that amount belonged to the old cycle (#1053). A running
+ * budget gets the start of the new cycle's current period as its start_date
+ * (`restartDate`), so its closed periods can't be carried over later either.
+ * Preserves rollover_limit.
  */
-export async function updateBudgetCycle(exec: Exec, id: string, patch: BudgetCyclePatch): Promise<void> {
-  const existing = await exec('SELECT amount, end_date, end_time FROM budgets WHERE id = ?', [id]);
+export async function updateBudgetCycle(
+  exec: Exec,
+  id: string,
+  patch: BudgetCyclePatch,
+  today: string = nowIso().slice(0, 10),
+): Promise<void> {
+  const existing = await exec('SELECT amount, end_date, end_time, is_recurring FROM budgets WHERE id = ?', [id]);
   if (!existing.length) throw new I18nError(BUDGET_ERROR_CODES.notFound, {}, 'Budget not found');
   const amount = patch.amount ?? Number(existing[0].amount);
   // undefined preserves the existing end_date; explicit null clears it; a
@@ -192,13 +202,22 @@ export async function updateBudgetCycle(exec: Exec, id: string, patch: BudgetCyc
   const endTime = patch.endTime === undefined
     ? (existing[0].end_time == null ? null : String(existing[0].end_time))
     : patch.endTime;
+  const cycle = {
+    frequency: patch.frequency as Frequency,
+    start_date: patch.startDate,
+    end_date: endDate,
+    is_recurring: Number(existing[0].is_recurring ?? 1),
+  };
+  const startDate = restartDate(cycle, today);
+  // Null, unless that is a period or more back (see `restartDate`).
+  const lastRolled = lastClosedPeriod({ ...cycle, start_date: startDate }, today);
   await exec(
     `UPDATE budgets
        SET amount = ?, frequency = ?, start_date = ?, start_time = ?, end_date = ?, end_time = ?,
-           pending_amount = NULL, last_rolled_period = NULL,
+           pending_amount = NULL, carry_forward = 0, last_rolled_period = ?,
            updated_at = datetime('now')
      WHERE id = ?`,
-    [amount, patch.frequency, patch.startDate, patch.startTime ?? null, endDate, endTime, id],
+    [amount, patch.frequency, startDate, patch.startTime ?? null, endDate, endTime, lastRolled, id],
   );
 }
 

@@ -2,9 +2,9 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { withDedupMessage } from '../_shared/with-dedup-message';
-import { txTouches, mergeTouches } from '../_shared/tx-touches';
+import { txTouches } from '../_shared/tx-touches';
 import { unlinkAttachmentFiles } from '../_shared/attachment-cleanup';
-import { invalidateRollover } from '@/lib/budgets/rollover';
+import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   addTransaction as qAddTransaction,
   updateTransaction as qUpdateTransaction,
@@ -56,6 +56,11 @@ async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
   }
 }
 
+/** A budget period that closed without this transaction counts it from now on. */
+async function invalidateForEntry(exec: Exec, id: string): Promise<void> {
+  await invalidateRollover(exec, [await txTouches(exec, id)]);
+}
+
 /** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
 function isCalendarDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -86,14 +91,7 @@ export const handlers = {
         );
       }
     }
-    const touches = await txTouches(exec, id);
-    if (touches) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: touches.categoryIds, accountIds: [touches.accountId] },
-        touches.date,
-      );
-    }
+    await invalidateForEntry(exec, id);
     // Hand the entry id back so a follow-up write (a receipt upload) can name
     // the row that was just created: the client's optimistic id is its own and
     // never reaches the server.
@@ -131,15 +129,7 @@ export const handlers = {
     if (oldAccountId) {
       await recomputeAccountFromPostings(exec, oldAccountId);
     }
-    const after = await txTouches(exec, id);
-    const merged = mergeTouches(before, after);
-    if (merged) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: merged.categoryIds, accountIds: merged.accountIds },
-        merged.earliestDate,
-      );
-    }
+    await invalidateRollover(exec, [before, await txTouches(exec, id)]);
     return;
   },
   setCleared: async (exec, args: Args['setCleared']) => {
@@ -273,17 +263,14 @@ export const handlers = {
     const categoryId = args.categoryId == null ? null : str(args.categoryId);
     if (!ids.length) return;
 
-    const cats = new Set<string>();
-    const accts = new Set<string>();
-    if (categoryId) cats.add(categoryId);
-    let earliest = '';
+    const touched: (Touched | null)[] = [];
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
       if (!ref) continue;
       const { entryId } = ref;
 
-      const [entry] = await exec('SELECT date, kind FROM entries WHERE id = ?', [entryId]);
+      const [entry] = await exec('SELECT kind FROM entries WHERE id = ?', [entryId]);
       if (!entry) continue;
       // An opening balance or adjustment books against the ledger's own equity
       // category; it has no spending category to change. A cross-ledger half is
@@ -291,15 +278,11 @@ export const handlers = {
       // the web can write it. Skip it, like a split: the rebuild below would
       // refuse the shape and abort the whole batch.
       if (entry.kind === 'opening' || entry.kind === 'adjustment' || entry.kind === 'interledger') continue;
-      const d = String(entry.date ?? '');
-      if (d && (!earliest || d < earliest)) earliest = d;
 
       const catLegs = await exec(
         SPENDING_CATEGORY_LEGS_SQL,
         [entryId],
       );
-      for (const leg of catLegs) cats.add(String(leg.category_id));
-
       if (catLegs.length >= 2) continue;
 
       // A purchase paid from several accounts carries exactly one category leg by
@@ -322,7 +305,6 @@ export const handlers = {
       );
       if (!acctLeg) continue;
 
-      accts.add(String(acctLeg.account_id));
       const legs: LegInput[] = [
         {
           id: String(acctLeg.id),
@@ -335,12 +317,12 @@ export const handlers = {
         },
       ];
       legs.push({ categoryId: categoryId ?? null, amountBase: -Number(acctLeg.amount_base) });
+      touched.push(await txTouches(exec, entryId));
       await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
+      touched.push(await txTouches(exec, entryId));
     }
 
-    if (cats.size > 0 && earliest) {
-      await invalidateRollover(exec, { categoryIds: [...cats], accountIds: [...accts] }, earliest);
-    }
+    await invalidateRollover(exec, touched);
     return;
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
@@ -355,13 +337,7 @@ export const handlers = {
       // (Decision 19); deleteEntry clears the group link if one member is left
       // (Decision 20).
       await qDeleteTransactionRow(exec, target);
-      if (before) {
-        await invalidateRollover(
-          exec,
-          { categoryIds: before.categoryIds, accountIds: [before.accountId] },
-          before.date,
-        );
-      }
+      await invalidateRollover(exec, [before]);
       await unlinkAttachmentFiles(attachmentPaths);
     }
     return;
@@ -376,6 +352,7 @@ export const handlers = {
   },
   confirmTransaction: async (exec, args: Args['confirmTransaction']) => {
     await qConfirmTransaction(exec, str(args.id));
+    await invalidateForEntry(exec, str(args.id));
     return;
   },
   confirmPendingWithMerchant: async (exec, args: Args['confirmPendingWithMerchant']) => {
@@ -383,6 +360,7 @@ export const handlers = {
       counterpartyId: args.counterpartyId != null ? str(args.counterpartyId) : null,
       newCounterpartyName: args.newCounterpartyName != null ? str(args.newCounterpartyName) : null,
     });
+    await invalidateForEntry(exec, str(args.id));
     return;
   },
   // One ledger's pending rows — the ones the Pending screen lists. It used to
@@ -415,11 +393,15 @@ export const handlers = {
         WHERE account_id IS NOT NULL AND entry_id IN (SELECT id FROM entries WHERE ${confirming})`,
       confirmingArgs,
     );
+    const confirmed = await exec(`SELECT id FROM entries WHERE ${confirming}`, confirmingArgs);
     await exec(
       `UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE ${confirming}`,
       [nowIso(), ...confirmingArgs],
     );
     for (const r of pendingAccts) await recomputeAccountFromPostings(exec, String(r.account_id));
+    const touched: (Touched | null)[] = [];
+    for (const r of confirmed) touched.push(await txTouches(exec, String(r.id)));
+    await invalidateRollover(exec, touched);
     return;
   },
   setTransactionTags: async (exec, args: Args['setTransactionTags']) => {
@@ -560,15 +542,7 @@ export const handlers = {
         await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
       }
     }
-    const after = await txTouches(exec, txId);
-    const merged = mergeTouches(before, after);
-    if (merged) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: merged.categoryIds, accountIds: merged.accountIds },
-        merged.earliestDate,
-      );
-    }
+    await invalidateRollover(exec, [before, await txTouches(exec, txId)]);
     return;
   },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;

@@ -6,8 +6,8 @@ import { applyRuleLegs } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
 import { canRekind, pruneRulePatch } from '../../core/rule-refs';
-import { txTouches, mergeTouches } from '../_shared/tx-touches';
-import { invalidateRollover } from '@/lib/budgets/rollover';
+import { txTouches } from '../_shared/tx-touches';
+import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import { roundToMinorUnits } from '@/lib/round';
 import {
   createRule as qCreateRule,
@@ -65,6 +65,7 @@ export const handlers = {
       [rule.ledgerId],
     );
     let matched = 0;
+    const touched: (Touched | null)[] = [];
     for (const r of entryRows) {
       const entryId = String(r.id);
       const legRows = await exec(
@@ -210,16 +211,10 @@ export const handlers = {
       }
 
       if (kindChanged || legMode !== null) {
-        const merged = mergeTouches(touchedBefore, await txTouches(exec, tx.id));
-        if (merged) {
-          await invalidateRollover(
-            exec,
-            { categoryIds: merged.categoryIds, accountIds: merged.accountIds },
-            merged.earliestDate,
-          );
-        }
+        touched.push(touchedBefore, await txTouches(exec, tx.id));
       }
     }
+    await invalidateRollover(exec, touched);
     await markRuleApplied(exec, rule.id);
     void matched;
     return;
