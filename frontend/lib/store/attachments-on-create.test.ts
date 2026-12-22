@@ -163,6 +163,23 @@ test('uploadAttachments finishes receipts against an existing entry', async () =
   expect(calls).toEqual([{ kind: 'upload', transactionId: 'server-entry', name: 'a.jpg' }]);
 });
 
+test('a receipt whose answer got lost is not reported as failed: sent again it would be there twice', async () => {
+  const served = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/api/state')) {
+      const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+      return new Response(JSON.stringify({ transactions: [{ ...serverTx, entryId: 'server-entry' }], attachments: [attachmentFor('server-t', file)] }));
+    }
+    await served(input, init);
+    throw new TypeError('Failed to fetch');
+  }) as typeof fetch;
+  const res = await useFinanceStore.getState().uploadAttachments('server-entry', [
+    new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
+  ]);
+  expect(res.uploaded).toBe(1);
+  expect(res.failed.map((f) => f.file.name)).toEqual(['b.jpg']);
+});
+
 test('a rejected create uploads nothing', async () => {
   createError = new Error('This looks like a duplicate');
   const logged = console.error;
@@ -183,6 +200,6 @@ test('a rejected create uploads nothing', async () => {
 });
 
 test('adopting an upload keeps the store actions (no wholesale state replacement)', async () => {
-  await useFinanceStore.getState().uploadAttachment('server-t', new File(['a'], 'a.jpg', { type: 'image/jpeg' }));
+  await useFinanceStore.getState().uploadAttachments('server-t', [new File(['a'], 'a.jpg', { type: 'image/jpeg' })]);
   expect(typeof useFinanceStore.getState().addTransaction).toBe('function');
 });

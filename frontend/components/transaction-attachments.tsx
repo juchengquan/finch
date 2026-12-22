@@ -1,34 +1,23 @@
 'use client';
 
-// Receipt-photo UI for the transaction detail sheet. RECEIPT_PHOTOS_PLAN §6.
+// Receipts in a form: the ones a transaction has, the ones about to be added, and
+// the ones about to go. Nothing is uploaded or deleted here; the form's ✓ does it.
 //
-// Two surfaces, exported together because they share the "currently open
-// attachment" state:
-//
-//   - <AttachmentsRow>  — the row in the detail sheet (empty state with an
-//     "Attach receipt" button, or a thumbnail strip + add button when
-//     attachments exist). File picker uses capture="environment" so mobile
-//     taps open the camera directly.
-//   - <AttachmentViewer> — full-screen Dialog rendering the file. Images get
-//     pinch-zoom via CSS touch-action; PDFs use <embed>. Keyboard ← → cycles
-//     through the transaction's attachments; Delete prompts via toast confirm.
-//   - <PendingAttachments> — the same picker before the transaction exists
-//     (the add sheet): files are held in memory, listed with a remove button,
-//     and uploaded by the save flow once the entry has been created.
+//   - <ReceiptsRow>: the form's row, with thumbnails and an Attach button. The file
+//     picker uses capture="environment", so on a phone it opens the camera.
+//   - <AttachmentViewer>: a dialog with the file. Images pinch-zoom (CSS
+//     touch-action); PDFs use <embed>. ← → go through the receipts.
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Chev, ChevL, Doc, Download, Paperclip, Sync, Trash, X } from '@/components/icons';
-import { useFinanceStore } from '@/lib/store';
+import { FormRow, RowNote } from '@/components/ui/form-row';
+import { Button } from '@/components/ui/button';
+import { Camera, Chev, ChevL, Doc, Download, Paperclip, Trash, X } from '@/components/icons';
 import { attachmentUrl } from '@/lib/api-client';
-import { attachmentsForTx } from '@/lib/select';
 import { RECEIPT_ACCEPT, partitionReceipts, type ReceiptRejection } from '@/lib/attachments/pending';
+import type { Attachment } from '@/lib/db/domain/attachments/types';
 import { cn } from '@/lib/utils';
-import { toast } from 'sonner';
-
-// The upload route's allowlist; the server still re-validates via magic bytes.
-const ACCEPT = RECEIPT_ACCEPT;
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;
@@ -36,223 +25,137 @@ function fmtBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
 }
 
-export interface PendingAttachmentsProps {
-  /** Chosen files, not yet uploaded (the transaction doesn't exist yet). */
-  files: File[];
-  onChange: (files: File[]) => void;
+const NO_RECEIPTS: readonly Attachment[] = [];
+
+/** The receipts of a transaction. `files` are picked and not uploaded yet;
+ *  `removed` are the ones the save will delete. */
+export function ReceiptsRow({ receipts = NO_RECEIPTS, removed = [], files, onFiles, onRemoved, disabled }: {
+  receipts?: readonly Attachment[];
+  removed?: readonly string[];
+  files: readonly File[];
+  onFiles: (files: File[]) => void;
+  onRemoved?: (ids: string[]) => void;
   disabled?: boolean;
-}
-
-/** The receipt picker for the add sheet: files are chosen and held in memory
- *  (shown with a remove button) and the save flow uploads them once the entry
- *  has been created. Mirrors AttachmentsRow's look, without a transaction id. */
-export function PendingAttachments({ files, onChange, disabled }: PendingAttachmentsProps) {
+}) {
   const t = useTranslations('attachments');
-  const inputRef = useRef<HTMLInputElement | null>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
   const [rejected, setRejected] = useState<ReceiptRejection[]>([]);
+  const [openId, setOpenId] = useState<string | null>(null);
+  const kept = receipts.filter((a) => !removed.includes(a.id));
+  const gone = receipts.length - kept.length;
 
-  const onPick = useCallback(
-    (e: React.ChangeEvent<HTMLInputElement>) => {
-      const picked = Array.from(e.target.files ?? []);
-      // Reset so picking the same file twice in a row still fires onChange.
-      e.target.value = '';
-      if (!picked.length) return;
-      // Cheap checks here so a bad pick says so BEFORE the entry is created;
-      // the server (magic bytes, per-entry cap) stays the authority.
-      const { accepted, rejected: refused } = partitionReceipts(picked);
-      setRejected(refused);
-      if (accepted.length) onChange([...files, ...accepted]);
-    },
-    [files, onChange],
-  );
+  const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const picked = Array.from(e.target.files ?? []);
+    // Reset so picking the same file twice in a row still fires onChange.
+    e.target.value = '';
+    if (!picked.length) return;
+    // Cheap checks here so a bad pick says so before anything is saved; the server
+    // (magic bytes, per-entry cap) stays the authority.
+    const { accepted, rejected: refused } = partitionReceipts(picked);
+    setRejected(refused);
+    if (accepted.length) onFiles([...files, ...accepted]);
+  };
 
   return (
-    <div className="border-border border-b px-5 py-3.5">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-[13px]">{t('receipts')}</span>
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={disabled}
-          className={cn(
-            'focus-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium outline-none',
-            'bg-secondary text-foreground hover:bg-muted disabled:opacity-50',
-          )}
-        >
-          <Paperclip size={12} />
+    <FormRow
+      icon={Camera}
+      tone="receipt"
+      label={t('receipts')}
+      trailing={
+        <Button type="button" variant="secondary" size="sm" className="rounded-full" aria-label={t('attachReceiptAria')} disabled={disabled} onClick={() => inputRef.current?.click()}>
+          <Paperclip />
           {t('attach')}
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPT}
-          capture="environment"
-          multiple
-          aria-label={t('attachReceiptAria')}
-          className="hidden"
-          onChange={onPick}
-        />
-      </div>
-      {files.length > 0 && (
-        <ul className="mt-2 flex flex-col gap-1.5">
-          {files.map((file, i) => (
-            <li
-              key={`${file.name}-${file.size}-${i}`}
-              className="bg-secondary/60 flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-[12px]"
+        </Button>
+      }
+      note={
+        <>
+          {gone > 0 && (
+            <RowNote>
+              {t('willBeRemoved', { count: gone })}{' '}
+              <button type="button" className="text-primary focus-ring font-medium outline-none hover:underline" onClick={() => onRemoved?.([])}>{t('undoRemove')}</button>
+            </RowNote>
+          )}
+          {rejected.map((r, i) => (
+            <RowNote key={`${r.file.name}-${i}`} tone="error">{t(`rejected.${r.reason}`, { name: r.file.name })}</RowNote>
+          ))}
+        </>
+      }
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept={RECEIPT_ACCEPT}
+        capture="environment"
+        multiple
+        aria-label={t('attachReceiptAria')}
+        className="hidden"
+        onChange={onPick}
+      />
+      {kept.length + files.length === 0 && <span className="text-muted-foreground">{t('none')}</span>}
+      {kept.length > 0 && (
+        <div className="flex flex-wrap gap-2 py-1">
+          {kept.map((a) => (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => setOpenId(a.id)}
+              aria-label={t('openAria', { name: a.originalFilename || t('openFallback') })}
+              className="border-border bg-muted text-muted-foreground focus-visible:ring-ring/60 flex size-12 cursor-pointer items-center justify-center overflow-hidden rounded-lg border outline-none focus-visible:ring-2"
             >
-              <Paperclip size={11} className="text-muted-foreground shrink-0" />
+              {a.kind === 'image' ? (
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={attachmentUrl(a.id)} alt="" className="size-full object-cover" />
+              ) : (
+                <Doc size={20} />
+              )}
+            </button>
+          ))}
+        </div>
+      )}
+      {files.length > 0 && (
+        <ul className="flex flex-col gap-1.5 py-1">
+          {files.map((file, i) => (
+            <li key={`${file.name}-${file.size}-${i}`} className="bg-secondary flex items-center gap-2 rounded-lg py-1 pr-1 pl-2.5 text-[13px]">
               <span className="min-w-0 flex-1 truncate">{file.name}</span>
               <span className="text-muted-foreground shrink-0 tabular-nums">{fmtBytes(file.size)}</span>
               <button
                 type="button"
-                onClick={() => onChange(files.filter((_, j) => j !== i))}
+                onClick={() => onFiles(files.filter((_, j) => j !== i))}
                 disabled={disabled}
                 aria-label={t('removePendingAria', { name: file.name })}
-                className="focus-ring text-muted-foreground hover:text-destructive rounded-full p-0.5 outline-none disabled:opacity-40"
+                className="text-muted-foreground hover:text-destructive focus-visible:ring-ring/60 flex size-7 cursor-pointer items-center justify-center rounded-full outline-none focus-visible:ring-2 disabled:opacity-40"
               >
-                <X size={12} />
+                <X size={14} />
               </button>
             </li>
           ))}
         </ul>
       )}
-      {rejected.length > 0 && (
-        <ul className="text-destructive mt-1.5 flex flex-col gap-0.5 text-[11px]">
-          {rejected.map((r, i) => (
-            <li key={`${r.file.name}-${i}`}>{t(`rejected.${r.reason}`, { name: r.file.name })}</li>
-          ))}
-        </ul>
-      )}
-    </div>
-  );
-}
-
-export interface AttachmentsRowProps {
-  /** Posting id of the row the sheet is showing. */
-  transactionId: string;
-  /** Entry the row belongs to. The projection keys an attachment by the
-   *  entry's first account-posting id, so another leg of the same purchase
-   *  (or a row whose posting isn't projected) only matches by entry id. */
-  entryId?: string;
-}
-
-export function AttachmentsRow({ transactionId, entryId }: AttachmentsRowProps) {
-  const attachments = useFinanceStore((s) => s.attachments);
-  const uploadAttachment = useFinanceStore((s) => s.uploadAttachment);
-  const inputRef = useRef<HTMLInputElement | null>(null);
-  const [uploading, setUploading] = useState(false);
-  const [openId, setOpenId] = useState<string | null>(null);
-  const t = useTranslations('attachments');
-
-  const items = useMemo(
-    () => attachmentsForTx(attachments, { id: transactionId, entryId }),
-    [attachments, transactionId, entryId],
-  );
-
-  const onPick = useCallback(
-    async (e: React.ChangeEvent<HTMLInputElement>) => {
-      const file = e.target.files?.[0];
-      // Reset so picking the same file twice in a row still fires onChange.
-      e.target.value = '';
-      if (!file) return;
-      setUploading(true);
-      try {
-        await uploadAttachment(transactionId, file);
-        toast.success(t('attachedToast'));
-      } catch (err) {
-        const message = err instanceof Error ? err.message : t('uploadError');
-        toast.error(message);
-      } finally {
-        setUploading(false);
-      }
-    },
-    [transactionId, uploadAttachment, t],
-  );
-
-  return (
-    <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
-      <span className="text-muted-foreground">{t('receipts')}</span>
-      <div className="flex items-center gap-2">
-        {items.length > 0 && (
-          <div className="flex items-center gap-1.5 overflow-x-auto">
-            {items.map((a) => (
-              <button
-                key={a.id}
-                type="button"
-                onClick={() => setOpenId(a.id)}
-                aria-label={t('openAria', { name: a.originalFilename || t('openFallback') })}
-                className={cn(
-                  'border-border focus-ring relative size-12 shrink-0 overflow-hidden rounded-lg border outline-none',
-                  a.kind === 'pdf' && 'bg-muted text-muted-foreground flex items-center justify-center',
-                )}
-              >
-                {a.kind === 'image' ? (
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img
-                    src={attachmentUrl(a.id)}
-                    alt={a.originalFilename || t('fileFallback')}
-                    className="size-full object-cover"
-                  />
-                ) : (
-                  <Doc size={20} />
-                )}
-              </button>
-            ))}
-          </div>
-        )}
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          disabled={uploading}
-          aria-label={t('attachReceiptAria')}
-          className={cn(
-            'focus-ring inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[12px] font-medium outline-none',
-            uploading ? 'bg-secondary text-muted-foreground' : 'bg-secondary text-foreground hover:bg-muted',
-          )}
-        >
-          {uploading ? <Sync size={12} className="animate-spin" /> : <Paperclip size={12} />}
-          {items.length === 0 ? (uploading ? t('uploading') : t('attach')) : '+'}
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept={ACCEPT}
-          capture="environment"
-          className="hidden"
-          onChange={onPick}
-        />
-      </div>
       {openId && (
         <AttachmentViewer
-          transactionId={transactionId}
-          entryId={entryId}
+          items={kept}
           openId={openId}
           onClose={() => setOpenId(null)}
           onSwitch={setOpenId}
+          onDelete={onRemoved && ((id) => { onRemoved([...removed, id]); setOpenId(null); })}
         />
       )}
-    </div>
+    </FormRow>
   );
 }
 
 interface AttachmentViewerProps {
-  transactionId: string;
-  entryId?: string;
+  items: readonly Attachment[];
   openId: string;
   onClose: () => void;
   onSwitch: (id: string) => void;
+  /** Mark it for deletion; the form's save deletes it. */
+  onDelete?: (id: string) => void;
 }
 
-function AttachmentViewer({ transactionId, entryId, openId, onClose, onSwitch }: AttachmentViewerProps) {
-  const attachments = useFinanceStore((s) => s.attachments);
-  const removeAttachment = useFinanceStore((s) => s.removeAttachment);
+function AttachmentViewer({ items, openId, onClose, onSwitch, onDelete }: AttachmentViewerProps) {
   const t = useTranslations('attachments');
   const tv = useTranslations('attachments.viewer');
-
-  const items = useMemo(
-    () => attachmentsForTx(attachments, { id: transactionId, entryId }),
-    [attachments, transactionId, entryId],
-  );
   const idx = items.findIndex((a) => a.id === openId);
   const cur = idx >= 0 ? items[idx] : null;
 
@@ -274,19 +177,6 @@ function AttachmentViewer({ transactionId, entryId, openId, onClose, onSwitch }:
 
   if (!cur) return null;
 
-  const onDelete = () => {
-    toast(tv('deletePrompt'), {
-      action: {
-        label: tv('deleteAction'),
-        onClick: () => {
-          removeAttachment(cur.id);
-          toast.success(tv('deletedToast'));
-          onClose();
-        },
-      },
-    });
-  };
-
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[95vh] max-w-[95vw] overflow-hidden p-0 sm:max-w-3xl">
@@ -294,7 +184,7 @@ function AttachmentViewer({ transactionId, entryId, openId, onClose, onSwitch }:
           {cur.originalFilename || tv('titleFallback', { id: cur.id })}
         </DialogTitle>
         <div className="flex flex-col">
-          <div className="border-border bg-card flex items-center justify-between gap-2 border-b px-4 py-2.5 text-[12px]">
+          <div className="border-border bg-card flex items-center justify-between gap-2 border-b py-2.5 pr-12 pl-4 text-[12px]">
             <div className="min-w-0 flex-1">
               <div className="truncate font-medium">{cur.originalFilename || tv('attachmentFallback', { id: cur.id.slice(0, 8) })}</div>
               <div className="text-muted-foreground">
@@ -310,14 +200,16 @@ function AttachmentViewer({ transactionId, entryId, openId, onClose, onSwitch }:
             >
               <Download size={14} />
             </a>
-            <button
-              type="button"
-              onClick={onDelete}
-              className="focus-ring text-destructive hover:bg-destructive/10 inline-flex items-center gap-1 rounded-full px-2 py-1"
-              aria-label={tv('deleteAria')}
-            >
-              <Trash size={14} />
-            </button>
+            {onDelete && (
+              <button
+                type="button"
+                onClick={() => onDelete(cur.id)}
+                className="focus-ring text-destructive hover:bg-destructive/10 inline-flex items-center gap-1 rounded-full px-2 py-1"
+                aria-label={tv('deleteAria')}
+              >
+                <Trash size={14} />
+              </button>
+            )}
           </div>
           <div className="bg-muted/40 flex items-center justify-center" style={{ minHeight: '60vh', touchAction: 'pinch-zoom' }}>
             {cur.kind === 'image' ? (

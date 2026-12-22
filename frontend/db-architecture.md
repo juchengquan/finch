@@ -81,8 +81,8 @@ domain/<x>/
 
 Plus two escape hatches:
 
-- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `ids.ts` (newId), `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds). Any domain can import from these.
-- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts` + `system.types.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`). Not first-class domains. The `_app/mutations.ts` file owns the 7 mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
+- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `ids.ts` (newId), `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds), `caller-id.ts` (alreadyAdded: an add that is sent again), `picked-merchant.ts` (keepPickedMerchant). Any domain can import from these.
+- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts` + `system.types.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`). Not first-class domains. `edit-transaction.ts` is the transaction view's one save (`editTransaction`): it composes the handlers of `transactions/`, `transfers/` and `tags/` in one savepoint, and refuses to write over a value that changed since the view read it. The `_app/mutations.ts` file owns the other mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
 
 Plus the central types file:
 

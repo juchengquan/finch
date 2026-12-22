@@ -1,6 +1,6 @@
-// Which actions a transaction's detail page offers (#918, #953). Every row is
-// editable and deletable now; a grouped purchase member is an ordinary entry,
-// and a cross-ledger half is changed as a pair but cannot be split.
+// Which actions a transaction offers besides changing its fields (#918, #953). A
+// grouped purchase member is an ordinary entry; what only moves money, and what is
+// paid from several accounts, can't be split.
 
 import { test, expect, describe } from 'bun:test';
 import { freshDb } from './db/core/test-utils';
@@ -8,7 +8,7 @@ import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
 import { postSimple } from './db/core/entries';
 import { projectState } from './db/state';
 import type { Tx } from '@/lib/store';
-import { txnDetailActions, type TxnDetailActions } from './txn-detail-actions';
+import { txnDetailActions } from './txn-detail-actions';
 
 /** The iOS rows, plus an ordinary income and a pending expense. */
 async function rowsByEntry(): Promise<Map<string, Tx>> {
@@ -26,65 +26,48 @@ async function rowsByEntry(): Promise<Map<string, Tx>> {
   return new Map(transactions.map((tx) => [tx.entryId!, tx]));
 }
 
-// A cross-ledger half: editable and deletable, but not splittable (it is one
-// transfer leg against an equity category, not a purchase), and it is neither
-// an expense to refund nor an income to reclassify.
-const INTERLEDGER: TxnDetailActions = {
-  split: false, refund: false, toRefund: false, edit: true, delete: true,
-};
 
 describe('a row iOS wrote', () => {
-  test('half of a transfer between ledgers offers Edit and Delete only', async () => {
+  test('half of a transfer between ledgers offers neither', async () => {
     const rows = await rowsByEntry();
     for (const id of Object.values(IOS_ROWS.halves)) {
-      expect(txnDetailActions(rows.get(id)!)).toEqual(INTERLEDGER);
+      expect(txnDetailActions(rows.get(id)!)).toEqual({ split: false, refund: false });
     }
   });
 
   test('a card of a split purchase offers what any expense does', async () => {
     const rows = await rowsByEntry();
     for (const id of IOS_ROWS.grid) {
-      expect(txnDetailActions(rows.get(id)!)).toEqual({
-        split: true, refund: true, toRefund: false, edit: true, delete: true,
-      });
+      expect(txnDetailActions(rows.get(id)!)).toEqual({ split: true, refund: true });
     }
-  });
-
-  test('a grouped income can still be reclassified as a refund', async () => {
-    const rows = await rowsByEntry();
-    const income = rows.get('e-income')!;
-    expect(txnDetailActions(income).toRefund).toBe(true);
-    expect(txnDetailActions({ ...income, groupId: IOS_ROWS.group }).toRefund).toBe(true);
   });
 });
 
 describe('every other row offers what it did', () => {
-  test('an expense: Split, Refund, Edit, Delete', async () => {
+  test('an expense: both', async () => {
     const rows = await rowsByEntry();
-    expect(txnDetailActions(rows.get(IOS_ROWS.plain)!)).toEqual({
-      split: true, refund: true, toRefund: false, edit: true, delete: true,
-    });
+    expect(txnDetailActions(rows.get(IOS_ROWS.plain)!)).toEqual({ split: true, refund: true });
   });
 
-  test('an income: Split, To refund, Edit, Delete', async () => {
+  test('an income: Split', async () => {
     const rows = await rowsByEntry();
-    expect(txnDetailActions(rows.get('e-income')!)).toEqual({
-      split: true, refund: false, toRefund: true, edit: true, delete: true,
-    });
+    expect(txnDetailActions(rows.get('e-income')!)).toEqual({ split: true, refund: false });
   });
 
   test('a pending expense: no Refund until it posts', async () => {
     const rows = await rowsByEntry();
-    expect(txnDetailActions(rows.get('e-pending')!)).toEqual({
-      split: true, refund: false, toRefund: false, edit: true, delete: true,
-    });
+    expect(txnDetailActions(rows.get('e-pending')!)).toEqual({ split: true, refund: false });
   });
 
-  test('an adjustment: Edit and Delete only — Split is not offered', async () => {
+  test('a transfer, and a purchase paid from two accounts: no Split, which the server refuses', async () => {
+    const plain = (await rowsByEntry()).get(IOS_ROWS.plain)!;
+    expect(txnDetailActions({ ...plain, kind: 'transfer', transferGroupId: 'x', accountLegCount: 2 })).toEqual({ split: false, refund: false });
+    expect(txnDetailActions({ ...plain, accountLegCount: 2 })).toEqual({ split: false, refund: true });
+  });
+
+  test('an adjustment: neither', async () => {
     const rows = await rowsByEntry();
     const adjustment = { ...rows.get(IOS_ROWS.plain)!, kind: 'adjustment' as const };
-    expect(txnDetailActions(adjustment)).toEqual({
-      split: false, refund: false, toRefund: false, edit: true, delete: true,
-    });
+    expect(txnDetailActions(adjustment)).toEqual({ split: false, refund: false });
   });
 });

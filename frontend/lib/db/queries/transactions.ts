@@ -24,7 +24,7 @@ import type {
 import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
 import { selectInChunks } from '../core/in-chunks';
-import { allocateByLargestRemainder } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, scaleSplitLegs } from '@/lib/split-allocation';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
  *  Each run of unicode letters/numbers becomes a case-folded prefix term
@@ -387,6 +387,12 @@ export async function getTransaction(exec: Exec, id: string): Promise<Tx | null>
 }
 
 
+/** The entry a `Tx.id` (an account posting) belongs to: a refund points at the
+ *  purchase's entry. Mirrors FinchCore, which resolves it in the same two places. */
+async function entryIdOf(exec: Exec, id: string | null | undefined): Promise<string | null> {
+  return id == null ? null : (await resolveEntryRef(exec, id))?.entryId ?? null;
+}
+
 /** Insert a transaction via the entries chokepoint. Returns the ENTRY id.
  *  The client's optimistic flow replaces state from the server projection;
  *  the returned id feeds txTouches + rollover invalidation in mutations.ts.
@@ -397,6 +403,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
   const counterpartyId = input.counterpartyId ?? undefined;
 
   const kind: EntryKind = (input.kind ?? (input.amount > 0 ? 'income' : 'expense')) as EntryKind;
+  const refundedEntryId = await entryIdOf(exec, input.refundedTransactionId);
 
   // Split tender: one purchase, several payment sources -> ONE entry with an
   // account leg per source plus a single auto-balanced category leg. Mirrors
@@ -442,6 +449,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       );
     }
     const { entryId } = await postEntry(exec, {
+      id: input.id,
       ledgerId: input.ledgerId,
       date: input.date,
       time: input.time ?? null,
@@ -450,7 +458,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       status: input.status ?? 'confirmed',
       notes: input.note || null,
       counterpartyId,
-      refundedEntryId: input.refundedTransactionId ?? null,
+      refundedEntryId,
       skipRules: input.skipRules,
       sourceTemplateId: input.sourceTemplateId ?? null,
       occurrenceDate: input.occurrenceDate ?? null,
@@ -478,6 +486,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     const convToAcct = await convertToBase(exec, input.amount, inputCcy, acctCcy, input.date);
     const convToBase2 = await convertToBase(exec, convToAcct.amountBase, acctCcy, ledgerBase, input.date);
     const { entryId } = await postEntry(exec, {
+      id: input.id,
       ledgerId: input.ledgerId,
       date: input.date,
       time: input.time ?? null,
@@ -486,7 +495,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       status: input.status ?? 'confirmed',
       notes: input.note || null,
       counterpartyId,
-      refundedEntryId: input.refundedTransactionId ?? null,
+      refundedEntryId,
       skipRules: input.skipRules,
       sourceTemplateId: input.sourceTemplateId ?? null,
       occurrenceDate: input.occurrenceDate ?? null,
@@ -505,6 +514,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
 
   // Standard same-currency path via postSimple.
   const { entryId } = await postSimple(exec, {
+    id: input.id,
     ledgerId: input.ledgerId,
     accountId,
     amount: input.amount,
@@ -516,7 +526,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     status: input.status ?? 'confirmed',
     notes: input.note || null,
     counterpartyId,
-    refundedEntryId: input.refundedTransactionId ?? null,
+    refundedEntryId,
     skipRules: input.skipRules,
     sourceTemplateId: input.sourceTemplateId ?? null,
     occurrenceDate: input.occurrenceDate ?? null,
@@ -624,7 +634,7 @@ export async function updateTransaction(
   if (patch.time !== undefined) entryPatch.time = patch.time ?? null;
   if (patch.note !== undefined) entryPatch.notes = patch.note ?? null;
   if (patch.kind !== undefined) entryPatch.kind = patch.kind as EntryKind;
-  if (patch.refundedTransactionId !== undefined) entryPatch.refundedEntryId = patch.refundedTransactionId ?? null;
+  if (patch.refundedTransactionId !== undefined) entryPatch.refundedEntryId = await entryIdOf(exec, patch.refundedTransactionId);
   if (patch.status !== undefined) entryPatch.status = patch.status;
 
   // Merchant → description + counterparty re-resolve.
@@ -860,26 +870,6 @@ async function fxSystemCategoryId(exec: Exec, ledgerId: string): Promise<string 
 async function adjustmentSystemCategoryId(exec: Exec, ledgerId: string): Promise<string | null> {
   const [row] = await exec("SELECT id FROM categories WHERE ledger_id = ? AND system = 'adjustment'", [ledgerId]);
   return row ? String(row.id) : null;
-}
-
-/** Scale split leg amounts so they sum to `target`, keeping their proportions.
- *  `target` and each leg are rounded to `currency`'s precision (the ledger
- *  base's; #926); the rounding remainder goes to the largest leg, so the sum is
- *  exact. With no proportions to keep (the legs sum to 0), the first leg takes
- *  the whole amount. Mirrored in FinchCore `Transactions.scaleSplitLegs`. */
-export function scaleSplitLegs(legs: number[], target: number, currency: string): number[] {
-  const round = (n: number) => roundToMinorUnits(n, currency);
-  target = round(target);
-  const sum = legs.reduce((a, b) => a + b, 0);
-  if (!legs.length) return [];
-  // Not a tolerance: the legs are stored amounts, and any non-zero sum gives
-  // usable proportions. Only a sum of zero has none.
-  if (Math.abs(sum) < 0.005) return legs.map((_, i) => (i === 0 ? target : 0));
-  const out = legs.map((v) => round((v * target) / sum));
-  let largest = 0;
-  for (let i = 1; i < out.length; i++) if (Math.abs(out[i]) > Math.abs(out[largest])) largest = i;
-  out[largest] = round(out[largest] + target - out.reduce((a, b) => a + b, 0));
-  return out;
 }
 
 /** Hard-delete an entry (postings cascade). Returns the first touched account

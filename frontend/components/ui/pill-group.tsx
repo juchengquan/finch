@@ -38,6 +38,8 @@ export interface PillGroupProps<T extends string | number> {
    * tablist/tab + aria-selected for a real view switcher.
    */
   semantics?: 'tabs' | 'buttons';
+  /** Show the choice, but keep it. */
+  disabled?: boolean;
   /** Stretch the items to share the track's width. */
   stretch?: boolean;
   /**
@@ -70,6 +72,7 @@ export function PillGroup<T extends string | number>({
   onChange,
   semantics = 'buttons',
   stretch = false,
+  disabled = false,
   columns,
   className,
   itemClassName,
@@ -123,8 +126,9 @@ export function PillGroup<T extends string | number>({
             role={semantics === 'tabs' ? 'tab' : undefined}
             aria-selected={semantics === 'tabs' ? active : undefined}
             aria-pressed={semantics === 'buttons' ? active : undefined}
+            disabled={disabled}
             onClick={() => onChange?.(item.id)}
-            className={cn('cursor-pointer', itemClasses(active))}
+            className={cn('cursor-pointer disabled:cursor-default disabled:opacity-60', itemClasses(active))}
           >
             {item.label}
           </button>

@@ -58,29 +58,6 @@ test('createScheduled carries the ledger id on the optimistic template', async (
   expect(body.args.ledgerId).toBe('family');
 });
 
-test('updateTransaction maps pending to status and sends null for cleared note/time', async () => {
-  useFinanceStore.getState().updateTransaction('t-1', {
-    pending: true,
-    note: undefined,
-    time: undefined,
-  });
-  await new Promise((r) => setTimeout(r, 10));
-  expect(calls).toHaveLength(1);
-  const body = JSON.parse(String(calls[0]!.init?.body));
-  expect(body.action).toBe('updateTransaction');
-  expect(body.args).toEqual({
-    id: 't-1',
-    patch: { status: 'pending', note: null, time: null },
-  });
-});
-
-test('updateTransaction leaves absent note/time out of a partial patch', async () => {
-  useFinanceStore.getState().updateTransaction('t-1', { category: 'food' });
-  await new Promise((r) => setTimeout(r, 10));
-  const body = JSON.parse(String(calls[0]!.init?.body));
-  expect(body.args).toEqual({ id: 't-1', patch: { category: 'food' } });
-});
-
 test('updateScheduled sends account changes with the patch', async () => {
   useFinanceStore.getState().updateScheduled('sch-1', { accountId: 'sav', fromAccountId: 'chk' });
   await new Promise((r) => setTimeout(r, 10));

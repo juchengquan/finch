@@ -2,13 +2,13 @@
 
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
-import { AddExpenseForm } from '@/components/add-expense-form';
+import { AddExpenseForm, type AddType } from '@/components/add-expense-form';
+import { FormSheet } from '@/components/form-sheet';
+import { useLeaveGuard } from '@/components/use-leave-guard';
 
 interface AddExpenseValue {
-  /** Open the add-expense dialog. */
-  openAddExpense: () => void;
-  close: () => void;
+  /** Open the form that adds a transaction, as spending unless told otherwise. */
+  openAddExpense: (type?: AddType) => void;
 }
 
 const AddExpenseContext = createContext<AddExpenseValue | null>(null);
@@ -20,32 +20,26 @@ export function useAddExpense(): AddExpenseValue {
 }
 
 export function AddExpenseDialogProvider({ children }: { children: React.ReactNode }) {
+  const t = useTranslations('add');
   const [open, setOpen] = useState(false);
-  const tAdd = useTranslations('add');
+  const [type, setType] = useState<AddType>('expense');
 
-  const openAddExpense = useCallback(() => setOpen(true), []);
+  const openAddExpense = useCallback((as: AddType = 'expense') => {
+    setType(as);
+    setOpen(true);
+  }, []);
   const close = useCallback(() => setOpen(false), []);
-
-  const value = useMemo(() => ({ openAddExpense, close }), [openAddExpense, close]);
+  const { leave, prompt, onWork } = useLeaveGuard({ open, onLeave: close });
+  const value = useMemo(() => ({ openAddExpense }), [openAddExpense]);
 
   return (
     <AddExpenseContext.Provider value={value}>
       {children}
-      {/* Centered dialog, matching the other create flows (tag/merchant/
-          category). Fixed height (with a small-screen cap) so the box doesn't
-          resize as the form's content changes; the body scrolls inside. */}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="flex h-[720px] max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-          <DialogHeader className="border-border border-b px-5 py-4">
-            <DialogTitle>{tAdd('sheetTitle')}</DialogTitle>
-            <DialogDescription className="sr-only">{tAdd('sheetDescription')}</DialogDescription>
-          </DialogHeader>
-          <div className="min-h-0 flex-1 overflow-y-auto">
-            {/* Only mount while open so the form starts blank on each open. */}
-            {open && <AddExpenseForm onSaved={close} />}
-          </div>
-        </DialogContent>
-      </Dialog>
+      <FormSheet open={open} onLeave={leave} title={t('title')}>
+        {/* Only while open, so it starts blank each time. */}
+        {open && <AddExpenseForm initialType={type} leave={leave} onDone={close} onWork={onWork} />}
+        {prompt}
+      </FormSheet>
     </AddExpenseContext.Provider>
   );
 }

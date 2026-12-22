@@ -7,7 +7,6 @@ import { LedgerProvider } from '@/components/ledger-provider';
 import { StoreHydration } from '@/components/store-hydration';
 import { SqliteBackupProvider } from '@/components/sqlite-backup-provider';
 import { TransactionDialogProvider } from '@/components/transaction-dialog';
-import { EditTransactionDialogProvider } from '@/components/edit-transaction-dialog';
 import { AddExpenseDialogProvider } from '@/components/add-expense-dialog';
 import { MerchantPickerDialogProvider } from '@/components/merchant-picker-dialog';
 import { CommandPaletteProvider } from '@/components/command-palette';
@@ -82,19 +81,14 @@ export default function RootLayout({
               <StoreHydration />
               <SqliteBackupProvider>
                 <MerchantPickerDialogProvider>
-                  {/* Edit must wrap Transaction: TransactionDialogProvider renders
-                      TransactionDetail (which calls useEditTransaction) in its own
-                      subtree, not among its children. */}
-                  <EditTransactionDialogProvider>
-                    <TransactionDialogProvider>
-                      <AddExpenseDialogProvider>
-                        <CommandPaletteProvider>
-                          {children}
-                          <Toaster />
-                        </CommandPaletteProvider>
-                      </AddExpenseDialogProvider>
-                    </TransactionDialogProvider>
-                  </EditTransactionDialogProvider>
+                  <TransactionDialogProvider>
+                    <AddExpenseDialogProvider>
+                      <CommandPaletteProvider>
+                        {children}
+                        <Toaster />
+                      </CommandPaletteProvider>
+                    </AddExpenseDialogProvider>
+                  </TransactionDialogProvider>
                 </MerchantPickerDialogProvider>
               </SqliteBackupProvider>
             </LedgerProvider>

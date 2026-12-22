@@ -1,9 +1,8 @@
 // frontend/lib/store/transactions/actions.ts — transaction action creators.
 // Extracted from lib/store.ts:470-647 (the bulk of the original actions).
-// Also owns the two attachment actions (uploadAttachment, removeAttachment)
-// from lib/store.ts:554-575 — the attachments state is just a slice of
-// `state.attachments`, but the action creators live with the transactions
-// domain because every attachment is bound to a transaction.
+// Also uploads receipts (uploadAttachments): every attachment is bound to a
+// transaction. Whatever else the transaction view changes, removing a receipt
+// included, goes through the one `editTransaction`.
 //
 // Inlined store references like `useFinanceStore.getState()` are
 // translated to the factory's `get()` parameter; a fresh server state is
@@ -11,12 +10,13 @@
 // the whole store.
 
 import { newId } from '../_shared/ids';
-import { applyServerState, mutationsSettled, syncMutation, type SyncResult } from '../hydrate';
+import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
-import { isDuePending } from '@/lib/select';
-import { allocateByLargestRemainder } from '@/lib/split-allocation';
+import { attachmentsForTx, isDuePending } from '@/lib/select';
 import type { SetState, GetState } from '../_shared/types';
-import type { Tx, TxSplit, TxSplitInput } from './state';
+import type { PickedMerchant } from '@/lib/db/domain/_shared/picked-merchant';
+import type { TransactionEdit } from '@/lib/db/domain/transactions/types';
+import type { Tx } from './state';
 
 /** What a create-with-receipts did. `created` is false when the server
  *  rejected the entry (the store then reloads and drops the optimistic row);
@@ -25,6 +25,8 @@ export interface AddWithAttachmentsResult {
   /** The client's optimistic id (the server mints its own). */
   id: string;
   created: boolean;
+  /** Why it was not created. */
+  error?: unknown;
   /** The server's entry id, the handle a retry needs. Absent when the create
    *  was rejected or the server did not report one. */
   entryId?: string;
@@ -32,21 +34,34 @@ export interface AddWithAttachmentsResult {
   failed: { file: File; error: unknown }[];
 }
 
+/** An entry's receipts, by its own id or its row's. */
+function receiptsOf(state: ReturnType<GetState>, transactionId: string) {
+  const tx = state.transactions.find((t) => t.entryId === transactionId || t.id === transactionId);
+  return tx ? attachmentsForTx(state.attachments, tx) : [];
+}
+
 /** Upload receipts one at a time. Each upload is its own server write, and the
  *  order keeps the receipts in the order they were picked; one failure does not
  *  stop the rest, it is collected. */
 async function uploadReceipts(
+  get: GetState,
   transactionId: string,
   files: readonly File[],
 ): Promise<{ uploaded: number; failed: { file: File; error: unknown }[] }> {
   let uploaded = 0;
   const failed: { file: File; error: unknown }[] = [];
   for (const file of files) {
+    const before = new Set(receiptsOf(get(), transactionId).map((a) => a.id));
     try {
       await uploadReceipt(transactionId, file);
       uploaded += 1;
     } catch (error) {
-      failed.push({ file, error });
+      // The receipt may be there with only the answer lost. Sent again, it would
+      // be attached twice.
+      const { fetchState } = await import('@/lib/api-client');
+      await fetchState().then(applyServerState, () => {});
+      if (receiptsOf(get(), transactionId).some((a) => !before.has(a.id) && a.originalFilename === file.name)) uploaded += 1;
+      else failed.push({ file, error });
     }
   }
   return { uploaded, failed };
@@ -68,18 +83,20 @@ function confirmedWith(rows: readonly Tx[], named: (t: Tx) => boolean): (t: Tx) 
     || (t.interledgerLinkId != null && links.has(t.interledgerLinkId));
 }
 
-/** Insert a transaction optimistically and start its server write. Returns
- *  the client id and the sync's promise, so a caller that needs the server's
- *  id (a receipt upload) can wait for it. */
+/** A transaction to add, with what its merchant picker asked for. */
+export type NewTransaction = Omit<Tx, 'id'> & { counterpartyId?: string | null } & PickedMerchant;
+
+/** Insert a transaction optimistically. Returns the client id and the arguments
+ *  of its server write. */
 function insertTransaction(
   set: SetState,
-  tx: Omit<Tx, 'id'> & { counterpartyId?: string | null },
+  { createMerchant, verifyMerchantId, ...tx }: NewTransaction,
   opts?: { cleared?: boolean },
-): { id: string; synced: Promise<SyncResult> } {
+): { id: string; args: Record<string, unknown> } {
   const id = newId('t', { long: false });
   const clearedAt = opts?.cleared ? new Date().toISOString() : undefined;
   set((s) => ({ transactions: [{ ...tx, id, ...(clearedAt ? { clearedAt } : {}) }, ...s.transactions] }));
-  const synced = syncMutation('addTransaction', {
+  const args = {
     ledgerId: tx.ledgerId ?? 'personal',
     accountId: tx.account,
     // `amount` is native (what the user entered); `amountBase` drives balances.
@@ -99,8 +116,18 @@ function insertTransaction(
     // (auto-resolve by name, or accepts an explicit counterpartyId).
     counterpartyId: tx.counterpartyId ?? null,
     cleared: opts?.cleared === true,
-  });
-  return { id, synced };
+    createMerchant,
+    verifyMerchantId,
+  };
+  return { id, args };
+}
+
+/** Send an add under an entry id of the caller's. When its answer got lost, the
+ *  entry is in the state read afterwards, and that counts as added. */
+export async function addOnce(action: string, args: Record<string, unknown>, entryId: string | undefined, get: GetState): Promise<SyncResult> {
+  const result = await trySync(action, entryId ? { ...args, id: entryId } : args);
+  if (!result.ok && entryId && get().transactions.some((t) => t.entryId === entryId)) return { ok: true, entryId };
+  return result;
 }
 
 /** Upload one receipt for an existing transaction and adopt the server state.
@@ -108,43 +135,52 @@ function insertTransaction(
  *  the same ProjectedState shape, so adoption goes through the same
  *  applyServerState path. Errors (size cap, mime allowlist, missing entry)
  *  are thrown for the caller to surface. */
-async function uploadReceipt(transactionId: string, file: File): Promise<string> {
+async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
-  const state = await uploadAttachment(transactionId, file);
-  applyServerState(state);
-  // The new row is the most recent one for this transaction.
-  const created = [...state.attachments]
-    .filter((a) => a.transactionId === transactionId)
-    .sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1))[0];
-  return created?.id ?? '';
+  applyServerState(await uploadAttachment(transactionId, file));
 }
 
 export const transactionActions = (set: SetState, get: GetState) => ({
   /** `opts.cleared` books it already cleared (reconcile's "add missing"). It
    *  must ride on the add itself: the returned id is the client's own, and the
    *  server mints a different one, so a follow-up setCleared(id) matched nothing. */
-  addTransaction: (tx: Omit<Tx, 'id'> & { counterpartyId?: string | null }, opts?: { cleared?: boolean }): string =>
-    insertTransaction(set, tx, opts).id,
+  addTransaction: (tx: NewTransaction, opts?: { cleared?: boolean }): string => {
+    const { id, args } = insertTransaction(set, tx, opts);
+    syncMutation('addTransaction', args);
+    return id;
+  },
 
   /** Add a transaction and then upload its receipts, in that order: the
    *  attachment API needs the entry that the server actually wrote, so the
    *  uploads wait for the create's round-trip and use its entry id. One
-   *  receipt failing does not undo the entry; it is reported back instead. */
+   *  receipt failing does not undo the entry; it is reported back instead.
+   *  `entryId` is the entry's id, chosen by the caller (`newId('e')`): the same
+   *  call again finishes the first one, it never adds a second entry. */
   addTransactionWithAttachments: async (
-    tx: Omit<Tx, 'id'> & { counterpartyId?: string | null },
+    tx: NewTransaction,
     files: File[],
+    entryId?: string,
   ): Promise<AddWithAttachmentsResult> => {
-    const { id, synced } = insertTransaction(set, tx);
-    const result = await synced;
+    const { id, args } = insertTransaction(set, tx);
+    const result = await addOnce('addTransaction', args, entryId, get);
     if (!result.ok) {
-      return { id, created: false, uploaded: 0, failed: files.map((file) => ({ file, error: result.error })) };
+      return { id, created: false, error: result.error, uploaded: 0, failed: files.map((file) => ({ file, error: result.error })) };
     }
     if (!result.entryId) {
       const error = new Error('The server did not report the created entry');
       return { id, created: true, uploaded: 0, failed: files.map((file) => ({ file, error })) };
     }
-    const { uploaded, failed } = await uploadReceipts(result.entryId, files);
+    const { uploaded, failed } = await uploadReceipts(get, result.entryId, files);
     return { id, created: true, entryId: result.entryId, uploaded, failed };
+  },
+
+  /** Save the transaction view: all of it or nothing (lib/transaction-edit.ts).
+   *  Not optimistic: the view stays open until the answer is there. */
+  editTransaction: async (edit: TransactionEdit): Promise<SyncResult> => {
+    // The view may show a change of this tab that is still on its way (a row just
+    // confirmed). The save relies on what was shown, so that has to be there first.
+    await mutationsSettled();
+    return trySync('editTransaction', { ...edit });
   },
 
   /** Upload receipts to an entry that already exists (the retry after a partial
@@ -152,28 +188,11 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   uploadAttachments: (transactionId: string, files: File[]): Promise<{
     uploaded: number;
     failed: { file: File; error: unknown }[];
-  }> => uploadReceipts(transactionId, files),
+  }> => uploadReceipts(get, transactionId, files),
 
   adjustAccountBalance: (accountId: string, targetBalance: number, note?: string): void => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
     syncMutation('adjustAccountBalance', { accountId, targetBalance, note });
-  },
-
-  updateTransaction: (id: string, patch: Partial<Tx>): void => {
-    set((s) => ({
-      transactions: s.transactions.map((t) => (t.id === id ? { ...t, ...patch } : t)),
-    }));
-    // The server patch names the row's `status`, not the client's `pending`
-    // flag, and JSON drops `undefined` — so a cleared note/time must travel as
-    // an explicit null or the server keeps the old value. Only keys the caller
-    // sent are mapped, so a partial patch never clears a field it did not
-    // mention.
-    const { pending, ...rest } = patch;
-    const serverPatch: Record<string, unknown> = { ...rest };
-    if (pending !== undefined) serverPatch.status = pending ? 'pending' : 'confirmed';
-    if ('note' in patch) serverPatch.note = patch.note ?? null;
-    if ('time' in patch) serverPatch.time = patch.time ?? null;
-    syncMutation('updateTransaction', { id, patch: serverPatch });
   },
 
   bulkRecategorize: (ids: string[], categoryId: string | null): void => {
@@ -198,16 +217,6 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('setCleared', { id: transactionId, cleared });
   },
 
-  setReviewed: (transactionId: string, reviewed: boolean): void => {
-    const stamp = reviewed ? new Date().toISOString() : null;
-    set((s) => ({
-      transactions: s.transactions.map((t) =>
-        t.id === transactionId ? { ...t, reviewedAt: stamp } : t,
-      ),
-    }));
-    syncMutation('setReviewed', { id: transactionId, reviewed });
-  },
-
   markAllReviewed: (ledgerId: string, opts?: { accountId?: string }): void => {
     const accountId = opts?.accountId;
     const stamp = new Date().toISOString();
@@ -220,17 +229,6 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       }),
     }));
     syncMutation('markAllReviewed', { ledgerId, accountId });
-  },
-
-  uploadAttachment: (transactionId: string, file: File): Promise<string> =>
-    uploadReceipt(transactionId, file),
-
-  removeAttachment: (id: string): void => {
-    // Optimistic — drop the projected row immediately; the server
-    // round-trip overwrites the slice with the authoritative state
-    // (and unlinks the file).
-    set((s) => ({ attachments: s.attachments.filter((a) => a.id !== id) }));
-    syncMutation('removeAttachment', { id });
   },
 
   /** `expectedAdjustment` is the difference on screen: the server books exactly
@@ -342,47 +340,5 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
     syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
-  },
-
-  setTransactionTags: (transactionId: string, tagIds: string[]): void => {
-    set((s) => ({
-      transactions: s.transactions.map((t) => (t.id === transactionId ? { ...t, tags: tagIds } : t)),
-    }));
-    syncMutation('setTransactionTags', { id: transactionId, tagIds });
-  },
-
-  setTransactionSplits: (transactionId: string, splits: TxSplitInput[]): void => {
-    set((s) => ({
-      transactions: s.transactions.map((t) => {
-        if (t.id !== transactionId) return t;
-        if (!splits.length) {
-          const { splits: _drop, ...rest } = t;
-          void _drop;
-          return rest;
-        }
-        // Splits are in the transaction's own currency; the optimistic base
-        // figures are allocated by largest remainder to the row's base total
-        // (the server projection replaces them).
-        const base = get().ledgers.find((l) => l.id === t.ledgerId)?.base ?? 'USD';
-        const baseMags = allocateByLargestRemainder(splits.map((sp) => sp.amount), Math.abs(t.amount), base);
-        const baseSign = t.amount < 0 ? -1 : 1;
-        const optimistic: TxSplit[] = splits.map((sp, i) => ({
-          id: `${transactionId}-s-${i}`,
-          categoryId: sp.categoryId,
-          amount: sp.amount,
-          amountBase: baseSign * baseMags[i],
-          description: sp.description ?? null,
-        }));
-        return { ...t, splits: optimistic };
-      }),
-    }));
-    syncMutation('setTransactionSplits', {
-      id: transactionId,
-      splits: splits.map((s) => ({
-        categoryId: s.categoryId,
-        amount: s.amount,
-        description: s.description ?? null,
-      })),
-    });
   },
 });

@@ -139,7 +139,8 @@
   --popover-foreground: oklch(98.5% 0 0);
 
   --primary: #e07856;
-  --primary-foreground: #ffffff;
+  /* Dark text on the terracotta here: white is only 3.0:1 on this lighter shade. */
+  --primary-foreground: #1a1a18;
 
   --secondary: #3a3a37;
   --secondary-foreground: oklch(98.5% 0 0);
@@ -185,7 +186,7 @@
   --sidebar: #1f1e1d;
   --sidebar-foreground: oklch(98.5% 0 0);
   --sidebar-primary: #e07856;
-  --sidebar-primary-foreground: #ffffff;
+  --sidebar-primary-foreground: #1a1a18;
   --sidebar-accent: #3a3a37;
   --sidebar-accent-foreground: oklch(98.5% 0 0);
   --sidebar-border: #3f3e3a;

@@ -12,6 +12,7 @@ import {
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
+import { alreadyAdded } from '../_shared/caller-id';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
@@ -63,9 +64,11 @@ async function postHalf(
   partner: Endpoint,
   amount: number,
   a: InterledgerTransferInput,
+  id?: string,
 ): Promise<string> {
   const category = await ensureInterledgerCategory(exec, side.ledgerId);
   const { entryId } = await postEntry(exec, {
+    id,
     ledgerId: side.ledgerId,
     date: a.date,
     time: a.time ?? null,
@@ -97,6 +100,7 @@ async function deletePair(exec: Exec, id: string): Promise<void> {
 
 export const handlers = {
   createTransfer: async (exec, args: Args['createTransfer']) => {
+    if (await alreadyAdded(exec, args.id, { accountId: str(args.fromAccountId), amount: -Math.abs(Number(args.fromAmount)), date: str(args.date) })) return;
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     const fromAmount = Math.abs(Number(args.fromAmount));
@@ -132,6 +136,7 @@ export const handlers = {
     }
 
     await postTransfer(exec, {
+      id: args.id,
       fromAccountId: fromId,
       toAccountId: toId,
       fromAmount,
@@ -150,6 +155,7 @@ export const handlers = {
   deleteTransfer: (exec, args: Args['deleteTransfer']) => deletePair(exec, str(args.id)),
 
   createInterledgerTransfer: async (exec, args: Args['createInterledgerTransfer']) => {
+    if (await alreadyAdded(exec, args.id, { accountId: str(args.fromAccountId), amount: -Math.abs(Number(args.fromAmount)), date: str(args.date) })) return;
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     if (fromId === toId) {
@@ -182,7 +188,7 @@ export const handlers = {
     }
 
     const input: InterledgerTransferInput = { ...args, date: str(args.date) };
-    const outId = await postHalf(exec, from, to, -fromAmount, input);
+    const outId = await postHalf(exec, from, to, -fromAmount, input, args.id);
     const inId = await postHalf(exec, to, from, toAmount, input);
     const linkId = newId('xfer');
     await exec('UPDATE entries SET interledger_link_id = ? WHERE id IN (?, ?)', [linkId, outId, inId]);

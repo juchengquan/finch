@@ -96,6 +96,15 @@ for (const [name, theme] of Object.entries(themes)) {
   });
 }
 
+test('dark: the words and icons on a terracotta button meet AA, also under the pointer', () => {
+  const { dark } = themes;
+  for (const name of ['primary', 'sidebar-primary']) {
+    const [fill, text] = [color(dark, name), color(dark, `${name}-foreground`)];
+    expect(contrastRatio(text, fill)).toBeGreaterThanOrEqual(4.5);
+    for (const under of ['background', 'card']) expect(contrastRatio(text, mix(fill, color(dark, under), 0.9))).toBeGreaterThanOrEqual(4.5);
+  }
+});
+
 test('every accent text shade is what the text-* utilities resolve to', () => {
   for (const accent of INKS) expect(css).toContain(`--text-color-${accent}: var(--${accent}-ink);`);
   expect(css).toContain('--text-color-destructive: var(--negative-ink);');

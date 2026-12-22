@@ -172,8 +172,8 @@ export function StoreHydration() {
     // failure, but its answer is still the server's truth — fetching again
     // costs one request and can't show anything stale.
     const onSyncFailed = (e: Event) => {
-      const { error } = (e as CustomEvent<SyncFailedDetail>).detail;
-      if (noticed(error)) return;
+      const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
+      if (noticed(error) || handled) return;
       const tr = tRef.current;
       const coded = error as Partial<ErrorWithI18n> | undefined;
       const reason =

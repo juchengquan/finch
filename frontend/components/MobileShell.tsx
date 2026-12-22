@@ -68,7 +68,7 @@ export function AddTransactionButton() {
   return (
     <button
       type="button"
-      onClick={openAddExpense}
+      onClick={() => openAddExpense()}
       aria-label={tShell('addExpense')}
       style={{
         width: MOBILE_FAB_SIZE_PX,

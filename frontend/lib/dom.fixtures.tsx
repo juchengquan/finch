@@ -25,6 +25,8 @@ const GLOBALS = [
 
 const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;
 
+type ServerStub = (path: string, init?: RequestInit) => Promise<Response | undefined> | Response | undefined;
+
 export interface RenderOptions {
   pathname?: string;
   params?: Record<string, string>;
@@ -38,9 +40,10 @@ export function setupDom() {
   let Providers: (props: { children: React.ReactNode }) => React.ReactNode;
   let savedState: ReturnType<typeof store.getState> | null = null;
   let root: ReturnType<typeof createRoot> | null = null;
-  const calls: { action?: string }[] = [];
+  const calls: { action?: string; args?: Record<string, unknown> }[] = [];
   let refusal: string | null = null;
   let answer: object = { backups: [] };
+  let server: ServerStub | null = null;
   const visits: string[] = [];
 
   const define = (key: string, value: unknown) => {
@@ -55,13 +58,31 @@ export function setupDom() {
     define('navigator', win.navigator);
     define('localStorage', win.localStorage);
     for (const key of GLOBALS) define(key, win[key]);
+    // happy-dom's own history doesn't go back.
+    const entries: unknown[] = [null];
+    let at = 0;
+    Object.defineProperty(win, 'history', { configurable: true, value: {
+      get state() { return entries[at]; },
+      get length() { return entries.length; },
+      pushState(state: unknown) { entries.splice(++at, entries.length, state); },
+      replaceState(state: unknown) { entries[at] = state; },
+      back() {
+        setTimeout(() => {
+          if (at === 0) return; // the page would be gone
+          at -= 1;
+          win.dispatchEvent(new win.Event('popstate'));
+        });
+      },
+    } });
     define('getComputedStyle', win.getComputedStyle.bind(win));
     define('requestAnimationFrame', win.requestAnimationFrame.bind(win));
     define('cancelAnimationFrame', win.cancelAnimationFrame.bind(win));
     define('IS_REACT_ACT_ENVIRONMENT', true);
     // Nothing reaches a server. Writes are recorded; a read finds nothing.
-    define('fetch', async (_: unknown, init?: RequestInit) => {
+    define('fetch', async (url: unknown, init?: RequestInit) => {
       if (typeof init?.body === 'string') calls.push(JSON.parse(init.body));
+      const served = await server?.(String(url).replace(/^.*\/api\//, ''), init);
+      if (served) return served;
       if (init?.body && refusal) return new Response(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
       return new Response(JSON.stringify(answer), { status: 200 });
     });
@@ -116,6 +137,7 @@ export function setupDom() {
     calls.length = 0;
     refusal = null;
     answer = { backups: [] };
+    server = null;
     visits.length = 0;
   });
 
@@ -140,6 +162,9 @@ export function setupDom() {
     refuse(code: string | null) { refusal = code; },
     /** Have the server answer with this ledger state. */
     answer(state: object) { answer = state; },
+    /** Answer requests yourself: `path` is what follows /api/. Return nothing for the
+     *  default answer. Lasts for the test. */
+    serve(stub: ServerStub) { server = stub; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,
     /** One USD ledger, two accounts and a small category tree, plus `over`.
@@ -188,6 +213,27 @@ export function setupDom() {
       await flush();
       return container as HTMLElement;
     },
+    /** Type into a field. */
+    async type(el: Element, value: string) {
+      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!;
+      await act(async () => {
+        setter.call(el, value);
+        el.dispatchEvent(new win.Event('input', { bubbles: true }) as unknown as Event);
+      });
+      await flush();
+    },
+    async key(key: string, el: Element = document.activeElement ?? document.body) {
+      await act(async () => {
+        el.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event);
+      });
+      await flush();
+    },
+    /** Press the browser's Back button. */
+    async back() {
+      await act(async () => { win.history.back(); await new Promise((resolve) => setTimeout(resolve, 5)); });
+      await flush();
+    },
+    flush,
     async click(el: Element) {
       await act(async () => {
         el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }) as unknown as Event);

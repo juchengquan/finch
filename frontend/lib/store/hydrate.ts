@@ -31,6 +31,8 @@ export const SYNC_FAILED_EVENT = 'finch:sync-failed';
 export interface SyncFailedDetail {
   action: string;
   error: unknown;
+  /** The caller tells the user and has read the state again (`trySync`). */
+  handled?: boolean;
 }
 
 /** What a sync resolved to. `count` is present only for actions that report
@@ -56,12 +58,15 @@ export async function mutationsSettled(limitMs = 5000): Promise<void> {
   clearTimeout(timer);
 }
 
-export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
-  if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  const sent = send(action, args);
+function onItsWay(sent: Promise<SyncResult>): Promise<SyncResult> {
   inFlight.add(sent);
   void sent.finally(() => inFlight.delete(sent));
   return sent;
+}
+
+export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+  if (typeof window === 'undefined') return Promise.resolve({ ok: true });
+  return onItsWay(send(action, args));
 }
 
 function send(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
@@ -78,4 +83,27 @@ function send(action: string, args?: Record<string, unknown>): Promise<SyncResul
       );
       return { ok: false as const, error: err };
     });
+}
+
+/** `syncMutation` for a form that stays open until its save is done: it shows a
+ *  failure itself, so there is no toast. After a failure the server's state is read
+ *  again before this resolves, because the write may have gone through and only its
+ *  answer got lost; the caller can look for it in the store. */
+export function trySync(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+  if (typeof window === 'undefined') return Promise.resolve({ ok: true });
+  return onItsWay(sendQuietly(action, args));
+}
+
+async function sendQuietly(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+  const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
+  try {
+    const { state, count, entryId } = await mutateWithOutcome(action, args);
+    applyServerState(state);
+    return { ok: true, count, entryId };
+  } catch (error) {
+    // For a ledger that won't open, which has a notice of its own.
+    window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
+    await fetchState().then(applyServerState, () => {});
+    return { ok: false, error };
+  }
 }
