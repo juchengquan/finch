@@ -857,8 +857,8 @@
     "detail": {
       "fallbackTitle": "Budget",
       "notFound": "Budget not found.",
-      "saved": "SAVED",
-      "used": "USED",
+      "saved": "saved",
+      "used": "used",
       "of": "of",
       "carried": "(+{amount} carried)",
       "pendingFromNext": "{amount} from {period}",
