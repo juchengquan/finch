@@ -112,7 +112,14 @@ export function FormSheet({ open, onLeave, title, variant = 'dialog', size = 'ta
           ref={popup}
           // The form itself, so a phone's keyboard doesn't come up over it. A form that
           // starts with typing marks that field `data-autofocus`.
-          initialFocus={() => popup.current?.querySelector<HTMLElement>('[data-autofocus]') ?? popup.current}
+          // On a phone, keep focus on the sheet itself: a focused field would raise the
+          // keyboard while the sheet slides in (or out), resizing the page under both
+          // animations - that is the blink. A wide screen has no keyboard, so the field
+          // still takes focus there.
+          initialFocus={() => {
+            const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+            return (phone ? null : popup.current?.querySelector<HTMLElement>('[data-autofocus]')) ?? popup.current;
+          }}
           className={cn(
             'bg-background state-open:animate-in state-closed:animate-out fixed z-50 flex flex-col overflow-y-auto overscroll-contain outline-none duration-200',
             'max-md:inset-0 max-md:state-open:slide-in-from-bottom max-md:state-closed:slide-out-to-bottom',
