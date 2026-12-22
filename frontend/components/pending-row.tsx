@@ -75,7 +75,7 @@ export function PendingTransferRow({ legs }: { legs: Tx[] }) {
   return (
     <Card className="mb-3 p-0">
       {/* Either leg describes the entry; the title names both accounts. */}
-      <TransactionRow tx={out} title={title} readOnly />
+      <TransactionRow tx={out} title={title} readOnly lines={2} />
       <div className="flex gap-2 px-4 pt-1 pb-4">
         <Button variant="outline" className="flex-1 md:flex-none md:px-8" onClick={handleConfirm}>
           <Check size={14} />
@@ -169,7 +169,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
 
   return (
     <Card className="mb-3 p-0">
-      <TransactionRow tx={tx} readOnly showAccount="always" showForeign />
+      <TransactionRow tx={tx} readOnly showAccount="always" showForeign lines={2} />
 
       {!readOnly && (
         <div className="px-4 pb-3">

@@ -18,12 +18,69 @@ export function KindStripe({ kind, className }: { kind: AmountKind; className?: 
   );
 }
 
+/**
+ * A row's second line when it has several facts. What gives way when they don't
+ * all fit: the note goes first, then the name is shortened; the date and the
+ * account stay. With `lines={2}` whatever doesn't fit beside the date continues
+ * below it, so the account always has room to be read in full.
+ */
+export function RowDetails({
+  name,
+  when,
+  account,
+  accountClass,
+  note,
+  lines = 1,
+}: {
+  /** The merchant. */
+  name?: ReactNode;
+  /** Date and time, or how often and in what state. */
+  when?: ReactNode;
+  account?: ReactNode;
+  accountClass?: string;
+  note?: ReactNode;
+  lines?: 1 | 2;
+}) {
+  // Each part brings its own leading separator in a fixed width, and the whole
+  // line starts that much to the left, outside what the row shows. So a part
+  // that begins a second line loses its separator without anyone counting.
+  const part = (key: string, content: ReactNode, className?: string) =>
+    content ? (
+      <span key={key} data-part={key} className={className}>
+        <span aria-hidden className="inline-block w-3 text-center">·</span>
+        {content}
+      </span>
+    ) : null;
+  const nameAndDate = [
+    part('name', name, 'min-w-8 shrink truncate'),
+    // Never shortened while there is a name to shorten.
+    part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate'),
+  ];
+  const accountPart = part('account', account, cn(lines === 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
+  const keepTogether = lines === 1 || account;
+  return (
+    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
+      {keepTogether ? (
+        <span className="flex max-w-full min-w-0">
+          {nameAndDate}
+          {lines === 1 && accountPart}
+        </span>
+      ) : (
+        <>{part('name', name, 'max-w-full truncate')}{part('when', when, 'max-w-full truncate')}</>
+      )}
+      {lines === 2 && accountPart}
+      {part('note', note, 'min-w-20 flex-[1_1_5rem] truncate')}
+    </span>
+  );
+}
+
 export interface MoneyRowProps {
   /** A CategoryGlyph, a selection tick, a date. */
   leading?: ReactNode;
   title: ReactNode;
   /** Small marks beside the title (status, tags). They give way first. */
   badges?: ReactNode;
+  /** Plain text, or RowDetails when there are several facts to fit. */
   subtitle?: ReactNode;
   /** The figure, usually `<Amount value={…} />` left neutral. */
   amount?: ReactNode;

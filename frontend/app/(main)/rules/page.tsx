@@ -216,7 +216,7 @@ export default function RulesPage() {
                 {samples.length > 0 ? (
                   <>
                     <ListCard>
-                      {samples.map((tx) => <TransactionRow key={tx.id} tx={tx} readOnly />)}
+                      {samples.map((tx) => <TransactionRow key={tx.id} tx={tx} readOnly amountIn="typed" />)}
                     </ListCard>
                     {matched.length > samples.length && (
                       <div className="text-muted-foreground mt-2 text-[13px]">

@@ -287,8 +287,9 @@ export default function BudgetsPage() {
     <GroupCard
       key={key}
       title={name}
-      // What the group may spend (or aims to save) in all, as on iOS.
-      figure={items.length > 0
+      // What the group may spend (or aims to save) in all. Only over one period:
+      // a weekly, a monthly and a yearly limit don't add up to anything.
+      figure={items.length > 0 && items.every((b) => b.frequency === items[0].frequency)
         ? fmt(items.reduce((sum, b) => sum + budgetProgress(b, ledgerTxns, today, allCategories, active.base).base, 0))
         : undefined}
       action={groupId && (

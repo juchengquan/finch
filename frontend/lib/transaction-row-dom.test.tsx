@@ -3,7 +3,7 @@
 // lib/transaction-row.test.ts.
 
 import { test, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
-import { makeTx, setupDom } from './dom.fixtures';
+import { detailsOf, makeTx, setupDom } from './dom.fixtures';
 import type { Tx } from '@/lib/store';
 
 const dom = setupDom();
@@ -27,7 +27,7 @@ async function draw(tx: Tx, props: RowProps = {}, others: Tx[] = [], over: Recor
   return {
     el,
     title: visible(slot('row-title')),
-    subtitle: visible(slot('row-subtitle')),
+    subtitle: detailsOf(slot('row-subtitle')),
     amount: visible(slot('row-amount')),
     note: visible(slot('row-amount-note')),
     stripe: slot('kind-stripe')!,
@@ -129,6 +129,51 @@ test('the balance after a row is shown under the amount, named for a screen read
   expect(row.el.querySelector('[data-slot="row-amount-note"]')!.textContent).toContain('Balance after');
 });
 
+test('the second line gives way from the end: note first, then the merchant is shortened; date and account stay', async () => {
+  const tx = makeTx({ note: 'a long note' });
+  const one = (await draw(tx, { showAccount: 'always' })).el.querySelector('[data-lines]')!;
+  expect(detailsOf(one)).toBe('Target · Dec 20 · 12:00 · Checking · a long note');
+  const cls = (part: string) => one.querySelector(`[data-part="${part}"]`)!.className;
+  expect(cls('when')).toContain('shrink-0');
+  expect(cls('name')).toContain('truncate');
+  // The note is outside the unbroken group, so it is what wraps out of sight.
+  expect(one.querySelector('[data-part="note"]')!.parentElement === one).toBe(true);
+  expect(one.querySelector('[data-part="when"]')!.parentElement === one).toBe(false);
+
+  // With two lines the account starts the second, before the note.
+  const two = (await draw(tx, { showAccount: 'always', lines: 2 })).el.querySelector('[data-lines]')!;
+  expect(two.getAttribute('data-lines')).toBe('2');
+  expect(two.querySelector('[data-part="account"]')!.parentElement === two).toBe(true);
+  expect(detailsOf(two)).toBe('Target · Dec 20 · 12:00 · Checking · a long note');
+});
+
+test('confirm buttons beside a row give its details a second line', async () => {
+  const row = await draw(makeTx(), { trailing: <button type="button">Confirm</button> });
+  expect(row.el.querySelector('[data-lines]')!.getAttribute('data-lines')).toBe('2');
+});
+
+test('amountIn: the figure that counts, the one typed, or the one that moved the account', async () => {
+  const ramen = makeTx({ amount: -8.04, nativeAmount: -1200, currency: 'JPY', accountAmount: -7.4, account: 'eur' });
+  const accounts = [{ id: 'eur', ledgerId: 'personal', name: 'Euro', currency: 'EUR', type: 'savings', balance: 0, isActive: true }];
+  const shown = async (amountIn?: 'typed' | 'account') => (await draw(ramen, { amountIn }, [], { accounts })).amount;
+  expect(await shown()).toBe('−$8.04');
+  expect(await shown('typed')).toBe('−¥1,200');
+  expect(await shown('account')).toBe('−€7,40');
+});
+
+test('the icons for a purchase in parts have a tooltip and words for a screen reader', async () => {
+  const share = { amount: -29.1, amountBase: -29.1, description: null };
+  const row = await draw(makeTx({
+    accountLegCount: 2,
+    splits: [{ id: 'a', categoryId: 'food', ...share }, { id: 'b', categoryId: 'veg', ...share }],
+  }));
+  for (const words of ['Part of one purchase', 'Split into 2 categories']) {
+    const mark = row.button!.querySelector(`[title="${words}"]`)!;
+    expect(mark.querySelector('.sr-only')!.textContent).toBe(words);
+    expect(mark.querySelector('svg')!.getAttribute('aria-hidden')).toBe('true');
+  }
+});
+
 test('selecting: the row is a toggle that carries its state, and does not open the transaction', async () => {
   let toggled = 0;
   const row = await draw(makeTx(), { selection: { on: true, onToggle: () => { toggled++; } } });
@@ -152,7 +197,8 @@ test('the table row: merchant and category in their own columns, the same amount
   const { TransactionTableRow } = await import('@/components/transaction-row');
   const el = await dom.render(<table><tbody><TransactionTableRow tx={tx} /><TransactionTableRow tx={makeTx()} /></tbody></table>);
   const cells = (i: number) => [...el.querySelectorAll('tr')[i].querySelectorAll('td')].map((td) => td.textContent);
-  expect(cells(0).slice(0, 4)).toEqual(['2026/12/20 · 12:00', 'Transfer', 'To Savings', 'Checking']);
+  // The stored "Transfer" says less than the title does.
+  expect(cells(0).slice(0, 4)).toEqual(['2026/12/20 · 12:00', 'To Savings', 'Transfer', 'Checking']);
   expect(cells(1).slice(1, 3)).toEqual(['Target', 'Groceries']);
   expect(el.querySelectorAll('[data-slot="kind-stripe"]')[0].getAttribute('data-kind')).toBe('transfer');
   expect(el.querySelectorAll('tr button')[1].getAttribute('aria-label')).toBe('Open Target');

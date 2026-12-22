@@ -2,7 +2,10 @@
 // account show which balance. The rendered row is lib/transaction-row-dom.test.tsx.
 
 import { test, expect, describe } from 'bun:test';
-import { rowTitle, rowDateLabel, rowSubtitle, transferPeers, type RowWords } from '@/lib/transaction-row';
+import { generatedTexts, rowAmount, rowTitle, rowDateLabel, rowParts, transferPeers, type RowWords } from '@/lib/transaction-row';
+import { freshDb } from '@/lib/db/core/test-utils';
+import { applyMutation } from '@/lib/db/mutate';
+import { projectState } from '@/lib/db/state';
 import { runningBalances, selectTransactions } from '@/lib/select';
 import { effectiveCategory } from '@/lib/category-style';
 import { DEFAULT_CATEGORY_HEX } from '@/lib/colors';
@@ -60,16 +63,20 @@ describe('rowTitle', () => {
   });
 });
 
-describe('rowSubtitle', () => {
-  const sub = (t: Tx, ctx: Parameters<typeof title>[1] = {}, opts = {}) =>
-    rowSubtitle(t, title(t, ctx), { date: 'Dec 20', transferWord: 'Transfer', ...opts });
+describe('rowParts', () => {
+  /** The pieces in the order they are shown. `own` is the row's account. */
+  const sub = (t: Tx, ctx: Parameters<typeof title>[1] = {}, date: string | null = 'Dec 20') => {
+    const own = t.account === 'sav' ? 'Savings' : 'Checking';
+    const p = rowParts(t, title(t, ctx), { date, accounts: { own, peer: ctx.peer ?? null } });
+    return [p.merchant, p.when, p.note].filter(Boolean).join(' · ');
+  };
 
   test('merchant, date, time', () => {
     expect(sub(tx(), { category: 'Groceries' })).toBe('Target · Dec 20 · 12:00');
   });
 
   test('the date is left out when the section above already names the day', () => {
-    expect(sub(tx(), { category: 'Groceries' }, { date: null })).toBe('Target · 12:00');
+    expect(sub(tx(), { category: 'Groceries' }, null)).toBe('Target · 12:00');
   });
 
   test('never prints the merchant twice', () => {
@@ -78,22 +85,85 @@ describe('rowSubtitle', () => {
     expect(sub(tx({ merchant: 'groceries ' }), { category: 'Groceries' })).toBe('Dec 20 · 12:00');
   });
 
-  test('a transfer described only as "Transfer" does not repeat its type; a real description stays', () => {
-    const t = tx({ kind: 'transfer', category: null, merchant: 'Transfer' });
-    expect(sub(t, { peer: 'Savings' })).toBe('Dec 20 · 12:00');
-    expect(sub({ ...t, merchant: 'Transfer to Savings', note: 'Transfer to Savings' }, { peer: 'Savings' })).toBe('Dec 20 · 12:00');
-    // The arriving leg is titled "From …", so the description still adds something.
-    expect(sub({ ...t, amount: 12, merchant: 'Transfer to Savings' }, { peer: 'Checking' })).toBe('Transfer to Savings · Dec 20 · 12:00');
-    expect(sub({ ...t, merchant: 'Holiday pot' }, { peer: 'Savings' })).toBe('Holiday pot · Dec 20 · 12:00');
+  const out = tx({ kind: 'transfer', category: null, merchant: 'Transfer to Savings' });
+  const into = tx({ kind: 'transfer', category: null, merchant: 'Transfer from Checking', account: 'sav', amount: 12 });
+
+  test('a description the engine wrote is left out on both sides of a transfer', () => {
+    expect(sub(out, { peer: 'Savings' })).toBe('Dec 20 · 12:00');
+    expect(sub({ ...out, merchant: 'Transfer' }, { peer: 'Savings' })).toBe('Dec 20 · 12:00');
+    expect(sub(into, { peer: 'Checking' })).toBe('Dec 20 · 12:00');
   });
 
-  test('the note ends the line, unless it is the title already', () => {
+  test('a person’s own words on a transfer always stay, however they end', () => {
+    expect(sub({ ...out, note: 'Emergency fund to Savings' }, { peer: 'Savings' })).toBe('Dec 20 · 12:00 · Emergency fund to Savings');
+    expect(sub({ ...out, merchant: 'Rent money to Savings' }, { peer: 'Savings' })).toBe('Rent money to Savings · Dec 20 · 12:00');
+    expect(sub({ ...out, note: 'transfer to savings!' }, { peer: 'Savings' })).toContain('transfer to savings!');
+    // Written for another pair of accounts, so not this row's generated text.
+    expect(sub({ ...out, merchant: 'Transfer to Holiday pot' }, { peer: 'Savings' })).toContain('Transfer to Holiday pot');
+  });
+
+  test('a purchase called "Transfer to Savings" keeps its merchant', () => {
+    expect(sub(tx({ merchant: 'Transfer to Savings' }), { category: 'Fees' })).toBe('Transfer to Savings · Dec 20 · 12:00');
+  });
+
+  test('the same in Chinese: the stored English is left out, whatever the title says', () => {
+    const zh: RowWords = { transfer: '转账', adjustment: '调整', uncategorized: '未分类', to: (n) => `转至 ${n}`, from: (n) => `来自 ${n}` };
+    const parts = (t: Tx, own: string, peer: string | null) =>
+      rowParts(t, rowTitle(t, { category: null, peer, link: null }, zh), { date: '12月20日', accounts: { own, peer } });
+    expect(parts(out, 'Checking', 'Savings')).toEqual({ merchant: '', when: '12月20日 · 12:00', note: '' });
+    expect(parts(into, 'Savings', 'Checking').merchant).toBe('');
+    for (const merchant of ['Balance adjustment', 'Reconciliation adjustment']) {
+      expect(parts(tx({ kind: 'adjustment', category: null, merchant }), 'Checking', null).merchant).toBe('');
+    }
+  });
+
+  test('the note comes last, unless its words are on the row already', () => {
     expect(sub(tx({ note: 'weekly shop' }), { category: 'Groceries' })).toBe('Target · Dec 20 · 12:00 · weekly shop');
     expect(sub(tx({ category: null, merchant: '', note: 'weekly shop' }))).toBe('Dec 20 · 12:00');
   });
 
   test('no time, no empty separator', () => {
     expect(sub(tx({ time: undefined }), { category: 'Groceries' })).toBe('Target · Dec 20');
+  });
+});
+
+// The texts are the engine's own: if it starts writing others, this fails rather
+// than rows quietly repeating themselves.
+test('generatedTexts covers what the engine stores for transfers and adjustments', async () => {
+  const { exec } = await freshDb();
+  await applyMutation(exec, 'createLedger', { id: 'l1', name: 'Book', base: 'USD' } as never);
+  for (const [id, name] of [['chk', 'Checking'], ['sav', 'Savings']]) {
+    await applyMutation(exec, 'createAccount', { id, name, type: 'savings', currency: 'USD', ledgerId: 'l1', openingBalance: 100 } as never);
+  }
+  await applyMutation(exec, 'createTransfer', { fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 5, toAmount: 5, date: '2026-12-01' } as never);
+  await applyMutation(exec, 'adjustAccountBalance', { accountId: 'chk', targetBalance: 50 } as never);
+  await applyMutation(exec, 'reconcileAccount', { accountId: 'sav', statementBalance: 60, statementDate: '2026-12-02', postAdjustment: true } as never);
+  const state = await projectState(exec);
+  const names = new Map(state.accounts.map((a) => [a.id, a.name]));
+  const peers = transferPeers(state.transactions);
+  const rows = state.transactions.filter((t) => t.kind === 'transfer' || t.kind === 'adjustment');
+  expect(rows.map((t) => t.kind).sort()).toEqual(['adjustment', 'adjustment', 'transfer', 'transfer']);
+  for (const t of rows) {
+    const peer = peers.get(t.id);
+    expect(generatedTexts(t, { own: names.get(t.account)!, peer: peer ? names.get(peer)! : null })).toContain(t.merchant);
+  }
+});
+
+describe('rowAmount', () => {
+  // ¥1,200 of ramen on a euro account in a dollar ledger.
+  const ramen = tx({ amount: -8.04, nativeAmount: -1200, currency: 'JPY', accountAmount: -7.4 });
+
+  test('display is the ledger figure; typed and account name their own currency', () => {
+    expect(rowAmount(ramen, 'display', 'EUR')).toEqual({ value: -8.04 });
+    expect(rowAmount(ramen, 'typed', 'EUR')).toEqual({ value: -1200, currency: 'JPY' });
+    expect(rowAmount(ramen, 'account', 'EUR')).toEqual({ value: -7.4, currency: 'EUR' });
+  });
+
+  test('a row not yet back from the server never passes one currency off as another', () => {
+    const fresh = { ...ramen, accountAmount: undefined };
+    expect(rowAmount(fresh, 'account', 'EUR')).toEqual({ value: -8.04 });
+    expect(rowAmount(fresh, 'account', 'JPY')).toEqual({ value: -1200, currency: 'JPY' });
+    expect(rowAmount(tx(), 'typed', 'USD')).toEqual({ value: -12 });
   });
 });
 

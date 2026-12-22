@@ -117,9 +117,10 @@ anything. Don't write card classes, row borders or section labels by hand.
 
 | Need | Use |
 |---|---|
-| A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it, `showDate={false}` is for lists grouped by day |
+| A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it, `showDate={false}` is for lists grouped by day. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages) |
 | A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells |
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe` |
+| Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
 | Any other row | `ListRow`; `ListLinkRow` when it opens a page; `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (pass `open` + `onOpenChange` to remember the state) |
 | A card of anything else | `Card` |
@@ -143,6 +144,9 @@ state across the 768px breakpoint.
   entry in `PHONE_PARENT`, which keeps the right tab lit.
 - The shell keeps a page's end clear of the tab bar and the floating +; pages add
   no bottom padding for it. A page's own bottom bar sets `data-covers-fab`.
+- A collapsed sidebar is an attribute on `<html>`, set before the first paint
+  (`lib/sidebar-state.ts`). Style it with the `sidebar-collapsed:` variant, not
+  from React state, or it flashes open on load.
 - Heights shared with the toaster are in `components/shell-metrics.ts`.
 
 ## Worked example: adding a new `components/ui/` primitive

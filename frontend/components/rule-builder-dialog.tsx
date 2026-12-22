@@ -261,7 +261,8 @@ export function RuleBuilderDialog({
             {preview.samples.length > 0 ? (
               <>
                 <ListCard>
-                  {preview.samples.map((sample) => <TransactionRow key={sample.id} tx={sample} readOnly />)}
+                  {/* The figure a rule compares: as typed, in its own currency. */}
+                  {preview.samples.map((sample) => <TransactionRow key={sample.id} tx={sample} readOnly amountIn="typed" />)}
                 </ListCard>
                 {preview.matchCount > preview.samples.length && (
                   <div className="text-muted-foreground text-xs">

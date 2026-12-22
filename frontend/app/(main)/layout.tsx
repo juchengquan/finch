@@ -42,7 +42,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       sidebarOpen={sidebarOpen}
       onSidebarToggle={toggleSidebar}
       showAdd
-      sidebarFooter={<LedgerSwitcher sidebarOpen={sidebarOpen} />}
+      sidebarFooter={<LedgerSwitcher />}
     >
       {children}
     </PageShell>

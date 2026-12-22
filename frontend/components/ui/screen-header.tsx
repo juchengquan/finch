@@ -15,9 +15,15 @@ import { useTranslations } from 'next-intl';
 import { ChevL } from '@/components/icons';
 import { SearchButton } from '@/components/command-palette';
 import { LedgerSwitcher } from '@/components/ledger-switcher';
-import { MOBILE_SCREEN_HEADER_HEIGHT_PX } from '@/components/shell-metrics';
+import { MOBILE_SCREEN_HEADER_HEIGHT_PX, MOBILE_TITLE_HEIGHT_VAR } from '@/components/shell-metrics';
 import { cn } from '@/lib/utils';
 import { HeaderButton } from './header-button';
+
+/** The bar's real height, notch included. */
+const BAR_HEIGHT = `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))`;
+/** From the h1's bottom edge to the baseline of its last line: 12px of padding
+ *  and the letters' descent. */
+const TITLE_FOOT_PX = 20;
 
 interface ScreenHeaderProps {
   title: string;
@@ -33,19 +39,34 @@ export function ScreenHeader({ title, back = false, backHref, trailing }: Screen
   const router = useRouter();
   const tShell = useTranslations('shell');
   const titleRef = useRef<HTMLHeadingElement>(null);
+  const markRef = useRef<HTMLSpanElement>(null);
   const [scrolled, setScrolled] = useState(false);
 
+  // The small title takes over when the mark below leaves the top of the screen.
   useEffect(() => {
-    const el = titleRef.current;
-    if (!el || typeof IntersectionObserver === 'undefined') return;
-    const observer = new IntersectionObserver(
-      // On a wide screen the title is hidden by CSS and never intersects.
-      ([entry]) => setScrolled(!entry.isIntersecting),
-      { rootMargin: `-${MOBILE_SCREEN_HEADER_HEIGHT_PX}px 0px 0px 0px` },
-    );
-    observer.observe(el);
+    const mark = markRef.current;
+    if (!mark || typeof IntersectionObserver === 'undefined') return;
+    // On a wide screen the header is hidden by CSS and never intersects.
+    const observer = new IntersectionObserver(([entry]) => setScrolled(!entry.isIntersecting));
+    observer.observe(mark);
     return () => observer.disconnect();
   }, [title]);
+
+  // Toasts drop in below the large title while it is showing (ui/sonner.tsx).
+  useEffect(() => {
+    const el = titleRef.current;
+    if (!el || scrolled) return;
+    const rootStyle = document.documentElement.style;
+    const publish = () => rootStyle.setProperty(MOBILE_TITLE_HEIGHT_VAR, `${el.offsetHeight}px`);
+    publish();
+    // A long name wraps differently when the phone is turned.
+    const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(publish);
+    observer?.observe(el);
+    return () => {
+      observer?.disconnect();
+      rootStyle.removeProperty(MOBILE_TITLE_HEIGHT_VAR);
+    };
+  }, [title, scrolled]);
 
   return (
     <div className="md:hidden">
@@ -55,7 +76,7 @@ export function ScreenHeader({ title, back = false, backHref, trailing }: Screen
           scrolled ? 'bg-background/95 border-border backdrop-blur-md' : 'bg-background border-transparent',
         )}
         style={{
-          height: `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))`,
+          height: BAR_HEIGHT,
           paddingTop: 'env(safe-area-inset-top)',
         }}
       >
@@ -86,10 +107,20 @@ export function ScreenHeader({ title, back = false, backHref, trailing }: Screen
       </header>
       {/* Spacer: reserves the fixed bar's height in the scroll flow. Same height
           expression as the bar. */}
-      <div aria-hidden style={{ height: `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))` }} />
+      <div aria-hidden style={{ height: BAR_HEIGHT }} />
       {title && (
-        <h1 ref={titleRef} className="text-foreground px-4 pt-1 pb-3 text-[30px] leading-9 font-bold tracking-[-0.02em] break-words">
+        <h1 ref={titleRef} className="text-foreground relative px-4 pt-1 pb-3 text-[30px] leading-9 font-bold tracking-[-0.02em] break-words">
           {title}
+          {/* As far above the foot of the title's last line as the bar is tall,
+              so it reaches the top of the screen when that line goes under the
+              bar, with or without a notch. */}
+          <span
+            ref={markRef}
+            aria-hidden
+            data-slot="title-mark"
+            className="absolute left-0 size-px"
+            style={{ bottom: `calc(${BAR_HEIGHT} + ${TITLE_FOOT_PX}px)` }}
+          />
         </h1>
       )}
     </div>

@@ -1,28 +1,23 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
+import { SIDEBAR_ATTRIBUTE, SIDEBAR_COLLAPSED, SIDEBAR_STORAGE_KEY } from '@/lib/sidebar-state';
 
-// Whether the desktop sidebar is open, remembered on this device (like the
-// theme and the language, never in the ledger).
-
-const STORAGE_KEY = 'finch.sidebar';
 const listeners = new Set<() => void>();
-/** Holds the choice when storage is unavailable, so the button still works. */
-let fallback = true;
 
-function read(): boolean {
-  try {
-    const raw = window.localStorage.getItem(STORAGE_KEY);
-    return raw === null ? fallback : raw !== 'collapsed';
-  } catch {
-    return fallback;
-  }
+const read = () => document.documentElement.getAttribute(SIDEBAR_ATTRIBUTE) !== SIDEBAR_COLLAPSED;
+
+function show(open: boolean): void {
+  if (open) document.documentElement.removeAttribute(SIDEBAR_ATTRIBUTE);
+  else document.documentElement.setAttribute(SIDEBAR_ATTRIBUTE, SIDEBAR_COLLAPSED);
+  for (const cb of listeners) cb();
 }
 
 function subscribe(cb: () => void): () => void {
   listeners.add(cb);
+  // Another tab changed it.
   const onStorage = (e: StorageEvent) => {
-    if (e.key === STORAGE_KEY) cb();
+    if (e.key === SIDEBAR_STORAGE_KEY) show(e.newValue !== SIDEBAR_COLLAPSED);
   };
   window.addEventListener('storage', onStorage);
   return () => {
@@ -31,18 +26,18 @@ function subscribe(cb: () => void): () => void {
   };
 }
 
-/** Open until the user collapses it; the server render assumes open. */
+/** Open until the user collapses it (lib/sidebar-state.ts). What it looks like
+ *  comes from the attribute; this is for what it says: labels, `aria-expanded`. */
 export function useSidebarOpen(): [open: boolean, toggle: () => void] {
   const open = useSyncExternalStore(subscribe, read, () => true);
   const toggle = useCallback(() => {
     const next = !read();
-    fallback = next;
     try {
-      window.localStorage.setItem(STORAGE_KEY, next ? 'open' : 'collapsed');
+      window.localStorage.setItem(SIDEBAR_STORAGE_KEY, next ? 'open' : SIDEBAR_COLLAPSED);
     } catch {
       /* disabled storage: the choice lasts until the page is reloaded */
     }
-    for (const cb of listeners) cb();
+    show(next);
   }, []);
   return [open, toggle];
 }

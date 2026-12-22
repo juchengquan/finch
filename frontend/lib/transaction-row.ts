@@ -6,6 +6,9 @@
 import type { Tx } from '@/lib/store';
 import { kindOf, rowKindWord, timeLabel } from '@/lib/select';
 
+/** The ways a row can print its figure (TransactionRow's `amountIn`). */
+export type AmountIn = 'display' | 'typed' | 'account';
+
 export interface RowWords {
   transfer: string;
   adjustment: string;
@@ -55,31 +58,68 @@ export function rowTitle(tx: Tx, names: RowNames, words: RowWords): RowTitle {
 
 const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
 
-/** Merchant · date · time, then the note, with nothing the title already says. */
-export function rowSubtitle(
+/**
+ * The descriptions the engine itself writes on a row, worked out from the row's
+ * kind and accounts: `postTransfer` and `postAdjustment` (lib/db/core/entries.ts)
+ * store them in English whatever language the app is in, and the native app
+ * stores the same ones. The row's title already says all of it, so they are left
+ * out; anything else on the row is somebody's own words and stays.
+ */
+export function generatedTexts(tx: Tx, accounts: { own: string; peer: string | null }): string[] {
+  const kind = kindOf(tx);
+  if (kind === 'adjustment') return ['Balance adjustment', 'Reconciliation adjustment'];
+  if (kind !== 'transfer') return [];
+  if (!accounts.peer) return ['Transfer'];
+  const [from, to] = tx.amount < 0 ? [accounts.own, accounts.peer] : [accounts.peer, accounts.own];
+  return ['Transfer', `Transfer to ${to}`, `Transfer from ${from}`];
+}
+
+/** The second line in pieces, so the row can decide what gives way when it does
+ *  not fit (RowDetails, components/ui/money-row.tsx). Empty when there is none. */
+export interface RowParts {
+  merchant: string;
+  /** Date and time, or the time alone where a heading names the day. */
+  when: string;
+  note: string;
+}
+
+/** Merchant, date and time, and note, less what the row already says. */
+export function rowParts(
   tx: Tx,
   title: RowTitle,
   opts: {
     /** The row's date, or null where a section heading names the day. */
     date: string | null;
-    /** The localised "Transfer": a transfer's default description, not news. */
-    transferWord: string;
+    /** The names of the row's own account and of the transfer's other one. */
+    accounts: { own: string; peer: string | null };
   },
-): string {
+): RowParts {
+  const generated = generatedTexts(tx, opts.accounts);
   const merchant = tx.merchant.trim();
-  // A transfer is usually described as "Transfer" or "Transfer to Savings",
-  // under a title that already says "To Savings".
-  const says = (text: string) =>
-    same(text, title.text)
-    || (title.from === 'type' && (same(text, 'transfer') || same(text, opts.transferWord)
-      || text.toLowerCase().endsWith(` ${title.text.toLowerCase()}`)));
   const note = tx.note?.trim() ?? '';
-  return [
-    title.from === 'merchant' || says(merchant) ? '' : merchant,
-    opts.date,
-    timeLabel(tx.time),
-    title.from === 'note' || same(note, merchant) || says(note) ? '' : note,
-  ].filter(Boolean).join(' · ');
+  return {
+    merchant: title.from === 'merchant' || same(merchant, title.text) || generated.includes(merchant) ? '' : merchant,
+    when: [opts.date, timeLabel(tx.time)].filter(Boolean).join(' · '),
+    // A note is dropped only when its exact words are on the row anyway.
+    note: title.from === 'note' || same(note, title.text) || same(note, merchant) || generated.includes(note) ? '' : note,
+  };
+}
+
+/**
+ * The figure a row prints and its currency, or no currency for one in the
+ * ledger's base, which the caller shows in the display currency:
+ *   display – what the row counts for in every total
+ *   typed   – what was entered, which is what a rule compares (lib/rules/engine.ts)
+ *   account – what it moved its account by, which is what the balance adds up
+ */
+export function rowAmount(tx: Tx, amountIn: AmountIn, accountCurrency: string | undefined): { value: number; currency?: string } {
+  if (amountIn === 'typed' && tx.nativeAmount != null && tx.currency) return { value: tx.nativeAmount, currency: tx.currency };
+  if (amountIn === 'account' && accountCurrency) {
+    if (tx.accountAmount != null) return { value: tx.accountAmount, currency: accountCurrency };
+    // A row that hasn't been to the server yet: typed in the account's currency or not.
+    if (tx.nativeAmount != null && tx.currency === accountCurrency) return { value: tx.nativeAmount, currency: accountCurrency };
+  }
+  return { value: tx.amount };
 }
 
 /**

@@ -818,7 +818,7 @@ export function TransactionDetail({
                     <span className="text-muted-foreground text-[11px]">{s.description}</span>
                   )}
                 </div>
-                <span className="font-mono">{fmt(Math.abs(s.amountBase))}</span>
+                <span className="tabular-nums">{fmt(Math.abs(s.amountBase))}</span>
               </div>
             ))}
           </div>
@@ -837,7 +837,7 @@ export function TransactionDetail({
             ))}
             <div className="flex items-center justify-between py-2.5 text-[13px]">
               <span>{refundTotalBase >= Math.abs(tx.amount) - 0.005 ? t('refundSection.fullyRefunded') : t('refundSection.refundedLabel')}</span>
-              <span className="font-mono">{t('refundSection.refundedSummary', { refunded: fmt(refundTotalBase), total: fmt(Math.abs(tx.amount)) })}</span>
+              <span className="tabular-nums">{t('refundSection.refundedSummary', { refunded: fmt(refundTotalBase), total: fmt(Math.abs(tx.amount)) })}</span>
             </div>
           </div>
         </div>

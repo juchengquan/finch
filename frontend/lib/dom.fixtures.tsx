@@ -105,6 +105,7 @@ export function setupDom() {
     await new Promise((resolve) => setTimeout(resolve, 10));
     document.body.innerHTML = '';
     window.localStorage.clear();
+    document.documentElement.removeAttribute('data-sidebar');
     if (savedState) store.setState(savedState, true);
     savedState = null;
     calls.length = 0;
@@ -177,6 +178,16 @@ export function setupDom() {
     },
   };
 }
+
+/** A row's second line as it reads: its parts in order, joined as they are drawn. */
+export const detailsOf = (row: ParentNode | null): string =>
+  [...(row?.querySelectorAll('[data-part]') ?? [])]
+    .map((part) => {
+      const copy = part.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden]').forEach((n) => n.remove());
+      return copy.textContent;
+    })
+    .join(' · ');
 
 /** A posted USD purchase; override what the test is about. */
 export const makeTx = (over: Partial<Tx> = {}): Tx => ({

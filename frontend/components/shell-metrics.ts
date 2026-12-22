@@ -23,6 +23,10 @@ export const MOBILE_FAB_GAP_PX = 16;
  */
 export const MOBILE_SCREEN_HEADER_HEIGHT_PX = 60;
 
+/** CSS variable on <html>: the height of the page's large title while it is on
+ *  screen, set by `ScreenHeader`; unset once it has scrolled away. */
+export const MOBILE_TITLE_HEIGHT_VAR = '--finch-mobile-title-height';
+
 /**
  * CSS `max()` floor that keeps a mobile toast clear of the centered Add
  * Expense sheet's header (title + Close button). That sheet is a centered

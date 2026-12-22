@@ -11,7 +11,7 @@ import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { HeaderButton } from '@/components/ui/header-button';
 import { Card, ListCard } from '@/components/ui/list-card';
-import { MoneyRow } from '@/components/ui/money-row';
+import { MoneyRow, RowDetails } from '@/components/ui/money-row';
 import { PageHeader } from '@/components/ui/page-header';
 import { SectionHeader } from '@/components/ui/section-header';
 import { EmptyState } from '@/components/empty-state';
@@ -1020,16 +1020,19 @@ function ScheduledRow({ item, status = 'upcoming', onOpen, onEdit, onDelete }: {
         </>
       }
       subtitle={
-        <>
-          <span data-slot="row-status" className={cn(status === 'pending' && 'text-warning')}>{tBadges(status)}</span>
-          {' · '}
-          <span className="inline-block first-letter:uppercase">{freqLabel}</span>
-          {[
-            item.category ? categories.find((c) => c.id === item.category)?.name ?? item.category : null,
-            item.account,
-            item.time,
-          ].filter(Boolean).map((part) => ` · ${part}`).join('')}
-        </>
+        <RowDetails
+          lines={2}
+          when={
+            <>
+              <span data-slot="row-status" className={cn(status === 'pending' && 'text-warning')}>{tBadges(status)}</span>
+              {' · '}
+              <span className="inline-block first-letter:uppercase">{freqLabel}</span>
+              {item.time && ` · ${item.time}`}
+            </>
+          }
+          account={item.account}
+          note={item.category && (categories.find((c) => c.id === item.category)?.name ?? item.category)}
+        />
       }
       amount={signed == null ? (
         <span className="text-muted-foreground text-[13px] font-normal">{tCard('variable')}</span>

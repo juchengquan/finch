@@ -3,6 +3,10 @@
 
 @custom-variant dark (&:is(.dark *));
 
+/* The desktop sidebar is collapsed (lib/sidebar-state.ts). Everything about how
+   it looks collapsed goes through this, so it is right from the first paint. */
+@custom-variant sidebar-collapsed (&:is([data-sidebar='collapsed'] *));
+
 /* ============================================
    Base UI state variants
    ============================================

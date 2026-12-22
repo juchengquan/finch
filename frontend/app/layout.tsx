@@ -13,6 +13,7 @@ import { MerchantPickerDialogProvider } from '@/components/merchant-picker-dialo
 import { CommandPaletteProvider } from '@/components/command-palette';
 import { Toaster } from '@/components/ui/sonner';
 import { BASE_PATH } from '@/lib/base-path';
+import { SIDEBAR_SCRIPT } from '@/lib/sidebar-state';
 
 // The variable font (no `weight` list): one file covers every weight. Geist has
 // no italic, so nothing in the app asks for one.
@@ -70,6 +71,8 @@ export default function RootLayout({
       className={geist.variable}
     >
       <body className="min-h-screen font-sans antialiased">
+        {/* Before anything is painted (lib/sidebar-state.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_SCRIPT }} />
         {/* Base UI portal root: an isolated stacking context so popups always
             paint above the page (quick start). */}
         <div className="isolate">

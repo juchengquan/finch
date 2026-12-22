@@ -102,7 +102,7 @@ export function DesktopSidebar({
           )}
         </span>
         {/* Collapsed, the label stays for screen readers. */}
-        <span className={cn('whitespace-nowrap', !sidebarOpen && 'sr-only')}>{tab.label}</span>
+        <span className="sidebar-collapsed:sr-only whitespace-nowrap">{tab.label}</span>
       </Link>
     );
   };
@@ -110,10 +110,8 @@ export function DesktopSidebar({
   return (
     <aside
       aria-label={tShell('primaryNav')}
-      className={cn(
-        'bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-[100dvh] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-4 transition-[width] duration-200 md:flex',
-        sidebarOpen ? 'w-[220px]' : 'w-[60px]',
-      )}
+      // `relative` holds the collapsed labels, which are absolutely positioned.
+      className="bg-sidebar text-sidebar-foreground border-sidebar-border sidebar-collapsed:w-[60px] relative hidden h-[100dvh] w-[220px] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-4 transition-[width] duration-200 md:flex"
     >
       <div className="border-sidebar-border mb-3 border-b pb-3">
         {brand?.toggleable ? (
@@ -125,24 +123,21 @@ export function DesktopSidebar({
             className="text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground flex w-full items-center gap-3 rounded-md px-2.5 py-2 transition-colors"
           >
             <span className="flex h-7 shrink-0 items-center">
-              {sidebarOpen ? <Menu size={16} /> : <ArrowR size={16} />}
+              <Menu size={16} className="sidebar-collapsed:hidden" />
+              <ArrowR size={16} className="sidebar-collapsed:block hidden" />
             </span>
-            {sidebarOpen && (
-              <span className="text-base font-semibold tracking-tight whitespace-nowrap">
-                {brand?.label ?? tShell('brand')}
-              </span>
-            )}
+            <span className="sidebar-collapsed:hidden text-base font-semibold tracking-tight whitespace-nowrap">
+              {brand?.label ?? tShell('brand')}
+            </span>
           </button>
         ) : (
           <div className="flex items-center gap-2.5 px-2">
             <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-semibold">
               {brand?.glyph ?? brand?.label?.charAt(0) ?? 'F'}
             </div>
-            {sidebarOpen && (
-              <span className="text-base font-semibold tracking-tight whitespace-nowrap">
-                {brand?.label ?? tShell('brand')}
-              </span>
-            )}
+            <span className="sidebar-collapsed:hidden text-base font-semibold tracking-tight whitespace-nowrap">
+              {brand?.label ?? tShell('brand')}
+            </span>
           </div>
         )}
       </div>
@@ -158,11 +153,8 @@ export function DesktopSidebar({
             {/* Fixed-height in both states (label ↔ hairline) so the group's
                 icons don't jump vertically when the label unmounts. */}
             <div className="text-muted-foreground flex h-[19px] items-center px-2.5 pb-1 text-xs font-medium">
-              {sidebarOpen ? (
-                group.label
-              ) : (
-                <span aria-hidden className="bg-sidebar-border h-px w-4" />
-              )}
+              <span className="sidebar-collapsed:hidden">{group.label}</span>
+              <span aria-hidden className="bg-sidebar-border sidebar-collapsed:block hidden h-px w-4" />
             </div>
             {group.tabs.map(renderTab)}
           </nav>
@@ -190,15 +182,11 @@ export function DesktopSidebar({
                   {user.name.charAt(0)}
                 </div>
               </span>
-              {sidebarOpen && (
-                <>
-                  <div className="min-w-0 flex-1 text-xs leading-tight">
-                    <div className="text-foreground truncate font-medium">{user.name}</div>
-                    <div className="text-muted-foreground text-[11px]">{user.label}</div>
-                  </div>
-                  <ChevU size={14} className="text-muted-foreground shrink-0" />
-                </>
-              )}
+              <div className="sidebar-collapsed:hidden min-w-0 flex-1 text-xs leading-tight">
+                <div className="text-foreground truncate font-medium">{user.name}</div>
+                <div className="text-muted-foreground text-[11px]">{user.label}</div>
+              </div>
+              <ChevU size={14} className="text-muted-foreground sidebar-collapsed:hidden shrink-0" />
             </button>
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="w-[200px]">

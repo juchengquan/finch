@@ -562,6 +562,7 @@ export default function AccountDetailPage() {
                 <TransactionRow
                   key={tx.id}
                   tx={tx}
+                  amountIn="account"
                   readOnly={reconcileMode}
                   trailing={reconcileMode ? (
                     <Button
@@ -613,6 +614,9 @@ export default function AccountDetailPage() {
                 <TransactionRow
                   key={tx.id}
                   tx={tx}
+                  // Both figures in the account's own currency, so each balance is
+                  // the one above it less that row's amount.
+                  amountIn="account"
                   balance={balances.has(tx.id) ? { value: balances.get(tx.id)!, currency } : undefined}
                   selection={reconcileMode
                     ? { tone: 'clear', on: Boolean(tx.clearedAt), onToggle: () => setCleared(tx.id, !tx.clearedAt) }

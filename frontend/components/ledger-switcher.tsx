@@ -43,12 +43,10 @@ const DEFAULT_COLOR = '#c96442';
 
 export function LedgerSwitcher({
   variant = 'sidebar',
-  sidebarOpen = true,
   className,
 }: {
   /** 'sidebar' is the desktop footer; 'header' the pill at a phone page's top left. */
   variant?: 'sidebar' | 'header';
-  sidebarOpen?: boolean;
   className?: string;
 }) {
   const { ledgers, active, activeId, setActiveId } = useLedger();
@@ -73,10 +71,12 @@ export function LedgerSwitcher({
             <ChevD aria-hidden className="text-muted-foreground size-4" />
           </Button>
         </DropdownMenuTrigger>
-      ) : sidebarOpen ? (
+      ) : (
+        // Collapsed, only the dot is left (`sidebar-collapsed:` in globals.css): the
+        // transparent border and the invisible text keep it exactly where it was.
         <div
           className={cn(
-            'border-sidebar-border flex items-center gap-0.5 rounded-lg border pr-1',
+            'border-sidebar-border sidebar-collapsed:border-transparent sidebar-collapsed:pr-0 flex items-center gap-0.5 rounded-lg border pr-1',
             className,
           )}
         >
@@ -84,10 +84,11 @@ export function LedgerSwitcher({
             <button
               type="button"
               aria-label={t('switchAria')}
+              title={active.name}
               // pl-[9px] = the usual 10px inset minus the chip's 1px border, so the
               // dot rides the same icon column (x=30) as the collapsed state and
               // the nav icons — no shift when the sidebar toggles.
-              className="hover:bg-sidebar-accent flex min-w-0 flex-1 items-center gap-2.5 rounded-l-lg py-1.5 pl-[9px] text-left transition-colors"
+              className="hover:bg-sidebar-accent sidebar-collapsed:rounded-md flex min-w-0 flex-1 items-center gap-2.5 rounded-l-lg py-1.5 pl-[9px] text-left transition-colors"
             >
               <span className="flex size-4 shrink-0 items-center justify-center">
                 <span
@@ -95,7 +96,7 @@ export function LedgerSwitcher({
                   style={{ background: active.color }}
                 />
               </span>
-              <span className="min-w-0 flex-1">
+              <span className="sidebar-collapsed:invisible sidebar-collapsed:w-0 sidebar-collapsed:flex-none min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{active.name}</span>
                 <span className="text-muted-foreground block text-[11px]">
                   {currency}
@@ -103,7 +104,7 @@ export function LedgerSwitcher({
               </span>
               <Swap
                 size={14}
-                className="text-muted-foreground mr-0.5 shrink-0"
+                className="text-muted-foreground sidebar-collapsed:hidden mr-0.5 shrink-0"
               />
             </button>
           </DropdownMenuTrigger>
@@ -111,39 +112,11 @@ export function LedgerSwitcher({
             href="/settings/ledger"
             aria-label={t('settingsAria')}
             title={t('settingsAria')}
-            className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
+            className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sidebar-collapsed:hidden flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
           >
             <Cog size={15} />
           </Link>
         </div>
-      ) : (
-        <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('switchAria')}
-            title={active.name}
-            className={cn(
-              // border-transparent + pl-[9px] mirror the expanded chip's border
-              // geometry so the dot stays on the icon column (x=30).
-              'hover:bg-sidebar-accent flex w-full items-center rounded-md border border-transparent py-1.5 pr-2.5 pl-[9px] transition-colors',
-              className,
-            )}
-          >
-            {/* shrink-0: the collapsed content box is narrower than 16px (the
-                aside's right border eats 1px of w-[60px]), so without it this
-                box shrinks and the dot lands at x=29.5 instead of 30. */}
-            <span className="flex size-4 shrink-0 items-center justify-center">
-              <span className="size-2.5 rounded-full" style={{ background: active.color }} />
-            </span>
-            {/* Invisible zero-width replica of the expanded chip's two text lines:
-                keeps this trigger exactly as tall as the chip, so the dot doesn't
-                sink when the sidebar collapses (the footer is bottom-anchored). */}
-            <span aria-hidden className="invisible w-0">
-              <span className="block text-[13px] font-medium">{active.name}</span>
-              <span className="block text-[11px]">{currency}</span>
-            </span>
-          </button>
-        </DropdownMenuTrigger>
       )}
       <DropdownMenuContent side={variant === 'header' ? 'bottom' : 'top'} align="start" className="w-64">
         <DropdownMenuLabel className="text-muted-foreground text-xs font-medium">{t('header')}</DropdownMenuLabel>
