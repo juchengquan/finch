@@ -198,3 +198,60 @@ describe('what it refuses', () => {
   });
 });
 
+
+test('two new items in a row: the second is saved too', async () => {
+  const server = await start();
+  for (const name of ['Rent', 'Gym']) {
+    await dom.type(byId('sch-name'), name);
+    await dom.click(field(t.account));
+    await dom.flush();
+    await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+    await save();
+    await dom.flush();
+    // Open New again, from the same provider.
+    await dom.render(<ScheduledFormProvider><Opener /></ScheduledFormProvider>, { pathname: '/scheduled' });
+    await dom.click(document.querySelector('button')!);
+  }
+  const names = (await server.state()).scheduled.map((x) => x.name);
+  expect(names).toContain('Rent');
+  expect(names).toContain('Gym');
+});
+
+test('a refused edit says so, and does not claim it was updated', async () => {
+  const server = await start(async (s) => {
+    await s.elsewhere('createScheduled', { ledgerId: 'personal', name: 'Gym', type: 'expense', amount: 45, frequency: 'monthly', dayOfMonth: 15, accountId: 'chk', startDate: '2026-01-15' });
+  });
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Gym')!;
+  await dom.render(<ScheduledFormProvider><EditHost item={item} /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  await dom.type(byId('sch-name'), 'Gym 2');
+  server.breaks(() => 'refused');
+  await save();
+  expect(alerts()).toBe('Refused by the test');
+  expect(document.body.textContent).not.toContain(en.scheduled.toasts.updated);
+  expect(sheet()).toBeTruthy();
+});
+
+test('privacy mode: revealing one amount does not reveal the next item', async () => {
+  localStorage.setItem('finch.privacy', '1');
+  await start();
+  await dom.click(field(t.amount));
+  expect(document.querySelector('#sch-amount')).toBeTruthy();
+  await close();
+  await dom.render(<ScheduledFormProvider><Opener /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  expect(document.querySelector('#sch-amount')).toBeNull();
+});
+
+test('split rows name their account', async () => {
+  const server = await start(async (s) => {
+    await s.elsewhere('createScheduled', { ledgerId: 'personal', name: 'Bonus', type: 'income', amount: 100, frequency: 'monthly', dayOfMonth: 1, accountId: 'chk', startDate: '2026-01-01' });
+    const item = (await s.state()).scheduled.find((x) => x.name === 'Bonus')!;
+    await s.elsewhere('addScheduledSplit', { templateId: item.id, accountId: 'sav', pct: 60 });
+  });
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Bonus')!;
+  await dom.render(<ScheduledFormProvider><EditHost item={item} /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  expect(sheet().textContent).toContain('Marcus Savings');
+  expect(document.querySelector('input[aria-label="Share for Marcus Savings"]')).toBeTruthy();
+});

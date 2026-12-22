@@ -179,3 +179,30 @@ test('privacy mode hides the limit and the pending amount; Clear is still there'
   await dom.click(field(t.limit));
   expect((document.querySelector('#b-amount') as HTMLInputElement).value).toBe('300');
 });
+
+test('the limit is in the ledger\'s own currency', async () => {
+  const server = await start();
+  await server.exec("UPDATE ledgers SET base_currency = 'GBP' WHERE id = 'personal'");
+  await server.load();
+  await dom.render(page(), { pathname: '/budgets' });
+  expect(sheet().textContent).toContain('GBP');
+  expect(sheet().textContent).not.toContain('USD');
+});
+
+test('a budget limited to an archived account names it, and says it is archived', async () => {
+  const server = await start();
+  for (const [action, args] of [
+    ['createAccount', { id: 'old', ledgerId: 'personal', name: 'Old Card', type: 'credit_card', currency: 'USD', openingBalance: 0 }],
+    ['archiveAccount', { id: 'old' }],
+    ['createBudget', { id: 'b-a', ledgerId: 'personal', name: 'Archived', type: 'expense', amount: 10, frequency: 'monthly', startDate: '2026-05-01', accountIds: ['old'] }],
+  ] as const) {
+    await server.elsewhere(action, args);
+  }
+  const b = (await server.state()).budgets.find((x) => x.id === 'b-a')!;
+  await server.load();
+  await dom.render(<BudgetFormDialog open budget={b} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  expect(sheet().textContent).not.toContain('All accounts');
+  expect(sheet().textContent).toContain('Old Card');
+  await dom.click(field(t.accounts));
+  expect(document.querySelector('[role="listbox"]')!.textContent).toContain('Archived');
+});

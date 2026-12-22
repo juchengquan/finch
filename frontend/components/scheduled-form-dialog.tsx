@@ -15,6 +15,7 @@ import { HiddenAmount } from '@/components/hidden-amount';
 import { trySync } from '@/lib/store/hydrate';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useLedger } from '@/components/ledger-provider';
+import { PastDatesNote } from '@/components/past-dates-note';
 import { AccountRow, CategoryRow, ChoiceRow } from '@/components/form-pickers';
 import { FormCard, FormControlRow, FormRow, FormTextRow } from '@/components/ui/form-row';
 import { cleanAmount } from '@/lib/transaction-edit';
@@ -495,6 +496,10 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
             <FormRow icon={Tag} tone="tags" label={t('form.color')} htmlFor="rt-color">
               <input id="rt-color" type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="border-border size-9 cursor-pointer rounded-md border bg-transparent" />
             </FormRow>
+            <PastDatesNote
+              startDate={draft.startDate} recurring={draft.isRecurring} isNew={isNew} autoPost={draft.autoPost}
+              generates={draft.amount.trim() !== '' && !(draft.type === 'income' && splitDraft.length > 0)}
+            />
           </FormCard>
 
           {!isNew && draft.type === 'income' && (

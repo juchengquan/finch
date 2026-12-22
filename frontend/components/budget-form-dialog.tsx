@@ -57,6 +57,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const { activeId, active } = useLedger();
   const { fmt, privacy } = useMoney();
   const t = useTranslations('budgets.form');
+  const tPicker = useTranslations('picker');
   const { locale } = useAppLocale();
   const errorText = useErrorText();
   const pathOf = useCategoryPath();
@@ -108,7 +109,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     // it stays in the list and in the row's summary.
     accounts: accounts
       .filter((a) => a.ledgerId === activeId && (a.isActive !== false || accountIds.includes(a.id)))
-      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? badge(t('archived')) : undefined })),
+      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? badge(tPicker('archived')) : undefined })),
     categories: categories.filter((c) => c.ledgerId === activeId).map((c) => ({ id: c.id, label: pathOf(c.id) ?? c.name })),
     tags: tags.filter((tg) => tg.ledgerId === activeId).map((tg) => ({ id: tg.id, label: tg.name })),
     merchants: counterparties.map((c) => ({ id: c.id, label: c.name })),
