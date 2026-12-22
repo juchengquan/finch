@@ -4,6 +4,9 @@ import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { EmptyState } from '@/components/empty-state';
+import { TransactionRow } from '@/components/transaction-row';
+import { ListCard } from '@/components/ui/list-card';
 import { CatBar } from '@/components/ui/cat-bar';
 import { Check, Doc, Pencil, Plus, Sparkle, Split, Sync, X } from '@/components/icons';
 import { AttachmentsRow } from '@/components/transaction-attachments';
@@ -201,7 +204,7 @@ function SplitEditorBody({
               placeholder="0.00"
               value={r.amount}
               onChange={(e) => update(r.key, { amount: e.target.value })}
-              className="h-8 text-right font-mono text-[12px]"
+              className="h-8 text-right text-[12px]"
             />
             <button
               type="button"
@@ -384,7 +387,6 @@ function RefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
  * account balance doesn't move; only the classification changes.
  */
 function ConvertToRefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
-  const { catById } = useLookups();
   const allTxns = useFinanceStore((s) => s.transactions);
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
   const { fmt } = useMoney();
@@ -436,31 +438,19 @@ function ConvertToRefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void })
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="border-border max-h-[260px] divide-y divide-border overflow-y-auto rounded-lg border">
-          {candidates.length === 0 ? (
-            <div className="text-muted-foreground px-3 py-6 text-center text-[13px]">{t('noMatches')}</div>
-          ) : (
-            candidates.map((c) => (
-              <button
+        {candidates.length === 0 ? (
+          <EmptyState size="sm" title={t('noMatches')} />
+        ) : (
+          <ListCard className="relative max-h-[260px] overflow-y-auto">
+            {candidates.map((c) => (
+              <TransactionRow
                 key={c.id}
-                type="button"
-                onClick={() => setSelectedId(c.id)}
-                className={cn(
-                  'flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px]',
-                  selectedId === c.id ? 'bg-secondary' : 'hover:bg-secondary/50',
-                )}
-              >
-                <span className="flex flex-col">
-                  <span className="truncate">{c.merchant}</span>
-                  <span className="text-muted-foreground text-[11px]">
-                    {c.date} · {catById(c.category).name}
-                  </span>
-                </span>
-                <span className="font-mono">{fmt(Math.abs(c.amount))}</span>
-              </button>
-            ))
-          )}
-        </div>
+                tx={c}
+                selection={{ on: selectedId === c.id, onToggle: () => setSelectedId(c.id) }}
+              />
+            ))}
+          </ListCard>
+        )}
         {over && original && (
           <p className="text-warning text-[11px]">
             {t('overWarning', { amount: fmt(Math.abs(original.amount)) })}
@@ -589,12 +579,12 @@ export function TransactionDetail({
     <>
       <div className="px-6 pb-7 text-center">
         <CatBar color={cat.color} className="mx-auto mb-4 block h-1 w-10" />
-        <div className="text-muted-foreground font-sans text-[22px] italic">
+        <div className="text-muted-foreground text-[15px]">
           {text.label}
         </div>
-        <div className="mt-1 font-sans text-[34px] leading-none -tracking-[0.8px]">{tx.merchant}</div>
+        <div className="mt-1 text-2xl leading-tight font-semibold tracking-tight">{tx.merchant}</div>
         {text.sublabel && <div className="text-muted-foreground mt-2 text-xs">{text.sublabel}</div>}
-        <div className="mt-[18px] font-sans text-[56px] font-normal -tracking-[2px]">
+        <div className="mt-3 text-5xl font-semibold tracking-tight tabular-nums">
           {fmt(Math.abs(tx.amount))}
         </div>
         <div className="text-muted-foreground mt-1.5 text-xs">
@@ -667,16 +657,16 @@ export function TransactionDetail({
         return (
           <div className="mb-4">
             <div className="grid grid-cols-2 gap-3">
-              <div className="bg-card border-border rounded-lg border p-4">
-                <div className="text-muted-foreground font-mono text-[9px] tracking-[1px]">{t('fx.originalLabel', { currency: tx.currency })}</div>
-                <div className="mt-1 font-sans text-2xl">{native(Math.abs(nativeAmt), tx.currency)}</div>
+              <div className="bg-card border-border rounded-xl border p-4">
+                <div className="text-muted-foreground text-xs">{t('fx.originalLabel', { currency: tx.currency })}</div>
+                <div className="mt-1 text-2xl font-semibold">{native(Math.abs(nativeAmt), tx.currency)}</div>
               </div>
-              <div className="bg-card border-border rounded-lg border p-4">
-                <div className="text-muted-foreground font-mono text-[9px] tracking-[1px]">{t('fx.baseLabel', { currency: base })}</div>
-                <div className="mt-1 font-sans text-2xl">{native(Math.abs(baseAmt), base)}</div>
+              <div className="bg-card border-border rounded-xl border p-4">
+                <div className="text-muted-foreground text-xs">{t('fx.baseLabel', { currency: base })}</div>
+                <div className="mt-1 text-2xl font-semibold">{native(Math.abs(baseAmt), base)}</div>
               </div>
             </div>
-            <div className="bg-secondary text-secondary-foreground mt-2 inline-flex items-center gap-2 rounded-[12px] px-3 py-1 font-mono text-[10px] tracking-[0.5px]">
+            <div className="bg-secondary text-secondary-foreground mt-2 inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs">
               <Check size={11} className="text-success" strokeWidth={2} />
               {t('fx.rateLocked', { rate: Math.abs(rate).toFixed(6), from: tx.currency, to: base, date: tx.date })}
             </div>
@@ -729,13 +719,13 @@ export function TransactionDetail({
         </div>
       )}
 
-      <div className="bg-card border-border rounded-lg border px-4 py-1">
+      <div className="bg-card border-border rounded-xl border px-4 py-1">
         <div className="border-border flex items-center justify-between py-2 text-[13px]">
           <span className="text-muted-foreground">{t('rows.category')}</span>
           {text.category != null ? (
             <span>{text.category}</span>
           ) : splits.length ? (
-            <span className="text-muted-foreground text-[12px] italic">{t('rows.splitSummary', { count: splits.length })}</span>
+            <span className="text-muted-foreground text-[12px]">{t('rows.splitSummary', { count: splits.length })}</span>
           ) : (
             <Select
               value={tx.category ?? 'uncategorized'}
@@ -786,13 +776,13 @@ export function TransactionDetail({
           { l: t('rows.status'), v: tx.pending ? t('rows.pending') : t('rows.posted') },
           { l: t('rows.note'), v: tx.note || '—' },
         ].map((r) => (
-          <div key={r.l} className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+          <div key={r.l} className="border-border flex items-center justify-between border-t py-3 text-[13px]">
             <span className="text-muted-foreground">{r.l}</span>
             <span>{r.v}</span>
           </div>
         ))}
         {!tx.pending && (
-          <div className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+          <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
             <span className="text-muted-foreground">{t('rows.review')}</span>
             <button
               type="button"
@@ -818,8 +808,8 @@ export function TransactionDetail({
 
       {splits.length > 0 && (
         <div className="mt-4">
-          <div className="text-muted-foreground mb-2 px-1 font-mono text-[10px] tracking-wider uppercase">{t('splits.title')}</div>
-          <div className="bg-card border-border divide-border divide-y rounded-lg border px-4">
+          <div className="text-muted-foreground mb-2 px-4 text-[13px] font-semibold">{t('splits.title')}</div>
+          <div className="bg-card border-border divide-border divide-y rounded-xl border px-4">
             {splits.map((s) => (
               <div key={s.id} className="flex items-center justify-between py-2.5 text-[13px]">
                 <div className="flex flex-col">
@@ -828,7 +818,7 @@ export function TransactionDetail({
                     <span className="text-muted-foreground text-[11px]">{s.description}</span>
                   )}
                 </div>
-                <span className="font-mono">{fmt(Math.abs(s.amountBase))}</span>
+                <span className="tabular-nums">{fmt(Math.abs(s.amountBase))}</span>
               </div>
             ))}
           </div>
@@ -837,17 +827,17 @@ export function TransactionDetail({
 
       {refunds.length > 0 && (
         <div className="mt-4">
-          <div className="text-muted-foreground mb-2 px-1 font-mono text-[10px] tracking-wider uppercase">{t('refundSection.title')}</div>
-          <div className="bg-card border-border divide-border divide-y rounded-lg border px-4">
+          <div className="text-muted-foreground mb-2 px-4 text-[13px] font-semibold">{t('refundSection.title')}</div>
+          <div className="bg-card border-border divide-border divide-y rounded-xl border px-4">
             {refunds.map((rfd) => (
               <div key={rfd.id} className="flex items-center justify-between py-2.5 text-[13px]">
                 <span className="text-muted-foreground">{rfd.date}</span>
-                <span className="text-success font-mono">+{fmt(Math.abs(rfd.amount))}</span>
+                <span className="text-success">+{fmt(Math.abs(rfd.amount))}</span>
               </div>
             ))}
             <div className="flex items-center justify-between py-2.5 text-[13px]">
               <span>{refundTotalBase >= Math.abs(tx.amount) - 0.005 ? t('refundSection.fullyRefunded') : t('refundSection.refundedLabel')}</span>
-              <span className="font-mono">{t('refundSection.refundedSummary', { refunded: fmt(refundTotalBase), total: fmt(Math.abs(tx.amount)) })}</span>
+              <span className="tabular-nums">{t('refundSection.refundedSummary', { refunded: fmt(refundTotalBase), total: fmt(Math.abs(tx.amount)) })}</span>
             </div>
           </div>
         </div>
@@ -885,7 +875,7 @@ export function TransactionDetail({
         };
         return (
           <div className="mt-4">
-            <div className="text-muted-foreground mb-2 px-1 font-mono text-[10px] tracking-wider uppercase">{t('tags.title')}</div>
+            <div className="text-muted-foreground mb-2 px-4 text-[13px] font-semibold">{t('tags.title')}</div>
             <div className="flex flex-wrap items-center gap-1.5">
               {applied.map((id) => {
                 const tg = tagById.get(id);
@@ -894,9 +884,9 @@ export function TransactionDetail({
                     key={id}
                     type="button"
                     onClick={() => removeTag(id)}
-                    className="bg-secondary text-secondary-foreground flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
-                    style={tg?.color ? { color: tg.color } : undefined}
+                    className="bg-secondary text-secondary-foreground flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs"
                   >
+                    {tg?.color && <span aria-hidden className="size-1.5 rounded-full" style={{ background: tg.color }} />}
                     {tg?.name ?? id}
                     <X size={11} />
                   </button>
@@ -906,7 +896,7 @@ export function TransactionDetail({
                 <DropdownMenuTrigger asChild>
                   <button
                     type="button"
-                    className="text-muted-foreground hover:text-foreground rounded-lg border border-dashed px-2.5 py-1 text-[11px]"
+                    className="text-muted-foreground hover:text-foreground rounded-full border border-dashed px-2.5 py-1 text-xs"
                   >
                     {t('tags.addPlaceholder')}
                   </button>

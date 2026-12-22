@@ -36,7 +36,7 @@ export function ReconcileStatus({
   const { native } = useMoney();
   if (!account.lastReconciledAt) {
     return (
-      <span className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-[11px]">
+      <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[13px]">
         <Check size={11} />
         {t('never')}
       </span>
@@ -49,7 +49,7 @@ export function ReconcileStatus({
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 font-mono text-[11px]',
+        'inline-flex items-center gap-1.5 text-[13px]',
         stale ? 'text-warning' : 'text-success',
       )}
       title={t('title', { date: account.lastReconciledAt })}

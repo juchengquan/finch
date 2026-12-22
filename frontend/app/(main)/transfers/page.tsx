@@ -4,11 +4,14 @@ import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Plus, Split } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
-import { SchemaChip } from '@/components/ui/schema-chip';
+import { Plus } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { CategoryGlyph } from '@/components/category-glyph';
+import { Amount } from '@/components/ui/amount';
+import { HeaderButton } from '@/components/ui/header-button';
+import { ListCard } from '@/components/ui/list-card';
+import { MoneyRow } from '@/components/ui/money-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { IconButton } from '@/components/ui/icon-button';
 import { EmptyState } from '@/components/empty-state';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
@@ -161,7 +164,7 @@ export default function TransfersPage() {
   const newTransferDialog = (
     <Dialog open={newOpen} onOpenChange={setNewOpen}>
       <DialogTrigger asChild>
-        <IconButton icon={Plus} aria-label={t('newAria')} />
+        <HeaderButton aria-label={t('newAria')}><Plus size={18} /></HeaderButton>
       </DialogTrigger>
       <DialogContent>
         <DialogHeader>
@@ -200,14 +203,14 @@ export default function TransfersPage() {
             </Select>
           </Field>
           <div className="flex items-center gap-2">
-            <span className="text-muted-foreground font-mono text-xs w-10">{fromCurrency || t('newDialog.sentFallback')}</span>
+            <span className="text-muted-foreground w-10 text-xs">{fromCurrency || t('newDialog.sentFallback')}</span>
             <Input type="number" inputMode="decimal" placeholder="0.00" value={amount} onChange={(e) => setAmount(e.target.value)} autoFocus />
             <Input type="date" aria-label={t('newDialog.dateAria')} value={date} onChange={(e) => setDate(e.target.value)} className="w-40" />
             <Input type="time" aria-label={t('newDialog.timeAria')} value={time} onChange={(e) => setTime(e.target.value)} className="w-28" />
           </div>
           {(newIsCrossLedger || newIsCrossCurrency) && (
             <div className="flex items-center gap-2">
-              <span className="text-muted-foreground font-mono text-xs w-10">{toCurrency}</span>
+              <span className="text-muted-foreground w-10 text-xs">{toCurrency}</span>
               <Input
                 type="number"
                 inputMode="decimal"
@@ -232,23 +235,15 @@ export default function TransfersPage() {
   );
 
   return (
-    <MobilePage header={<ScreenHeader title={t('title')} trailing={newTransferDialog} />}>
-      <div className="px-5 pb-[120px]">
-        {/* Desktop: the only New control was the mobile header trigger. */}
-        <div className="mb-4 hidden justify-end md:flex">
-          <Button size="sm" variant="outline" onClick={() => setNewOpen(true)}>
+    <MobilePage header={<ScreenHeader title={t('title')} back backHref="/accounts" trailing={newTransferDialog} />}>
+      <PageBody>
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <p className="text-muted-foreground text-sm">{t('intro')}</p>
+          {/* Desktop: the only New control was the mobile header trigger. */}
+          <Button size="sm" variant="outline" className="hidden shrink-0 md:flex" onClick={() => setNewOpen(true)}>
             <Plus size={14} />
             {t('newButton')}
           </Button>
-        </div>
-        <div className="px-1 pb-5">
-          <SchemaChip label="entries" />
-          <div className="mt-1.5 font-sans text-[44px] leading-none tracking-[-1.6px]">
-            {transfers.length} <span className="text-muted-foreground italic">{t('transfers')}</span>
-          </div>
-          <div className="text-secondary-foreground mt-1.5 text-[13px]">
-            {t('intro')}
-          </div>
         </div>
 
         {transfers.length === 0 && (
@@ -259,39 +254,30 @@ export default function TransfersPage() {
           />
         )}
 
-        {transfers.map((tg) => (
-          <div
+        {transfers.length > 0 && <ListCard>{transfers.map((tg) => (
+          <MoneyRow
             key={tg.id}
-            className="border-border bg-card mb-2.5 flex items-center gap-3 rounded-lg border p-4"
-          >
-            <div className="bg-secondary text-secondary-foreground flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg">
-              <Split size={16} strokeWidth={2} />
-            </div>
-            <div className="min-w-0 flex-1">
-              <div className="flex items-baseline justify-between gap-2">
-                <div className="truncate text-sm font-medium">
-                  {tg.fromName ?? '—'} → {tg.toName ?? '—'}
-                </div>
-                <div className="font-sans text-[15px] font-medium tabular-nums">
-                  {native(tg.amount, tg.fromCurrency)}
-                </div>
-              </div>
-              <div className="text-muted-foreground mt-0.5 text-[11px]">
-                {tg.date.replace(/-/g, '/')}{tg.time ? ` ${tg.time}` : ''}
-                {tg.fromCurrency !== tg.toCurrency && tg.amount > 0
-                  ? ` · → ${native(tg.toAmount, tg.toCurrency)} @ ${(tg.toAmount / tg.amount).toFixed(4)}`
-                  : ''}
-                {tg.note ? ` · ${tg.note}` : ''}
-                {tg.betweenLedgers && (
-                  <span className="bg-secondary text-secondary-foreground ml-1.5 rounded-[6px] px-1.5 py-px">
-                    {t('row.betweenLedgers')}
-                  </span>
-                )}
-              </div>
-            </div>
-            {/* A cross-ledger pair is edited as one thing on its detail page,
-                where both halves' amounts are in view (#951). */}
-            {tg.betweenLedgers ? (
+            leading={<CategoryGlyph kind="transfer" />}
+            title={`${tg.fromName ?? '—'} → ${tg.toName ?? '—'}`}
+            badges={tg.betweenLedgers && (
+              <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">
+                {t('row.betweenLedgers')}
+              </span>
+            )}
+            subtitle={[
+              tg.date.replace(/-/g, '/'),
+              tg.time?.slice(0, 5),
+              tg.fromCurrency !== tg.toCurrency && tg.amount > 0
+                ? `→ ${native(tg.toAmount, tg.toCurrency)} @ ${(tg.toAmount / tg.amount).toFixed(4)}`
+                : null,
+              tg.note,
+            ].filter(Boolean).join(' · ')}
+            amount={<Amount value={tg.amount} currency={tg.fromCurrency} />}
+            stripe="transfer"
+            trailing={
+              // A cross-ledger pair is edited as one thing on its detail page,
+              // where both halves' amounts are in view (#951).
+              tg.betweenLedgers ? (
               <RowActions
                 onEdit={() => router.push(`/transfers/${tg.id}`)}
                 onDelete={() => { deleteInterledgerTransfer(tg.id); toast.success(t('row.deletedToast')); }}
@@ -314,10 +300,11 @@ export default function TransfersPage() {
                 confirmTitle={t('row.deleteTitle')}
                 confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
               />
-            )}
-          </div>
-        ))}
-      </div>
+            )
+            }
+          />
+        ))}</ListCard>}
+      </PageBody>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>

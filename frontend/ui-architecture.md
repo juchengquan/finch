@@ -8,27 +8,26 @@ This is the contributor-facing reference for the post-refactor layout. The agent
 
 ### `frontend/components/ui/` — generic primitives
 
-22 components: 10 shadcn wrappers + 12 promoted primitives. All kebab-case.
+shadcn wrappers and our own primitives. All kebab-case. What a page is built from
+(rows, cards, headers) is under "Rows, cards and headers" below.
 
-#### shadcn wrappers (10)
-`accordion`, `badge`, `button`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `sonner`, `switch` (unchanged from `npx shadcn` output).
+#### shadcn wrappers (9)
+`badge`, `button`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `sonner`, `switch` (unchanged from `npx shadcn` output).
 
-#### Promoted primitives (12)
-| File | Symbol | Source (PR 4) |
-|---|---|---|
-| `icon-button.tsx` | `IconButton` | `icon-button.tsx` |
-| `screen-header.tsx` | `ScreenHeader` | `screen-header.tsx` |
-| `page-header.tsx` | `PageHeader` | `page-header.tsx` |
-| `profile-chip.tsx` | `ProfileChip` | `profile-chip.tsx` |
-| `schema-chip.tsx` | `SchemaChip` | `schema-chip.tsx` |
-| `refund-badge.tsx` | `RefundBadge` | `refund-badge.tsx` |
-| `status-badge.tsx` | `StatusBadge` | `StatusBadge.tsx` |
-| `settings-item.tsx` | `SettingsItem` | `SettingsItem.tsx` |
-| `insight-card.tsx` | `InsightCard` | `InsightCard.tsx` |
-| `apr-vs-may.tsx` | `AprVsMay` | `AprVsMay.tsx` (codename dropped) |
-| `cat-dot.tsx` | `CatDot` | `primitives.tsx:262` |
-| `cat-bar.tsx` | `CatBar` | `primitives.tsx:267` |
-| `amount.tsx` | `Amount` | new (see below) |
+#### Our primitives
+| File | Symbol |
+|---|---|
+| `list-card.tsx` | `Card`, `ListCard`, `ListRow`, `ListLinkRow` |
+| `group-card.tsx` | `GroupCard` |
+| `money-row.tsx` | `MoneyRow`, `KindStripe` |
+| `section-header.tsx` | `SectionHeader` |
+| `screen-header.tsx` | `ScreenHeader` (also uses the ledger switcher and ⌘K button) |
+| `header-button.tsx` | `HeaderButton` |
+| `search-field.tsx` | `SearchField` |
+| `page-header.tsx` | `PageHeader` |
+| `pill-group.tsx` | `PillGroup` |
+| `amount.tsx` | `Amount` (see below) |
+| `refund-badge.tsx`, `insight-card.tsx`, `apr-vs-may.tsx`, `cat-bar.tsx`, `skeleton.tsx` | as named |
 
 ##### Exception: `amount.tsx` is a formatting primitive
 
@@ -46,8 +45,8 @@ Pure primitives — no business logic, no data fetching, no zustand reads. Compo
 ### `frontend/components/<X>.tsx` — feature components
 
 21 feature components in `components/` (43 total `.tsx` + `.ts` files; 22 are in `ui/`). Kebab-case by default. Examples:
-- `page-shell.tsx` (the dispatcher; currently in the allow-list as `PageShell.tsx`)
-- `desktop-shell.tsx` / `mobile-shell.tsx` (the PageShell split from PR 3)
+- `PageShell.tsx`, `DesktopShell.tsx`, `MobileShell.tsx` (the shell; allow-listed names)
+- `transaction-row.tsx` (the one transaction row) and `category-glyph.tsx` (its icon)
 - `command-palette.tsx` (the ⌘K palette)
 - `add-expense-form.tsx` / `edit-transaction-form.tsx` (the form bodies inside their respective dialogs)
 - `rule-builder-dialog.tsx` / `merchant-picker-dialog.tsx` / etc. (renamed from `*-sheet.tsx` per PR 3)
@@ -60,7 +59,7 @@ Sole entry point for lucide icons. ~50 re-exports (`ChevronUp as ChevU`, `ArrowD
 
 ### `frontend/app/<page>.tsx` — the pages
 
-The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>` (the dispatcher from PR 3). Pages are mostly `'use client'`; the 3 server-component placeholders `goals`, `reports`, `settings` are deliberate redirects to `/budgets`, `/insights`, `/settings/account` (not unfinished features).
+The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages are mostly `'use client'`; the 3 server-component placeholders `goals`, `reports`, `settings` are deliberate redirects to `/budgets`, `/insights`, `/settings/account` (not unfinished features).
 
 ## File conventions
 
@@ -96,20 +95,59 @@ import { ChevU, Bell, Fork } from '@/components/icons';
 
 The old `<Icon name="chev-u" />` shim is deleted. Prefer typed lucide imports from `@/components/icons` for all new code. Typo'd names like `<Wrn />` are tsc errors.
 
-## PageShell pattern (PR 3)
+## Rows, cards and headers
+
+Every page is built from these, so it looks like the others without deciding
+anything. Don't write card classes, row borders or section labels by hand.
 
 ```tsx
-// The 1 consumer (app/(main)/layout.tsx:54):
-<PageShell tabs={mainTabs} navGroups={[ledgerGroup]} mobileTabs={mobileTabs} ...>
-  {children}
-</PageShell>
+<MobilePage header={<ScreenHeader title={t('title')} trailing={<HeaderButton aria-label="…" onClick={…}><Plus size={18} /></HeaderButton>} />}>
+  <PageBody>
+    <SectionHeader title="December 2026" figure="−$226.09" />
+    <ListCard>
+      {rows.map((tx) => <TransactionRow key={tx.id} tx={tx} />)}
+    </ListCard>
 
-// Inside PageShell: JS-conditional dispatch
-const isDesktop = useIsDesktop();
-return isDesktop ? <DesktopShell {...props} /> : <MobileShell {...props} />;
+    <GroupCard title={group.name} figure={<Amount value={total} kind="inherit" />} action={<Menu />}>
+      {accounts.map((a) => <ListLinkRow key={a.id} href={…} title={a.name} figure={<Amount value={…} />} />)}
+    </GroupCard>
+  </PageBody>
+</MobilePage>
 ```
 
-The PageShell consumer (`app/(main)/layout.tsx:54-67`) passes all 10+ props (brand, tabs, navGroups, mobileTabs, activeTab, user, sidebarOpen, onSidebarToggle, showAdd, sidebarFooter); the dispatcher passes them through to whichever shell is active.
+| Need | Use |
+|---|---|
+| A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it, `showDate={false}` is for lists grouped by day. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages) |
+| A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells |
+| Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe` |
+| Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
+| Any other row | `ListRow`; `ListLinkRow` when it opens a page; `SettingsRow` in `SettingsSection` for settings |
+| A card of rows | `ListCard`, or `GroupCard` when the group folds (pass `open` + `onOpenChange` to remember the state) |
+| A card of anything else | `Card` |
+| Another card or row shell | `CARD_CLASS` (`lib/shape.ts`) and the `list-rows` utility, which draws the dividers between direct children |
+
+- **Amounts:** in a row the figure is plain and the stripe carries the type
+  (`amountKindFor` → `STRIPE_CLASS`); only totals pass a `kind` to `Amount`.
+- **Coloured text:** write `text-success`, `text-warning` and so on. They resolve
+  to a shade that reads on every surface (`--*-ink` in `globals.css`), while
+  `bg-*` keeps the accent. `lib/theme-contrast.test.ts` checks both themes.
+- **Words on a row** are pure rules in `lib/transaction-row.ts`.
+
+## PageShell pattern
+
+One tree for both layouts; CSS decides which chrome shows, so a page keeps its
+state across the 768px breakpoint.
+
+- `app/(main)/layout.tsx` passes the tabs from `components/nav-tabs.ts`: the
+  sidebar's two groups, and the phone's five fixed tabs. A page that is not a
+  phone tab needs a link from one that is (`lib/shell-nav-dom.test.tsx`) and an
+  entry in `PHONE_PARENT`, which keeps the right tab lit.
+- The shell keeps a page's end clear of the tab bar and the floating +; pages add
+  no bottom padding for it. A page's own bottom bar sets `data-covers-fab`.
+- A collapsed sidebar is an attribute on `<html>`, set before the first paint
+  (`lib/sidebar-state.ts`). Style it with the `sidebar-collapsed:` variant, not
+  from React state, or it flashes open on load.
+- Heights shared with the toaster are in `components/shell-metrics.ts`.
 
 ## Worked example: adding a new `components/ui/` primitive
 

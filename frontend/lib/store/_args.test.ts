@@ -67,7 +67,6 @@ test('useFinanceStore exposes all expected action names', () => {
     'setExchangeRate',
     'setHoldingPrice',
     'setLedgerOrder',
-    'setMobileTabIds',
     'setOpeningBalance',
     'setReviewed',
     'setTrackedCurrencies',
@@ -99,5 +98,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(84);
+  expect(expected.length).toBe(83);
 });

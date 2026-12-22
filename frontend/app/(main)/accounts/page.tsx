@@ -1,20 +1,17 @@
 'use client';
 
-import Link from 'next/link';
 import { useEffect, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { CatBar } from '@/components/ui/cat-bar';
 import { Amount } from '@/components/ui/amount';
-import { ListCard, ListRow } from '@/components/ui/list-card';
+import { GroupCard } from '@/components/ui/group-card';
+import { HeaderButton } from '@/components/ui/header-button';
+import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
-import { amountKindFor } from '@/lib/amount';
-import { Chev, Dots, Edit, Filter, Plus, Tags, Wallet, X } from '@/components/icons';
-import { RefundBadge } from '@/components/ui/refund-badge';
-import { MobilePage } from '@/components/mobile-page';
+import { Dots, Edit, Filter, List, Plus, Tags, Wallet, X } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
-import { Accordion, AccordionItem, AccordionTrigger, AccordionContent } from '@/components/ui/accordion';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
@@ -23,19 +20,17 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { useTransactionDialog } from '@/components/transaction-dialog';
+import { TransactionRow } from '@/components/transaction-row';
 import { EmptyState } from '@/components/empty-state';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
+import { selectTransactions } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
 import { MOCK, CURRENCIES } from '@/lib/data';
 import { ACCOUNT_DEFAULT_HEX, ACCOUNT_SWATCH_FALLBACK_HEX } from '@/lib/colors';
-import { useLookups } from '@/components/use-lookups';
 import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
 import { apiFetch } from '@/lib/api-client';
 import type { AccountRow } from '@/lib/db/domain/accounts/queries';
-
-const DEFAULT_OPEN_GROUPS = ['cash', 'credit', 'invest'];
 
 type GroupWithAccounts = {
   id: string;
@@ -47,15 +42,12 @@ type GroupWithAccounts = {
 // Never collides with real group ids (which use the `ag-` prefix or the seed ids).
 const UNGROUPED_ID = '__ungrouped__';
 
-// Collapsible account groups, shared by the mobile column and the desktop
-// left column. Accounts are created via the header "New" menu; empty groups
-// just show a muted placeholder. When `showArchived` is true, archived rows
-// in each group are interleaved below the active rows as muted "ghost" rows
-// with an Unarchive button.
-function AccountGroupAccordion({
+// One foldable card per account group. Accounts are created via the header's +
+// menu; an empty group says so. When `showArchived` is true, a group's archived
+// accounts follow its active ones, faded, with an Unarchive button.
+function AccountGroups({
   groups,
   balanceOf,
-  defaultOpen,
   onEditGroup,
   onDeleteGroup,
   archivedAccounts,
@@ -64,130 +56,86 @@ function AccountGroupAccordion({
 }: {
   groups: GroupWithAccounts[];
   balanceOf: (id: string) => number;
-  defaultOpen: string[];
-  onEditGroup?: (groupId: string) => void;
-  onDeleteGroup?: (groupId: string) => void;
+  onEditGroup: (groupId: string) => void;
+  onDeleteGroup: (groupId: string) => void;
   archivedAccounts: AccountRow[];
   showArchived: boolean;
   onUnarchive: (id: string, name: string) => void;
 }) {
   const t = useTranslations('accounts');
   return (
-    <Accordion multiple defaultValue={defaultOpen}>
+    <div className="flex flex-col gap-3">
       {groups.map((g) => {
         const groupTotal = g.accounts.reduce((s, a) => s + balanceOf(a.id), 0);
-        const empty = g.accounts.length === 0;
-        const editable = g.id !== UNGROUPED_ID && onEditGroup && onDeleteGroup;
         // Bucket archived rows by group — accounts with no group land in the
         // synthetic UNGROUPED bucket (groupId = ''), matching the active rows.
         const archivedInGroup = showArchived
           ? archivedAccounts.filter((a) => (a.groupId ?? '') === (g.id === UNGROUPED_ID ? '' : g.id))
           : [];
-        const showGhost = archivedInGroup.length > 0;
         return (
-          <AccordionItem key={g.id} value={g.id}>
-            <AccordionTrigger
-              chevronSide="left"
-              action={
-                editable ? (
-                  <DropdownMenu>
-                    <DropdownMenuTrigger asChild>
-                      <button
-                        type="button"
-                        aria-label={t('groupActionsAria', { name: g.name })}
-                        className="text-muted-foreground hover:text-foreground ml-2 flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-md"
-                      >
-                        <Dots size={14} />
-                      </button>
-                    </DropdownMenuTrigger>
-                    <DropdownMenuContent align="end">
-                      <DropdownMenuItem onClick={() => onEditGroup!(g.id)}>
-                        <Edit size={14} />
-                        {t('groupActions.rename')}
-                      </DropdownMenuItem>
-                      <DropdownMenuItem variant="destructive" onClick={() => onDeleteGroup!(g.id)}>
-                        <X size={14} />
-                        {t('groupActions.delete')}
-                      </DropdownMenuItem>
-                    </DropdownMenuContent>
-                  </DropdownMenu>
-                ) : undefined
-              }
-            >
-              <SectionHeader
-                className="mb-0 flex-1"
-                title={g.name}
-                figure={
-                  empty ? (
-                    '—'
-                  ) : (
-                    <>
-                      {g.accounts.length} · <Amount value={groupTotal} kind="inherit" mono className="text-[11px]" />
-                    </>
-                  )
+          <GroupCard
+            key={g.id}
+            title={g.name}
+            figure={g.accounts.length > 0 ? <Amount value={groupTotal} kind="inherit" /> : undefined}
+            action={
+              g.id === UNGROUPED_ID ? undefined : (
+                <DropdownMenu>
+                  <DropdownMenuTrigger asChild>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      aria-label={t('groupActionsAria', { name: g.name })}
+                      className="text-muted-foreground rounded-full"
+                    >
+                      <Dots size={16} />
+                    </Button>
+                  </DropdownMenuTrigger>
+                  <DropdownMenuContent align="end">
+                    <DropdownMenuItem onClick={() => onEditGroup(g.id)}>
+                      <Edit size={14} />
+                      {t('groupActions.rename')}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem variant="destructive" onClick={() => onDeleteGroup(g.id)}>
+                      <X size={14} />
+                      {t('groupActions.delete')}
+                    </DropdownMenuItem>
+                  </DropdownMenuContent>
+                </DropdownMenu>
+              )
+            }
+          >
+            {g.accounts.length === 0 && archivedInGroup.length === 0 && (
+              <EmptyState variant="inline" title={t('emptyGroup')} />
+            )}
+            {g.accounts.map((a) => (
+              <ListLinkRow
+                key={a.id}
+                href={`/accounts/${a.id}`}
+                leading={
+                  <span aria-hidden className="flex w-6 shrink-0 justify-center">
+                    <span className="size-3 rounded-full" style={{ background: a.color }} />
+                  </span>
+                }
+                title={a.name}
+                figure={<Amount value={balanceOf(a.id)} className="font-medium" />}
+              />
+            ))}
+            {archivedInGroup.map((a) => (
+              <ListRow
+                key={`archived-${a.id}`}
+                title={<span className="text-muted-foreground">{a.name}</span>}
+                subtitle={t('archived.subtitle', { date: (a.archivedAt ?? '').slice(0, 10) })}
+                trailing={
+                  <Button variant="outline" size="sm" onClick={() => onUnarchive(a.id, a.name)}>
+                    {t('unarchive.button')}
+                  </Button>
                 }
               />
-            </AccordionTrigger>
-            <AccordionContent>
-              {empty && !showGhost ? (
-                <EmptyState variant="card" size="sm" title={t('emptyGroup')} />
-              ) : (
-                <ListCard>
-                  {g.accounts.map((a, i) => {
-                    const bal = balanceOf(a.id);
-                    return (
-                      <Link key={a.id} href={`/accounts/${a.id}`} className="block text-inherit no-underline">
-                        <ListRow
-                          dividerIndex={i}
-                          className="hover:bg-secondary/40 cursor-pointer p-3.5"
-                          leading={<div className="size-[38px] shrink-0 rounded-lg" style={{ background: a.color }} />}
-                          title={a.name}
-                          trailing={
-                            <div className="flex items-center gap-2.5">
-                              <div className="min-w-[70px] text-right">
-                                <Amount
-                                  value={bal}
-                                  kind={bal < 0 ? 'expense' : 'neutral'}
-                                  mono={false}
-                                  className="text-base leading-none font-medium"
-                                />
-                              </div>
-                              <Chev size={12} className="text-muted-foreground shrink-0" />
-                            </div>
-                          }
-                        />
-                      </Link>
-                    );
-                  })}
-                  {showGhost && archivedInGroup.map((a, i) => (
-                    <ListRow
-                      key={`archived-${a.id}`}
-                      dividerIndex={i + g.accounts.length}
-                      className="text-muted-foreground p-3.5 text-sm italic opacity-60"
-                      title={<span className="truncate">{a.name}</span>}
-                      subtitle={
-                        <span className="text-[11px] not-italic">
-                          {t('archived.subtitle', { date: (a.archivedAt ?? '').slice(0, 10) })}
-                        </span>
-                      }
-                      trailing={
-                        <button
-                          type="button"
-                          className="text-foreground hover:bg-muted shrink-0 rounded-md px-2 py-1 text-xs not-italic"
-                          onClick={() => onUnarchive(a.id, a.name)}
-                        >
-                          {t('unarchive.button')}
-                        </button>
-                      }
-                    />
-                  ))}
-                </ListCard>
-              )}
-            </AccordionContent>
-          </AccordionItem>
+            ))}
+          </GroupCard>
         );
       })}
-    </Accordion>
+    </div>
   );
 }
 
@@ -202,10 +150,8 @@ interface GroupDraft {
 const EMPTY_GROUP_DRAFT: GroupDraft = { id: null, name: '' };
 
 export default function AccountsPage() {
-  const { catById } = useLookups();
   const { toBase } = useMoney();
   const { active, activeId } = useLedger();
-  const { openTransaction } = useTransactionDialog();
   const t = useTranslations('accounts');
   const tCommon = useTranslations('common');
   const allTxns = useFinanceStore((s) => s.transactions);
@@ -217,7 +163,7 @@ export default function AccountsPage() {
   const deleteAccountGroup = useFinanceStore((s) => s.deleteAccountGroup);
   // Recent activity shows confirmed transactions only; unconfirmed (pending)
   // items live in the per-account "To confirm" section and the Pending screen.
-  const ledgerTxns = allTxns.filter((t) => (t.ledgerId ?? 'personal') === activeId && !t.pending);
+  const recentTxns = selectTransactions(allTxns, { ledgerId: activeId, status: 'confirmed', limit: 8 });
 
   const [createOpen, setCreateOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY_DRAFT);
@@ -337,50 +283,43 @@ export default function AccountsPage() {
     toast.success(t('unarchive.toast'), { description: name });
   };
 
+  const addMenuItems = (
+    <>
+      <DropdownMenuItem onClick={() => openCreate()}>
+        <Wallet size={14} />
+        {t('menu.newAccount')}
+      </DropdownMenuItem>
+      <DropdownMenuItem onClick={() => openCreateGroup()}>
+        <Tags size={14} />
+        {t('menu.newGroup')}
+      </DropdownMenuItem>
+    </>
+  );
+
+  const filterMenu = (
+    <DropdownMenuContent align="end">
+      <DropdownMenuCheckboxItem checked={showArchived} onCheckedChange={(v) => setShowArchived(!!v)}>
+        {t('filter.includeArchived')}
+      </DropdownMenuCheckboxItem>
+    </DropdownMenuContent>
+  );
+
   const trailing = (
-    <div className="flex items-center gap-1">
+    <>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('filter.aria')}
-            className="border-border text-foreground flex size-9 cursor-pointer items-center justify-center rounded-full border"
-          >
-            <Filter size={16} />
-          </button>
+          <HeaderButton aria-label={t('filter.aria')}><Filter size={18} /></HeaderButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuCheckboxItem
-            checked={showArchived}
-            onCheckedChange={(v) => setShowArchived(!!v)}
-          >
-            {t('filter.includeArchived')}
-          </DropdownMenuCheckboxItem>
-        </DropdownMenuContent>
+        {filterMenu}
       </DropdownMenu>
       <SearchButton />
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('addAria')}
-            className="border-border text-foreground flex size-9 cursor-pointer items-center justify-center rounded-full border"
-          >
-            <Plus size={16} />
-          </button>
+          <HeaderButton aria-label={t('addAria')}><Plus size={18} /></HeaderButton>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end">
-          <DropdownMenuItem onClick={() => openCreate()}>
-                    <Wallet size={14} />
-            {t('menu.newAccount')}
-          </DropdownMenuItem>
-          <DropdownMenuItem onClick={() => openCreateGroup()}>
-                    <Tags size={14} />
-            {t('menu.newGroup')}
-          </DropdownMenuItem>
-        </DropdownMenuContent>
+        <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </>
   );
 
   const createDialog = (
@@ -520,99 +459,45 @@ export default function AccountsPage() {
     <MobilePage>
       <ScreenHeader title={t('title')} trailing={trailing} />
 
-      <div className="px-5 pb-[120px] md:hidden">
-        <AccountGroupAccordion
-          groups={groupedAccounts}
-          balanceOf={balanceOf}
-          defaultOpen={DEFAULT_OPEN_GROUPS}
-          onEditGroup={openEditGroup}
-          onDeleteGroup={setConfirmDeleteGroupId}
-          archivedAccounts={archivedAccounts}
-          showArchived={showArchived}
-          onUnarchive={handleUnarchive}
-        />
-      </div>
-
-      <div className="hidden px-8 pb-12 md:block">
-        <div className="grid grid-cols-1 items-start gap-8 md:grid-cols-[1.7fr_1fr]">
-          <div className="min-w-0">
-            <SectionHeader
-              className="mb-3"
-              title={t('allAccounts')}
-              action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="sm" variant="outline">
-                      <Plus size={14} />
-                      {t('newButton')}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openCreate()}>
-              <Wallet size={14} />
-                      {t('menu.newAccount')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem onClick={() => openCreateGroup()}>
-              <Tags size={14} />
-                      {t('menu.newGroup')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              }
-            />
-            <AccountGroupAccordion
-              groups={groupedAccounts}
-              balanceOf={balanceOf}
-              defaultOpen={DEFAULT_OPEN_GROUPS}
-              onEditGroup={openEditGroup}
-              onDeleteGroup={setConfirmDeleteGroupId}
-              archivedAccounts={archivedAccounts}
-              showArchived={showArchived}
-              onUnarchive={handleUnarchive}
-            />
-          </div>
-
-          <aside className="min-w-0">
-            <SectionHeader className="mb-3" title={t('recentActivity')} />
-            <ListCard>
-              {[...ledgerTxns]
-                .sort((a, b) => b.date.localeCompare(a.date))
-                .slice(0, 8)
-                .map((t, i) => {
-                  const cat = catById(t.category);
-                  const inc = t.amount > 0;
-                  return (
-                    <button
-                      key={t.id}
-                      type="button"
-                      onClick={() => openTransaction(t.id)}
-                      className="hover:bg-secondary/40 block w-full text-left text-inherit"
-                    >
-                      <ListRow
-                        dividerIndex={i}
-                        leading={<CatBar color={cat.color} />}
-                        trailing={
-                          <Amount
-                            value={t.amount}
-                            kind={amountKindFor(t.kind, t.amount)}
-                            signed={inc}
-                            className="shrink-0 text-[13px] font-semibold"
-                          />
-                        }
-                      >
-                        <div className="flex items-center gap-1.5">
-                          <span className="truncate text-sm font-medium">{t.merchant}</span>
-                          {t.kind === 'refund' && <RefundBadge />}
-                        </div>
-                        <div className="text-muted-foreground text-xs">{t.date.replace(/-/g, '/')}{t.time ? ' ' + t.time.slice(0, 5) : ''} · {cat.name}</div>
-                      </ListRow>
-                    </button>
-                  );
-                })}
-            </ListCard>
-          </aside>
+      <PageBody className="lg:grid lg:grid-cols-[1.7fr_1fr] lg:items-start lg:gap-8">
+        <div className="min-w-0">
+          {/* Phones: Activity isn't a tab, this is the way to it. */}
+          <ListCard className="mb-3 md:hidden">
+            <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} />
+          </ListCard>
+          <SectionHeader
+            className="max-md:hidden"
+            title={t('allAccounts')}
+            action={
+              <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                  <Button size="sm" variant="outline">
+                    <Plus size={14} />
+                    {t('newButton')}
+                  </Button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
+              </DropdownMenu>
+            }
+          />
+          <AccountGroups
+            groups={groupedAccounts}
+            balanceOf={balanceOf}
+            onEditGroup={openEditGroup}
+            onDeleteGroup={setConfirmDeleteGroupId}
+            archivedAccounts={archivedAccounts}
+            showArchived={showArchived}
+            onUnarchive={handleUnarchive}
+          />
         </div>
-      </div>
+
+        <aside className="hidden min-w-0 md:block md:max-lg:mt-6">
+          <SectionHeader className="min-h-8" title={t('recentActivity')} />
+          <ListCard>
+            {recentTxns.map((tx) => <TransactionRow key={tx.id} tx={tx} />)}
+          </ListCard>
+        </aside>
+      </PageBody>
       {createDialog}
 
       <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>

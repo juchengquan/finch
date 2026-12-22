@@ -203,11 +203,12 @@ function buttonByText(rootEl: HTMLElement, text: string): HTMLButtonElement {
 }
 
 const bodies = () => calls.map((c) => JSON.parse(String(c.init?.body)));
-/** The smallest scheduled card holding `name`. */
-function cardOf(el: HTMLElement, name: string): HTMLElement {
-  const card = ([...el.querySelectorAll('.bg-card')] as HTMLElement[]).find((c) => c.querySelector('.text-sm.font-medium')?.textContent === name);
-  if (!card) throw new Error(`no card for ${name}`);
-  return card;
+/** The row titled `name`. */
+function rowOf(el: HTMLElement, name: string): HTMLElement {
+  const row = ([...el.querySelectorAll('[data-slot="money-row"]')] as HTMLElement[])
+    .find((r) => r.querySelector('[data-slot="row-title"]')?.textContent === name);
+  if (!row) throw new Error(`no row for ${name}`);
+  return row;
 }
 
 test('Pending: the button counts and confirms only what is due, a transfer once', async () => {
@@ -297,7 +298,7 @@ test('Account: no invented sync facts and no dead Filter label', async () => {
   expect(text).toContain(en.accounts.detail.details.currency);
 });
 
-test('Scheduled: the type gives the sign and colour, and no amount reads Variable', async () => {
+test('Scheduled: the type gives the sign and the stripe, and no amount reads Variable', async () => {
   setSystemTime(new Date('2026-05-05T12:00:00'));
   const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
   setupStore({
@@ -309,15 +310,17 @@ test('Scheduled: the type gives the sign and colour, and no amount reads Variabl
     ],
   });
   const el = await render(<ScheduledPage />);
-  const amount = (name: string) => cardOf(el, name).querySelector('.tabular-nums.font-medium') as HTMLElement | null;
-  expect(amount('Rent')!.textContent).toBe('−$50.00');
-  expect(amount('Rent')!.className).toContain('text-negative');
-  expect(amount('Salary')!.textContent).toBe('+$50.00');
-  expect(amount('Salary')!.className).toContain('text-success');
-  expect(amount('Save')!.textContent).toBe('$50.00');
-  expect(amount('Save')!.className).toContain('text-chart-4');
-  expect(cardOf(el, 'Power').textContent).toContain('Variable');
-  expect(cardOf(el, 'Power').textContent).not.toContain('0.00');
+  // Plain figures, a minus only on spending; the stripe says the type.
+  const shown = (name: string) => [
+    rowOf(el, name).querySelector('[data-slot="row-amount"]')!.textContent,
+    rowOf(el, name).querySelector('[data-slot="kind-stripe"]')!.getAttribute('data-kind'),
+  ];
+  expect(shown('Rent')).toEqual(['−$50.00', 'expense']);
+  expect(shown('Salary')).toEqual(['$50.00', 'income']);
+  expect(shown('Save')).toEqual(['$50.00', 'transfer']);
+  expect(el.querySelector('[data-slot="row-amount"] .text-negative, [data-slot="row-amount"] .text-success')).toBeNull();
+  expect(rowOf(el, 'Power').textContent).toContain('Variable');
+  expect(rowOf(el, 'Power').textContent).not.toContain('0.00');
 });
 
 test('Scheduled: a skipped date keeps its row marked Skipped, loses its dot, and can be un-skipped', async () => {
@@ -332,10 +335,10 @@ test('Scheduled: a skipped date keeps its row marked Skipped, loses its dot, and
   const dots = (n: number) => day(n).querySelectorAll('.rounded-full').length;
   expect(dots(10)).toBe(0);
   expect(dots(12)).toBe(1);
-  expect(cardOf(el, 'Gym').textContent).toContain('Upcoming');
+  expect(rowOf(el, 'Gym').textContent).toContain('Upcoming');
 
   await click(day(10));
-  const card = cardOf(el, 'Rent');
+  const card = rowOf(el, 'Rent');
   expect(card.textContent).toContain('Skipped');
   expect(card.textContent).not.toContain('Upcoming');
   expect(card.querySelector('.line-through')!.textContent).toBe('−$50.00');
@@ -344,7 +347,7 @@ test('Scheduled: a skipped date keeps its row marked Skipped, loses its dot, and
   await click(card.querySelector('button')!);
   await click(buttonByText(document.body, en.scheduled.detail.unskip));
   expect(bodies().at(-1)).toMatchObject({ action: 'unskipScheduledOccurrence', args: { templateId: 'Rent' } });
-  expect(cardOf(el, 'Rent').textContent).toContain('Upcoming');
+  expect(rowOf(el, 'Rent').textContent).toContain('Upcoming');
   expect(dots(10)).toBe(1);
 });
 
@@ -359,14 +362,12 @@ async function renderWeekly(skipped: string[]) {
   return render(<ScheduledPage />);
 }
 const badges = (el: HTMLElement) =>
-  ([...el.querySelectorAll('.bg-card .uppercase')] as HTMLElement[])
-    .map((n) => n.textContent!)
-    .filter((s) => s === en.badges.skipped || s === en.badges.upcoming);
+  ([...el.querySelectorAll('[data-slot="row-status"]')] as HTMLElement[]).map((n) => n.textContent!);
 
 test('Scheduled: a weekly item with one date skipped speaks for its next date, not as skipped', async () => {
   const el = await renderWeekly(['2026-05-04']);
   expect(badges(el)).toEqual(['Upcoming']);
-  expect(cardOf(el, 'Class').textContent).toContain('weekly11'); // the day it speaks for
+  expect(rowOf(el, 'Class').querySelector('button')!.textContent).toStartWith('11'); // the day it speaks for
   expect(el.querySelector('.line-through')).toBeNull();
 });
 
@@ -417,7 +418,7 @@ test('Merchants: each row counts its real transactions', async () => {
     ],
   });
   const el = await render(<MerchantsPage />);
-  expect(([...el.querySelectorAll('.font-mono.text-\\[11px\\]')] as HTMLElement[]).map((n) => n.textContent)).toEqual(['3×', '0×']);
+  expect(el.textContent!.match(/\d+×/g)).toEqual(['3×', '0×']);
 });
 
 test('Transfer details: plain labels, no column names or internal id row', async () => {

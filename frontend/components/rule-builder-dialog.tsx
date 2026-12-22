@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
+import { TransactionRow } from '@/components/transaction-row';
+import { ListCard } from '@/components/ui/list-card';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -53,7 +55,6 @@ import {
   type RulePrefill,
 } from '@/lib/rules/builder';
 import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
-import { useMoney } from '@/components/use-money';
 
 export type { RulePrefill } from '@/lib/rules/builder';
 
@@ -73,10 +74,6 @@ export function RuleBuilderDialog({
   /** Initial draft seed when creating a new rule; ignored for edits. */
   prefill?: RulePrefill;
 }) {
-  // A sample's amount in its own currency (it always printed "$"), masked in privacy mode.
-  const { native, fmt } = useMoney();
-  const sampleAmount = (tx: { amount: number; nativeAmount?: number; currency?: string }) =>
-    tx.nativeAmount != null && tx.currency ? native(Math.abs(tx.nativeAmount), tx.currency) : fmt(Math.abs(tx.amount));
   const { activeId } = useLedger();
   const t = useTranslations('ruleBuilder');
   const tCommon = useTranslations('common');
@@ -146,7 +143,7 @@ export function RuleBuilderDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="border-border shrink-0 border-b px-5 py-4">
-          <DialogTitle className="font-sans text-xl italic">
+          <DialogTitle>
             {rule ? t('editTitle') : t('newTitle')}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -211,7 +208,7 @@ export function RuleBuilderDialog({
               tags={ledgerTags}
             />
             {countLeaves(draft.condition) === 0 && (
-              <p className="text-muted-foreground text-[11px] italic">{t('errors.noConditions')}</p>
+              <p className="text-muted-foreground text-[11px]">{t('errors.noConditions')}</p>
             )}
             {hasEmptyGroup(draft.condition) && (
               <p className="text-warning text-[11px]">{t('warnings.emptyGroup')}</p>
@@ -255,33 +252,32 @@ export function RuleBuilderDialog({
 
           {/* Test panel */}
           <section className="bg-secondary space-y-2 rounded-xl p-3">
-            <div className="text-muted-foreground font-mono text-[10px] uppercase tracking-wide">
+            <div className="text-muted-foreground text-xs">
               {t('test.header', { total: preview.total })}
             </div>
             <div className="text-foreground text-[13px]">
               {t('test.matches', { count: preview.matchCount })}
             </div>
             {preview.samples.length > 0 ? (
-              <ul className="text-muted-foreground space-y-0.5 font-mono text-[10px]">
-                {preview.samples.map((sample) => (
-                  <li key={sample.id} className="truncate">
-                    {sample.date} · {sample.merchant} · {sampleAmount(sample)}
-                  </li>
-                ))}
+              <>
+                <ListCard>
+                  {/* The figure a rule compares: as typed, in its own currency. */}
+                  {preview.samples.map((sample) => <TransactionRow key={sample.id} tx={sample} readOnly amountIn="typed" />)}
+                </ListCard>
                 {preview.matchCount > preview.samples.length && (
-                  <li className="text-muted-foreground italic">
+                  <div className="text-muted-foreground text-xs">
                     {t('test.moreCount', { count: preview.matchCount - preview.samples.length })}
-                  </li>
+                  </div>
                 )}
-              </ul>
+              </>
             ) : (
-              <div className="text-muted-foreground text-[11px] italic">{t('test.noMatchesYet')}</div>
+              <div className="text-muted-foreground text-[11px]">{t('test.noMatchesYet')}</div>
             )}
             <div className="border-border mt-2 border-t pt-2">
-              <div className="text-muted-foreground font-mono text-[10px] uppercase tracking-wide">
+              <div className="text-muted-foreground text-xs">
                 {t('test.summary')}
               </div>
-              <div className="text-foreground mt-1 font-mono text-[11px]">
+              <div className="text-foreground mt-1 text-[11px]">
                 {describeCondition(condition, describeDict)} → {describeActions(draft.actions, describeDict)}
               </div>
             </div>

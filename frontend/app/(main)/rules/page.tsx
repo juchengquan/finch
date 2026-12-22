@@ -4,9 +4,11 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Chev, Check, Edit, Plus, Sync, Trash, X } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { ListCard } from '@/components/ui/list-card';
+import { TransactionRow } from '@/components/transaction-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { IconButton } from '@/components/ui/icon-button';
+import { HeaderButton } from '@/components/ui/header-button';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
@@ -18,7 +20,6 @@ import { applyRules } from '@/lib/rules/engine';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
 import { cn } from '@/lib/utils';
 import type { Rule } from '@/lib/rules/types';
-import { useMoney } from '@/components/use-money';
 
 function useRelativeDays(): (iso: string | null) => string | null {
   const t = useTranslations('rules.relative');
@@ -36,10 +37,6 @@ function useRelativeDays(): (iso: string | null) => string | null {
 }
 
 export default function RulesPage() {
-  // A sample's amount in its own currency (it always printed "$"), masked in privacy mode.
-  const { native, fmt } = useMoney();
-  const txAmount = (tx: { amount: number; nativeAmount?: number; currency?: string }) =>
-    tx.nativeAmount != null && tx.currency ? native(Math.abs(tx.nativeAmount), tx.currency) : fmt(Math.abs(tx.amount));
   const { activeId, active } = useLedger();
   const t = useTranslations('rules');
   const tCommon = useTranslations('common');
@@ -113,15 +110,17 @@ export default function RulesPage() {
       header={
         <ScreenHeader
           title={t('title')}
+          back
+          backHref="/settings"
           trailing={
-            <IconButton icon={Plus} aria-label={t('newAria')} variant="primary" onClick={openNewBuilder} />
+            <HeaderButton variant="default" aria-label={t('newAria')} onClick={openNewBuilder}><Plus size={18} /></HeaderButton>
           }
         />
       }
     >
-      <div className="px-5 pb-[120px]">
+      <PageBody>
         <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="text-muted-foreground text-xs leading-relaxed">
+          <div className="text-muted-foreground text-sm">
             {t.rich('intro', {
               ledger: () => <span className="text-foreground font-medium">{active.name}</span>,
             })}
@@ -145,55 +144,46 @@ export default function RulesPage() {
             }
           />
         ) : (
-          <ul className="bg-card border-border divide-border divide-y rounded-xl border">
+          <ListCard>
             {ledgerRules.map((r) => {
               const matchCount = matchCountByRule.get(r.id) ?? 0;
               const lastApplied = relativeDays(r.lastAppliedAt);
               return (
-                <li key={r.id}>
-                  <button
-                    type="button"
-                    onClick={() => setOpenRule(r)}
-                    className="hover:bg-secondary/40 focus-ring flex w-full items-center gap-3 px-4 py-3 text-left outline-none"
-                    aria-label={t('row.openAria', { name: r.name ?? r.id })}
-                  >
-                    <span
-                      className={cn(
-                        'mt-0.5 size-1.5 shrink-0 rounded-full',
-                        r.isActive ? 'bg-success' : 'bg-muted-foreground/40',
-                      )}
-                      aria-hidden
-                    />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-baseline gap-2">
-                        <span className="truncate text-sm font-medium">
-                          {r.name ?? <span className="text-muted-foreground italic">{t('row.unnamed')}</span>}
-                        </span>
-                        {!r.isActive && (
-                          <span className="text-muted-foreground text-[10px] uppercase tracking-wide">
-                            {t('row.disabled')}
-                          </span>
-                        )}
-                      </div>
-                      <div className="text-muted-foreground mt-0.5 truncate font-mono text-[11px]">
-                        {describeCondition(r.condition, describeDict)}
-                      </div>
-                      <div className="text-muted-foreground mt-0.5 truncate text-[11px]">
-                        → {describeActions(r.actions, describeDict)}
-                      </div>
+                <button
+                  key={r.id}
+                  type="button"
+                  onClick={() => setOpenRule(r)}
+                  className="hover:bg-muted/50 focus-visible:ring-ring/60 flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset"
+                  aria-label={t('row.openAria', { name: r.name ?? r.id })}
+                >
+                  <span aria-hidden className="flex w-6 shrink-0 justify-center">
+                    <span className={cn('size-2 rounded-full', r.isActive ? 'bg-success' : 'bg-muted-foreground/40')} />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-baseline gap-2">
+                      <span className={cn('truncate text-[15px]', !r.name && 'text-muted-foreground')}>
+                        {r.name ?? t('row.unnamed')}
+                      </span>
+                      {!r.isActive && <span className="text-muted-foreground shrink-0 text-xs">{t('row.disabled')}</span>}
                     </div>
-                    <div className="text-muted-foreground shrink-0 text-right font-mono text-[10px] tabular-nums">
-                      {matchCount > 0 && <div>{t('row.matched', { count: matchCount })}</div>}
-                      {lastApplied && <div className="mt-0.5">{lastApplied}</div>}
+                    <div className="text-muted-foreground mt-0.5 truncate text-[13px]">
+                      {describeCondition(r.condition, describeDict)}
                     </div>
-                    <Chev size={14} className="text-muted-foreground shrink-0" />
-                  </button>
-                </li>
+                    <div className="text-muted-foreground truncate text-[13px]">
+                      → {describeActions(r.actions, describeDict)}
+                    </div>
+                  </div>
+                  <div className="text-muted-foreground shrink-0 text-right text-xs tabular-nums">
+                    {matchCount > 0 && <div>{t('row.matched', { count: matchCount })}</div>}
+                    {lastApplied && <div className="mt-0.5">{lastApplied}</div>}
+                  </div>
+                  <Chev size={16} className="text-muted-foreground shrink-0" />
+                </button>
               );
             })}
-          </ul>
+          </ListCard>
         )}
-      </div>
+      </PageBody>
 
       <RuleDetailSheet
         rule={openRule}
@@ -224,18 +214,18 @@ export default function RulesPage() {
                   {t('backfillDialog.matchSummary', { matched: matched.length, total })}
                 </div>
                 {samples.length > 0 ? (
-                  <ul className="bg-secondary text-muted-foreground space-y-0.5 rounded-md p-2 font-mono text-[11px]">
-                    {samples.map((tx) => (
-                      <li key={tx.id} className="truncate">
-                        {tx.date} · {tx.merchant} · {txAmount(tx)}
-                      </li>
-                    ))}
+                  <>
+                    <ListCard>
+                      {samples.map((tx) => <TransactionRow key={tx.id} tx={tx} readOnly amountIn="typed" />)}
+                    </ListCard>
                     {matched.length > samples.length && (
-                      <li className="italic">{t('backfillDialog.moreCount', { count: matched.length - samples.length })}</li>
+                      <div className="text-muted-foreground mt-2 text-[13px]">
+                        {t('backfillDialog.moreCount', { count: matched.length - samples.length })}
+                      </div>
                     )}
-                  </ul>
+                  </>
                 ) : (
-                  <div className="text-muted-foreground italic">{t('backfillDialog.noMatches')}</div>
+                  <div className="text-muted-foreground">{t('backfillDialog.noMatches')}</div>
                 )}
               </div>
             );
@@ -298,7 +288,7 @@ function RuleDetailSheet({
     <Dialog open={!!rule} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[85vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogHeader className="border-border shrink-0 border-b px-5 py-4">
-          <DialogTitle className="font-sans text-xl italic">
+          <DialogTitle>
             {rule?.name ?? t('ruleFallback')}
           </DialogTitle>
           <DialogDescription className="sr-only">{t('description')}</DialogDescription>
@@ -331,23 +321,23 @@ function RuleDetailSheet({
               {t('appliedCount', { count: matchCountByRule.get(rule.id) ?? 0 })}
             </DetailRow>
             <div>
-              <div className="text-muted-foreground mb-1.5 font-mono text-[10px] uppercase tracking-wide">
+              <div className="text-muted-foreground mb-1.5 text-[13px] font-semibold">
                 {t('condition')}
               </div>
-              <pre className="bg-secondary rounded-md p-3 font-mono text-[11px] whitespace-pre-wrap">
+              <pre className="bg-secondary rounded-md p-3 font-sans text-[13px] whitespace-pre-wrap">
                 {describeCondition(rule.condition, describeDict)}
               </pre>
             </div>
             <div>
-              <div className="text-muted-foreground mb-1.5 font-mono text-[10px] uppercase tracking-wide">
+              <div className="text-muted-foreground mb-1.5 text-[13px] font-semibold">
                 {t('actions')}
               </div>
-              <ol className="space-y-1 text-[12px]">
+              <ol className="space-y-1 text-[13px]">
                 {rule.actions.length === 0 ? (
-                  <li className="text-muted-foreground italic">{t('noActions')}</li>
+                  <li className="text-muted-foreground">{t('noActions')}</li>
                 ) : (
                   rule.actions.map((a, i) => (
-                    <li key={i} className="bg-secondary rounded px-2 py-1 font-mono text-[11px]">
+                    <li key={i} className="bg-secondary rounded px-2 py-1 text-[13px]">
                       {i + 1}. {JSON.stringify(a)}
                     </li>
                   ))
@@ -367,7 +357,7 @@ function RuleDetailSheet({
 function DetailRow({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <span className="text-muted-foreground text-[11px]">{label}</span>
+      <span className="text-muted-foreground text-[13px]">{label}</span>
       <span className="text-foreground text-[13px]">{children}</span>
     </div>
   );

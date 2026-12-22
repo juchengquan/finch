@@ -3,23 +3,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import {
-  Calendar,
-  Chart,
-  Clock,
-  Cog,
-  Coins,
-  Doc,
-  Eye,
-  Plus,
-  Search,
-  Sparkle,
-  Swap,
-  Sync,
-  Tag,
-  Tags,
-  Wallet,
-} from '@/components/icons';
+import { Calendar, Chart, Clock, Cog, Coins, Doc, Eye, Grid, List, Plus, Search, Sparkle, Store, Swap, Tag, Target, Wallet } from '@/components/icons';
+import { CATEGORY_ICON } from '@/components/category-glyph';
 import { useMoney } from '@/components/use-money';
 
 // r.icon is a string short-name (defined inline above and in the
@@ -28,6 +13,8 @@ import { useMoney } from '@/components/use-money';
 const ICON_FOR: Record<string, typeof Wallet> = {
   wallet: Wallet,
   doc: Doc,
+  list: List,
+  target: Target,
   chart: Chart,
   sparkle: Sparkle,
   calendar: Calendar,
@@ -35,9 +22,9 @@ const ICON_FOR: Record<string, typeof Wallet> = {
   cog: Cog,
   clock: Clock,
   swap: Swap,
+  store: Store,
+  grid: Grid,
   tag: Tag,
-  sync: Sync,
-  tags: Tags,
   coins: Coins,
   eye: Eye,
 };
@@ -58,9 +45,9 @@ import { usePrivacy } from '@/lib/use-privacy';
 // under one key (React warned about the duplicate). `id` is the result key.
 const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string; keywords: string[] }[] = [
   { id: 'accounts', labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
-  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'doc', keywords: ['transactions', 'feed'] },
-  { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'chart', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
-  { id: 'insights', labelKey: 'insights', href: '/insights', icon: 'sparkle', keywords: ['analytics', 'reports'] },
+  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['transactions', 'feed'] },
+  { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'target', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
+  { id: 'insights', labelKey: 'insights', href: '/insights', icon: 'chart', keywords: ['analytics', 'reports'] },
   { id: 'scheduled', labelKey: 'scheduled', href: '/scheduled', icon: 'calendar', keywords: ['bills', 'upcoming', 'subscriptions', 'templates'] },
   { id: 'add-expense', labelKey: 'add', action: 'add-expense', icon: 'plus', keywords: ['new', 'expense', 'transaction'] },
   { id: 'privacy', labelKey: 'privacy', action: 'toggle-privacy', icon: 'eye', keywords: ['privacy', 'blur', 'hide', 'amounts', 'mask'] },
@@ -68,8 +55,8 @@ const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expens
   // Ledger admin
   { id: 'pending', labelKey: 'pending', href: '/pending', icon: 'clock', keywords: ['confirm'] },
   { id: 'transfers', labelKey: 'transfers', href: '/transfers', icon: 'swap', keywords: ['move'] },
-  { id: 'merchants', labelKey: 'merchants', href: '/merchants', icon: 'tag', keywords: ['counterparties'] },
-  { id: 'categories', labelKey: 'categories', href: '/categories', icon: 'tags', keywords: [] },
+  { id: 'merchants', labelKey: 'merchants', href: '/merchants', icon: 'store', keywords: ['counterparties'] },
+  { id: 'categories', labelKey: 'categories', href: '/categories', icon: 'grid', keywords: [] },
   { id: 'tags', labelKey: 'tags', href: '/tags', icon: 'tag', keywords: [] },
   { id: 'exchangeRates', labelKey: 'exchangeRates', href: '/settings/ledger', icon: 'coins', keywords: ['fx', 'exchange', 'rates', 'currency'] },
 ];
@@ -163,7 +150,7 @@ function CommandPaletteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-[15%] max-w-xl translate-y-0 gap-0 overflow-hidden p-0 sm:rounded-2xl"
+        className="top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
       >
         <DialogTitle className="sr-only">{tPalette('title')}</DialogTitle>
         <DialogDescription className="sr-only">{tPalette('description')}</DialogDescription>
@@ -266,7 +253,7 @@ function PaletteBody({ close }: { close: () => void }) {
           key: `cat:${c.id}`,
           group: tGroups('categories'),
           label: c.name,
-          icon: c.icon ?? 'tags',
+          icon: c.icon ?? 'tag',
           iconColor: c.color ?? undefined,
           run: () => {
             router.push(`/budgets/${c.id}`);
@@ -370,9 +357,9 @@ function PaletteBody({ close }: { close: () => void }) {
           placeholder={tPalette('placeholder')}
           aria-label={tPalette('ariaLabel')}
           autoFocus
-          className="placeholder:text-muted-foreground focus-ring w-full bg-transparent text-sm outline-none"
+          className="placeholder:text-muted-foreground w-full bg-transparent text-base outline-none md:text-sm"
         />
-        <kbd className="text-muted-foreground hidden font-mono text-[10px] tracking-wide sm:inline">
+        <kbd className="text-muted-foreground hidden text-xs sm:inline">
           esc
         </kbd>
       </div>
@@ -382,13 +369,13 @@ function PaletteBody({ close }: { close: () => void }) {
         ) : (
           grouped.map(([group, items]) => (
             <div key={group} className="mb-1">
-              <div className="text-muted-foreground px-3 pb-1 pt-2 font-mono text-[10px] tracking-wider uppercase">
+              <div className="text-muted-foreground px-3 pt-2 pb-1 text-xs font-semibold">
                 {group}
               </div>
               {items.map((r) => {
                 const idx = results.indexOf(r);
                 const active = idx === safeHighlight;
-                const RowIcon = ICON_FOR[r.icon] ?? Doc;
+                const RowIcon = (r.iconColor ? CATEGORY_ICON[r.icon] : ICON_FOR[r.icon]) ?? Doc;
                 return (
                   <button
                     key={r.key}
@@ -412,7 +399,7 @@ function PaletteBody({ close }: { close: () => void }) {
                       <RowIcon size={14} />
                     </span>
                     <span className="flex-1 truncate">{r.label}</span>
-                    {r.hint && <span className="text-muted-foreground shrink-0 font-mono text-[11px]">{r.hint}</span>}
+                    {r.hint && <span className="text-muted-foreground shrink-0 text-[11px]">{r.hint}</span>}
                   </button>
                 );
               })}
@@ -420,7 +407,7 @@ function PaletteBody({ close }: { close: () => void }) {
           ))
         )}
       </div>
-      <div className="bg-muted/30 text-muted-foreground border-border flex items-center justify-between border-t px-4 py-2 text-[10px] font-mono">
+      <div className="bg-muted/30 text-muted-foreground border-border flex items-center justify-between border-t px-4 py-2 text-[10px]">
         <span>{tPalette('shortcutsHint')}</span>
         <span>⌘K</span>
       </div>

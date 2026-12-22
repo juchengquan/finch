@@ -123,7 +123,7 @@ export function MergeDialog({
                     />
                     <span className="min-w-0 flex-1 truncate">{item.label}</span>
                     {item.hint && (
-                      <span className="text-muted-foreground truncate font-mono text-[10px]">{item.hint}</span>
+                      <span className="text-muted-foreground truncate text-xs">{item.hint}</span>
                     )}
                   </label>
                 );

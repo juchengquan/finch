@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next';
-import { Inter, JetBrains_Mono } from 'next/font/google';
+import { Geist } from 'next/font/google';
 import './globals.css';
 import { ThemeProvider } from '@/components/theme-provider';
 import { I18nProvider } from '@/components/i18n-provider';
@@ -13,18 +13,13 @@ import { MerchantPickerDialogProvider } from '@/components/merchant-picker-dialo
 import { CommandPaletteProvider } from '@/components/command-palette';
 import { Toaster } from '@/components/ui/sonner';
 import { BASE_PATH } from '@/lib/base-path';
+import { SIDEBAR_SCRIPT } from '@/lib/sidebar-state';
 
-const inter = Inter({
+// The variable font (no `weight` list): one file covers every weight. Geist has
+// no italic, so nothing in the app asks for one.
+const geist = Geist({
   subsets: ['latin'],
-  weight: ['400', '500', '600'],
-  style: ['normal', 'italic'],
-  variable: '--font-inter',
-});
-
-const jetbrainsMono = JetBrains_Mono({
-  subsets: ['latin'],
-  weight: ['400', '500'],
-  variable: '--font-jetbrains-mono',
+  variable: '--font-geist',
 });
 
 export const metadata: Metadata = {
@@ -53,8 +48,8 @@ export const viewport: Viewport = {
   // a notched phone and in a standalone launch. Without it those insets are 0.
   viewportFit: 'cover',
   themeColor: [
-    { media: '(prefers-color-scheme: light)', color: '#f5f1ea' },
-    { media: '(prefers-color-scheme: dark)', color: '#0e0d0c' },
+    { media: '(prefers-color-scheme: light)', color: '#faf9f5' },
+    { media: '(prefers-color-scheme: dark)', color: '#262624' },
   ],
   // Shrink the layout viewport when the on-screen keyboard appears so that
   // `dvh` / `vh` measurements exclude it. Without this, the add-expense bottom
@@ -73,9 +68,11 @@ export default function RootLayout({
       lang="en"
       data-scroll-behavior="smooth"
       suppressHydrationWarning
-      className={`${inter.variable} ${jetbrainsMono.variable}`}
+      className={geist.variable}
     >
       <body className="min-h-screen font-sans antialiased">
+        {/* Before anything is painted (lib/sidebar-state.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: SIDEBAR_SCRIPT }} />
         {/* Base UI portal root: an isolated stacking context so popups always
             paint above the page (quick start). */}
         <div className="isolate">

@@ -23,12 +23,12 @@ export function AprVsMay({ data }: AprVsMayProps) {
   return (
     <div>
       {data.map((c) => (
-        <div key={c.name} className="border-border flex items-center border-t py-3">
+        <div key={c.name} className="border-border flex items-center border-t py-2.5 last:pb-0">
           <div className="flex-1 text-sm">{c.name}</div>
-          <div className="text-muted-foreground mr-3.5 font-mono text-[11px]">
+          <div className="text-muted-foreground mr-3.5 text-[13px] tabular-nums">
             {short(c.a)} → {short(c.b)}
           </div>
-          <div className={cn('font-mono text-xs font-semibold', c.d < 0 ? 'text-success' : 'text-destructive')}>
+          <div className={cn('text-[13px] font-semibold tabular-nums', c.d < 0 ? 'text-success' : 'text-destructive')}>
             {c.d > 0 ? '+' : ''}
             {c.d}%
           </div>

@@ -39,6 +39,21 @@ export function amountKindClass(kind: AmountKind = 'neutral'): string {
 }
 
 /**
+ * The stripe at the right edge of a money row, per kind. A row's amount is plain
+ * text; this is where its type shows. Refunds keep their own purple, as on iOS:
+ * money back is not income.
+ */
+export const STRIPE_CLASS: Record<AmountKind, string> = {
+  expense: 'bg-negative',
+  income: 'bg-success',
+  refund: 'bg-chart-5',
+  transfer: 'bg-chart-4',
+  adjustment: 'bg-muted-foreground',
+  neutral: 'bg-border',
+  inherit: 'bg-border',
+};
+
+/**
  * A stored transaction kind → the grammar above. Unknown or missing kinds
  * (legacy rows, pre-hydration seeds) fall back to the value's sign.
  */

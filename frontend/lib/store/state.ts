@@ -50,8 +50,6 @@ export interface FinanceState {
    *  the server filesystem and are reached via GET /api/attachments/:id.
    *  RECEIPT_PHOTOS_PLAN §2.1. */
   attachments: Attachment[];
-  /** Ordered section ids for the mobile bottom bar (empty = client default). */
-  mobileTabIds: string[];
   /** Per-ledger display currency (ledgerId → currency). Missing = ledger's base. */
   displayCurrencyByLedger: Record<string, string>;
   /** Per-ledger manual budget order (ledgerId → budget ids). Empty = default. */

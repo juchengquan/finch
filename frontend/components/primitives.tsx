@@ -6,15 +6,14 @@ import { cn } from '@/lib/utils';
 interface MoneyProps {
   value: number;
   signed?: boolean;
-  mono?: boolean;
   className?: string;
   style?: React.CSSProperties;
 }
 
-export function Money({ value, signed = false, mono = true, className, style }: MoneyProps) {
+export function Money({ value, signed = false, className, style }: MoneyProps) {
   const { fmt } = useMoney();
   return (
-    <span className={cn('tabular-nums', mono && 'font-mono', className)} style={style}>
+    <span className={cn('tabular-nums', className)} style={style}>
       {fmt(value, { signed })}
     </span>
   );
@@ -41,7 +40,7 @@ export function Sparkline({ values, width = 200, height = 50, color = 'var(--pri
   const fill = d + ` L${width} ${height} L0 ${height} Z`;
 
   return (
-    <svg aria-hidden width={width} height={height} viewBox={`0 0 ${width} ${height}`}>
+    <svg aria-hidden width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="max-w-full">
       <path d={fill} style={{ fill: color, opacity: fillOpacity }} />
       <path d={d} fill="none" style={{ stroke: color }} strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
     </svg>

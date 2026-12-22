@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
+import { Card } from '@/components/ui/list-card';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
@@ -55,7 +56,7 @@ export function NetWorthByTypeCard() {
   const scale = innerH / 2 / maxAbs;
 
   return (
-    <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+    <Card className="mb-4">
       <div className="mb-2 flex items-baseline justify-between">
         <div className="text-sm font-semibold">{t('title')}</div>
       </div>
@@ -86,6 +87,6 @@ export function NetWorthByTypeCard() {
       <p className="text-muted-foreground mt-2 text-xs">
         {t('totalNote', { value: fmt(buckets.reduce((s, b) => s + b.balance, 0)) })}
       </p>
-    </div>
+    </Card>
   );
 }

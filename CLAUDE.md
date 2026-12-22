@@ -68,12 +68,17 @@ Fonts via `next/font` in `app/layout.tsx`.
 **Routing & shell:** one route group `(main)/`; its layout renders
 **`components/PageShell.tsx`** — a **single-render responsive shell** (content renders
 once; chrome switches by CSS at `md`/768px: sidebar + top bar vs fixed bottom tabs).
-Consumer sections are the primary `tabs`; the ledger-admin pages (pending, transfers,
-merchants, categories, tags, fx, system) are a labeled **`navGroups`** entry — desktop
-sidebar only; reach them on mobile via ⌘K or in-content links. Route groups don't affect
+The tabs are listed once, in `components/nav-tabs.ts`: the desktop sidebar has the
+consumer sections plus a labeled "Ledger" group (pending, merchants, categories, tags,
+rules); phones have five fixed tabs (Accounts, Budgets, Scheduled, Insights, Settings) and
+a floating +, and reach the rest by tapping: Activity from Accounts, Pending from Activity,
+the admin pages from Settings. Route groups don't affect
 URLs. On detail routes (`/<section>/<id>`) the top bar derives a "Section › Name"
-breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); detail pages
-mark their in-content breadcrumb `md:hidden`. Pages are mostly `'use client'`.
+breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); on a phone
+`ScreenHeader` shows a back button and the large title. Pages are mostly `'use client'`.
+**Build pages from the shared pieces** (`TransactionRow`, `ListCard`, `GroupCard`,
+`SectionHeader`, `ScreenHeader`, `PageBody`): see "Rows, cards and headers" in
+`frontend/ui-architecture.md`.
 
 **Data & state — three layers:**
 1. **Static reference data** — `lib/data.ts` exports `MOCK` and `LEDGER` from
@@ -106,8 +111,9 @@ base currency** — never print raw amounts.
   `useCurrency()` (`components/currency-provider.tsx`) — **per-ledger** (DB-backed
   `displayCurrencyByLedger`, defaults to that ledger's base until set in Settings › Ledger).
 
-**Theming:** shadcn CSS variables in `app/globals.css` (light "warm editorial", dark
-"noir"), toggled by `next-themes`. No `lib/theme.ts` / `styles/tokens.css`. Use semantic
+**Theming:** shadcn CSS variables in `app/globals.css` (flock's neutral surfaces, Geist and
+corners, with finch's own accents), toggled by `next-themes`. `text-<accent>` classes resolve
+to a readable shade of the accent, checked by `lib/theme-contrast.test.ts`. No `lib/theme.ts` / `styles/tokens.css`. Use semantic
 Tailwind classes (`bg-card`, `text-muted-foreground`, `border-border`, `text-success`,
 `text-warning`). `components/primitives.tsx` holds `Money` + the SVG chart primitives (Sparkline,
 BarChart, AreaChart, Ring, Sankey, CalendarHeatmap),
@@ -140,7 +146,7 @@ works if you want one area only (`git sparse-checkout set frontend contract plan
 
 - Import alias `@/*` → `frontend/` root; TypeScript `strict` on.
 - Customizing a shadcn component in `components/ui/*` is fine when it's the only
-  consumer (e.g. `AccordionTrigger`'s `chevronSide` prop for the Accounts page).
+  consumer.
 
 ## Building issues
 

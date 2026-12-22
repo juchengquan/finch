@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Dots, Edit, Plus, Tags, Target, X, ChevU, ChevD, Swap, Check } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { GroupCard } from '@/components/ui/group-card';
+import { HeaderButton } from '@/components/ui/header-button';
 import { PillGroup } from '@/components/ui/pill-group';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { SearchButton } from '@/components/command-palette';
@@ -40,7 +42,7 @@ import { cn } from '@/lib/utils';
 import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 
-function BudgetCard({
+function BudgetListRow({
   budget,
   txns,
   today,
@@ -55,7 +57,7 @@ function BudgetCard({
   fmt: (n: number) => string;
   categories: Parameters<typeof budgetProgress>[3];
   currency: string;
-  /** Set while the page is in reorder mode: the card stops being a link and
+  /** Set while the page is in reorder mode: the row stops being a link and
    *  grows a move up/down column. */
   reorder?: { canUp: boolean; canDown: boolean; onUp: () => void; onDown: () => void };
 }) {
@@ -83,8 +85,8 @@ function BudgetCard({
     Math.ceil((Date.parse(`${p.to}T00:00:00Z`) - Date.parse(`${today.slice(0, 10)}T00:00:00Z`)) / 86_400_000)
       - (p.toTime ? 1 : 0),
   );
-  const card = (
-    <div className="bg-card border-border rounded-xl border p-3.5">
+  const body = (
+    <>
       <div className="flex items-baseline justify-between gap-3">
         <div className="flex min-w-0 items-baseline gap-2">
           {budget.pendingAmount != null && (
@@ -93,39 +95,45 @@ function BudgetCard({
               className="bg-warning size-1.5 shrink-0 self-center rounded-full"
             />
           )}
-          <div className="truncate text-sm font-medium">{budget.name}</div>
+          <div className="truncate text-[15px]">{budget.name}</div>
         </div>
-        <div className={cn('shrink-0 font-mono text-[11px]', p.over ? 'text-destructive' : 'text-foreground')}>
-          {fmt(p.used)} / {fmt(p.base)}
+        <div className="shrink-0 text-[15px] tabular-nums">
+          <span className={cn('font-medium', p.over && 'text-destructive')}>{fmt(p.used)}</span>
+          <span className="text-muted-foreground"> / {fmt(p.base)}</span>
         </div>
       </div>
-      <div className="text-muted-foreground mt-0.5 text-[10px] capitalize">
-        {budget.frequency} · {p.from.slice(5)}–{p.to.slice(5)} · {t('daysLeft', { days: daysLeft })}
+      <div className="bg-secondary relative mt-2 h-1 overflow-hidden rounded-full">
+        <div className={cn('h-full rounded-full', barColor)} style={{ width: `${barPct}%` }} />
       </div>
-      <div className="bg-secondary relative mt-2 h-[3px] overflow-hidden rounded-sm">
-        <div className={cn('h-full', barColor)} style={{ width: `${barPct}%` }} />
+      <div className="text-muted-foreground mt-1.5 flex items-baseline justify-between gap-3 text-[13px]">
+        <span className={cn('shrink-0', p.over && 'text-destructive')}>
+          {isIncome
+            ? t('pctOfTarget', { pct: p.pct })
+            : p.over
+              ? t('over', { amount: fmt(-p.remaining) })
+              : t('left', { amount: fmt(p.remaining) })}
+        </span>
+        <span className="min-w-0 truncate">
+          <span className="capitalize">{budget.frequency}</span> · {p.from.slice(5)}–{p.to.slice(5)} · {t('daysLeft', { days: daysLeft })}
+        </span>
       </div>
-      <div className={cn('mt-1 text-[11px]', p.over ? 'text-destructive' : 'text-muted-foreground')}>
-        {isIncome
-          ? t('pctOfTarget', { pct: p.pct })
-          : p.over
-            ? t('over', { amount: fmt(-p.remaining) })
-            : t('left', { amount: fmt(p.remaining) })}
-      </div>
-    </div>
+    </>
   );
 
   if (!reorder) {
     return (
-      <Link href={`/budgets/${budget.id}`} className="mb-2 block">
-        {card}
+      <Link
+        href={`/budgets/${budget.id}`}
+        className="hover:bg-muted/50 focus-visible:ring-ring/60 block px-4 py-3 transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset"
+      >
+        {body}
       </Link>
     );
   }
 
   return (
-    <div className="mb-2 flex items-stretch gap-1.5">
-      <div className="min-w-0 flex-1">{card}</div>
+    <div className="flex items-stretch gap-3 px-4 py-3">
+      <div className="min-w-0 flex-1">{body}</div>
       <div className="flex shrink-0 flex-col justify-center gap-1">
         <Button
           variant="outline"
@@ -245,35 +253,24 @@ export default function BudgetsPage() {
   );
 
   const trailing = (
-    <div className="flex items-center gap-1">
+    <>
       <SearchButton />
-      <button
-        type="button"
+      <HeaderButton
+        variant={reorderMode ? 'default' : 'outline'}
         aria-label={reorderMode ? t('reorderDone') : t('reorder')}
         title={reorderMode ? t('reorderDone') : t('reorder')}
+        aria-pressed={reorderMode}
         onClick={() => setReorderMode((r) => !r)}
-        className={cn(
-          'flex size-9 cursor-pointer items-center justify-center rounded-full border',
-          reorderMode
-            ? 'border-primary bg-primary text-primary-foreground'
-            : 'border-border text-foreground',
-        )}
       >
-        {reorderMode ? <Check size={16} /> : <Swap size={16} />}
-      </button>
+        {reorderMode ? <Check size={18} /> : <Swap size={18} />}
+      </HeaderButton>
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
-          <button
-            type="button"
-            aria-label={t('addAria')}
-            className="border-border text-foreground flex size-9 cursor-pointer items-center justify-center rounded-full border"
-          >
-            <Plus size={16} />
-          </button>
+          <HeaderButton aria-label={t('addAria')}><Plus size={18} /></HeaderButton>
         </DropdownMenuTrigger>
         <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
       </DropdownMenu>
-    </div>
+    </>
   );
 
   const tabLabel = t(`tabs.${tab}`);
@@ -287,66 +284,68 @@ export default function BudgetsPage() {
   }
 
   const renderGroup = (key: string, name: string, items: BudgetRow[], groupId: string | null) => (
-    <div key={key} className="mb-5">
-      <div className="mb-1.5 flex items-center justify-between px-1">
-        <div className="font-sans text-lg italic">{name}</div>
-        {groupId && (
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <button
-                type="button"
-                aria-label={t('groupActionsAria', { name })}
-                className="text-muted-foreground hover:text-foreground flex size-7 items-center justify-center rounded-md"
-              >
-                <Dots size={14} />
-              </button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuItem onClick={() => openEditGroup(groupId, name)}>
-                <Edit size={14} />
-                {t('groupActions.rename')}
-              </DropdownMenuItem>
-              <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelGroup(groupId)}>
-                <X size={14} />
-                {t('groupActions.delete')}
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        )}
-      </div>
-      {items.length === 0 ? (
-        <EmptyState variant="card" size="sm" title={t('emptyGroup', { type: tabLabel })} />
-      ) : (
-        <div className="md:grid md:grid-cols-2 md:gap-x-4">
-          {items.map((b, i) => (
-            <BudgetCard
-              key={b.id}
-              budget={b}
-              txns={ledgerTxns}
-              today={today}
-              fmt={fmt}
-              categories={allCategories}
-              currency={active.base}
-              reorder={
-                reorderMode
-                  ? {
-                      canUp: i > 0,
-                      canDown: i < items.length - 1,
-                      onUp: () => moveBudget(b.id, -1, items.map((x) => x.id)),
-                      onDown: () => moveBudget(b.id, 1, items.map((x) => x.id)),
-                    }
-                  : undefined
-              }
-            />
-          ))}
-        </div>
+    <GroupCard
+      key={key}
+      title={name}
+      // What the group may spend (or aims to save) in all. Only over one period:
+      // a weekly, a monthly and a yearly limit don't add up to anything.
+      figure={items.length > 0 && items.every((b) => b.frequency === items[0].frequency)
+        ? fmt(items.reduce((sum, b) => sum + budgetProgress(b, ledgerTxns, today, allCategories, active.base).base, 0))
+        : undefined}
+      action={groupId && (
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="icon"
+              aria-label={t('groupActionsAria', { name })}
+              className="text-muted-foreground rounded-full"
+            >
+              <Dots size={16} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem onClick={() => openEditGroup(groupId, name)}>
+              <Edit size={14} />
+              {t('groupActions.rename')}
+            </DropdownMenuItem>
+            <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelGroup(groupId)}>
+              <X size={14} />
+              {t('groupActions.delete')}
+            </DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       )}
-    </div>
+    >
+      {items.length === 0 && <EmptyState variant="inline" title={t('emptyGroup', { type: tabLabel })} />}
+      {items.map((b, i) => (
+        <BudgetListRow
+          key={b.id}
+          budget={b}
+          txns={ledgerTxns}
+          today={today}
+          fmt={fmt}
+          categories={allCategories}
+          currency={active.base}
+          reorder={
+            reorderMode
+              ? {
+                  canUp: i > 0,
+                  canDown: i < items.length - 1,
+                  onUp: () => moveBudget(b.id, -1, items.map((x) => x.id)),
+                  onDown: () => moveBudget(b.id, 1, items.map((x) => x.id)),
+                }
+              : undefined
+          }
+        />
+      ))}
+    </GroupCard>
   );
 
   return (
     <MobilePage header={<ScreenHeader title={t('title')} trailing={trailing} />}>
-      <div className="flex items-center justify-between px-5 pt-1">
+      <PageBody className="pb-0">
+      <div className="flex items-center justify-between">
         <PillGroup
           items={[
             { id: 'expense' as BudgetType, label: t('tabs.expense') },
@@ -355,13 +354,13 @@ export default function BudgetsPage() {
           value={tab}
           onChange={setTab}
           semantics="buttons"
-          className="mb-5 p-1"
-          itemClassName="px-4 py-1.5 text-[13px] font-medium"
+          className="mb-4 p-1"
+          itemClassName="px-4 py-1.5 text-[13px] font-medium capitalize"
         />
         {/* Desktop actions: the mobile ScreenHeader (and its reorder/add
             buttons) is md:hidden, so surface the same controls here for md+
             viewports, driven by the same reorderMode state. */}
-        <div className="mb-5 hidden items-center gap-2 md:flex">
+        <div className="mb-4 hidden items-center gap-2 md:flex">
           <Button
             size="sm"
             variant={reorderMode ? 'default' : 'outline'}
@@ -383,7 +382,9 @@ export default function BudgetsPage() {
         </div>
       </div>
 
-      <div className="px-5 pb-[120px]">
+      </PageBody>
+
+      <PageBody className="flex flex-col gap-3">
         {typed.length === 0 && ledgerGroups.length === 0 ? (
           <EmptyState
             variant="page"
@@ -404,7 +405,7 @@ export default function BudgetsPage() {
             {ungrouped.length > 0 && renderGroup('__ungrouped__', t('ungroupedLabel'), ungrouped, null)}
           </>
         )}
-      </div>
+      </PageBody>
 
       <BudgetFormDialog open={formOpen} onOpenChange={setFormOpen} budget={editBudget} defaultType={tab} />
 

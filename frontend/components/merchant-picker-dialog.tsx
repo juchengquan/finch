@@ -122,7 +122,7 @@ export function MerchantPickerDialogProvider({ children }: { children: React.Rea
             (not max-h) so the card doesn't grow/shrink as the search narrows. */}
         <DialogContent className="flex h-[70vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
           <DialogHeader className="border-border border-b px-5 py-4">
-            <DialogTitle className="font-sans text-xl italic">{t('title')}</DialogTitle>
+            <DialogTitle>{t('title')}</DialogTitle>
             <DialogDescription className="sr-only">{t('description')}</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">
@@ -157,7 +157,7 @@ export function MerchantPickerDialogProvider({ children }: { children: React.Rea
                   className="hover:bg-secondary flex items-center gap-3 rounded-lg px-3 py-2.5 text-left transition-colors"
                 >
                   <div
-                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md font-mono text-[10px] font-semibold text-white"
+                    className="flex h-8 w-8 flex-shrink-0 items-center justify-center rounded-md text-xs font-semibold text-white"
                     style={{ background: `oklch(0.65 0.2 ${hashHue(c.id)})` }}
                   >
                     {c.name.slice(0, 2).toUpperCase()}
@@ -166,7 +166,7 @@ export function MerchantPickerDialogProvider({ children }: { children: React.Rea
                     <div className="flex items-center gap-2">
                       <div className="truncate text-sm font-medium">{c.name}</div>
                       {!c.verified && (
-                        <span className="border-warning/40 text-warning rounded border px-1.5 py-0.2 font-mono text-[9px] tracking-[0.6px]">
+                        <span className="border-warning/40 text-warning rounded border px-1.5 py-0.2 text-xs">
                           {t('unverifiedChip')}
                         </span>
                       )}

@@ -3,11 +3,13 @@
 import { Fragment, useDeferredValue, useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { CatBar } from '@/components/ui/cat-bar';
-import { Amount } from '@/components/ui/amount';
+import { Card, ListCard, ListLinkRow } from '@/components/ui/list-card';
+import { SearchField } from '@/components/ui/search-field';
+import { SectionHeader } from '@/components/ui/section-header';
+import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow } from '@/components/transaction-row';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { Bookmark, Check, Clock, Doc, Filter, Search, X } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { Bookmark, Check, Clock, Doc, Filter, X } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { PillGroup } from '@/components/ui/pill-group';
 import { SearchButton } from '@/components/command-palette';
@@ -16,22 +18,16 @@ import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useLookups } from '@/components/use-lookups';
 import { useAppLocale } from '@/components/i18n-provider';
 import { useMediaQuery } from '@/components/use-media-query';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
 import { useLedger } from '@/components/ledger-provider';
-import { useTransactionDialog } from '@/components/transaction-dialog';
-import { useRowLinkLabel } from '@/components/use-row-link';
-import { RefundBadge } from '@/components/ui/refund-badge';
-import { AnomalyBadge } from '@/components/anomaly-badge';
+import { groupPendingItems } from '@/components/pending-row';
 import { EmptyState } from '@/components/empty-state';
 import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
-import { amountKindClass, amountKindFor } from '@/lib/amount';
-import { merchantStats, anomalyScore, txMatchesQuery, kindOf, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activityFeed } from '@/lib/select';
-import type { Tx } from '@/lib/store';
+import { txMatchesQuery, dayHeading, activityFeed } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
 const FILTER_IDS = ['all', 'out', 'in'] as const;
@@ -39,7 +35,6 @@ const FILTER_IDS = ['all', 'out', 'in'] as const;
 type Filter = (typeof FILTER_IDS)[number];
 
 export default function ActivityPage() {
-  const { catById, acctById } = useLookups();
   const [filter, setFilter] = useState<Filter>('all');
   const [query, setQuery] = useState('');
   const [tagFilter, setTagFilter] = useState<string | null>(null);
@@ -65,8 +60,6 @@ export default function ActivityPage() {
   const markAllReviewed = useFinanceStore((s) => s.markAllReviewed);
   const { searches: savedSearches, save: saveSearch, remove: deleteSavedSearch } = useSavedSearches();
   const { activeId } = useLedger();
-  const { openTransaction } = useTransactionDialog();
-  const rowLinkLabel = useRowLinkLabel();
   const ledgerTags = allTags.filter((t) => t.ledgerId === activeId);
   const { locale } = useAppLocale();
   const ledgerCategories = allCategories.filter((c) => c.ledgerId === activeId);
@@ -93,14 +86,9 @@ export default function ActivityPage() {
     if (!ids.length) return;
     bulkRecategorize(ids, categoryId);
     const cat = ledgerCategories.find((c) => c.id === categoryId);
-    toast.success(t('selectMode.appliedToast', { category: cat?.name ?? t('row.uncategorized'), count: ids.length }));
+    toast.success(t('selectMode.appliedToast', { category: cat?.name ?? tCommon('uncategorized'), count: ids.length }));
     exitSelectMode();
   };
-  // Per-merchant stats for the anomaly badge. One pass over the transaction
-  // list per render; lookup per row is O(1). Memoized on the txn list + ledger
-  // so we don't recompute on every render.
-  const stats = useMemo(() => merchantStats(allTxns, activeId), [allTxns, activeId]);
-
   // Search matches what a row displays (merchant, category title, tags), not
   // just the merchant text — id→name lookups for txMatchesQuery.
   const searchNames = useMemo(
@@ -165,6 +153,10 @@ export default function ActivityPage() {
 
   // Count of unreviewed confirmed rows in the active ledger — drives the
   // "Needs review" toggle badge + the empty-queue celebration.
+  // Counted as the Pending page lists them: a transfer once.
+  const pendingCount = groupPendingItems(
+    allTxns.filter((t) => t.pending && (t.ledgerId ?? 'personal') === activeId),
+  ).length;
   const unreviewedCount = allTxns.reduce(
     (n, t) => n + ((t.ledgerId ?? 'personal') === activeId && !t.pending && !t.reviewedAt ? 1 : 0),
     0,
@@ -225,17 +217,12 @@ export default function ActivityPage() {
       ? s.pendingKind === 'upcoming' ? tBadges('upcoming') : tBadges('pending')
       : dayHeading(s.date, today, locale);
 
-  // What the row calls its category slot. A transfer or an adjustment has no
-  // category by nature, and "Uncategorized" there was simply wrong (native
-  // falls through to the kind's own word too). The pure rule is tested in
-  // lib/select.test.ts; only the words come from the catalog here.
-  const kindWords = { transfer: t('row.kind.transfer'), adjustment: t('row.kind.adjustment') };
-  const categoryLabel = (tx: Tx) =>
-    rowCategoryLabel(tx, catById(tx.category).name, kindWords);
+  const selectionFor = (id: string) =>
+    selectMode ? { on: selectedIds.has(id), onToggle: () => toggleSelected(id) } : undefined;
 
   if (!hydrated) {
     return (
-      <MobilePage header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}>
+      <MobilePage header={<ScreenHeader title={t('title')} back backHref="/accounts" trailing={<SearchButton />} />}>
         <PageSkeleton rows={4} />
       </MobilePage>
     );
@@ -243,18 +230,16 @@ export default function ActivityPage() {
 
   return (
     <MobilePage
-      header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}
+      header={<ScreenHeader title={t('title')} back backHref="/accounts" trailing={<SearchButton />} />}
     >
-      <div className="px-5 pb-[120px]">
-        <div className="bg-secondary mb-3 flex h-9 items-center gap-2 rounded-full px-3.5">
-          <Search size={14} className="text-muted-foreground" />
-          <input
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            aria-label={t('searchAria')} placeholder={t('searchPlaceholder')}
-            className="placeholder:text-muted-foreground focus-ring w-full bg-transparent text-[13px] outline-none"
-          />
-        </div>
+      <PageBody>
+        <SearchField
+          value={query}
+          onChange={setQuery}
+          label={t('searchAria')}
+          placeholder={t('searchPlaceholder')}
+          className="mb-3"
+        />
 
         <div className="mb-4 flex flex-wrap items-center gap-1.5">
           <PillGroup
@@ -271,7 +256,7 @@ export default function ActivityPage() {
             aria-label={t('toggleFilters')}
             aria-expanded={filtersOpen}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs font-medium whitespace-nowrap',
               activeRangeCount > 0
                 ? 'border-primary text-primary px-2.5'
                 : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
@@ -287,7 +272,7 @@ export default function ActivityPage() {
               type="button"
               onClick={() => setSaveOpen(true)}
               aria-label={t('saveSearchAria')}
-              className="border-border text-muted-foreground hover:text-foreground flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-[11px] font-medium"
+              className="border-border text-muted-foreground hover:text-foreground flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium"
             >
               <Bookmark size={13} className="shrink-0" />
               {t('saveSearch')}
@@ -299,7 +284,7 @@ export default function ActivityPage() {
             aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
             aria-pressed={selectMode}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-[11px] font-medium whitespace-nowrap',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs font-medium whitespace-nowrap',
               selectMode
                 ? 'border-primary text-primary px-2.5'
                 : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
@@ -316,7 +301,7 @@ export default function ActivityPage() {
             aria-label={t('reviewToggleAria')}
             aria-pressed={reviewOnly}
             className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-[11px] font-medium',
+              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium',
               reviewOnly ? 'border-primary text-primary' : 'text-muted-foreground',
             )}
           >
@@ -332,7 +317,7 @@ export default function ActivityPage() {
 
         {reviewOnly && unreviewedCount > 0 && (
           <div className="mb-4 flex items-center justify-between gap-2">
-            <span className="text-muted-foreground text-[11px]">
+            <span className="text-muted-foreground text-xs">
               {t('reviewCount', { count: unreviewedCount })}
             </span>
             <button
@@ -341,14 +326,14 @@ export default function ActivityPage() {
                 markAllReviewed(activeId);
                 toast.success(t('markedReviewedToast', { count: unreviewedCount }));
               }}
-              className="text-primary text-[11px] font-medium underline-offset-2 hover:underline"
+              className="text-primary text-xs font-medium underline-offset-2 hover:underline"
             >
               {t('markAllReviewed')}
             </button>
           </div>
         )}
         {reviewOnly && unreviewedCount === 0 && (
-          <div className="text-muted-foreground mb-4 flex items-center gap-1.5 text-[12px]">
+          <div className="text-muted-foreground mb-4 flex items-center gap-1.5 text-[13px]">
             <Check size={13} className="text-success" />
             {t('reviewEmpty')}
           </div>
@@ -359,7 +344,7 @@ export default function ActivityPage() {
             {ledgerSearches.map((s) => (
               <span
                 key={s.id}
-                className="bg-secondary text-secondary-foreground flex items-center gap-1 rounded-lg py-1 pr-1 pl-2.5 text-[11px]"
+                className="bg-secondary text-secondary-foreground flex items-center gap-1 rounded-full py-1 pr-1 pl-2.5 text-xs"
               >
                 <button
                   type="button"
@@ -383,20 +368,20 @@ export default function ActivityPage() {
         )}
 
         {filtersOpen && (
-          <div className="bg-card border-border mb-4 flex flex-col gap-3 rounded-xl border p-3.5">
+          <Card className="mb-4 flex flex-col gap-3">
             <div className="grid grid-cols-2 gap-3">
               <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-from" className="text-muted-foreground text-[11px]">{t('filterPanel.from')}</Label>
-                <Input id="filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-[12px]" />
+                <Label htmlFor="filter-from" className="text-muted-foreground text-xs">{t('filterPanel.from')}</Label>
+                <Input id="filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-[13px]" />
               </Field>
               <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-to" className="text-muted-foreground text-[11px]">{t('filterPanel.to')}</Label>
-                <Input id="filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-[12px]" />
+                <Label htmlFor="filter-to" className="text-muted-foreground text-xs">{t('filterPanel.to')}</Label>
+                <Input id="filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-[13px]" />
               </Field>
             </div>
             <div className="grid grid-cols-2 gap-3">
               <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-min" className="text-muted-foreground text-[11px]">{t('filterPanel.minAmount')}</Label>
+                <Label htmlFor="filter-min" className="text-muted-foreground text-xs">{t('filterPanel.minAmount')}</Label>
                 <Input
                   id="filter-min"
                   type="number"
@@ -405,11 +390,11 @@ export default function ActivityPage() {
                   placeholder="0"
                   value={minAmt}
                   onChange={(e) => setMinAmt(e.target.value)}
-                  className="h-8 text-right font-mono text-[12px]"
+                  className="h-8 text-right text-[13px]"
                 />
               </Field>
               <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-max" className="text-muted-foreground text-[11px]">{t('filterPanel.maxAmount')}</Label>
+                <Label htmlFor="filter-max" className="text-muted-foreground text-xs">{t('filterPanel.maxAmount')}</Label>
                 <Input
                   id="filter-max"
                   type="number"
@@ -418,7 +403,7 @@ export default function ActivityPage() {
                   placeholder="∞"
                   value={maxAmt}
                   onChange={(e) => setMaxAmt(e.target.value)}
-                  className="h-8 text-right font-mono text-[12px]"
+                  className="h-8 text-right text-[13px]"
                 />
               </Field>
             </div>
@@ -436,7 +421,7 @@ export default function ActivityPage() {
                 </Button>
               </div>
             )}
-          </div>
+          </Card>
         )}
 
         {tagFilter && !activeTagFilter && (
@@ -444,7 +429,7 @@ export default function ActivityPage() {
             <button
               type="button"
               onClick={() => setTagFilter(null)}
-              className="bg-foreground text-background flex items-center gap-1 rounded-lg px-2.5 py-1 text-[11px]"
+              className="bg-foreground text-background flex items-center gap-1 rounded-full px-2.5 py-1 text-xs"
             >
               {t('deletedTagChip')}
               <X size={10} />
@@ -460,7 +445,7 @@ export default function ActivityPage() {
                 type="button"
                 onClick={() => setTagFilter((prev) => (prev === tg.id ? null : tg.id))}
                 className={cn(
-                  'rounded-lg px-2.5 py-1 text-[11px] transition-colors',
+                  'rounded-full px-2.5 py-1 text-xs transition-colors',
                   tagFilter === tg.id
                     ? 'bg-foreground text-background'
                     : 'bg-secondary text-secondary-foreground',
@@ -484,219 +469,61 @@ export default function ActivityPage() {
           />
         )}
 
+        {/* Phones: Pending isn't a tab, this is the way to it. */}
+        <ListCard className="mb-5 md:hidden">
+          <ListLinkRow href="/pending" icon={Clock} title={t('pendingLink')} figure={pendingCount} />
+        </ListCard>
+
         {/* Mobile: grouped feed */}
         {isDesktop !== true && <div className="md:hidden">
           {sections.map((section) => (
-            <div key={sectionKey(section)} className="mb-4">
-              <h2 className={cn(
-                'mb-1 px-1 font-mono text-[10px] tracking-wider uppercase',
-                section.kind === 'pending' ? 'text-warning' : 'text-muted-foreground',
-              )}>
-                {sectionLabel(section)}
-              </h2>
-              <div className="bg-card border-border overflow-hidden rounded-xl border">
-                {section.items.map((tx, i) => {
-                  const cat = catById(tx.category);
-                  const inc = tx.amount > 0;
-                  const selected = selectedIds.has(tx.id);
-                  const linkLabel = rowLinkLabel(tx);
-                  const tone = amountKindFor(kindOf(tx), tx.amount);
-                  // The section header already names the day, so the row's
-                  // second line starts at the time (when set) and gives the rest
-                  // of the width to category, note and account. It wraps to two
-                  // lines instead of truncating the note away on a phone.
-                  const meta = [
-                    timeLabel(tx.time),
-                    categoryLabel(tx),
-                    tx.note?.trim(),
-                    acctById(tx.account).name,
-                  ]
-                    .filter(Boolean)
-                    .join(' · ');
-                  return (
-                    <button
-                      key={tx.id}
-                      type="button"
-                      onClick={() => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id))}
-                      aria-pressed={selectMode ? selected : undefined}
-                      className={cn(
-                        'flex w-full items-start gap-3 p-3.5 text-left',
-                        i && 'border-border border-t',
-                        selectMode && selected && 'bg-primary/5',
-                      )}
-                    >
-                      {selectMode ? (
-                        <span
-                          className={cn(
-                            'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                            selected ? 'bg-primary border-primary text-primary-foreground' : 'border-border',
-                          )}
-                          aria-hidden
-                        >
-                              {selected && <Check size={10} />}
-                        </span>
-                      ) : (
-                        <CatBar color={cat.color} />
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <div className="flex items-center gap-1.5">
-                          {!selectMode && !tx.pending && !tx.reviewedAt && (
-                            <span
-                              className="bg-primary/70 size-1.5 shrink-0 rounded-full"
-                              aria-label={t('row.needsReview')}
-                              title={t('row.needsReview')}
-                            />
-                          )}
-                          <span className="truncate text-sm font-medium">{tx.merchant}</span>
-                          {tx.pending && (
-                            <Clock
-                              size={11}
-                              className="text-warning shrink-0"
-                              aria-label={t('row.pending')}
-                            />
-                          )}
-                          {tx.kind === 'refund' && <RefundBadge />}
-                          {(() => {
-                            const a = anomalyScore(tx, stats);
-                            return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
-                          })()}
-                        </div>
-                        <div className="text-muted-foreground mt-0.5 line-clamp-2 text-[11px] break-words">
-                          {meta}
-                        </div>
-                        {linkLabel && (
-                          <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>
-                        )}
-                      </div>
-                      <div className="flex shrink-0 items-center gap-2 self-start">
-                        <Amount
-                          value={tx.amount}
-                          kind={tone}
-                          signed={inc}
-                          className="text-sm font-medium"
-                        />
-                        {/* Kind stripe, native-style: the amount's own colour as a
-                            marker, so a transfer leg reads blue in both directions. */}
-                        <span
-                          aria-hidden
-                          className={cn('h-8 w-[3px] rounded-full bg-current', amountKindClass(tone))}
-                        />
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
+            <section key={sectionKey(section)} className="mb-5">
+              <SectionHeader title={sectionLabel(section)} />
+              <ListCard>
+                {section.items.map((tx) => (
+                  <TransactionRow
+                    key={tx.id}
+                    tx={tx}
+                    selection={selectionFor(tx.id)}
+                    // The heading already names the day.
+                    showDate={section.kind === 'pending'}
+                    showReview
+                  />
+                ))}
+              </ListCard>
+            </section>
           ))}
         </div>}
 
         {/* Desktop: table */}
         {isDesktop !== false && txns.length > 0 && (
-          <div className="bg-card border-border hidden overflow-hidden rounded-xl border md:block">
+          <Card className="relative hidden overflow-x-auto p-0 md:block">
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-muted-foreground border-border border-b text-left text-[11px] tracking-wide uppercase">
-                  <th className="px-4 py-2.5 font-medium">{t('table.date')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('table.merchant')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('table.category')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('table.account')}</th>
-                  <th className="px-4 py-2.5 font-medium">{t('table.status')}</th>
-                  <th className="px-4 py-2.5 text-right font-medium">{t('table.amount')}</th>
+                <tr className="text-muted-foreground text-left text-[13px]">
+                  {(['date', 'merchant', 'category', 'account', 'status', 'amount'] as const).map((column) => (
+                    <th key={column} className={cn('font-medium', TRANSACTION_TABLE_CELL[column])}>{t(`table.${column}`)}</th>
+                  ))}
                 </tr>
               </thead>
               <tbody>
-                {sections.map((section, si) => (
+                {sections.map((section) => (
                   <Fragment key={sectionKey(section)}>
                     {section.kind === 'pending' && (
-                      <tr className="bg-secondary/40">
-                        <th scope="colgroup" colSpan={6} className="text-warning px-4 py-2 text-left font-mono text-[10px] font-normal tracking-wider uppercase">
+                      <tr className="bg-muted/50 border-border border-t">
+                        <th scope="colgroup" colSpan={6} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
                           {sectionLabel(section)}
                         </th>
                       </tr>
                     )}
-                    {section.items.map((tx, i) => {
-                      const cat = catById(tx.category);
-                      const inc = tx.amount > 0;
-                      const selected = selectedIds.has(tx.id);
-                      const linkLabel = rowLinkLabel(tx);
-                      const tone = amountKindFor(kindOf(tx), tx.amount);
-                      // A table row can't carry a button role without breaking the
-                      // table, so the first cell holds a real button that spans it:
-                      // keyboard and screen-reader users operate the row there, a
-                      // pointer anywhere on the row still opens it.
-                      const onActivate = () => (selectMode ? toggleSelected(tx.id) : openTransaction(tx.id));
-                      const activateLabel = selectMode
-                        ? t('selectMode.toggleRowAria', { merchant: tx.merchant })
-                        : t('row.openAria', { merchant: tx.merchant });
-                      return (
-                        <tr
-                          key={tx.id}
-                          onClick={onActivate}
-                          className={cn(
-                            'border-border hover:bg-secondary/40 cursor-pointer border-t',
-                            // The very first data row has no top border; a pending
-                            // header row above it already draws the separation.
-                            si === 0 && i === 0 && 'border-t-0',
-                            selectMode && selected && 'bg-primary/5',
-                          )}
-                        >
-                          <td className="text-muted-foreground p-0 font-mono text-xs whitespace-nowrap">
-                            <button
-                              type="button"
-                              onClick={(e) => { e.stopPropagation(); onActivate(); }}
-                              aria-pressed={selectMode ? selected : undefined}
-                              aria-label={activateLabel}
-                              className="focus-ring h-full w-full px-4 py-2.5 text-left font-mono text-xs outline-none"
-                            >
-                              {whenLabel(tx.date, tx.time)}
-                            </button>
-                          </td>
-                          <td className="px-4 py-2.5">
-                            <div className="flex items-center gap-2.5">
-                              {selectMode ? (
-                                <span
-                                  className={cn(
-                                    'flex size-4 shrink-0 items-center justify-center rounded-full border',
-                                    selected ? 'bg-primary border-primary text-primary-foreground' : 'border-border',
-                                  )}
-                                  aria-hidden
-                                >
-                              {selected && <Check size={10} />}
-                                </span>
-                              ) : (
-                                <CatBar color={cat.color} className="h-4" />
-                              )}
-                              <div className="min-w-0">
-                                {tx.merchant}
-                                {linkLabel && <div className="text-muted-foreground text-[11px]">{linkLabel}</div>}
-                              </div>
-                              {tx.kind === 'refund' && <RefundBadge />}
-                              {(() => {
-                                const a = anomalyScore(tx, stats);
-                                return a?.isAnomaly ? <AnomalyBadge zScore={a.zScore} mean={a.mean} currency={tx.nativeAmount != null ? tx.currency : undefined} /> : null;
-                              })()}
-                            </div>
-                          </td>
-                          <td className="text-muted-foreground px-4 py-2.5">{categoryLabel(tx)}</td>
-                          <td className="text-muted-foreground px-4 py-2.5">{acctById(tx.account).name}</td>
-                          <td className="px-4 py-2.5 text-xs">
-                            {tx.pending ? (
-                              <span className="text-warning">{t('table.pending')}</span>
-                            ) : (
-                              <span className="text-muted-foreground">{t('table.posted')}</span>
-                            )}
-                          </td>
-                          <td className="px-4 py-2.5 text-right">
-                            <Amount value={tx.amount} kind={tone} signed={inc} />
-                          </td>
-                        </tr>
-                      );
-                    })}
+                    {section.items.map((tx) => (
+                      <TransactionTableRow key={tx.id} tx={tx} selection={selectionFor(tx.id)} />
+                    ))}
                   </Fragment>
                 ))}
               </tbody>
             </table>
-          </div>
+          </Card>
         )}
 
         {remaining > 0 && (
@@ -708,22 +535,24 @@ export default function ActivityPage() {
             {t('showMore', { total: remaining })}
           </button>
         )}
-      </div>
+      </PageBody>
 
       {selectMode && (
         <div
           role="region"
           aria-label={t('selectMode.regionAria')}
-          className="bg-card border-border fixed inset-x-3 bottom-[88px] z-30 flex items-center gap-2 rounded-2xl border p-2.5 shadow-lg md:right-6 md:bottom-6 md:left-auto md:max-w-md"
+          // Takes the floating +'s place on a phone (see AddTransactionButton).
+          data-covers-fab
+          className="bg-card border-border fixed inset-x-4 bottom-[calc(var(--finch-mobile-tab-bar-height)+0.75rem)] z-30 flex items-center gap-2 rounded-2xl border p-2.5 shadow-lg md:right-6 md:bottom-6 md:left-auto md:max-w-md"
         >
-          <span className="font-mono text-[11px] font-medium">
+          <span className="text-[13px] font-medium">
             {t('selectMode.selectedCount', { count: selectedIds.size })}
           </span>
           {selectedIds.size < txns.length && (
             <button
               type="button"
               onClick={() => setSelectedIds(new Set(txns.map((tx) => tx.id)))}
-              className="text-primary text-[11px] underline-offset-2 hover:underline"
+              className="text-primary text-xs underline-offset-2 hover:underline"
             >
               {t('selectMode.selectAll', { total: txns.length })}
             </button>
@@ -754,7 +583,7 @@ export default function ActivityPage() {
             <DialogTitle>{t('saveDialog.title')}</DialogTitle>
           </DialogHeader>
           <Field className="flex flex-col gap-2">
-            <Label htmlFor="saved-search-name" className="text-muted-foreground text-[11px]">{t('saveDialog.name')}</Label>
+            <Label htmlFor="saved-search-name" className="text-muted-foreground text-xs">{t('saveDialog.name')}</Label>
             <Input
               id="saved-search-name"
               autoFocus
@@ -765,7 +594,7 @@ export default function ActivityPage() {
               }}
               placeholder={t('saveDialog.namePlaceholder')}
             />
-            <p className="text-muted-foreground text-[11px]">
+            <p className="text-muted-foreground text-xs">
               {t('saveDialog.hint')}
             </p>
           </Field>

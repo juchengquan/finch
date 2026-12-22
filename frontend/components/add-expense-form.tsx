@@ -66,7 +66,7 @@ function Field({ icon, label, children }: { icon: string; label: string; childre
       <div className="bg-secondary text-secondary-foreground flex size-8 shrink-0 items-center justify-center rounded-2xl">
         <Glyph size={15} />
       </div>
-      <div className="text-muted-foreground w-20 shrink-0 text-[11px] tracking-[0.4px] uppercase">
+      <div className="text-muted-foreground w-20 shrink-0 text-[13px]">
         {label}
       </div>
       <div className="flex flex-1 justify-end">{children}</div>
@@ -361,13 +361,13 @@ export function AddExpenseForm({
           value={type}
           onChange={setType}
           className="p-0.5"
-          itemClassName="px-4 py-1.5 text-xs"
+          itemClassName="px-4 py-1.5 text-[13px] font-medium capitalize"
         />
       </div>
 
       {recents.length > 0 && (
         <div className="-mx-5 px-5">
-          <div className="text-muted-foreground mb-1.5 font-mono text-[10px] tracking-[1.5px]">{t('recent')}</div>
+          <div className="text-muted-foreground mb-1.5 text-xs">{t('recent')}</div>
           <div className="flex gap-1.5 overflow-x-auto pb-1">
             {recents.map((r, i) => (
               <button

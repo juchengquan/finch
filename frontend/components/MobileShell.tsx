@@ -1,8 +1,7 @@
-// frontend/components/MobileShell.tsx — the mobile bottom tab bar.
-// The mobile-only chrome piece of the single-render PageShell: the fixed-height
-// bottom bar (safe-area-inset-aware padding) with a pinned circular add
-// button that opens the add-expense dialog instead of navigating. It is
-// `md:hidden`, so the shell no longer switches trees by JS viewport and page
+// frontend/components/MobileShell.tsx — the phone's bottom chrome.
+// Two fixed pieces of the single-render PageShell: the tab bar (five equal tabs,
+// safe-area aware) and the round + floating above it that opens the add dialog.
+// Both are `md:hidden`, so the shell never switches trees by JS viewport and page
 // children keep their state across the 768px breakpoint.
 
 'use client';
@@ -10,66 +9,75 @@
 import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
-import { Calendar, Chart, Clock, Plus, Target, Wallet } from '@/components/icons';
+import { Calendar, Chart, Cog, Plus, Target, Wallet } from '@/components/icons';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { cn } from '@/lib/utils';
-import { MOBILE_TAB_BAR_HEIGHT_PX } from './shell-metrics';
-import type { ShellChromeProps, Tab } from './shell-types';
+import { MOBILE_FAB_GAP_PX, MOBILE_FAB_SIZE_PX } from './shell-metrics';
+import type { ShellChromeProps } from './shell-types';
 
-// Tab.icon is a string short-name; resolve it to the typed lucide component
-// so the renderTab helper can stay declarative. The fallback (Plus) mirrors
-// the old shim's behaviour for pages that omit the icon in a pinned tab land
-// on the add glyph. Only the icons actually reachable in the mobile bar (per
-// the catalog in mobile-tabs.ts + the pinned "add" tab) are listed; unknown
-// ids fall through to Plus.
-const TAB_ICON: Record<string, typeof Plus> = {
+// Tab.icon is a string short-name; only the icons of PHONE_TABS (nav-tabs.ts)
+// are listed.
+const TAB_ICON: Record<string, typeof Wallet> = {
   wallet: Wallet,
   target: Target,
   calendar: Calendar,
   chart: Chart,
-  clock: Clock,
-  plus: Plus,
+  cog: Cog,
 };
 
-export function MobileTabBar({ tabs = [], mobileTabs, activeTab }: ShellChromeProps) {
-  const { openAddExpense } = useAddExpense();
-  const tabBarTabs = mobileTabs ?? tabs;
+export function MobileTabBar({ mobileTabs = [], activeTab }: ShellChromeProps) {
   const tShell = useTranslations('shell');
-
-  if (tabBarTabs.length === 0) return null;
+  if (mobileTabs.length === 0) return null;
 
   return (
     <nav
       aria-label={tShell('primaryNav')}
-      style={{ height: MOBILE_TAB_BAR_HEIGHT_PX }}
-      className="border-border bg-background fixed inset-x-0 bottom-0 z-50 flex items-start justify-around border-t px-2 pt-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] md:hidden"
+      className="border-border bg-card/95 fixed inset-x-0 bottom-0 z-40 flex h-(--finch-mobile-tab-bar-height) border-t px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur-md md:hidden"
     >
-      {tabBarTabs.map((tab: Tab) => {
-        const tabClass = cn(
-          'flex min-w-[56px] flex-col items-center gap-1',
-          tab.id === activeTab ? 'text-foreground' : 'text-muted-foreground',
-        );
-        // The pinned (+) tab opens the add-expense dialog instead of navigating.
-        if (tab.pinned) {
-          const PinnedIcon = TAB_ICON[tab.icon ?? 'plus'] ?? Plus;
-          return (
-            <button key={tab.id} type="button" aria-label={tab.label} onClick={openAddExpense} className={tabClass}>
-              <span className="bg-primary text-primary-foreground flex size-11 items-center justify-center rounded-full shadow-lg">
-                <PinnedIcon size={22} strokeWidth={2.5} />
-              </span>
-            </button>
-          );
-        }
-        const TabBarIcon = TAB_ICON[tab.icon] ?? Plus;
+      {mobileTabs.map((tab) => {
+        const Icon = TAB_ICON[tab.icon] ?? Wallet;
+        const active = tab.id === activeTab;
         return (
-          <Link key={tab.id} href={tab.path ?? `/${tab.id}`} aria-label={tab.label} className={tabClass}>
-            <TabBarIcon size={22} />
-            <span className={cn('text-[10px]', tab.id === activeTab && 'font-semibold')}>
+          <Link
+            key={tab.id}
+            href={tab.path ?? `/${tab.id}`}
+            aria-current={active ? 'page' : undefined}
+            className={cn(
+              'focus-visible:ring-ring/60 flex min-w-0 flex-1 flex-col items-center justify-center gap-1 rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-inset',
+              active ? 'text-primary' : 'text-muted-foreground',
+            )}
+          >
+            <Icon size={22} strokeWidth={active ? 2.2 : 1.8} aria-hidden />
+            <span className={cn('max-w-full truncate text-[11px] leading-none', active ? 'font-semibold' : 'font-medium')}>
               {tab.label}
             </span>
           </Link>
         );
       })}
     </nav>
+  );
+}
+
+/**
+ * The floating +. It steps aside for a page's own bottom bar: any element with
+ * `data-covers-fab` on the page hides it (Activity's bulk-action bar).
+ */
+export function AddTransactionButton() {
+  const { openAddExpense } = useAddExpense();
+  const tShell = useTranslations('shell');
+  return (
+    <button
+      type="button"
+      onClick={openAddExpense}
+      aria-label={tShell('addExpense')}
+      style={{
+        width: MOBILE_FAB_SIZE_PX,
+        height: MOBILE_FAB_SIZE_PX,
+        bottom: `calc(var(--finch-mobile-tab-bar-height) + ${MOBILE_FAB_GAP_PX}px)`,
+      }}
+      className="bg-primary text-primary-foreground focus-visible:ring-ring/60 fixed right-4 z-40 flex cursor-pointer items-center justify-center rounded-full shadow-lg shadow-black/20 outline-none focus-visible:ring-4 active:scale-95 md:hidden [body:has([data-covers-fab])_&]:hidden"
+    >
+      <Plus size={26} strokeWidth={2.4} aria-hidden />
+    </button>
   );
 }

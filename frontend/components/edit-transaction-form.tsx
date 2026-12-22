@@ -112,7 +112,7 @@ function Field({ icon, label, children }: { icon: string; label: string; childre
       <div className="bg-secondary text-secondary-foreground flex size-8 shrink-0 items-center justify-center rounded-2xl">
         <Glyph size={15} />
       </div>
-      <div className="text-muted-foreground w-20 shrink-0 text-[11px] tracking-[0.4px] uppercase">
+      <div className="text-muted-foreground w-20 shrink-0 text-[13px]">
         {label}
       </div>
       <div className="flex flex-1 justify-end">{children}</div>
@@ -363,7 +363,7 @@ export function EditTransactionForm({
             value={status}
             onChange={setStatus}
             className="p-0.5 text-xs"
-            itemClassName="px-3 py-1"
+            itemClassName="px-3 py-1 capitalize"
           />
         </Field>
         <Field icon="note" label={t('note')}>

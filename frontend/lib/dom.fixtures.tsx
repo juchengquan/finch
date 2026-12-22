@@ -1,0 +1,197 @@
+// A real DOM and the app's providers for tests that render whole components:
+//
+//   const dom = setupDom();
+//   const el = await dom.render(<TransactionRow tx={…} />);
+//
+// `setupDom` installs happy-dom before the file's tests and puts every global back
+// after them, so files that share a Bun process don't see each other.
+
+import { afterAll, afterEach, beforeAll, mock } from 'bun:test';
+import { Window } from 'happy-dom';
+import * as React from 'react';
+import { NextIntlClientProvider } from 'next-intl';
+import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
+import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
+import en from '@/messages/en.json';
+import type { Tx } from '@/lib/store';
+
+mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({ useIsoLayoutEffect: React.useLayoutEffect }));
+
+const GLOBALS = [
+  'HTMLElement', 'HTMLInputElement', 'HTMLButtonElement', 'Element', 'Node', 'SVGElement', 'Event', 'CustomEvent',
+  'KeyboardEvent', 'MouseEvent', 'PointerEvent', 'FocusEvent', 'InputEvent', 'StorageEvent', 'MutationObserver',
+  'ResizeObserver', 'DOMRect',
+] as const;
+
+const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;
+
+export interface RenderOptions {
+  pathname?: string;
+  params?: Record<string, string>;
+}
+
+export function setupDom() {
+  const previous = new Map<string, PropertyDescriptor | undefined>();
+  let win: Window;
+  let createRoot: typeof import('react-dom/client').createRoot;
+  let store: typeof import('@/lib/store').useFinanceStore;
+  let Providers: (props: { children: React.ReactNode }) => React.ReactNode;
+  let savedState: ReturnType<typeof store.getState> | null = null;
+  let root: ReturnType<typeof createRoot> | null = null;
+  const calls: { action?: string }[] = [];
+
+  const define = (key: string, value: unknown) => {
+    previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
+    Object.defineProperty(globalThis, key, { value, configurable: true, writable: true });
+  };
+
+  beforeAll(async () => {
+    win = new Window({ url: 'http://localhost/' });
+    define('window', win);
+    define('document', win.document);
+    define('navigator', win.navigator);
+    define('localStorage', win.localStorage);
+    for (const key of GLOBALS) define(key, win[key]);
+    define('getComputedStyle', win.getComputedStyle.bind(win));
+    define('requestAnimationFrame', win.requestAnimationFrame.bind(win));
+    define('cancelAnimationFrame', win.cancelAnimationFrame.bind(win));
+    define('IS_REACT_ACT_ENVIRONMENT', true);
+    // Nothing reaches a server. Writes are recorded; a read finds nothing.
+    define('fetch', async (_: unknown, init?: RequestInit) => {
+      if (init?.body) calls.push(JSON.parse(String(init.body)));
+      return new Response('{"backups":[]}', { status: 200 });
+    });
+
+    ({ createRoot } = await import('react-dom/client'));
+    ({ useFinanceStore: store } = await import('@/lib/store'));
+    const { LedgerProvider } = await import('@/components/ledger-provider');
+    const { MerchantPickerDialogProvider } = await import('@/components/merchant-picker-dialog');
+    const { TransactionDialogProvider } = await import('@/components/transaction-dialog');
+    const { AddExpenseDialogProvider } = await import('@/components/add-expense-dialog');
+    const { CommandPaletteProvider } = await import('@/components/command-palette');
+    const { I18nProvider } = await import('@/components/i18n-provider');
+    const { SqliteBackupProvider } = await import('@/components/sqlite-backup-provider');
+    const { markHydrated } = await import('@/components/use-hydrated');
+    markHydrated();
+    Providers = function Providers({ children }) {
+      return (
+        <I18nProvider>
+          <LedgerProvider>
+            <SqliteBackupProvider>
+              <MerchantPickerDialogProvider>
+                <TransactionDialogProvider>
+                  <AddExpenseDialogProvider>
+                    <CommandPaletteProvider>{children}</CommandPaletteProvider>
+                  </AddExpenseDialogProvider>
+                </TransactionDialogProvider>
+              </MerchantPickerDialogProvider>
+            </SqliteBackupProvider>
+          </LedgerProvider>
+        </I18nProvider>
+      );
+    };
+  });
+
+  /** Take down what the test drew, before the next drawing or the test's end. */
+  const unmount = () => {
+    if (!root) return;
+    const mounted = root;
+    root = null;
+    void act(() => mounted.unmount());
+  };
+
+  afterEach(async () => {
+    unmount();
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    document.body.innerHTML = '';
+    window.localStorage.clear();
+    document.documentElement.removeAttribute('data-sidebar');
+    if (savedState) store.setState(savedState, true);
+    savedState = null;
+    calls.length = 0;
+  });
+
+  afterAll(() => {
+    for (const [key, descriptor] of previous) {
+      if (descriptor) Object.defineProperty(globalThis, key, descriptor);
+      else delete (globalThis as Record<string, unknown>)[key];
+    }
+  });
+
+  const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+  const router = { push() {}, replace() {}, back() {}, forward() {}, refresh() {}, prefetch() {} };
+
+  return {
+    /** Server actions sent since the test began. */
+    calls,
+    /** One USD ledger, two accounts and a small category tree, plus `over`.
+     *  Clears what was drawn, so a test can draw several times. */
+    setStore(over: Record<string, unknown> = {}) {
+      unmount();
+      savedState ??= store.getState();
+      const account = (id: string, name: string) => ({
+        id, ledgerId: 'personal', name, currency: 'USD', type: 'savings', color: null, groupId: null, balance: 100,
+        openingBalance: 0, openingBalanceBase: 0, isActive: true, includeInNetWorth: 1, sortOrder: 0,
+      });
+      store.setState({
+        counterparties: [],
+        categories: [
+          { id: 'food', ledgerId: 'personal', parentId: null, name: 'Groceries', type: 'expense', icon: 'cart', color: '#31a773' },
+          { id: 'veg', ledgerId: 'personal', parentId: 'food', name: 'Vegetables', type: 'expense', icon: null, color: null },
+        ],
+        accounts: [account('chk', 'Checking'), account('sav', 'Savings')],
+        accountGroups: [],
+        ledgers: [{ id: 'personal', name: 'Personal', base: 'USD', isDefault: 1, color: null, tagline: null, accounts: 2, txns: 0 }],
+        transactions: [],
+        scheduled: [],
+        tags: [],
+        ...over,
+      } as never);
+    },
+    async render(element: React.ReactElement, { pathname = '/', params = {} }: RenderOptions = {}) {
+      unmount();
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      root = createRoot(container);
+      await act(async () => {
+        root!.render(
+          <AppRouterContext.Provider value={router as never}>
+            <PathnameContext.Provider value={pathname}>
+              <PathParamsContext.Provider value={params}>
+                {/* Outside the app's I18nProvider only so a missing one can't hide. */}
+                <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+                  <Providers>{element}</Providers>
+                </NextIntlClientProvider>
+              </PathParamsContext.Provider>
+            </PathnameContext.Provider>
+          </AppRouterContext.Provider>,
+        );
+      });
+      await flush();
+      return container as HTMLElement;
+    },
+    async click(el: Element) {
+      await act(async () => {
+        el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }) as unknown as Event);
+      });
+      await flush();
+    },
+  };
+}
+
+/** A row's second line as it reads: its parts in order, joined as they are drawn. */
+export const detailsOf = (row: ParentNode | null): string =>
+  [...(row?.querySelectorAll('[data-part]') ?? [])]
+    .map((part) => {
+      const copy = part.cloneNode(true) as Element;
+      copy.querySelectorAll('[aria-hidden]').forEach((n) => n.remove());
+      return copy.textContent;
+    })
+    .join(' · ');
+
+/** A posted USD purchase; override what the test is about. */
+export const makeTx = (over: Partial<Tx> = {}): Tx => ({
+  id: 't1', entryId: `e-${over.id ?? 't1'}`, merchant: 'Target', category: 'food', amount: -58.2, nativeAmount: -58.2,
+  currency: 'USD', account: 'chk', date: '2026-12-20', time: '12:00', pending: false, kind: 'expense', ledgerId: 'personal',
+  accountLegCount: 1, ...over,
+});

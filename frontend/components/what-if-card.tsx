@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { Card } from '@/components/ui/list-card';
 import { Sparkle } from '@/components/icons';
 import { useMoney } from '@/components/use-money';
 import { cn } from '@/lib/utils';
@@ -44,7 +45,7 @@ export function WhatIfCard({
   const netAfter = netBefore + monthlySave;
 
   return (
-    <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+    <Card className="mb-4">
       <div className="mb-1 flex items-baseline justify-between">
         <div className="flex items-center gap-1.5 text-sm font-semibold">
           <Sparkle size={14} />
@@ -54,13 +55,13 @@ export function WhatIfCard({
           <button
             type="button"
             onClick={() => setCuts({})}
-            className="text-muted-foreground text-[11px] underline-offset-2 hover:underline"
+            className="text-muted-foreground text-xs underline-offset-2 hover:underline"
           >
             {t('reset')}
           </button>
         )}
       </div>
-      <p className="text-muted-foreground mb-3 text-[11px]">
+      <p className="text-muted-foreground mb-3 text-xs">
         {t('subtitle', { count: baseline.months.length })}
       </p>
 
@@ -72,7 +73,7 @@ export function WhatIfCard({
               <div className="mb-1 flex items-baseline gap-2 text-xs">
                 <span className="size-1.5 shrink-0 rounded-full" style={{ background: r.color }} />
                 <span className="flex-1 truncate">{r.name}</span>
-                <span className="text-muted-foreground font-mono text-[11px] tabular-nums">
+                <span className="text-muted-foreground text-xs tabular-nums">
                   {t('avgPerMonth', { amount: short(r.avgMonthly) })}
                 </span>
               </div>
@@ -90,7 +91,7 @@ export function WhatIfCard({
                 />
                 <span
                   className={cn(
-                    'w-24 text-right font-mono text-[11px] tabular-nums',
+                    'w-24 text-right text-xs tabular-nums',
                     r.pct > 0 ? 'text-success' : 'text-muted-foreground',
                   )}
                 >
@@ -106,22 +107,22 @@ export function WhatIfCard({
         {hasCuts ? (
           <>
             <div className="flex items-baseline gap-3">
-              <span className="font-sans text-2xl -tracking-[0.5px]">{fmt(monthlySave * 12)}</span>
+              <span className="text-2xl font-semibold tracking-tight">{fmt(monthlySave * 12)}</span>
               <span className="text-muted-foreground text-xs">{t('perYear')}</span>
-              <span className="bg-success/10 text-success rounded-md px-1.5 py-0.5 font-mono text-[11px] font-medium">
+              <span className="bg-success/10 text-success rounded-full px-2 py-0.5 text-xs font-medium">
                 {t('perMonthChip', { amount: short(monthlySave) })}
               </span>
             </div>
             {baseline.avgIncome > 0 && (
-              <p className="text-muted-foreground mt-1.5 text-[11px]">
+              <p className="text-muted-foreground mt-1.5 text-xs">
                 {t('netChange', { before: fmt(netBefore), after: fmt(netAfter) })}
               </p>
             )}
           </>
         ) : (
-          <p className="text-muted-foreground text-[11px]">{t('prompt')}</p>
+          <p className="text-muted-foreground text-xs">{t('prompt')}</p>
         )}
       </div>
-    </div>
+    </Card>
   );
 }
