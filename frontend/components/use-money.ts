@@ -5,35 +5,38 @@ import { useLedger } from '@/components/ledger-provider';
 import { useCurrency } from '@/components/use-currency';
 import { useFinanceStore } from '@/lib/store';
 import { plainAmount, plainAmountShort } from '@/lib/amount';
-import { convertAmount, fmtNative, fmtNativeShort } from '@/lib/data';
+import { fmtNative, fmtNativeShort } from '@/lib/data';
 import { latestRateMap, convertViaRates } from '@/lib/fx';
 import { usePrivacy, MONEY_MASK } from '@/lib/use-privacy';
 
 // Amounts are stored in the active ledger's base currency. `useMoney` converts
 // them into the user's chosen display currency and formats them. Conversion
 // goes through the projected exchange_rates table (latest rate per currency,
-// USD-pivoted) and falls back to the static units-per-USD map only when the
-// table has no row for a currency (pre-hydration / unseeded currency).
+// USD-pivoted), then the static rates of lib/fx.ts. A currency with neither is never
+// converted 1:1: its amounts are shown in their own currency and left out of sums.
 //
 // Privacy mode masks every formatter here (fmt/short/fmtFrom/shortFrom and the
 // own-currency native/nativeShort). Components must format personal amounts
 // through this hook — calling lib/data's fmtNative directly bypasses the mask.
 export function useMoney() {
   const { active } = useLedger();
-  const { currency: display } = useCurrency();
+  const { currency: chosen } = useCurrency();
   const { privacy } = usePrivacy();
   const rates = useFinanceStore((s) => s.exchangeRates);
   const base = active.base;
 
   const rateMap = useMemo(() => latestRateMap(rates), [rates]);
-  // Convert between any two currencies via the projected rate map, with the
-  // static map as a pre-hydration fallback so a value is always produced.
-  const convertCur = (amount: number, from: string, to: string) => {
-    if (from === to) return amount;
-    const v = convertViaRates(amount, from, to, rateMap);
-    return v != null ? v : convertAmount(amount, from, to);
+  // Between any two currencies; null without a rate.
+  const convertCur = (amount: number, from: string, to: string) => convertViaRates(amount, from, to, rateMap);
+  const hasRate = (from: string, to: string = base) => convertCur(1, from, to) !== null;
+  // Without a rate to the chosen currency everything stays in the base, symbol included.
+  const display: string = hasRate(base, chosen) ? chosen : base;
+  const convert = (amount: number) => convertCur(amount, base, display) ?? amount;
+  /** The amount in the display currency, or in its own when that has no rate. */
+  const shown = (amount: number, from: string): [number, string] => {
+    const converted = convertCur(amount, from, display);
+    return converted === null ? [amount, from] : [converted, display];
   };
-  const convert = (amount: number) => convertCur(amount, base, display);
 
   return {
     display,
@@ -48,17 +51,20 @@ export function useMoney() {
     plainShort: (amount: number) => (privacy ? MONEY_MASK : plainAmountShort(convert(amount))),
     // Re-express an account-currency amount into the ledger base (for cross-account
     // sums like net worth) or into the display currency (for an "≈" secondary line).
-    // Numeric — feeds further math, so privacy doesn't touch it.
-    toBase: (amount: number, from: string) => convertCur(amount, from, base),
+    // Numeric — feeds further math, so privacy doesn't touch it. 0 without a rate: the
+    // amount is left out of the sum, and NoRateNote says so.
+    toBase: (amount: number, from: string) => convertCur(amount, from, base) ?? 0,
+    hasRate,
     // Ledger-base → display, as a number: for a chart, whose axis steps must be round
     // in the currency they are printed in.
     toDisplay: convert,
     // Between any two currencies, for figures of a ledger that isn't the active one.
+    // null without a rate.
     convert: convertCur,
     fmtFrom: (amount: number, from: string, opts?: { signed?: boolean }) =>
-      privacy ? MONEY_MASK : fmtNative(convertCur(amount, from, display), display, opts),
+      privacy ? MONEY_MASK : fmtNative(...shown(amount, from), opts),
     shortFrom: (amount: number, from: string) =>
-      privacy ? MONEY_MASK : fmtNativeShort(convertCur(amount, from, display), display),
+      privacy ? MONEY_MASK : fmtNativeShort(...shown(amount, from)),
     // An amount already denominated in its own currency — no conversion, just
     // format-or-mask. The privacy-aware replacement for calling fmtNative
     // directly in a component.

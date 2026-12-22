@@ -167,3 +167,10 @@ test('budgetTone: 70 is amber, 90 still is, over is red, and income never warns'
   expect([of(69), of(70), of(90), of(91), of(100, true)]).toEqual(['success', 'warning', 'warning', 'destructive', 'destructive']);
   expect(budgetTone('income', { pct: 130, over: false })).toBe('success');
 });
+
+test('summary: a percentage on the half rounds away from zero, on the card as on the row', () => {
+  // More refunded than spent: −12.5% of the budget.
+  const rows = budgetFigures([budget('food', { amount: 80 })], [spend('food', -10, { kind: 'refund' })], TODAY, [], 'USD');
+  expect(rows[0].progress.pct).toBe(-13);
+  expect(summarizeBudgets(rows, TODAY, 'USD').spending!.pct).toBe(-13);
+});

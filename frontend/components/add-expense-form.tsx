@@ -15,9 +15,7 @@ import { useFormWork, useOnce, type FormWork } from '@/components/use-leave-guar
 import { useMoney } from '@/components/use-money';
 import { receiptSavePlan } from '@/lib/attachments/pending';
 import { categoryOptions } from '@/lib/category-options';
-import { convertAmount } from '@/lib/data';
 import { localDateTime } from '@/lib/local-today';
-import { r2 } from '@/lib/round';
 import { findDuplicate, recentExpenses, suggestCategory } from '@/lib/select';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
@@ -168,7 +166,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
       merchant: title,
       category,
       // For the row on screen until the server answers; it works out the real base.
-      amount: currency === base ? signed : r2(convertAmount(signed, currency, base)),
+      amount: convertAmountAtDate(signed, currency, base, day, rates) ?? signed,
       currency,
       nativeAmount: signed,
       account: account!.id,

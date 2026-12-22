@@ -7,8 +7,8 @@ import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 /** The universal pivot currency. exchange_rates.rate is always vs this. */
 export const HUB_CURRENCY = 'USD';
 
-// Static last-resort map (USD per 1 unit of currency). Shared with the write
-// path (queries/rates.ts): used only when the rates table has no rows at all
+// Static last-resort map (USD per 1 unit of currency), the only one. Shared by
+// the display and the write path (queries/rates.ts): used only when the rates table has no rows at all
 // for a currency. Any other currency has no fallback.
 export const FALLBACK_USD_PER_UNIT: Record<string, number> = {
   USD: 1,
@@ -41,9 +41,9 @@ export function latestRateMap(rates: ExchangeRate[]): Map<string, number> {
 }
 
 /**
- * Convert `amount` from `from`-currency into `to`-currency via the USD pivot.
- * Returns `null` when either currency has no rate (callers fall back to the
- * static table so a value is always produced).
+ * Convert `amount` from `from`-currency into `to`-currency via the USD pivot. A
+ * currency with no stored rate uses the static one, as the write path does; null
+ * when it has neither. Never 1:1: 1,000 KWD is not 1,000 USD.
  */
 export function convertViaRates(
   amount: number,
@@ -52,8 +52,8 @@ export function convertViaRates(
   rateMap: Map<string, number>,
 ): number | null {
   if (from === to) return amount;
-  const rf = rateMap.get(from);
-  const rt = rateMap.get(to);
+  const rf = rateMap.get(from) ?? FALLBACK_USD_PER_UNIT[from];
+  const rt = rateMap.get(to) ?? FALLBACK_USD_PER_UNIT[to];
   if (rf == null || rt == null || rt === 0) return null;
   return (amount * rf) / rt;
 }

@@ -972,6 +972,9 @@
       "deletedToast": "Group deleted"
     }
   },
+  "noRateNote": {
+    "text": "No exchange rate for {currencies}, so the totals leave it out. Add a rate in Settings › Currencies & rates."
+  },
   "accounts": {
     "title": "Accounts",
     "allAccounts": "All accounts",

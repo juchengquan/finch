@@ -487,6 +487,12 @@ function netWorthAccountFilter(ledgerId: string) {
     a.ledgerId === ledgerId && (a.includeInNetWorth ?? 1) !== 0 && (a.isActive ?? true);
 }
 
+/** The ledger's open accounts that hold money no rate can express in its base: they
+ *  are left out of every total. `hasRate` says whether a currency can be converted. */
+export function accountsWithoutRate(accounts: AccountRow[], ledgerId: string, hasRate: (currency: string) => boolean): AccountRow[] {
+  return accounts.filter((a) => a.ledgerId === ledgerId && (a.isActive ?? true) && a.balance !== 0 && !hasRate(a.currency));
+}
+
 /** Confirmed transactions on the accounts that count toward net worth. The
  *  walk-back must see the same accounts as the total, or an excluded account's
  *  activity (a credit card by default) shifts the history. */
@@ -859,7 +865,7 @@ export function topCategoryDeltas(
     .map((id) => {
       const a = roundSum(prv[id] ?? 0);
       const b = roundSum(cur[id] ?? 0);
-      const d = a > 0 ? Math.round(((b - a) / a) * 100) : b > 0 ? 100 : 0;
+      const d = a > 0 ? roundTo(((b - a) / a) * 100, 0) : b > 0 ? 100 : 0;
       return { name: nameById.get(id) ?? id, a, b, d };
     })
     .filter((r) => r.a > 0 || r.b > 0)

@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 import { InsightsPanel, NothingToShow, useInsights } from '@/components/insights-panel';
 import { BarList } from '@/components/primitives';
 import { Amount } from '@/components/ui/amount';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { netWorthByAccountType, netWorthTotals } from '@/lib/select';
 import type { AccountType } from '@/lib/account-types';
@@ -43,6 +44,7 @@ export function NetWorthByTypeCard() {
           />
         </>
       )}
+      <NoRateNote ledgerId={ledgerId} base={base} className="mt-3" />
     </InsightsPanel>
   );
 }

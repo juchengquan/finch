@@ -49,7 +49,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const updateHolding = useFinanceStore((s) => s.updateHolding);
   const setHoldingPrice = useFinanceStore((s) => s.setHoldingPrice);
   const deleteHolding = useFinanceStore((s) => s.deleteHolding);
-  const { fmtFrom, native } = useMoney();
+  const { fmtFrom, native, hasRate, display } = useMoney();
   const t = useTranslations('holdings');
   const tCommon = useTranslations('common');
 
@@ -136,7 +136,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
               <span className="font-semibold tabular-nums">{native(totalValue, accountCurrency)}</span>
             </div>
             <div className="text-muted-foreground mt-1 flex items-center justify-between text-[13px]">
-              <span>{t('approxPrefix', { amount: fmtFrom(totalValue, accountCurrency) })}</span>
+              <span>{hasRate(accountCurrency, display) && t('approxPrefix', { amount: fmtFrom(totalValue, accountCurrency) })}</span>
               <span className={cn('tabular-nums', totalGain >= 0 ? 'text-success' : 'text-destructive')}>
                 {t('unrealized', { amount: `${totalGain >= 0 ? '+' : ''}${native(totalGain, accountCurrency)}` })}
               </span>

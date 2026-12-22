@@ -972,6 +972,9 @@
       "deletedToast": "分组已删除"
     }
   },
+  "noRateNote": {
+    "text": "没有 {currencies} 的汇率，合计中未包含。请在「设置 › 货币与汇率」中添加汇率。"
+  },
   "accounts": {
     "title": "账户",
     "allAccounts": "全部账户",

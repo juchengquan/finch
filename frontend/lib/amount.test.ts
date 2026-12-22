@@ -9,7 +9,8 @@ import {
   plainAmountShort,
   wantsSigned,
 } from '@/lib/amount';
-import { convertAmount, fmtNative } from '@/lib/data';
+import { fmtNative } from '@/lib/data';
+import { convertViaRates } from '@/lib/fx';
 import { MONEY_MASK } from '@/lib/money-mask';
 
 test('every amount kind has a semantic class, no hexes', () => {
@@ -63,7 +64,7 @@ test('formatAmount formats in the amount’s own currency (no conversion)', () =
   expect(formatAmount(100, { currency: 'SGD' })).toBe(fmtNative(100, 'SGD'));
   // A converted value is a different figure: only callers that mean to
   // convert (useMoney) should pass the converted number.
-  const converted = convertAmount(100, 'SGD', 'USD');
+  const converted = convertViaRates(100, 'SGD', 'USD', new Map())!;
   expect(fmtNative(converted, 'USD')).not.toBe(formatAmount(100, { currency: 'SGD' }));
 });
 

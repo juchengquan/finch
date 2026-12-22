@@ -26,24 +26,6 @@ export const LEDGER = {
 
 export const CURRENCIES = currenciesData;
 
-// Units per 1 USD — used by convertAmount as a pre-hydration fallback when the
-// projected exchange_rates map isn't loaded yet. The live server-side rate
-// lookups go through lib/db/queries/rates.
-export const RATE: Record<string, number> = {
-  USD: 1,
-  EUR: 0.92,
-  GBP: 0.79,
-  JPY: 156.4,
-  SGD: 1.35,
-  CNY: 7.24,
-};
-
-export function convertAmount(amount: number, from: string, to: string) {
-  if (from === to) return amount;
-  const usd = amount / (RATE[from] ?? 1);
-  return usd * (RATE[to] ?? 1);
-}
-
 // Id → name lookups live in components/use-lookups.ts (they read the store;
 // these seed lists are only their pre-hydration fallback).
 

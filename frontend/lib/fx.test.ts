@@ -34,6 +34,15 @@ test('convertViaRates returns null when a currency is unknown', () => {
   expect(convertViaRates(100, 'ABC', 'SGD', m)).toBeNull();
 });
 
+test('convertViaRates uses the static rate of a currency without a stored one, side by side with stored rates', () => {
+  // The one static table: 1 EUR = 1.087 USD, the same as the write path's.
+  expect(convertViaRates(100, 'EUR', 'USD', new Map())).toBeCloseTo(108.7, 6);
+  expect(convertViaRates(74.6, 'EUR', 'SGD', latestRateMap(rates))).toBeCloseTo((74.6 * 1.087) / 0.746, 6);
+  // Neither stored nor static: no rate, never 1:1.
+  expect(convertViaRates(1000, 'KWD', 'USD', new Map())).toBeNull();
+  expect(convertViaRates(1000, 'USD', 'KWD', new Map())).toBeNull();
+});
+
 // A 'derived' row is a copy older versions saved of the rate a conversion used.
 // The write path's lookup never reads one (queries/rates.ts), so a copy of a rate
 // since corrected must not show, or convert, here either.

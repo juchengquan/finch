@@ -20,6 +20,7 @@ import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { EmptyState } from '@/components/empty-state';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -45,7 +46,7 @@ function AccountRows({
   onUnarchive: (account: AccountRow) => void;
 }) {
   const t = useTranslations('accounts');
-  const { toBase } = useMoney();
+  const { toBase, hasRate } = useMoney();
   return (
     <>
       {accounts.map((a) => (
@@ -56,7 +57,9 @@ function AccountRows({
           leading={<AccountTypeGlyph type={a.type} />}
           title={a.name}
           badge={<ReconcileSeal account={a} />}
-          figure={<Amount value={toBase(a.balance, a.currency)} className="font-medium" />}
+          figure={hasRate(a.currency)
+            ? <Amount value={toBase(a.balance, a.currency)} className="font-medium" />
+            : <Amount value={a.balance} currency={a.currency} className="font-medium" />}
         />
       ))}
       {archived.map((a) => (
@@ -242,6 +245,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
               </div>
             ))}
           </dl>
+          <NoRateNote ledgerId={activeId} base={active.base} className="px-4 py-2" />
           <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} />
         </ListCard>
 

@@ -39,7 +39,8 @@ import {
 } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { convertAmount } from '@/lib/data';
+import { halfMinorUnit } from '@/lib/currency';
+import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
@@ -104,7 +105,8 @@ function AccountNotFound({ id }: { id: string }) {
 
 function AccountDetail({ account }: { account: AccountRow }) {
   const { active } = useLedger();
-  const { display, fmtFrom, toBase, fmt, base, native } = useMoney();
+  const { display, fmtFrom, toBase, hasRate, fmt, base, native } = useMoney();
+  const rates = useFinanceStore((s) => s.exchangeRates);
   const router = useRouter();
   const t = useTranslations('accounts.detail');
   const tAccounts = useTranslations('accounts');
@@ -131,7 +133,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
-  const fxDelta = currency !== active.base ? unrealizedFx(account, allTxns, toBase, active.base) : 0;
+  const fxDelta = currency !== active.base && hasRate(currency) ? unrealizedFx(account, allTxns, toBase, active.base) : 0;
   // Investment accounts have positions in `holdings` separate from cash; the
   // total account value is cash + Σ holdings_value (in the account's currency).
   // iOS can also record positions on a non-investment account, so the panel and
@@ -247,7 +249,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
     if (!value || Number.isNaN(value)) return void toast.error(t('reconcileCard.amountError'));
     if (!addMerchant.trim()) return void toast.error(t('reconcileCard.merchantError'));
     const signed = addExpense ? -Math.abs(value) : Math.abs(value);
-    const baseAmount = currency === base ? signed : Math.round(convertAmount(signed, currency, base) * 100) / 100;
+    // Without a rate the server refuses the add, so this row goes again.
+    const baseAmount = convertAmountAtDate(signed, currency, base, statementDate, rates) ?? signed;
     const fallbackCat = storeCategories.find((c) => c.ledgerId === ledgerId)?.id ?? null;
     // Booked cleared in the same write: it's on the statement, that's why we're adding it.
     addTransaction({
@@ -276,7 +279,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const submitAdjust = () => {
     const target = parseFloat(adjustTarget);
     if (!Number.isFinite(target)) return void toast.error(t('adjustDialog.targetError'));
-    if (Math.abs(target - balance) < 0.005) {
+    if (Math.abs(target - balance) < halfMinorUnit(currency)) {
       toast.info(t('adjustDialog.alreadyAtToast'));
       setAdjustOpen(false);
       return;
@@ -324,7 +327,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // What else the account is and is worth, quietly under the header.
   const facts = [
     `${accountTypeLabel(type)} · ${currency}`,
-    currency !== display && `≈ ${fmtFrom(balance, currency)}`,
+    currency !== display && hasRate(currency, display) && `≈ ${fmtFrom(balance, currency)}`,
     Math.abs(fxDelta) >= 0.01 && (fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })),
     holdingsTotal > 0 && t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) }),
   ].filter((fact) => fact !== false);

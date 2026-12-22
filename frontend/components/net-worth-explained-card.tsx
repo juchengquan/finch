@@ -4,8 +4,9 @@ import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
 import { InsightsPanel, NothingToShow, useInsights, usePeriod, type InsightsCardProps } from '@/components/insights-panel';
 import { MoneyChart } from '@/components/primitives';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
-import { netWorthExplained } from '@/lib/select';
+import { accountsWithoutRate, netWorthExplained } from '@/lib/select';
 
 /** DE §10.7: what moved net worth, month by month. Each month of the page's period is
  *  split by {@link netWorthExplained} into income, spending, single-sided transfers,
@@ -15,12 +16,13 @@ import { netWorthExplained } from '@/lib/select';
 export function NetWorthExplainedCard({ months }: InsightsCardProps) {
   const t = useTranslations('insights');
   const { transactions, accounts, ledgerId, base, month } = useInsights();
-  const { toBase } = useMoney();
+  const { toBase, hasRate } = useMoney();
   const { points, period } = usePeriod(months);
-  const rows = useMemo(
-    () => netWorthExplained(transactions, accounts, ledgerId, month, months, toBase, base),
-    [transactions, accounts, ledgerId, month, months, toBase, base],
-  );
+  const rows = useMemo(() => {
+    // An account the total can't value is left out with its transactions.
+    const unrated = new Set(accountsWithoutRate(accounts, ledgerId, hasRate));
+    return netWorthExplained(transactions, accounts.filter((a) => !unrated.has(a)), ledgerId, month, months, toBase, base);
+  }, [transactions, accounts, ledgerId, month, months, toBase, hasRate, base]);
   // The colours of lib/amount.ts, where a kind has one.
   const all = [
     { key: 'income', color: 'var(--success)', values: rows.map((r) => r.income) },
@@ -44,6 +46,7 @@ export function NetWorthExplainedCard({ months }: InsightsCardProps) {
           total={{ label: t('net'), values: rows.map((r) => r.net) }}
         />
       ) : <NothingToShow>{t('nothingInOrOut', { period })}</NothingToShow>}
+      <NoRateNote ledgerId={ledgerId} base={base} className="mt-3" />
     </InsightsPanel>
   );
 }

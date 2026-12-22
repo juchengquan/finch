@@ -13,6 +13,7 @@ import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useHydrated } from '@/components/use-hydrated';
 import { useItemGone } from '@/components/use-item-gone';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useLedgerFigures } from '@/components/use-ledger-figures';
 import { useOpenedFrom } from '@/components/use-return-to-row';
 import { Amount } from '@/components/ui/amount';
@@ -122,6 +123,7 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
         <SettingsRow label={t('netWorth')}>{figure(netWorth)}</SettingsRow>
         <SettingsRow label={t('monthIncome')}>{figure(income)}</SettingsRow>
         <SettingsRow label={t('monthSpent')}>{figure(spent)}</SettingsRow>
+        <NoRateNote ledgerId={id} base={base} className="px-4 py-2" />
       </SettingsSection>
 
       <SettingsSection title={t('aboutSection')}>

@@ -13,6 +13,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/list-card';
 import { useLookups } from '@/components/use-lookups';
 import { useMediaQuery } from '@/components/use-media-query';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { useStored } from '@/components/use-stored';
 import { WeeklyDigestCard } from '@/components/weekly-digest-card';
@@ -23,7 +24,7 @@ import { WIDE_QUERY, type InsightsCardId } from '@/lib/insights-layout';
 import { dayName, monthRange, monthShort } from '@/lib/month-label';
 import { roundTo } from '@/lib/round';
 import {
-  dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
+  accountsWithoutRate, dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
   savingsRate, spendingByCategory, topCategoryDeltas, UNCATEGORIZED,
 } from '@/lib/select';
 import { cn } from '@/lib/utils';
@@ -160,14 +161,17 @@ function CashflowCard({ months }: InsightsCardProps) {
 function NetWorthCard({ months }: InsightsCardProps) {
   const t = useTranslations('insights');
   const { transactions, accounts, ledgerId, base, month } = useInsights();
-  const { toBase } = useMoney();
+  const { toBase, hasRate } = useMoney();
   const { points, period } = usePeriod(months);
-  const values = netWorthByMonth(transactions, accounts, ledgerId, month, months, toBase, base).map((p) => p.v);
+  // An account the total can't value is left out with its transactions.
+  const unrated = new Set(accountsWithoutRate(accounts, ledgerId, hasRate));
+  const values = netWorthByMonth(transactions, accounts.filter((a) => !unrated.has(a)), ledgerId, month, months, toBase, base).map((p) => p.v);
   return (
     <InsightsPanel id="netWorth" period={period}>
       {values.some((v) => v !== 0) ? (
         <MoneyChart kind="line" label={t('cards.netWorth')} points={points} series={[{ key: 'netWorth', label: t('cards.netWorth'), color: 'var(--primary)', values }]} />
       ) : <NothingToShow>{t('noBalances')}</NothingToShow>}
+      <NoRateNote ledgerId={ledgerId} base={base} className="mt-3" />
     </InsightsPanel>
   );
 }
