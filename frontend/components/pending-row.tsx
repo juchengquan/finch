@@ -8,6 +8,7 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMerchantPicker, type MerchantResolution } from '@/components/merchant-picker-dialog';
 import { TransactionRow, type RowSelection } from '@/components/transaction-row';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLookups } from '@/components/use-lookups';
 import { actionIds, type ActivityRow } from '@/lib/activity';
 import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
@@ -20,28 +21,68 @@ import { cn } from '@/lib/utils';
  *  not take the second half of a double press. */
 const HOLD_MS = 700;
 
-const CONFIRM = '[data-pending-confirm]';
+/** What the user chose for a row on the Pending page, instead of what was suggested. */
+export interface MerchantChoice {
+  /** From the suggestions or from the whole list. */
+  picked?: MerchantResolution | null;
+  /** A name for a new one. */
+  typed?: string;
+}
+
+const chosen = ({ picked, typed }: MerchantChoice = {}): MerchantResolution | null =>
+  picked ?? (typed?.trim() ? { kind: 'new', name: typed.trim() } : null);
 
 export interface PendingActions {
   /** Confirm the whole of a row, under a merchant if it has one, and mark that merchant
    *  verified when the button said so. */
   confirm: (row: ActivityRow, merchant?: MerchantResolution, verify?: boolean) => void;
-  /** Void the whole of it. */
+  /** Confirm these rows, all that is due: those the user chose a merchant for under it,
+   *  then `rest` for the others as they are. */
+  confirmAll: (rows: ActivityRow[], choices: Record<string, MerchantChoice>, rest: () => Promise<SyncResult>) => Promise<boolean>;
+  /** Ask, then void the whole of it. */
   discard: (row: ActivityRow) => void;
   /** What a row is called in a button's name and in a message. */
   nameOf: (row: ActivityRow) => string;
+  /** The store's rows less those of a transaction that takes several writes, until the
+   *  last one is answered: half of it must not be shown, or confirmed again. */
+  shown: (transactions: Tx[]) => Tx[];
+  /** Such a transaction is on its way. */
+  busy: boolean;
+  /** The question `discard` asks. Draw it anywhere on the page. */
+  prompt: ReactNode;
+}
+
+/**
+ * Where the focus goes once the row of the focused button is gone: to the same button of
+ * the row that takes its place, in the same section, so that the next Enter does the
+ * same thing or nothing. With no row left there, to the page (`data-pending-home`).
+ */
+function placeOfFocus(): (() => HTMLElement | null) | null {
+  const button = document.activeElement?.closest<HTMLButtonElement>('[data-pending-action]');
+  const section = button?.closest('[data-pending-section]');
+  const home = button?.closest<HTMLElement>('[data-pending-home]') ?? null;
+  if (!button || !section) return null;
+  const same = () => [...section.querySelectorAll<HTMLButtonElement>(`[data-pending-action="${button.dataset.pendingAction}"]`)].filter((b) => !b.disabled);
+  const at = same().indexOf(button);
+  return () => {
+    const left = section.isConnected ? same() : [];
+    return left[Math.min(at, left.length - 1)] ?? home;
+  };
 }
 
 /** Confirming and voiding pending rows, once per page: Activity and Pending share it. */
 export function usePendingActions(): PendingActions {
   const t = useTranslations('pendingRow');
+  const tCommon = useTranslations('common');
   const { acctById, catById } = useLookups();
+  const otherLedger = useOtherLedger();
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const confirmPendingWithMatch = useFinanceStore((s) => s.confirmPendingWithMatch);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
   const verifyCounterparty = useFinanceStore((s) => s.verifyCounterparty);
 
   const heldUntil = useRef(0);
+  const hold = () => { heldUntil.current = performance.now() + HOLD_MS; };
   useEffect(() => {
     // The browser counts the clicks of a double press (`detail`), and gives a key's 0. A
     // first click on another row is always meant.
@@ -54,60 +95,116 @@ export function usePendingActions(): PendingActions {
     return () => document.removeEventListener('click', onClick, true);
   }, []);
 
-  /** The row is gone as soon as it is pressed, and the focus with it: the next row's
-   *  button gets it, or the last one's. */
-  const leaving = useCallback(() => {
-    heldUntil.current = performance.now() + HOLD_MS;
-    const buttons = () => [...document.querySelectorAll<HTMLButtonElement>(CONFIRM)].filter((b) => !b.disabled && b.getClientRects().length > 0);
-    const row = document.activeElement?.closest('tr, [data-pending-row]');
-    const at = row ? buttons().findIndex((b) => row.contains(b)) : -1;
-    if (at < 0) return;
-    setTimeout(() => {
-      if (document.activeElement && document.activeElement !== document.body) return;
-      const left = buttons();
-      left[Math.min(at, left.length - 1)]?.focus({ preventScroll: true });
-    });
-  }, []);
+  const [writing, setWriting] = useState<ReadonlySet<string>>(new Set());
+  const shown = useCallback((all: Tx[]) => (writing.size ? all.filter((tx) => !writing.has(tx.id)) : all), [writing]);
+  /** Keep the rows off the page while they are written, one entry after another. */
+  const outOfSight = async (rows: ActivityRow[], write: () => Promise<boolean>) => {
+    const ids = rows.flatMap((row) => row.legs.map((leg) => leg.id));
+    setWriting((now) => new Set([...now, ...ids]));
+    const done = await write();
+    if (!done) await stateRead();
+    setWriting((now) => new Set([...now].filter((id) => !ids.includes(id))));
+    return done;
+  };
+  // A single entry is one write, which the store shows at once and takes back itself.
+  const writeRow = (row: ActivityRow, write: () => Promise<boolean>) => (actionIds(row).length > 1 ? outOfSight([row], write) : write());
 
-  const nameOf = useCallback((row: ActivityRow) => {
+  const nameOf = (row: ActivityRow) => {
     if (row.legs.length > 1 && kindOf(row.tx) === 'transfer') return row.legs.map((l) => acctById(l.account).name).join(' → ');
     return row.tx.merchant.trim() || catById(row.tx.category).name;
-  }, [acctById, catById]);
+  };
 
-  const confirm = useCallback(async (row: ActivityRow, merchant?: MerchantResolution, verify?: boolean) => {
-    leaving();
+  const confirm = async (row: ActivityRow, merchant?: MerchantResolution, verify?: boolean) => {
+    hold();
+    const next = placeOfFocus();
+    // After the row has gone, unless the focus went elsewhere meanwhile.
+    if (next) setTimeout(() => { if (document.activeElement === document.body || !document.activeElement?.isConnected) next()?.focus({ preventScroll: true }); });
     const ids = actionIds(row);
-    const done = merchant
-      ? await confirmAs(ids, merchant, confirmPendingWithMatch)
-      : (await Promise.all(ids.map(confirmPending))).every((r) => r.ok);
+    const done = await writeRow(row, async () => (merchant
+      ? confirmAs(ids, merchant, confirmPendingWithMatch)
+      : (await Promise.all(ids.map(confirmPending))).every((r) => r.ok)));
     // A refusal is told by the store, which also brings the row back.
     if (!done) return;
     if (verify && merchant?.kind === 'existing') verifyCounterparty(merchant.id);
     toast.success(merchant && merchant.name !== row.tx.merchant
       ? t(merchant.kind === 'new' ? 'toasts.savedAs' : 'toasts.linkedTo', { name: merchant.name })
       : t('toasts.confirmed', { name: nameOf(row) }));
-  }, [leaving, confirmPending, confirmPendingWithMatch, verifyCounterparty, nameOf, t]);
+  };
 
-  const discard = useCallback(async (row: ActivityRow) => {
-    leaving();
-    const done = await Promise.all(actionIds(row).map(cancelPending));
-    if (done.every((r) => r.ok)) toast(t('toasts.voided', { name: nameOf(row) }));
-  }, [leaving, cancelPending, nameOf, t]);
+  const confirmAll: PendingActions['confirmAll'] = (rows, choices, rest) => {
+    hold();
+    return outOfSight(rows, async () => {
+      for (const row of rows) {
+        const merchant = chosen(choices[row.key]);
+        if (merchant && !(await confirmAs(actionIds(row), merchant, confirmPendingWithMatch))) return false;
+      }
+      return (await rest()).ok;
+    });
+  };
 
-  return useMemo(() => ({ confirm, discard, nameOf }), [confirm, discard, nameOf]);
+  const [question, setQuestion] = useState<{ row: ActivityRow; next: ReturnType<typeof placeOfFocus> } | null>(null);
+  const [asking, setAsking] = useState(false);
+  const voided = useRef(false);
+  const discard = (row: ActivityRow) => {
+    // The second half of a double press must not answer the question it opened.
+    hold();
+    voided.current = false;
+    setQuestion({ row, next: placeOfFocus() });
+    setAsking(true);
+  };
+  const voidRow = async (row: ActivityRow) => {
+    hold();
+    voided.current = true;
+    setAsking(false);
+    const done = await writeRow(row, async () => (await Promise.all(actionIds(row).map(cancelPending))).every((r) => r.ok));
+    if (done) toast(t('toasts.voided', { name: nameOf(row) }));
+  };
+  const other = question && otherLedger(question.row.tx);
+  const prompt = (
+    <Dialog open={asking} onOpenChange={setAsking}>
+      <DialogContent className="max-w-sm" finalFocus={() => (voided.current && question?.next?.()) || true}>
+        {question && (
+          <>
+            <DialogHeader>
+              <DialogTitle>{t('voidDialog.title', { name: nameOf(question.row) })}</DialogTitle>
+              <DialogDescription>
+                {t('voidDialog.description')}
+                {other && ` ${t('voidDialog.otherLedger', { ledger: other })}`}
+              </DialogDescription>
+            </DialogHeader>
+            <DialogFooter>
+              <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
+              <Button variant="destructive" onKeyDown={noRepeat} onClick={() => { if (!voided.current) void voidRow(question.row); }}>{t('void')}</Button>
+            </DialogFooter>
+          </>
+        )}
+      </DialogContent>
+    </Dialog>
+  );
+
+  return { confirm, confirmAll, discard, nameOf, shown, busy: writing.size > 0, prompt };
 }
 
-/** Confirm each entry of one purchase under one merchant. A new one is created once, by
- *  the first; the others link to it. */
+/** The ledger as the server has it: after a refusal the store reads it again. */
+const stateRead = () => new Promise<void>((resolve) => {
+  const stop = useFinanceStore.subscribe(() => { stop(); resolve(); });
+  // Offline there is nothing to wait for.
+  setTimeout(() => { stop(); resolve(); }, 5000);
+});
+
+/** Confirm each entry of one purchase under one merchant, one after the other: a new one
+ *  is created by the first and there for the next. */
 async function confirmAs(
-  [first, ...rest]: string[],
+  ids: string[],
   merchant: MerchantResolution,
   confirm: (id: string, merchant: MerchantResolution) => Promise<SyncResult>,
 ): Promise<boolean> {
-  if (!(await confirm(first, merchant)).ok) return false;
-  const created = useFinanceStore.getState().transactions.find((t) => t.id === first)?.counterpartyId;
-  const same: MerchantResolution = merchant.kind === 'new' && created ? { kind: 'existing', id: created, name: merchant.name } : merchant;
-  return (await Promise.all(rest.map((id) => confirm(id, same)))).every((r) => r.ok);
+  const name = merchant.name.trim().toLowerCase();
+  for (const id of ids) {
+    const known = merchant.kind === 'new' && useFinanceStore.getState().counterparties.find((c) => c.name.trim().toLowerCase() === name);
+    if (!(await confirm(id, known ? { kind: 'existing', id: known.id, name: known.name } : merchant)).ok) return false;
+  }
+  return true;
 }
 
 /** Holding Enter down presses a button over and over. */
@@ -127,7 +224,7 @@ export function PendingButtons({ row, actions, onConfirm = () => actions.confirm
   return (
     <>
       <Button
-        data-pending-confirm
+        data-pending-action="confirm"
         size="icon"
         variant={label ? 'outline' : 'ghost'}
         // One width, so the amounts beside it stay in line.
@@ -142,6 +239,7 @@ export function PendingButtons({ row, actions, onConfirm = () => actions.confirm
         {label && <span className="max-md:hidden">{label}</span>}
       </Button>
       <Button
+        data-pending-action="void"
         size="icon"
         variant="ghost"
         className="text-muted-foreground rounded-full"
@@ -156,18 +254,27 @@ export function PendingButtons({ row, actions, onConfirm = () => actions.confirm
   );
 }
 
-/** For half of a transfer between ledgers: confirming or voiding it does the same to the
- *  other half (#1044). Null when there is none, or it is confirmed already. */
-export function useOtherLedgerNote(): (tx: Tx) => string | null {
-  const t = useTranslations('pendingRow');
+/** For half of a transfer between ledgers: the ledger of the other half, which confirming
+ *  or voiding this one changes too (#1044). Null when there is none, or it is confirmed
+ *  already. */
+function useOtherLedger(): (tx: Tx) => string | null {
   const transactions = useFinanceStore((s) => s.transactions);
   const { ledgers } = useLedger();
-  return useCallback((tx: Tx) => {
+  return (tx) => {
     if (!tx.interledgerLinkId) return null;
     const other = transactions.find((o) => o.interledgerLinkId === tx.interledgerLinkId && o.entryId !== tx.entryId && o.pending);
-    const ledger = ledgers.find((l) => l.id === other?.ledgerId);
-    return ledger ? t('otherLedger', { ledger: ledger.name }) : null;
-  }, [transactions, ledgers, t]);
+    return ledgers.find((l) => l.id === other?.ledgerId)?.name ?? null;
+  };
+}
+
+/** The same in words, for the row. */
+export function useOtherLedgerNote(): (tx: Tx) => string | null {
+  const t = useTranslations('pendingRow');
+  const otherLedger = useOtherLedger();
+  return (tx) => {
+    const ledger = otherLedger(tx);
+    return ledger && t('otherLedger', { ledger });
+  };
 }
 
 /** A line under a row, in line with its text. */
@@ -179,11 +286,12 @@ function Under({ children }: { children: ReactNode }) {
 export function PendingFeedRow({ row, actions, selection }: { row: ActivityRow; actions: PendingActions; selection?: RowSelection }) {
   const note = useOtherLedgerNote()(row.tx);
   return (
-    <div data-pending-row>
+    <div>
       <TransactionRow
         tx={row.tx}
         legs={row.legs}
-        lines={2}
+        showAccount="wide"
+        lines={3}
         selection={selection}
         trailing={selection ? undefined : <PendingButtons row={row} actions={actions} />}
       />
@@ -194,7 +302,13 @@ export function PendingFeedRow({ row, actions, selection }: { row: ActivityRow; 
 
 /** A row of the Pending page. Under a purchase, an income or a refund is the merchant it
  *  will be filed under; a transfer has none, and is confirmed as it is. */
-export function PendingRow({ row, actions }: { row: ActivityRow; actions: PendingActions }) {
+export function PendingRow({ row, actions, choice, onChoice }: {
+  row: ActivityRow;
+  actions: PendingActions;
+  /** Kept by the page: "Confirm due" follows it too. */
+  choice?: MerchantChoice;
+  onChoice: (choice: MerchantChoice) => void;
+}) {
   const { tx } = row;
   const t = useTranslations('pendingRow');
   const counterparties = useFinanceStore((s) => s.counterparties);
@@ -207,19 +321,18 @@ export function PendingRow({ row, actions }: { row: ActivityRow; actions: Pendin
     [counterparties],
   );
   const match = useMemo(() => (takesMerchant ? matchCounterparty(tx.merchant, catalog) : null), [takesMerchant, tx.merchant, catalog]);
-  // What the user picked instead of the match, and what they typed as a new name.
-  const [picked, setPicked] = useState<MerchantResolution | null>(null);
-  const [typed, setTyped] = useState<string | null>(null);
+  const { picked = null, typed } = choice ?? {};
+  const pick = (merchant: MerchantResolution | null) => onChoice({ typed, picked: merchant });
   const newName = typed ?? (match?.kind === 'none' ? match.suggestedName : '');
   const merchant = match && pendingConfirmResolution(match, picked, newName);
   const does = match && merchant ? confirmLabelKey(match, merchant) : 'default';
 
   return (
-    <div data-pending-row>
+    <div>
       <TransactionRow
         tx={tx}
         legs={row.legs}
-        showAccount={kindOf(tx) === 'transfer' ? undefined : 'always'}
+        showAccount="always"
         showForeign
         lines={3}
         trailing={
@@ -240,9 +353,9 @@ export function PendingRow({ row, actions }: { row: ActivityRow; actions: Pendin
             merchant={merchant}
             picked={picked}
             newName={newName}
-            onType={setTyped}
-            onPick={setPicked}
-            onOther={() => openMerchantPicker(picked?.name ?? tx.merchant, (res) => { if (res) setPicked(res); })}
+            onType={(name) => onChoice({ typed: name })}
+            onPick={pick}
+            onOther={() => openMerchantPicker(picked?.name ?? tx.merchant, (res) => { if (res) pick(res); })}
           />
         </Under>
       )}

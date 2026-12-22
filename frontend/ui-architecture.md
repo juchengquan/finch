@@ -346,12 +346,16 @@ account a transaction touches. Don't count the store's rows.
 - **What acts on many rows acts on what the filter shows**, never on more: "Mark all
   reviewed" names its entries, and a picked row that a filter hides is not counted.
 - **Confirming and voiding** go through `usePendingActions`, once per page, with
-  `PendingButtons`. It ignores the second half of a double press, which would land on the
-  row that moved up, hands the focus to the next row, and says "confirmed" only when the
-  server did.
+  `PendingButtons`; draw its `prompt`, which asks before voiding. Give the page the rows of
+  `shown(transactions)`: a purchase of several entries stays off it until every one is
+  written, so nobody sees or confirms half of it. A double press never reaches the row
+  that moved up. The focus goes to the same button of the next row, within the section
+  (`data-pending-section`), or else to the page (`data-pending-home`): a second Enter must
+  never do something else. "Confirmed" and "Voided" are said when the server did it.
 - **A merchant** is matched on the Pending page only, and only for purchases, income and
-  refunds. A transfer is confirmed as it is. Half of a transfer between ledgers says that
-  the other ledger changes too (`useOtherLedgerNote`).
+  refunds. "Confirm due" uses one the user picked or typed, not a suggestion. A transfer
+  is confirmed as it is. Half of a transfer between ledgers says that the other ledger
+  changes too (`useOtherLedgerNote`).
 
 ## Settings and its lists
 

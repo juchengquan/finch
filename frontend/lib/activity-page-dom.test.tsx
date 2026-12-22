@@ -16,7 +16,6 @@ afterEach(() => { setSystemTime(); wide = false; });
 /** Whether the window is wide enough for the table. */
 let wide = false;
 
-const act = React.act as (cb: () => void) => Promise<void>;
 const words = en.activity;
 
 async function draw(transactions: Tx[], over: Record<string, unknown> = {}) {
@@ -31,13 +30,6 @@ const button = (el: ParentNode, text: string) => {
 };
 const merchants = (el: ParentNode) => [...el.querySelectorAll('[data-slot="money-row"] [data-part="name"]')].map((n) => n.textContent!.replace('·', ''));
 const headings = (el: ParentNode) => [...el.querySelectorAll('h2')].map((h) => h.parentElement!.textContent);
-const type = async (input: HTMLInputElement, value: string) => {
-  await act(() => {
-    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
-    input.dispatchEvent(new Event('input', { bubbles: true }));
-  });
-  await dom.click(input);
-};
 const tag = (id: string, name = id) => ({ id, ledgerId: 'personal', name, color: null });
 const saved = (over: object) => window.localStorage.setItem('finch.savedSearches', JSON.stringify([{
   id: 's', ledgerId: 'personal', name: 'Mine', query: '', direction: 'all', tagId: null, fromDate: '', toDate: '', minAmount: null, maxAmount: null, ...over,
@@ -91,7 +83,7 @@ test('Filter: says how many are on, narrows rows and totals, and Clear takes the
   await dom.click(filter);
   const panel = document.getElementById(button(el, 'Filter').getAttribute('aria-controls')!)!;
   await dom.click(button(panel, 'work'));
-  await type(panel.querySelector('#filter-minAmount')!, '200');
+  await dom.type(panel.querySelector('#filter-minAmount')!, '200');
   expect(merchants(el)).toEqual(['Costco']);
   expect(headings(el)).toEqual(['December 2026Net −$244.30Money in $0.00Money out −$244.30']);
   expect(button(el, 'Filter, 2 on')).toBeTruthy();
@@ -102,7 +94,7 @@ test('Filter: says how many are on, narrows rows and totals, and Clear takes the
 
 test('nothing matches: it says so, and one button brings everything back', async () => {
   const el = await draw(HISTORY);
-  await type(el.querySelector('input')!, 'zebra');
+  await dom.type(el.querySelector('input')!, 'zebra');
   expect(el.textContent).toContain(words.empty.filteredTitle);
   await dom.click(button(el, words.clearAll));
   expect(merchants(el)).toHaveLength(5);
@@ -127,7 +119,7 @@ test('saving a search, using it and deleting it', async () => {
   await dom.click(button(el, 'Filter'));
   await dom.click(button(el, 'work'));
   await pressMenuItem(dom, el, en.common.moreActions, words.saveSearch);
-  await type(document.querySelector('#saved-search-name')!, 'Work things');
+  await dom.type(document.querySelector('#saved-search-name')!, 'Work things');
   await dom.click(button(document.querySelector('[role="dialog"]')!, en.common.save));
   await dom.click(button(el, words.clearFilters));
   await dom.click(button(el, 'Work things'));
@@ -140,7 +132,7 @@ test('needs review: a transaction counts once, and “Mark all reviewed” marks
   const el = await draw(HISTORY);
   await dom.click(button(el, 'Needs review · 2'));
   expect(merchants(el)).toEqual(['Acme', 'Costco']);
-  await type(el.querySelector('input')!, 'costco');
+  await dom.type(el.querySelector('input')!, 'costco');
   expect(el.textContent).toContain('1 transaction to review');
   await dom.click(button(el, words.markAllReviewed));
   expect(dom.calls).toEqual([{ action: 'markAllReviewed', args: { ledgerId: 'personal', entryIds: ['e-c'] } }] as never);
@@ -166,14 +158,59 @@ test('ten or more: “Mark all reviewed” asks first', async () => {
 test('picking rows: a purchase counts once, and one hidden by a filter is left out', async () => {
   const el = await draw(HISTORY);
   await pressMenuItem(dom, el, en.common.moreActions, words.select);
-  expect(el.querySelector('[data-pending-confirm]')).toBeNull();
+  expect(el.querySelectorAll('[data-pending-action="confirm"]').length).toBe(0);
   const bar = () => el.querySelector(`[role="region"][aria-label="${words.selectMode.regionAria}"]`)!;
   await dom.click(button(bar(), 'Select all 5'));
   expect(bar().textContent).toContain('5 selected');
-  await type(el.querySelector('input')!, 'costco');
+  await dom.type(el.querySelector('input')!, 'costco');
   expect(bar().textContent).toContain('1 selected');
   await dom.click(button(bar(), words.selectMode.exitAria));
   expect(bar()).toBeNull();
+});
+
+test('recategorizing changes every entry behind a picked row', async () => {
+  const card = { groupId: 'g', merchant: 'IKEA' };
+  const el = await draw([makeTx({ ...card, id: 'a' }), makeTx({ ...card, id: 'b', account: 'sav' })]);
+  await pressMenuItem(dom, el, en.common.moreActions, words.select);
+  await dom.click(el.querySelector('[data-slot="money-row"] button')!);
+  await dom.click(el.querySelector('[role="combobox"]')!);
+  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Vegetables')!;
+  // A Select only takes a press that starts on the option.
+  await React.act(async () => { option.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); });
+  await dom.click(option);
+  expect(dom.calls).toEqual([{ action: 'bulkRecategorize', args: { ids: ['a', 'b'], categoryId: 'veg' } }] as never);
+});
+
+test('picking ends when another ledger is shown', async () => {
+  const ledgers = ['personal', 'family'].map((id) => ({ id, name: id, base: 'USD', isDefault: id === 'personal' ? 1 : 0, color: null, tagline: null, accounts: 1, txns: 1 }));
+  const el = await draw([...HISTORY, makeTx({ id: 'theirs', merchant: 'Tesco', ledgerId: 'family' })], { ledgers });
+  await pressMenuItem(dom, el, en.common.moreActions, words.select);
+  await dom.click(button(el, 'Select all 5'));
+  const { writeStored } = await import('@/lib/stored');
+  writeStored('sessionStorage', 'finch.tabLedger', 'family');
+  await dom.flush();
+  expect(merchants(el)).toEqual(['Tesco']);
+  // Counted: printing a node of the page when this fails takes for ever.
+  expect(el.querySelectorAll('[role="region"]').length).toBe(0);
+});
+
+test('another filter starts from the first page again', async () => {
+  const el = await draw(Array.from({ length: 450 }, (_, i) => makeTx({ id: `t${i}` })));
+  await dom.click(button(el, 'Show more (250 left)'));
+  expect(button(el, 'Show more (50 left)')).toBeTruthy();
+  await dom.type(el.querySelector('input')!, 'target');
+  expect(button(el, 'Show more (250 left)')).toBeTruthy();
+});
+
+test('from tablet width the list names the account, but not beside a title that does', async () => {
+  const leg = { kind: 'transfer', category: null, entryId: 'e-tr', merchant: 'Transfer' } as const;
+  const el = await draw([
+    makeTx({ id: 'due', pending: true }), makeTx({ id: 'shop' }),
+    makeTx({ ...leg, id: 'out', amount: -50 }), makeTx({ ...leg, id: 'in', account: 'sav', amount: 50 }),
+  ]);
+  const accounts = [...el.querySelectorAll('[data-slot="money-row"]')].map((r) => r.querySelector('[data-part="account"]'));
+  expect(accounts.map((a) => a?.textContent.replace('·', ''))).toEqual(['Checking', 'Checking', undefined]);
+  expect(accounts[0]!.className).toContain('max-md:hidden');
 });
 
 test('privacy mode prints no amount anywhere on the page', async () => {

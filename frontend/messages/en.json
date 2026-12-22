@@ -1240,7 +1240,12 @@
     "confirmAria": "Confirm {name}",
     "voidAria": "Void {name}",
     "void": "Void",
-    "otherLedger": "Confirming or voiding this does the same in {ledger}."
+    "otherLedger": "Confirming or voiding this does the same in {ledger}.",
+    "voidDialog": {
+      "title": "Void {name}?",
+      "description": "This deletes the pending transaction. It can't be undone.",
+      "otherLedger": "Its other half in {ledger} is deleted too."
+    }
   },
   "pending": {
     "title": "Pending",

@@ -1240,7 +1240,12 @@
     "confirmAria": "确认 {name}",
     "voidAria": "作废 {name}",
     "void": "作废",
-    "otherLedger": "确认或作废这一笔,「{ledger}」中的另一半也会一并处理。"
+    "otherLedger": "确认或作废这一笔,「{ledger}」中的另一半也会一并处理。",
+    "voidDialog": {
+      "title": "作废 {name}?",
+      "description": "这笔待处理的交易会被删除,无法撤销。",
+      "otherLedger": "「{ledger}」中的另一半也会一并删除。"
+    }
   },
   "pending": {
     "title": "待处理",

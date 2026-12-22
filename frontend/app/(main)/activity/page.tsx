@@ -1,6 +1,6 @@
 'use client';
 
-import { Fragment, useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react';
+import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -75,7 +75,9 @@ function Activity() {
   const clearFilters = () => setDraft((d) => ({ ...NO_DRAFT, query: d.query }));
   const clearAll = () => setDraft(NO_DRAFT);
 
-  const all = useMemo(() => activityRows(transactions, activeId), [transactions, activeId]);
+  const actions = usePendingActions();
+  const { shown } = actions;
+  const all = useMemo(() => activityRows(shown(transactions), activeId), [shown, transactions, activeId]);
   const names = useMemo(() => ({
     categories: Object.fromEntries(allCategories.map((c) => [c.id, c.name])),
     tags: Object.fromEntries(allTags.map((tag) => [tag.id, tag.name])),
@@ -174,11 +176,14 @@ function Activity() {
         </div>
       )}
 
-      {rows.length === 0 ? (
-        <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />
-      ) : (
-        <Feed feed={feed} selectionOf={selectionOf} />
-      )}
+      <div data-pending-home tabIndex={-1} role="group" aria-label={t('title')} className="outline-none">
+        {rows.length === 0 ? (
+          <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />
+        ) : (
+          <Feed feed={feed} selectionOf={selectionOf} actions={actions} />
+        )}
+      </div>
+      {actions.prompt}
 
       {feed.remaining > 0 && (
         <Button variant="secondary" className="mt-5 h-10 w-full rounded-xl" onClick={() => setPaging({ of: shownFor, limit: limit + PAGE })}>
@@ -296,16 +301,16 @@ function Nothing({ review, searching, unreviewed, onClear }: { review: boolean; 
 interface FeedProps {
   feed: ActivityFeed;
   selectionOf: (row: ActivityRow) => RowSelection | undefined;
+  actions: PendingActions;
 }
 
 function Feed(props: FeedProps) {
   // The one that applies; both, with CSS choosing, until the width is known.
   const wide = useMediaQuery('(min-width: 1024px)');
-  const actions = usePendingActions();
   return (
     <>
-      {wide !== true && <div className="flex flex-col gap-5 lg:hidden"><FeedList {...props} actions={actions} /></div>}
-      {wide !== false && <Card className="relative overflow-x-auto p-0 max-lg:hidden"><FeedTable {...props} actions={actions} /></Card>}
+      {wide !== true && <div className="flex flex-col gap-5 lg:hidden"><FeedList {...props} /></div>}
+      {wide !== false && <Card className="relative overflow-x-auto p-0 max-lg:hidden"><FeedTable {...props} /></Card>}
     </>
   );
 }
@@ -324,20 +329,20 @@ function PendingLink() {
   return <Link href="/pending" className="focus-ring text-primary rounded-sm text-[13px] font-medium no-underline hover:underline">{t('openPending')}</Link>;
 }
 
-function FeedList({ feed, selectionOf, actions }: FeedProps & { actions: PendingActions }) {
+function FeedList({ feed, selectionOf, actions }: FeedProps) {
   return (
     <>
       {usePendingSections(feed).map(({ kind, rows, title }, i) => (
-        <section key={kind}>
-          <SectionHeader title={title} figure={i === 0 && <PendingLink />} />
-          <ListCard>{rows.map((row) => <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />)}</ListCard>
-        </section>
+      <section key={kind} data-pending-section>
+        <SectionHeader title={title} figure={i === 0 && <PendingLink />} />
+        <ListCard>{rows.map((row) => <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />)}</ListCard>
+      </section>
       ))}
       {feed.sections.map(({ month, txns, ...totals }) => (
-        <section key={month}>
-          <MonthHeader month={month} {...totals} net />
-          <ListCard>{txns.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showReview />)}</ListCard>
-        </section>
+      <section key={month}>
+        <MonthHeader month={month} {...totals} net />
+        <ListCard>{txns.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showAccount="wide" showReview />)}</ListCard>
+      </section>
       ))}
     </>
   );
@@ -345,53 +350,51 @@ function FeedList({ feed, selectionOf, actions }: FeedProps & { actions: Pending
 
 const COLUMNS = ['date', 'merchant', 'category', 'account', 'status', 'amount'] as const;
 
-function FeedTable({ feed, selectionOf, actions }: FeedProps & { actions: PendingActions }) {
+function FeedTable({ feed, selectionOf, actions }: FeedProps) {
   const t = useTranslations('activity');
   const locale = useLocale();
   const otherLedger = useOtherLedgerNote();
   const band = (title: ReactNode, end: ReactNode) => (
     <tr className="bg-muted/50 border-border border-t">
-      <th scope="colgroup" colSpan={COLUMNS.length} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
-        <span className="flex flex-wrap items-center justify-between gap-x-3">
-          {title}
-          <span className="font-normal">{end}</span>
-        </span>
+      <th scope="rowgroup" colSpan={COLUMNS.length} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
+      <span className="flex flex-wrap items-center justify-between gap-x-3">
+        {title}
+        <span className="font-normal">{end}</span>
+      </span>
       </th>
     </tr>
   );
   return (
     <table className="w-full text-sm">
       <thead>
-        <tr className="text-muted-foreground text-left text-[13px]">
-          {COLUMNS.map((column) => <th key={column} className={cn('font-medium', TRANSACTION_TABLE_CELL[column])}>{t(`table.${column}`)}</th>)}
-        </tr>
+      <tr className="text-muted-foreground text-left text-[13px]">
+        {COLUMNS.map((column) => <th key={column} className={cn('font-medium', TRANSACTION_TABLE_CELL[column])}>{t(`table.${column}`)}</th>)}
+      </tr>
       </thead>
-      <tbody>
-        {usePendingSections(feed).map(({ kind, rows, title }, i) => (
-          <Fragment key={kind}>
-            {band(title, i === 0 && <PendingLink />)}
-            {rows.map((row) => {
-              const selection = selectionOf(row);
-              return (
-                <TransactionTableRow
-                  key={row.key}
-                  tx={row.tx}
-                  legs={row.legs}
-                  selection={selection}
-                  actions={selection ? undefined : <PendingButtons row={row} actions={actions} />}
-                  note={!selection && otherLedger(row.tx)}
-                />
-              );
-            })}
-          </Fragment>
-        ))}
-        {feed.sections.map(({ month, txns, ...totals }) => (
-          <Fragment key={month}>
-            {band(monthHeading(month, locale), <MonthFigures {...totals} net />)}
-            {txns.map((row) => <TransactionTableRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} />)}
-          </Fragment>
-        ))}
-      </tbody>
+      {usePendingSections(feed).map(({ kind, rows, title }, i) => (
+        <tbody key={kind} data-pending-section>
+          {band(title, i === 0 && <PendingLink />)}
+          {rows.map((row) => {
+            const selection = selectionOf(row);
+            return (
+              <TransactionTableRow
+                key={row.key}
+                tx={row.tx}
+                legs={row.legs}
+                selection={selection}
+                actions={selection ? undefined : <PendingButtons row={row} actions={actions} />}
+                note={!selection && otherLedger(row.tx)}
+              />
+            );
+          })}
+        </tbody>
+      ))}
+      {feed.sections.map(({ month, txns, ...totals }) => (
+        <tbody key={month}>
+          {band(monthHeading(month, locale), <MonthFigures {...totals} net />)}
+          {txns.map((row) => <TransactionTableRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} />)}
+        </tbody>
+      ))}
     </table>
   );
 }

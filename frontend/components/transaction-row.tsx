@@ -268,7 +268,8 @@ export function TransactionRow({
         <RowDetails
           name={merchant}
           when={when}
-          account={showAccount && facts.account}
+          // Unless the title has it: "Everyday → Savings".
+          account={showAccount && facts.account !== facts.title.text && facts.account}
           accountClass={cn(showAccount === 'wide' && 'max-md:hidden')}
           note={note}
           lines={lines}
