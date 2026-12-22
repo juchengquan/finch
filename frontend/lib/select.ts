@@ -525,6 +525,7 @@ export interface ScheduledFxSkip {
 }
 
 interface ScheduledCurrencyLookup {
+  currencyOfAccount: (accountId: string) => string;
   currencyOf: (t: ScheduledTemplate) => string;
   /** Convert to ledger base at `date` (an occurrence date); null only when neither
    *  stored nor static rates can convert. Rounded to the base currency's minor units
@@ -535,16 +536,15 @@ interface ScheduledCurrencyLookup {
 /** How a scheduled amount is valued in the ledger's base: the forecast's rules, and
  *  the calendar's (lib/scheduled.ts). */
 export function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): ScheduledCurrencyLookup {
-  if (!fx?.accounts) return { currencyOf: () => base, toBase: (amount) => amount };
+  if (!fx?.accounts) return { currencyOfAccount: () => base, currencyOf: () => base, toBase: (amount) => amount };
   const currencyById = new Map(fx.accounts.map((a) => [a.id, a.currency]));
   const rates = fx.rates ?? [];
+  const currencyOfAccount = (accountId: string) => currencyById.get(accountId) ?? base;
   return {
+    currencyOfAccount,
     // A transfer template's amount is in its FROM account's currency (the
     // posting passes it as fromAmount); other templates use their account.
-    currencyOf: (t) => {
-      const accountId = t.type === 'transfer' ? (t.fromAccountId ?? t.accountId) : t.accountId;
-      return currencyById.get(accountId) ?? base;
-    },
+    currencyOf: (t) => currencyOfAccount(t.type === 'transfer' ? (t.fromAccountId ?? t.accountId) : t.accountId),
     toBase: (amount, from, date) => {
       if (from === base) return amount;
       const converted = convertAtDate(amount, from, base, rates, date);
@@ -1936,15 +1936,25 @@ export function planComplete(t: ScheduledTemplate, posted: Map<string, boolean>)
   return occurrencesBooked(t, posted) >= Math.min(...caps);
 }
 
-/** The earliest day an unposted occurrence can count as missed: the latest
- *  occurrence posted or skipped on or before `today`. Older occurrences are
- *  history (a re-based recurrence does not owe them).
+/** Whether a load books the item's due dates by itself, confirmed or to be confirmed
+ *  (`generateDueForTemplate`). It passes over an amount that varies, income split
+ *  across accounts, and a transfer from nowhere. */
+export function generatesItself(t: ScheduledTemplate): boolean {
+  return t.amount != null && !t.splits?.length && !(t.type === 'transfer' && !t.fromAccountId);
+}
+
+/** The earliest day an unposted occurrence can count as missed; null when every one
+ *  since the start does.
  *
- *  Not a full port of `Selectors.missedFloor`: the native app also raises the
- *  floor to when auto-post started covering a template (`autoPostSince`). The
- *  web has no auto-post-since handling at all, so it cannot apply that rule;
- *  this is the posted/skipped part only. */
+ *  For an item posted by hand it is the latest occurrence posted or skipped on or
+ *  before `today`. Older ones are history (a re-based recurrence does not owe them).
+ *
+ *  An item that generates itself has none: the web's generator books EVERY past date
+ *  that is neither posted nor skipped, oldest first, so all of them are still coming,
+ *  an old one that was just unskipped included. The native generator stops at a stored
+ *  day (`autoPostSince`), so the native `Selectors.missedFloor` has a floor there. */
 export function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped: Set<string>, today: string): string | null {
+  if (generatesItself(t)) return null;
   const prefix = `${t.id}|`;
   let floor: string | null = null;
   for (const key of posted.keys()) {

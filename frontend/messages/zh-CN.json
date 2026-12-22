@@ -517,7 +517,7 @@
       "deleteTitle": "删除 {name}?",
       "deleteDescription": "将从日历中移除该计划项。",
       "postTitle": "提前入账 {name}?",
-      "postDescription": "该期于 {date} 到期。现在入账会在该日期记入 {amount}。"
+      "postDescription": "该期于 {date} 到期。现在入账会立即改变余额:{changes}。交易日期记为 {date}。"
     },
     "detail": {
       "notFoundTitle": "计划项",

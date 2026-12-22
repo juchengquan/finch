@@ -172,7 +172,13 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
               <span className="sr-only">{tBadges('pending')}</span>
             </span>
           )}
-          {template.autoPost ? <span className={chip}>{t('autoChip')}</span> : null}
+          {template.autoPost ? (
+            // The first to go where the name needs the room: it wraps out of sight.
+            <span className="flex h-[18px] min-w-0 shrink-[1000] flex-wrap overflow-hidden">
+              <span aria-hidden className="h-[18px] w-px" />
+              <span className={chip}>{t('autoChip')}</span>
+            </span>
+          ) : null}
           {total != null && <span className={cn(chip, paid >= total && 'bg-success/10 text-success')}>{paid}/{total}</span>}
         </>
       }
@@ -184,7 +190,7 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
         />
       ) : (
         <RowDetails
-          lines={2}
+          lines={3}
           name={frequency}
           when={<span className={cn(due?.overdue && 'text-destructive')}>{words.next(item)}</span>}
           note={item.skipping.length > 0 && t('skipping', { dates: item.skipping.map(words.day).join(', ') })}

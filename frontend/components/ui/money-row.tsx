@@ -22,7 +22,8 @@ export function KindStripe({ kind, className }: { kind: AmountKind; className?: 
  * A row's second line when it has several facts. What gives way when they don't
  * all fit: the note goes first, then the name is shortened; the date and the
  * account stay. With `lines={2}` whatever doesn't fit beside the date continues
- * below it, so the account always has room to be read in full.
+ * below it, so the account always has room to be read in full. With `lines={3}` the
+ * date itself wraps rather than being cut, for a row that is about its date.
  */
 export function RowDetails({
   name,
@@ -39,7 +40,7 @@ export function RowDetails({
   account?: ReactNode;
   accountClass?: string;
   note?: ReactNode;
-  lines?: 1 | 2;
+  lines?: 1 | 2 | 3;
 }) {
   // Each part brings its own leading separator in a fixed width, and the whole
   // line starts that much to the left, outside what the row shows. So a part
@@ -47,7 +48,7 @@ export function RowDetails({
   const part = (key: string, content: ReactNode, className?: string) =>
     content ? (
       <span key={key} data-part={key} className={className}>
-        <span aria-hidden className="inline-block w-3 text-center">·</span>
+        <span aria-hidden className="inline-block w-3 text-center indent-0">·</span>
         {content}
       </span>
     ) : null;
@@ -56,19 +57,19 @@ export function RowDetails({
     // Never shortened while there is a name to shorten.
     part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate'),
   ];
-  const accountPart = part('account', account, cn(lines === 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
+  const accountPart = part('account', account, cn(lines >= 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
   const keepTogether = lines === 1 || account;
   return (
-    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
+    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 3 ? 'max-h-[54px]' : lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
       {keepTogether ? (
         <span className="flex max-w-full min-w-0">
           {nameAndDate}
           {lines === 1 && accountPart}
         </span>
       ) : (
-        <>{part('name', name, 'max-w-full truncate')}{part('when', when, 'max-w-full truncate')}</>
+        <>{part('name', name, 'max-w-full truncate')}{part('when', when, lines === 3 ? 'max-w-full pl-3 -indent-3 whitespace-normal' : 'max-w-full truncate')}</>
       )}
-      {lines === 2 && accountPart}
+      {lines >= 2 && accountPart}
       {part('note', note, 'min-w-20 flex-[1_1_5rem] truncate')}
     </span>
   );

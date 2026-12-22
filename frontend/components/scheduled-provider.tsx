@@ -6,10 +6,11 @@ import { useTranslations } from 'next-intl';
 import { useLedger } from '@/components/ledger-provider';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { useToday } from '@/components/use-today';
-import { postBlock, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
+import { balanceChanges, postBlock, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
 import { scheduledCurrencyLookup, scheduledPostedMap } from '@/lib/select';
 import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
 import type { SyncResult } from '@/lib/store/hydrate';
@@ -74,10 +75,12 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
   const words = useScheduledWords();
   const today = useToday();
   const { native, base } = useMoney();
+  const { acctById } = useLookups();
   const { activeId } = useLedger();
   const templates = useFinanceStore((s) => s.scheduled);
   const transactions = useFinanceStore((s) => s.transactions);
   const accounts = useFinanceStore((s) => s.accounts);
+  const rates = useFinanceStore((s) => s.exchangeRates);
   const skips = useFinanceStore((s) => s.scheduledSkips);
   const postScheduled = useFinanceStore((s) => s.postScheduled);
   const skipOccurrence = useFinanceStore((s) => s.skipScheduledOccurrence);
@@ -179,6 +182,12 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
     else void send(template, () => deleteScheduled(template.id), t('toasts.deleted'));
   };
 
+  /** "Everyday −$25.00": each account a post would change, and by how much. */
+  const changes = ({ template, date }: Question) =>
+    balanceChanges(template, date, { accounts, rates })
+      .map(({ accountId, amount, currency }) => [acctById(accountId).name, amount != null && native(amount, currency, { signed: true })].filter(Boolean).join(' '))
+      .join(', ');
+
   return (
     <ScheduledContextObject.Provider value={value}>
       {children}
@@ -190,7 +199,7 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
               <DialogDescription>
                 {question.ask === 'delete' ? t('confirm.deleteDescription') : t('confirm.postDescription', {
                   date: words.day(question.date),
-                  amount: native(Math.abs(question.template.amount ?? 0), currencyOf(question.template)),
+                  changes: changes(question),
                 })}
               </DialogDescription>
             </DialogHeader>

@@ -220,11 +220,17 @@ any of them out in a component.
 
 - **Dates:** `scheduledItem` (`lib/scheduled.ts`) says when an item is next due,
   whether that is overdue, or why it has ended; `monthOccurrences` gives the dates of a
-  month with the state of each. Both follow what Post and the generator will do: skips,
-  posted dates and a plan's last payment count. `scheduledGroups` makes the list.
+  month with the state of each. Both follow Post and the generator: skips, posted dates
+  and a plan's last payment count. For an item a load books by itself
+  (`generatesItself`), every past date that is neither posted nor skipped is overdue,
+  however old, because the next load books it. For one only posted by hand, a date older
+  than the last one settled is `lapsed`: shown, but owed by nobody and not counted.
+  `scheduledGroups` makes the list.
 - **Money:** `monthCash` gives each day's and the month's in and out: what is
   *scheduled*, posted or not, in the ledger's base at each date's own rate. Transfers,
   skipped dates and amounts that vary are in neither; an item without a rate is named.
+  What one date books is `bookedShares` (`lib/scheduled-shares.ts`), which the server
+  posts from too: income split 60/30 books 90% of its amount.
 - **State and actions** are in `ScheduledProvider`, in the section's layout: the
   calendar's month and day, and `post`, `skip`, `unskip` and `remove`. Every action takes
   the date shown beside its button, asks before posting one still to come, and ignores a

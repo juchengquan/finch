@@ -517,7 +517,7 @@
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "This removes the scheduled item from your calendar.",
       "postTitle": "Post {name} early?",
-      "postDescription": "It is due on {date}. This books {amount} on that date now."
+      "postDescription": "It is due on {date}. Posting it now changes the balance today: {changes}. The entry is dated {date}."
     },
     "detail": {
       "notFoundTitle": "Scheduled item",

@@ -6,10 +6,12 @@
 // are the ones Post follows (lib/select.ts). Mirrors the native `ScheduledCaption`,
 // `ScheduledListVC` and `ScheduledCalendarView`; differences are noted where they are.
 
+import { convertAtDate } from '@/lib/fx';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { roundToMinorUnits } from '@/lib/round';
+import { bookedShares } from '@/lib/scheduled-shares';
 import {
-  activeSkips, missedFloor, planComplete, remainingPlanSlots, resumeOccurrence, scheduledCurrencyLookup, skippedOn,
+  activeSkips, generatesItself, missedFloor, planComplete, remainingPlanSlots, resumeOccurrence, scheduledCurrencyLookup, skippedOn,
   type ScheduledFxOptions, type ScheduledFxSkip,
 } from '@/lib/select';
 import type { ScheduledTemplate } from '@/lib/store';
@@ -113,8 +115,9 @@ export function scheduledGroups(items: readonly ScheduledItem[]): ScheduledGroup
 /**
  *   upcoming – today or later, not posted
  *   overdue  – behind today, and still owed
- *   lapsed   – behind today and older than the last date posted or skipped: nobody owes
- *              it any more, but it can still be posted from its own day
+ *   lapsed   – behind today and older than the last date posted or skipped, of an item
+ *              only posted by hand: nobody owes it any more, but it can still be posted
+ *              from its own day. An item that generates itself has none (`missedFloor`)
  *   pending  – posted, waiting to be confirmed
  *   done     – posted
  *   skipped  – the user called it off, and can take that back
@@ -139,7 +142,6 @@ export function monthOccurrences(templates: readonly ScheduledTemplate[], month:
   const out: Occurrence[] = [];
   for (const template of templates) {
     const floor = missedFloor(template, ctx.posted, new Set(ctx.skips[template.id]), ctx.today) ?? '';
-    const capped = template.installmentTotal != null || template.maxExecutions != null;
     let slots = remainingPlanSlots(template, ctx.posted);
     for (const date of occurrencesUpTo(template, lastDay)) {
       const pending = ctx.posted.get(`${template.id}|${date}`);
@@ -147,9 +149,10 @@ export function monthOccurrences(templates: readonly ScheduledTemplate[], month:
       if (pending !== undefined) state = pending ? 'pending' : 'done';
       else if (skippedOn(template.id, date, ctx.posted, ctx.skips)) state = 'skipped';
       else {
+        if (slots <= 0) continue;
         const lapsed = date < ctx.today && date < floor;
         // The payments left go to the dates still owed, oldest first, as they are posted.
-        if (capped && (lapsed || slots-- <= 0)) continue;
+        if (!lapsed) slots--;
         state = lapsed ? 'lapsed' : date < ctx.today ? 'overdue' : 'upcoming';
       }
       if (date.startsWith(month)) out.push({ template, date, state });
@@ -164,8 +167,8 @@ export interface DayCash {
   /** Both unsigned, in the ledger's base. */
   moneyIn: number;
   moneyOut: number;
-  /** Dates that happen but have no figure here: a transfer, an amount that varies, or
-   *  a currency without a rate. */
+  /** Dates that are there but have no figure: a transfer, an amount that varies, a
+   *  currency without a rate, or a lapsed date. */
   others: number;
 }
 
@@ -180,15 +183,17 @@ export interface MonthCash {
 
 /**
  * The money scheduled for each day, and for the month: what the plan says, whether or
- * not a date has been posted yet, as on iOS. So a posted date counts at the item's
- * amount, on the date it was due; what was really booked is in Activity. Left out:
- * skipped dates, amounts that vary, and transfers, which are neither in nor out.
+ * not a date has been posted yet, as on iOS. So a posted date counts at what the item
+ * books now, on the date it was due; what was really booked is in Activity. Split income
+ * counts at the sum of its shares (`bookedShares`), where iOS counts its whole amount.
+ * Left out: skipped dates, lapsed ones, which nobody owes (iOS counts them), amounts
+ * that vary, and transfers, which are neither in nor out.
  *
- * Amounts are valued by the forecast's rules: in the account's currency, at the rate of
+ * Amounts are valued by the forecast's rules: in their account's currency, at the rate of
  * the date, which is also what posting books.
  */
 export function monthCash(occurrences: readonly Occurrence[], base: string, fx: ScheduledFxOptions): MonthCash {
-  const { currencyOf, toBase } = scheduledCurrencyLookup(base, fx);
+  const { currencyOfAccount, toBase } = scheduledCurrencyLookup(base, fx);
   const days = new Map<string, DayCash>();
   const unrated = new Map<string, ScheduledFxSkip>();
   let moneyIn = 0;
@@ -197,10 +202,15 @@ export function monthCash(occurrences: readonly Occurrence[], base: string, fx: 
     if (state === 'skipped') continue;
     const day = days.get(date) ?? { moneyIn: 0, moneyOut: 0, others: 0 };
     days.set(date, day);
-    const value = t.amount == null || t.type === 'transfer' ? null : toBase(Math.abs(t.amount), currencyOf(t), date);
-    if (value == null) {
+    const parts = t.type === 'transfer' || state === 'lapsed' ? [] : bookedShares(t).map(({ accountId, amount }) => {
+      const currency = currencyOfAccount(accountId);
+      return { currency, value: toBase(amount, currency, date) };
+    });
+    const noRate = parts.find((part) => part.value == null);
+    if (noRate) unrated.set(t.id, { id: t.id, name: t.name, currency: noRate.currency });
+    const value = parts.reduce((sum, part) => sum + (part.value ?? 0), 0);
+    if (noRate || parts.length === 0) {
       day.others++;
-      if (t.amount != null && t.type !== 'transfer') unrated.set(t.id, { id: t.id, name: t.name, currency: currencyOf(t) });
     } else if (t.type === 'income') {
       day.moneyIn = roundToMinorUnits(day.moneyIn + value, base);
       moneyIn += value;
@@ -223,11 +233,24 @@ export function postBlock(t: ScheduledTemplate): PostBlock | null {
   return t.type === 'transfer' && !t.fromAccountId ? 'missingAccount' : null;
 }
 
-/** What happens on a due date by itself, on the next load (`generateDueScheduled`): it
- *  is posted, or put in To confirm. Nothing does for an item Post can't take, nor for
- *  income split across accounts, which is only posted by hand. */
+/** What posting `date` does to each account it touches, signed and in that account's
+ *  currency. The amount arriving in another currency is worked out at the rate of the
+ *  date, as posting does; null when there is no rate, which posting refuses. */
+export function balanceChanges(t: ScheduledTemplate, date: string, fx: ScheduledFxOptions): { accountId: string; amount: number | null; currency: string }[] {
+  const { currencyOfAccount } = scheduledCurrencyLookup('', fx);
+  const change = (accountId: string, amount: number) => ({ accountId, amount, currency: currencyOfAccount(accountId) });
+  if (t.type !== 'transfer') return bookedShares(t).map((s) => change(s.accountId, t.type === 'income' ? s.amount : -s.amount));
+  if (t.amount == null || !t.fromAccountId) return [];
+  const out = change(t.fromAccountId, -Math.abs(t.amount));
+  const into = change(t.accountId, Math.abs(t.amount));
+  const arriving = convertAtDate(into.amount, out.currency, into.currency, fx.rates ?? [], date);
+  return [out, { ...into, amount: arriving == null ? null : roundToMinorUnits(arriving, into.currency) }];
+}
+
+/** What happens on a due date by itself, on the next load: it is posted, or put in To
+ *  confirm, or nothing does (`generatesItself`). */
 export function whenDue(t: ScheduledTemplate): 'auto' | 'confirm' | 'byHand' {
-  if (postBlock(t) || t.splits?.length) return 'byHand';
+  if (!generatesItself(t)) return 'byHand';
   return t.autoPost ? 'auto' : 'confirm';
 }
 

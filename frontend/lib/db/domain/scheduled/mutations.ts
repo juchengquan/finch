@@ -7,6 +7,7 @@ import { postSingle } from '../_shared/post-helpers';
 import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { occurrencesUpTo } from '@/lib/recurrence';
+import { bookedShares } from '@/lib/scheduled-shares';
 import type { ScheduledTemplate } from '@/lib/store';
 import { parseInstallmentTotal } from '@/lib/installment';
 import {
@@ -340,12 +341,8 @@ export const handlers = {
       // projection shows, so a split with no label gets no memo at all (falls
       // through to the entry's own description) rather than a dangling " · " or
       // a redundant duplicate.
-      const legs: LegInput[] = [];
-      for (const sp of t.splits) {
-        const portion = sp.abs != null ? sp.abs : (t.amount * (sp.pct ?? 0)) / 100;
-        if (!portion) continue;
-        legs.push({ accountId: sp.accountId, amount: portion, memo: sp.label ? `${desc} · ${sp.label}` : null });
-      }
+      const legs: LegInput[] = bookedShares(t).map(({ accountId, amount, label }) =>
+        ({ accountId, amount, memo: label ? `${desc} · ${label}` : null }));
       if (!legs.length) throw new I18nError('error.scheduled.noSplits', { name: t.name }, `No split amounts to post for "${t.name}"`);
       await postEntry(exec, {
         ledgerId, date, time: postTime, description: desc, kind: 'income',

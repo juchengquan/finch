@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { isOpen, monthCash, monthOccurrences, postBlock, scheduledGroups, scheduledItem, shiftMonth, type ScheduledContext } from '@/lib/scheduled';
+import { balanceChanges, isOpen, monthCash, monthOccurrences, postBlock, scheduledGroups, scheduledItem, shiftMonth, type ScheduledContext } from '@/lib/scheduled';
 import type { ScheduledTemplate } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 
@@ -95,8 +95,59 @@ test('each date’s state: overdue is still owed, lapsed is older than the last 
   expect((['upcoming', 'overdue', 'lapsed', 'pending', 'done', 'skipped'] as const).filter(isOpen)).toEqual(['upcoming', 'overdue', 'lapsed']);
 });
 
+test('an old date unskipped is overdue and takes the plan’s next payment, because the next load books it', () => {
+  const weekly = item({ id: 'w', frequency: 'weekly', weekDay: 1, startDate: '2026-11-02' });
+  const settled = paid('w', '2026-11-02', '2026-11-16', '2026-11-23');
+  const ctx = at('2026-11-24', settled);
+  expect(dates([weekly], '2026-11', { ...ctx, skips: { w: ['2026-11-09'] } })).toEqual(['02 done', '09 skipped', '16 done', '23 done', '30 upcoming']);
+  expect(dates([weekly], '2026-11', ctx)).toEqual(['02 done', '09 overdue', '16 done', '23 done', '30 upcoming']);
+  expect(scheduledItem(weekly, ctx).due).toEqual({ date: '2026-11-09', overdue: true });
+
+  const plan = item({ id: 'p', installmentTotal: 3, dayOfMonth: 2, startDate: '2026-10-02' });
+  const three = at('2026-12-22', paid('p', '2026-11-02', '2026-12-02'));
+  const months = ['2026-10', '2026-11', '2026-12', '2027-01'];
+  expect(months.map((m) => dates([plan], m, three))).toEqual([['02 overdue'], ['02 done'], ['02 done'], []]);
+  expect(months.map((m) => dates([plan], m, { ...three, skips: { p: ['2026-10-02'] } }))).toEqual([['02 skipped'], ['02 done'], ['02 done'], ['02 upcoming']]);
+});
+
+test('posted by hand, an old date stays in sight without taking a payment or counting as money', () => {
+  const splits = [{ accountId: 'usd', account: '', pct: 100, abs: null, label: '' }];
+  const plan = item({ id: 'p', type: 'income', splits, installmentTotal: 3, dayOfMonth: 2, startDate: '2026-10-02' });
+  const ctx = at('2026-12-22', paid('p', '2026-11-02', '2026-12-02'));
+  expect(['2026-10', '2027-01', '2027-02'].map((m) => dates([plan], m, ctx))).toEqual([['02 lapsed'], ['02 upcoming'], []]);
+  expect(scheduledItem(plan, ctx).due).toEqual({ date: '2027-01-02', overdue: false });
+  expect(cash([plan], '2026-10', ctx)).toMatchObject({ moneyIn: 0, days: new Map([['2026-10-02', { moneyIn: 0, moneyOut: 0, others: 1 }]]) });
+  // Nor is it there once the plan has no payment left for it.
+  expect(dates([plan], '2026-10', at('2027-01-05', paid('p', '2026-11-02', '2026-12-02', '2027-01-02')))).toEqual([]);
+});
+
+test('split income counts, and changes the accounts, by its shares: 60% and 30% is 90%', () => {
+  const split = (accountId: string, pct: number, abs: number | null = null) => ({ accountId, account: '', pct, abs, label: '' });
+  const bonus = item({ id: 'b', type: 'income', amount: 1000, startDate: '2026-05-20', dayOfMonth: 20, splits: [split('usd', 60), split('eur', 30)] });
+  const ctx = at('2026-05-12');
+  expect(cash([bonus], '2026-05', ctx).moneyIn).toBe(960); // 600 + €300 at 1.20
+  expect(balanceChanges(bonus, '2026-05-20', { accounts, rates })).toEqual([
+    { accountId: 'usd', amount: 600, currency: 'USD' }, { accountId: 'eur', amount: 300, currency: 'EUR' },
+  ]);
+  const fixed = item({ ...bonus, splits: [split('usd', 60, 250), split('eur', 0)] });
+  expect(cash([fixed], '2026-05', ctx).moneyIn).toBe(250);
+  // One share without a rate: the server refuses all of it.
+  const won = item({ ...bonus, name: 'Bonus', splits: [split('usd', 60), split('krw', 30)] });
+  expect(cash([won], '2026-05', ctx)).toMatchObject({ moneyIn: 0, unrated: [{ id: 'b', name: 'Bonus', currency: 'KRW' }] });
+});
+
+test('what a post changes: money out of one account, a transfer in both, each in its currency', () => {
+  const fx = { accounts, rates };
+  expect(balanceChanges(item({ amount: 25 }), '2026-05-20', fx)).toEqual([{ accountId: 'usd', amount: -25, currency: 'USD' }]);
+  const move = (to: string) => item({ type: 'transfer', amount: 120, fromAccountId: 'usd', accountId: to });
+  expect(balanceChanges(move('eur'), '2026-05-20', fx)).toEqual([
+    { accountId: 'usd', amount: -120, currency: 'USD' }, { accountId: 'eur', amount: 100, currency: 'EUR' },
+  ]);
+  expect(balanceChanges(move('krw'), '2026-05-20', fx)[1]).toEqual({ accountId: 'krw', amount: null, currency: 'KRW' });
+});
+
 test('next due: today is not overdue, a posted, pending or skipped date is passed over', () => {
-  const rent = item({ id: 'r' });
+  const rent = item({ id: 'r', startDate: '2026-05-01' });
   const due = (ctx: ScheduledContext) => scheduledItem(rent, ctx).due;
   const paidToMay = paid('r', '2026-05-01');
   expect(due(at('2026-06-01', paidToMay))).toEqual({ date: '2026-06-01', overdue: false });
@@ -113,21 +164,21 @@ test('ended: finished, past its end, a one-off that is done, or nothing left but
     expect(due).toBeNull();
     return why;
   };
-  expect(ended(item({ id: 'p', installmentTotal: 1 }), at('2026-05-12', paid('p', '2026-05-01')))).toEqual({ why: 'complete' });
-  expect(ended(item({ id: 'e', endDate: '2026-04-30' }), at('2026-05-12', paid('e', '2026-04-01')))).toEqual({ why: 'ended', date: '2026-04-30' });
+  expect(ended(item({ id: 'p', installmentTotal: 1, startDate: '2026-05-01' }), at('2026-05-12', paid('p', '2026-05-01')))).toEqual({ why: 'complete' });
+  expect(ended(item({ id: 'e', startDate: '2026-04-01', endDate: '2026-04-30' }), at('2026-05-12', paid('e', '2026-04-01')))).toEqual({ why: 'ended', date: '2026-04-30' });
   expect(ended(item({ id: 'o', frequency: 'once', startDate: '2026-05-20' }), at('2026-05-12', paid('o', '2026-05-20')))).toEqual({ why: 'ended', date: '2026-05-20' });
   expect(ended(item({ id: 'o', frequency: 'once', startDate: '2026-05-20' }), at('2026-05-12', {}, { o: ['2026-05-20'] }))).toEqual({ why: 'nothingLeft' });
-  expect(ended(item({ id: 'l', endDate: '2026-05-31' }), at('2026-05-12', paid('l', '2026-05-01')))).toEqual({ why: 'nothingLeft' });
+  expect(ended(item({ id: 'l', startDate: '2026-05-01', endDate: '2026-05-31' }), at('2026-05-12', paid('l', '2026-05-01')))).toEqual({ why: 'nothingLeft' });
   // Past its end, but its last date was never settled: still owed.
-  expect(scheduledItem(item({ id: 'e', endDate: '2026-04-30' }), at('2026-05-12', paid('e', '2026-03-01'))).due).toEqual({ date: '2026-04-01', overdue: true });
+  expect(scheduledItem(item({ id: 'e', startDate: '2026-03-01', endDate: '2026-04-30' }), at('2026-05-12', paid('e', '2026-03-01'))).due).toEqual({ date: '2026-04-01', overdue: true });
 });
 
 test('the list: by next due month across a year end, overdue in its own month, ended last', () => {
   const ctx = at('2026-12-22', { ...paid('rent', '2026-12-01'), ...paid('gym', '2026-12-15'), ...paid('old', '2026-11-01') });
   const groups = scheduledGroups([
-    item({ id: 'gym', dayOfMonth: 15 }),
-    item({ id: 'old', endDate: '2026-11-30' }),
-    item({ id: 'rent' }),
+    item({ id: 'gym', dayOfMonth: 15, startDate: '2026-12-15' }),
+    item({ id: 'old', startDate: '2026-11-01', endDate: '2026-11-30' }),
+    item({ id: 'rent', startDate: '2026-12-01' }),
     item({ id: 'also-15', dayOfMonth: 15, startDate: '2027-01-15' }),
     item({ id: 'power', amount: null, startDate: '2026-11-18', dayOfMonth: 18 }),
     item({ id: 'music', dayOfMonth: 25, startDate: '2026-12-25' }),

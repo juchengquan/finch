@@ -57,7 +57,7 @@ test('Scheduled: the list goes by next due month, across the year end, with over
   dom.setStore({
     scheduled: [
       item('rent', 'Rent', { startDate: '2027-01-01', dayOfMonth: 1, category: 'veg' }),
-      item('old', 'Magazine', { startDate: '2026-10-03', dayOfMonth: 3, endDate: '2026-11-30' }),
+      item('old', 'Magazine', { startDate: '2026-11-03', dayOfMonth: 3, endDate: '2026-11-30' }),
       item('power', 'Power', { amount: null, startDate: '2026-12-18', dayOfMonth: 18 }),
       item('music', 'Music', { startDate: '2026-12-25', dayOfMonth: 25, autoPost: 1 }),
       item('phone', 'Phone', { startDate: '2026-12-10', installmentTotal: 12, installmentPaid: 3 }),
@@ -213,7 +213,7 @@ test('Post: a date still to come is asked about first; a refusal is not a succes
   const { list } = await open();
   await dom.click(labelled(row(list, 'Rent'), 'Post Rent for Dec 25'));
   expect(dialog()!.textContent).toContain('Post Rent early?');
-  expect(dialog()!.textContent).toContain('It is due on Dec 25. This books $50.00 on that date now.');
+  expect(dialog()!.textContent).toContain('It is due on Dec 25. Posting it now changes the balance today: Checking −$50.00. The entry is dated Dec 25.');
   // The second half of a double press must not answer it.
   await dom.click(button(dialog()!, 'Post'));
   expect(sent()).toEqual([]);
@@ -225,6 +225,36 @@ test('Post: a date still to come is asked about first; a refusal is not a succes
   success.mockRestore();
   expect(sent()).toMatchObject([{ action: 'postScheduled', args: { date: '2026-12-25', expectOpen: true } }]);
   expect(row(list, 'Rent').textContent).toContain('next Dec 25');
+});
+
+test('Post early: split income names what each account gets, a transfer both sides', async () => {
+  const from = { startDate: '2026-12-25', dayOfMonth: 25 };
+  dom.setStore({
+    scheduled: [
+      item('bonus', 'Bonus', { ...from, type: 'income', amount: 1000, splits: [{ accountId: 'chk', account: 'Checking', pct: 60, abs: null, label: '' }, { accountId: 'sav', account: 'Savings', pct: 30, abs: null, label: '' }] }),
+      item('move', 'Move', { ...from, type: 'transfer', accountId: 'sav', fromAccountId: 'chk' }),
+    ],
+  });
+  const { list, detail } = await open();
+  expect(figures(detail, '2026-12-25')).toEqual(['+900']);
+  await dom.click(labelled(list, 'Post Bonus for Dec 25'));
+  expect(dialog()!.textContent).toContain('the balance today: Checking +$600.00, Savings +$300.00.');
+  await dom.click(button(dialog()!, 'Cancel'));
+  await dom.click(labelled(list, 'Post Move for Dec 25'));
+  expect(dialog()!.textContent).toContain('the balance today: Checking −$50.00, Savings +$50.00.');
+});
+
+test('Unskip an old date: the row and the item say it is overdue, where the next load books it', async () => {
+  dom.setStore({
+    scheduled: [item('class', 'Class', { startDate: '2026-10-10', autoPost: 1 })],
+    scheduledSkips: { class: ['2026-10-10'] },
+    transactions: [posted('class', '2026-11-10'), posted('class', '2026-12-10')],
+  });
+  const { list, detail } = await open('class');
+  expect(detailsOf(row(list, 'Class'))).toBe('monthly · next Jan 10, 2027');
+  await dom.click(labelled(detail, 'Unskip Class on Oct 10'));
+  expect(detailsOf(row(list, 'Class'))).toBe('monthly · overdue Oct 10');
+  expect(labels(detail)).toContain('Skip Class on Oct 10');
 });
 
 test('Post and Skip are offered only where they can be done, each naming its date', async () => {
