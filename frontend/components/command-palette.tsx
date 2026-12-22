@@ -28,6 +28,7 @@ const ICON_FOR: Record<string, typeof Wallet> = {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
 import { useTransactionDialog } from '@/components/transaction-dialog';
@@ -145,7 +146,7 @@ function CommandPaletteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-md:state-closed:duration-0"
+        className={cn('top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl', MOBILE_INSTANT_CLOSE)}
       >
         <DialogTitle className="sr-only">{tPalette('title')}</DialogTitle>
         <DialogDescription className="sr-only">{tPalette('description')}</DialogDescription>

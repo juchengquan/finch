@@ -5,6 +5,7 @@ import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from './motion';
 
 // Base UI's Select is generic over its value type and reports a clearing
 // selection as `null`. The call sites all use string values, so keep the
@@ -131,6 +132,7 @@ function SelectContent({
           data-slot="select-content"
           className={cn(
             'bg-popover text-popover-foreground state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 relative min-w-[8rem] origin-[var(--transform-origin)] overflow-hidden rounded-md border shadow-md outline-hidden',
+            MOBILE_INSTANT_CLOSE,
             className,
           )}
         >

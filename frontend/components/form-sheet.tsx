@@ -9,6 +9,7 @@ import { DialogOverlay } from '@/components/ui/dialog';
 import { HeaderButton } from '@/components/ui/header-button';
 import { useIsDesktop } from '@/components/use-is-desktop';
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
 
 // The one frame of every form: ✕ on the left, ✓ on the right, both always in view,
 // the form's cards scrolling under them. It fills a phone's screen; from tablet
@@ -125,6 +126,7 @@ export function FormSheet({ open, onLeave, title, variant = 'dialog', size = 'ta
           }}
           className={cn(
             'bg-background state-open:animate-in state-closed:animate-out fixed z-50 flex flex-col overflow-y-auto overscroll-contain outline-none duration-200',
+            MOBILE_INSTANT_CLOSE,
             'max-md:inset-0 max-md:state-open:slide-in-from-bottom max-md:state-closed:slide-out-to-bottom',
             panel
               ? 'md:border-border md:state-open:slide-in-from-right md:state-closed:slide-out-to-right md:inset-y-0 md:right-0 md:w-[27rem] md:border-l md:shadow-2xl'

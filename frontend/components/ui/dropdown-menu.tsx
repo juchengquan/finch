@@ -4,6 +4,7 @@ import * as React from 'react';
 import { Menu } from '@base-ui/react/menu';
 
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from './motion';
 
 const DIALOG_CONTENT = '[data-slot="dialog-content"]';
 const MENU_POPUP = '[data-slot="dropdown-menu-content"]';
@@ -154,6 +155,7 @@ function DropdownMenuContent({
           }}
           className={cn(
             'bg-popover text-popover-foreground state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 pointer-events-auto max-h-(--available-height) min-w-[8rem] origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-md border p-1 shadow-md',
+            MOBILE_INSTANT_CLOSE,
             className,
           )}
         >
