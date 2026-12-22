@@ -138,6 +138,9 @@ function ScheduledDetail({ template, today }: { template: ScheduledTemplate; tod
           {item.pending.length > 0 && (
             <p className="text-warning w-full text-[13px]">{t('detail.toConfirm', { dates: item.pending.map(words.day).join(', ') })}</p>
           )}
+          {item.refused.length > 0 && (
+            <p className="text-warning w-full text-[13px]">{t('refused', { dates: words.days(item.refused) })}</p>
+          )}
         </Card>
 
         <section>

@@ -20,6 +20,7 @@ import {
   type ScheduledPatch,
 } from './queries';
 import { resolveTemplateLedger } from './_helpers';
+import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
 import { getAppState, setAppState } from '../../queries/appState';
 import { handlers as transactionHandlers } from '../transactions/mutations';
 import { resolveEntryRef } from '../../core/entries';
@@ -64,16 +65,18 @@ function postingTime(explicit?: string, templateTime?: string | null): string {
   return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
 }
 
-// One generated occurrence's post, skipped when it is refused for want of an
+// One generated occurrence's post; whether it was refused for want of an
 // exchange rate. Skipped, not thrown: rates are per day, so the template's other
 // occurrences may still post, and this one stays unposted and so still due —
 // posting it by hand says why. The refusal comes from the leg conversion, before
 // anything is written. Mirrors the native `Scheduled.materializeDue`.
-async function skippingNoRate(post: () => Promise<unknown>): Promise<void> {
+async function refusedForNoRate(post: () => Promise<unknown>): Promise<boolean> {
   try {
     await post();
+    return false;
   } catch (e) {
     if (!(e instanceof I18nError && e.code === 'error.fx.noRate')) throw e;
+    return true;
   }
 }
 
@@ -404,12 +407,22 @@ export const handlers = {
     else delete skips[templateId];
     await saveSkips(exec, skips);
   },
+  // Books what has fallen due since the last run, on either app: never a date before
+  // the stored mark (`auto-post-mark.ts`), which this run then moves to `today`. So
+  // a changed day or start, or a ledger the native app already settled, books
+  // nothing old. A ledger with no mark is caught up from each template's start.
+  //
+  // A date refused here (no exchange rate) does not hold the mark back, so it isn't
+  // tried again. It is written down (`recordRefused`) and the Scheduled page names it
+  // until it is posted by hand or skipped. Mirrors FinchCore's `generateDue`.
   generateDueScheduled: async (exec, args: Args['generateDueScheduled']) => {
     const today = args.today ? str(args.today) : new Date().toISOString().slice(0, 10);
     const explicitTime = args.time ? str(args.time) : undefined;
     const rows = await exec('SELECT * FROM scheduled_templates WHERE is_active = 1');
     const skips = await loadSkips(exec);
+    const floor = await loadFloor(exec, today);
     const ts = nowIso();
+    const refused: Record<string, string[]> = {};
     for (const r of rows) {
       // Each template in its own SAVEPOINT: one that throws (only imported data can
       // hold one, e.g. a transfer from an account to itself) rolls back its own rows
@@ -419,30 +432,36 @@ export const handlers = {
       await exec(`SAVEPOINT ${sp}`);
       try {
         const templateTime = r.start_time == null ? null : String(r.start_time);
-        await generateDueForTemplate(exec, r, today, postingTime(explicitTime, templateTime), ts, skips[String(r.id)] ?? []);
+        const without = await generateDueForTemplate(exec, r, { today, floor }, postingTime(explicitTime, templateTime), ts, skips[String(r.id)] ?? []);
         await exec(`RELEASE ${sp}`);
+        if (without.length) refused[String(r.id)] = without;
       } catch {
         await exec(`ROLLBACK TO ${sp}`);
         await exec(`RELEASE ${sp}`);
       }
     }
+    if (!isYMD(today)) return;
+    await recordRun(exec, today, floor);
+    await recordRefused(exec, refused, skips);
   },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;
 
-// One template row's due occurrences, posted. `generateDueScheduled` runs it.
+// One template row's due occurrences from `floor` (null = its start) through `today`,
+// posted; the ones without an exchange rate are returned. `generateDueScheduled` runs it.
 async function generateDueForTemplate(
-  exec: Exec, r: Row, today: string, genTime: string, ts: string, skipped: string[],
-): Promise<void> {
+  exec: Exec, r: Row, { today, floor }: { today: string; floor: string | null }, genTime: string, ts: string, skipped: string[],
+): Promise<string[]> {
   const type = String(r.kind);
-  if (r.amount == null) return;
-  if (Number(r.splits_enabled)) return;
-  if (type === 'transfer' && r.from_account_id == null) return;
+  if (r.amount == null) return [];
+  if (Number(r.splits_enabled)) return [];
+  if (type === 'transfer' && r.from_account_id == null) return [];
 
   // Skipped occurrences leave the list before the caps below, so they spend
   // none of them: a skip is not an execution (FinchCore `dueOccurrences`).
   const skippedSet = new Set(skipped);
-  let dates = occurrencesUpTo(templateOf(r), today).filter((d) => !skippedSet.has(d));
-  if (!dates.length) return;
+  let dates = occurrencesUpTo(templateOf(r), today)
+    .filter((d) => !skippedSet.has(d) && (floor === null || d >= floor));
+  if (!dates.length) return [];
 
   // Resolution keys on occurrenceDate ?? date (see Resolvers), so "already
   // posted" must key on the same coalesce — not the raw posting date —
@@ -458,11 +477,12 @@ async function generateDueForTemplate(
   if (max != null) dates = dates.slice(0, Math.max(0, max - have.size));
   const installmentTotal = r.installment_total == null ? null : Number(r.installment_total);
   if (installmentTotal != null) dates = dates.slice(0, Math.max(0, installmentTotal - have.size));
-  if (!dates.length) return;
+  if (!dates.length) return [];
 
   const ledgerId = String(r.ledger_id);
   const acctId = String(r.account_id);
   const description = String(r.description ?? r.name ?? '');
+  const refused: string[] = [];
   // auto_post=1 books the occurrence confirmed (balances move at once);
   // auto_post=0 materializes it as a pending row for the user to confirm.
   const status: EntryStatus = Number(r.auto_post) ? 'confirmed' : 'pending';
@@ -472,19 +492,19 @@ async function generateDueForTemplate(
     const fromAmount = Math.abs(Number(r.amount));
     const sourceTemplateId = String(r.id);
     for (const date of dates) {
-      await skippingNoRate(() => postTransfer(exec, {
+      if (await refusedForNoRate(() => postTransfer(exec, {
         fromAccountId, toAccountId: acctId, fromAmount, date, time: genTime,
         note: description || null, status, sourceTemplateId, occurrenceDate: date, timestamp: ts,
-      }));
+      }))) refused.push(date);
     }
-    return;
+    return refused;
   }
 
   const amount = (type === 'income' ? 1 : -1) * Number(r.amount);
   const categoryId = r.category_id == null ? null : String(r.category_id);
   const cpId = await resolveCounterpartyIdByName(exec, description);
   for (const date of dates) {
-    await skippingNoRate(() => postSimple(exec, {
+    if (await refusedForNoRate(() => postSimple(exec, {
       ledgerId, accountId: acctId, date, time: genTime,
       amount, description, categoryId,
       kind: type === 'income' ? 'income' : 'expense',
@@ -493,6 +513,7 @@ async function generateDueForTemplate(
       occurrenceDate: date,
       counterpartyId: cpId,
       timestamp: ts,
-    }));
+    }))) refused.push(date);
   }
+  return refused;
 }

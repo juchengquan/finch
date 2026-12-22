@@ -10,7 +10,10 @@
 
 import { endStaleSessions } from '@/lib/reconcile-session';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { MutateOptions } from '@/lib/mutate-body';
+import { localToday } from '@/lib/local-today';
 import { useFinanceStore } from './index';
+import { needsRunAfter } from './scheduled/run-after-save';
 import { sharedSlices } from './structural-share';
 
 /** Put a fresh server state into the store. Every part that didn't change keeps
@@ -63,15 +66,22 @@ export async function mutationsSettled(limitMs = 5000): Promise<void> {
   clearTimeout(timer);
 }
 
-function onItsWay(sent: Promise<SyncResult>): Promise<SyncResult> {
+function onItsWay(sent: Promise<SyncResult>, action: string, args?: Record<string, unknown>): Promise<SyncResult> {
   inFlight.add(sent);
   void sent.finally(() => inFlight.delete(sent));
+  void sent.then(({ ok }) => {
+    const today = localToday();
+    // Here, so that it follows a save whichever way a form sends it. Ambient, as on load.
+    if (ok && needsRunAfter(action, args, useFinanceStore.getState().scheduled, today)) {
+      void trySync('generateDueScheduled', { today }, { origin: 'ambient' });
+    }
+  });
   return sent;
 }
 
 export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(send(action, args));
+  return onItsWay(send(action, args), action, args);
 }
 
 function send(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
@@ -94,15 +104,15 @@ function send(action: string, args?: Record<string, unknown>): Promise<SyncResul
  *  failure itself, so there is no toast. After a failure the server's state is read
  *  again before this resolves, because the write may have gone through and only its
  *  answer got lost; the caller can look for it in the store. */
-export function trySync(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+export function trySync(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(sendQuietly(action, args));
+  return onItsWay(sendQuietly(action, args, opts), action, args);
 }
 
-async function sendQuietly(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+async function sendQuietly(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
   try {
-    const { state, count, entryId } = await mutateWithOutcome(action, args);
+    const { state, count, entryId } = await mutateWithOutcome(action, args, opts);
     applyServerState(state);
     return { ok: true, count, entryId };
   } catch (error) {

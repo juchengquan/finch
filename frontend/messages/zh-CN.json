@@ -406,6 +406,7 @@
     "newButton": "新建",
     "allScheduled": "全部计划",
     "itemAria": "{name} 的操作",
+    "refused": "到期时缺少汇率,未入账:{dates}。请在日历中对应的日期入账或跳过。",
     "views": {
       "aria": "视图",
       "calendar": "日历",
@@ -540,6 +541,11 @@
       "installmentHint": "在该期数后停止自动入账并显示进度。一般循环开支可留空。",
       "color": "颜色",
       "autoPost": "自动入账",
+      "past": {
+        "auto": "从今天起,每笔都会在到期日自动入账。之前的不会补加。",
+        "confirm": "从今天起,每笔都会在到期日放入待确认。之前的不会补加。",
+        "once": "该日期已过,finch 不会自动添加。请在日历中手动入账。"
+      },
       "splits": "分账",
       "splitAccount": "分账账户",
       "splitPct": "占比 %",

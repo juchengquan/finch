@@ -40,6 +40,12 @@ export interface ScheduledTemplate {
   fromAccountId?: string;
   from?: string;
   autoPost: number;
+  /** The first day the generator covered this auto-post item (app_state
+   *  `scheduledAutoPostSince`): it owes nothing before it. */
+  autoPostSince?: string;
+  /** Dates the generator had no exchange rate for, and won't try again (app_state
+   *  `scheduledRefused`). Read them through `refusedDates`: some may be settled. */
+  refused?: string[];
   nextRun: string;
   lastRun: string;
   color?: string | null;

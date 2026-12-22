@@ -11,6 +11,7 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
+import { PastDatesNote } from '@/components/past-dates-note';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
 import { parseInstallmentTotal } from '@/lib/installment';
@@ -517,6 +518,10 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                 </Field>
               )}
             </div>
+            <PastDatesNote
+              startDate={draft.startDate} recurring={draft.isRecurring} isNew={isNew} autoPost={draft.autoPost}
+              generates={draft.amount.trim() !== '' && !(draft.type === 'income' && splitDraft.length > 0)}
+            />
           </div>
           <DialogFooter>
             <DialogClose asChild>

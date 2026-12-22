@@ -1880,17 +1880,16 @@ export function generatesItself(t: ScheduledTemplate): boolean {
 }
 
 /** The earliest day an unposted occurrence can count as missed; null when every one
- *  since the start does.
+ *  since the start does. The later of:
  *
- *  For an item posted by hand it is the latest occurrence posted or skipped on or
- *  before `today`. Older ones are history (a re-based recurrence does not owe them).
+ *  - The latest occurrence posted or skipped on or before `today`. Older ones are
+ *    history: a schedule whose day or start changed does not owe its new dates in
+ *    months already paid.
+ *  - For an auto-post item, the day the generator first covered it: it books nothing
+ *    before that. A later date it could not book is still missed.
  *
- *  An item that generates itself has none: the web's generator books EVERY past date
- *  that is neither posted nor skipped, oldest first, so all of them are still coming,
- *  an old one that was just unskipped included. The native generator stops at a stored
- *  day (`autoPostSince`), so the native `Selectors.missedFloor` has a floor there. */
+ *  Mirrors FinchCore's `Selectors.missedFloor`. */
 export function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped: Set<string>, today: string): string | null {
-  if (generatesItself(t)) return null;
   const prefix = `${t.id}|`;
   let floor: string | null = null;
   for (const key of posted.keys()) {
@@ -1899,6 +1898,7 @@ export function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, 
     if (d <= today && (floor === null || d > floor)) floor = d;
   }
   for (const d of skipped) if (d <= today && (floor === null || d > floor)) floor = d;
+  if (t.autoPost && t.autoPostSince && (floor === null || t.autoPostSince > floor)) floor = t.autoPostSince;
   return floor;
 }
 

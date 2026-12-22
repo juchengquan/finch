@@ -19,6 +19,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
+import { useScheduledWords } from '@/components/use-scheduled-words';
 import { scheduledGroups } from '@/lib/scheduled';
 import { monthHeading } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
@@ -34,6 +35,8 @@ export function ScheduledList({ selectedId }: { selectedId: string | null }) {
   const locale = useLocale();
   const { active, activeId } = useLedger();
   const { today, items } = useScheduled();
+  const words = useScheduledWords();
+  const refused = items.filter((item) => item.refused.length > 0);
   const { openCreate } = useScheduledForm();
   const hasAccount = useFinanceStore((s) => s.accounts.some((a) => a.ledgerId === activeId && a.isActive !== false));
   const hydrated = useHydrated();
@@ -65,6 +68,11 @@ export function ScheduledList({ selectedId }: { selectedId: string | null }) {
           />
         ) : (
           <>
+            {refused.length > 0 && (
+              <p data-slot="scheduled-refused" className="text-warning px-4 text-[13px]">
+                {t('refused', { dates: refused.map((item) => `${item.template.name} (${words.days(item.refused)})`).join(', ') })}
+              </p>
+            )}
             <PillGroup
               aria-label={t('views.aria')}
               items={VIEWS.map((id) => ({ id, label: t(`views.${id}`) }))}

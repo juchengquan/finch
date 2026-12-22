@@ -1,0 +1,99 @@
+// The generator also runs after a save, not only on load, where waiting for the next
+// load would go wrong: that one may come tomorrow and starts after today, and until it
+// runs an auto-post item has no first day, so its past dates read overdue. The native
+// sheet does the same on Save.
+
+import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
+import { trySync } from '@/lib/store/hydrate';
+
+const g = globalThis as { window?: EventTarget };
+let sent: { action: string; args: Record<string, unknown>; origin?: string }[];
+let refuse: string | null;
+let realFetch: typeof fetch;
+let before: ReturnType<typeof useFinanceStore.getState>;
+
+beforeEach(() => {
+  setSystemTime(new Date('2026-12-22T12:00:00'));
+  realFetch = globalThis.fetch;
+  before = useFinanceStore.getState();
+  g.window = new EventTarget();
+  sent = [];
+  refuse = null;
+  globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    if (body.action) sent.push(body);
+    return body.action === refuse ? new Response('{}', { status: 400 }) : new Response('{}', { status: 200 });
+  }) as typeof fetch;
+});
+afterEach(() => {
+  setSystemTime();
+  delete g.window;
+  globalThis.fetch = realFetch;
+  useFinanceStore.setState(before, true);
+});
+
+const settled = () => new Promise((resolve) => setTimeout(resolve, 20));
+const actions = () => sent.map((s) => s.action);
+const store = () => useFinanceStore.getState();
+const input = { name: 'Rent', amount: 50, accountId: 'chk', startDate: '2026-10-22', dayOfMonth: 22 };
+const has = (over: Partial<ScheduledTemplate> = {}) => useFinanceStore.setState({
+  scheduled: [{ id: 's', ...input, type: 'expense', frequency: 'monthly', account: '', autoPost: 0, nextRun: '', lastRun: '', ...over } as ScheduledTemplate],
+});
+
+test('a new item due today is booked with the save, and the run is not counted as the user’s change', async () => {
+  store().createScheduled(input);
+  await settled();
+  expect(actions()).toEqual(['createScheduled', 'generateDueScheduled']);
+  expect(sent[1]).toEqual({ action: 'generateDueScheduled', args: { today: '2026-12-22' }, origin: 'ambient' });
+});
+
+test('an auto-post item is covered from its save, whatever day it is due', async () => {
+  store().createScheduled({ ...input, dayOfMonth: 1, autoPost: true });
+  await settled();
+  expect(actions()).toEqual(['createScheduled', 'generateDueScheduled']);
+});
+
+test('one confirmed by hand and not due today asks for nothing more', async () => {
+  store().createScheduled({ ...input, dayOfMonth: 21 });
+  store().createScheduled({ ...input, startDate: '2026-12-23' });
+  await settled();
+  expect(actions()).toEqual(['createScheduled', 'createScheduled']);
+});
+
+test('nor does a save that was refused', async () => {
+  refuse = 'createScheduled';
+  store().createScheduled(input);
+  await settled();
+  expect(actions()).toEqual(['createScheduled']);
+});
+
+test('an edit that makes an item due today, or auto-post, does the same', async () => {
+  has({ dayOfMonth: 1 });
+  store().updateScheduled('s', { amount: 60 });
+  await settled();
+  expect(actions()).toEqual(['updateScheduled']);
+  store().updateScheduled('s', { dayOfMonth: 22 });
+  await settled();
+  store().updateScheduled('s', { dayOfMonth: 1, autoPost: 1 });
+  await settled();
+  expect(actions()).toEqual(['updateScheduled', 'updateScheduled', 'generateDueScheduled', 'updateScheduled', 'generateDueScheduled']);
+});
+
+test('so does a form that sends its save itself', async () => {
+  has();
+  await trySync('updateScheduled', { id: 's', patch: { amount: 60 } });
+  await settled();
+  expect(actions()).toEqual(['updateScheduled', 'generateDueScheduled']);
+});
+
+test('unskipping today’s date books it; another date’s has nothing to wait for', async () => {
+  has();
+  useFinanceStore.setState({ scheduledSkips: { s: ['2026-11-22', '2026-12-22'] } });
+  await store().unskipScheduledOccurrence('s', '2026-11-22');
+  await settled();
+  expect(actions()).toEqual(['unskipScheduledOccurrence']);
+  await store().unskipScheduledOccurrence('s', '2026-12-22');
+  await settled();
+  expect(actions()).toEqual(['unskipScheduledOccurrence', 'unskipScheduledOccurrence', 'generateDueScheduled']);
+});
