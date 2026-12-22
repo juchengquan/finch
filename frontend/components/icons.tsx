@@ -51,6 +51,7 @@ export { Trash2 as Trash } from 'lucide-react';
 export { Bookmark as Bookmark } from 'lucide-react';
 export { Paperclip as Paperclip } from 'lucide-react';
 export { Banknote as Banknote } from 'lucide-react';
+export { NotebookPen as Note } from 'lucide-react';
 export { Eye as Eye } from 'lucide-react';
 export { ShieldCheck as ShieldCheck } from 'lucide-react';
 export { Brackets as Wrap } from 'lucide-react';

@@ -67,7 +67,9 @@ export type Args = {
   };
 
   // --- counterparties (7) ---
-  confirmAllPending: { ledgerId?: string };
+  /** `dueAsOf` (YYYY-MM-DD) limits it to rows dated on or before that day;
+   *  without it every pending row is confirmed, as on iOS. */
+  confirmAllPending: { ledgerId?: string; dueAsOf?: string };
   createCounterparty: NewCounterparty;
   updateCounterparty: { id: string; patch: CounterpartyPatch };
   deleteCounterparty: { id: string };

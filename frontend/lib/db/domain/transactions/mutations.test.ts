@@ -1268,6 +1268,57 @@ test('confirmAllPending confirms only the given ledger\'s pending rows', async (
   expect(await balanceOf(exec, 'f-dbs')).toBeCloseTo(familyBefore, 2);
 });
 
+async function seedDueAndFuture(exec: Exec) {
+  const add = (merchant: string, date: string) => addTransaction(exec, {
+    ledgerId: 'personal', accountId: 'chk', amount: -10, merchant, date, status: 'pending',
+  });
+  await add('Past', '2026-05-24');
+  await add('Today', '2026-05-25');
+  await add('Tomorrow', '2026-05-26');
+  // Written while its date was ahead, and that date has since arrived: the
+  // cached kind still says upcoming, because nothing rewrites it at midnight.
+  await add('Arrived', '2026-05-25');
+  await exec("UPDATE entries SET pending_kind = 'upcoming' WHERE description = 'Arrived'");
+}
+const statusOfDescription = async (exec: Exec, description: string) =>
+  String((await exec('SELECT status FROM entries WHERE description = ?', [description]))[0].status);
+
+test('confirmAllPending with dueAsOf confirms what is due that day and leaves later rows out of the balance', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal' }); // the seed's own pending rows
+  await seedDueAndFuture(exec);
+  const before = await balanceOf(exec, 'chk');
+
+  await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal', dueAsOf: '2026-05-25' });
+
+  expect(await statusOfDescription(exec, 'Past')).toBe('confirmed');
+  expect(await statusOfDescription(exec, 'Today')).toBe('confirmed');
+  expect(await statusOfDescription(exec, 'Arrived')).toBe('confirmed');
+  expect(await statusOfDescription(exec, 'Tomorrow')).toBe('pending');
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(before - 30, 2);
+});
+
+test('confirmAllPending without dueAsOf still confirms every pending row, future ones too', async () => {
+  const exec = await seededAndAudited();
+  await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal' });
+  await seedDueAndFuture(exec);
+  const before = await balanceOf(exec, 'chk');
+
+  await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal' });
+
+  expect(await statusOfDescription(exec, 'Tomorrow')).toBe('confirmed');
+  expect(await balanceOf(exec, 'chk')).toBeCloseTo(before - 40, 2);
+});
+
+test('confirmAllPending refuses a dueAsOf that is not a real day instead of confirming everything', async () => {
+  const exec = await seededAndAudited();
+  await seedDueAndFuture(exec);
+  for (const dueAsOf of ['', 'today', '2026-05-25T00:00', '9999-99-99', '2026-02-30', '2026-00-10']) {
+    await expect(applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal', dueAsOf })).rejects.toThrow('dueAsOf');
+  }
+  expect(await statusOfDescription(exec, 'Past')).toBe('pending');
+});
+
 test('confirmPendingWithMerchant with no merchant chosen keeps the link the row already has', async () => {
   const exec = await seededAndAudited();
   const id = await addTransaction(exec, {

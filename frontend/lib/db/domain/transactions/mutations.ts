@@ -54,6 +54,13 @@ async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
   }
 }
 
+/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
+function isCalendarDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 export const handlers = {
   addTransaction: async (exec, args: Args['addTransaction']) => {
     const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
@@ -354,17 +361,29 @@ export const handlers = {
   // One ledger's pending rows — the ones the Pending screen lists. It used to
   // confirm every ledger's at once, so "Confirm all" in one ledger moved money in
   // ledgers the user wasn't looking at.
+  //
+  // `dueAsOf` leaves out rows dated after that day, whose money hasn't moved yet.
+  // It compares `date`, not `pending_kind`: that column is a cache, and nothing on
+  // the web rewrites it when a future row's date arrives. The day is the caller's,
+  // because the server's clock can be on a different one. Without it, every pending
+  // row is confirmed: the shared default, pinned by the write-parity sequence.
   confirmAllPending: async (exec, args: Args['confirmAllPending']) => {
     const ledgerId = str(args.ledgerId || 'personal');
+    const dueAsOf = args.dueAsOf == null ? null : str(args.dueAsOf);
+    if (dueAsOf !== null && !isCalendarDate(dueAsOf)) {
+      throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as a real YYYY-MM-DD date');
+    }
+    const dueSql = dueAsOf === null ? '' : ' AND date <= ?';
+    const dueArgs = dueAsOf === null ? [] : [dueAsOf];
     const pendingAccts = await exec(
       `SELECT DISTINCT p.account_id
          FROM postings p JOIN entries e ON e.id = p.entry_id
-        WHERE e.status = 'pending' AND e.ledger_id = ? AND p.account_id IS NOT NULL`,
-      [ledgerId],
+        WHERE e.status = 'pending' AND e.ledger_id = ? AND p.account_id IS NOT NULL${dueSql}`,
+      [ledgerId, ...dueArgs],
     );
     await exec(
-      "UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE status = 'pending' AND ledger_id = ?",
-      [nowIso(), ledgerId],
+      `UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE status = 'pending' AND ledger_id = ?${dueSql}`,
+      [nowIso(), ledgerId, ...dueArgs],
     );
     for (const r of pendingAccts) await recomputeAccountFromPostings(exec, String(r.account_id));
     return;

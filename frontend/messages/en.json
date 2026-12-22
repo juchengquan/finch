@@ -424,7 +424,15 @@
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1 (same currency)",
       "amountBaseLocked": "{amount} (locked)",
-      "explainer": "The exchange rate is locked at import time. Both transactions share amount_base so reports across ledgers stay consistent.",
+      "fields": {
+        "baseAmount": "Base amount",
+        "exchangeRate": "Exchange rate",
+        "fromCurrency": "From currency",
+        "toCurrency": "To currency",
+        "time": "Time",
+        "note": "Note"
+      },
+      "explainer": "The exchange rate is locked at import time. Both transactions share the same base amount so reports across ledgers stay consistent.",
       "interledgerExplainer": "A transfer between ledgers is two complete entries, one per ledger, each balanced against that ledger's interledger equity category and tied by one link id. Editing or deleting either half changes both."
     },
     "editDialog": {
@@ -536,6 +544,7 @@
     },
     "card": {
       "once": "once",
+      "variable": "Variable",
       "autoChip": "AUTO",
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "This removes the scheduled item from your calendar."
@@ -939,13 +948,8 @@
       "reconcile": "Reconcile",
       "details": {
         "type": "Type",
-        "currency": "Currency",
-        "lastSync": "Last sync",
-        "lastSyncValue": "2 min ago",
-        "linkedSince": "Linked since",
-        "linkedSinceValue": "Jan 2024"
+        "currency": "Currency"
       },
-      "autoCategorize": "Auto-categorize: on",
       "detailsHeaderShort": "ACCOUNT DETAILS",
       "detailsDialog": {
         "title": "Account details",
@@ -1035,7 +1039,7 @@
         "voidedToast": "Voided {merchant}"
       },
       "allTransactions": "All transactions · {count}",
-      "filterLabel": "Filter"
+      "showMore": "Show more ({total} left)"
     },
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
@@ -1200,8 +1204,8 @@
     "items": "items",
     "intro": "Confirm them to flow into your reports and balances. Or cancel to void.",
     "empty": "All caught up — nothing pending.",
-    "confirmAll": "Confirm all",
-    "confirmedAllToast": "All items confirmed"
+    "confirmDue": "Confirm due ({count})",
+    "confirmedDueToast": "{count, plural, one {# item confirmed} other {# items confirmed}}"
   },
   "ledgerSwitcher": {
     "switchAria": "Switch ledger",
@@ -1270,7 +1274,8 @@
     "unusualTitle": "{multiplier}× standard deviation from this merchant's average (≈ {mean})",
     "pending": "Pending",
     "upcoming": "Upcoming",
-    "done": "Done"
+    "done": "Done",
+    "skipped": "Skipped"
   },
   "rowLink": {
     "transferTo": "Transfer to {ledger}",
@@ -1827,6 +1832,10 @@
     "updatedSuffix": " · updated {date}",
     "deleteLatestAria": "Delete latest {currency} rate",
     "removedToast": "{currency} rate removed",
+    "deleteConfirm": {
+      "title": "Delete the {currency} rate?",
+      "description": "The {currency} rate for {date} is removed."
+    },
     "addRate": "Add rate",
     "manualFallback": "manual",
     "rateError": "Enter a rate greater than 0",

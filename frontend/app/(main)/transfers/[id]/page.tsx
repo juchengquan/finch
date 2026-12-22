@@ -229,16 +229,15 @@ export default function TransferDetailPage() {
 
         <div className="rounded-lg border border-border bg-card px-4 py-1">
           {[
-            [isInter ? 'interledger_link_id' : 'transfer_group_id', isInter ? half?.interledgerLinkId ?? '—' : tf.id],
-            ['amount_base',       t('amountBaseLocked', { amount: native(amountBase, base) })],
-            ['exchange_rate',     crossCurrency ? t('rateField', { rate, from: fromCurrency, to: toCurrency }) : t('sameCurrency')],
-            ['from_currency',     fromCurrency],
-            ['to_currency',       toCurrency],
-            ['time',              tf.time ?? '—'],
-            ['notes',             tf.note || '—'],
+            [t('fields.baseAmount'), t('amountBaseLocked', { amount: native(amountBase, base) })],
+            [t('fields.exchangeRate'), crossCurrency ? t('rateField', { rate, from: fromCurrency, to: toCurrency }) : t('sameCurrency')],
+            [t('fields.fromCurrency'), fromCurrency],
+            [t('fields.toCurrency'), toCurrency],
+            [t('fields.time'), tf.time ?? '—'],
+            [t('fields.note'), tf.note || '—'],
           ].map((r, i) => (
             <div key={r[0]} className={cn('flex items-center justify-between py-3 text-[13px]', i && 'border-t border-border')}>
-              <span className="font-mono text-[11px] tracking-[0.4px] text-muted-foreground">{r[0]}</span>
+              <span className="text-[11px] tracking-[0.4px] text-muted-foreground">{r[0]}</span>
               <span className="text-right">{r[1]}</span>
             </div>
           ))}

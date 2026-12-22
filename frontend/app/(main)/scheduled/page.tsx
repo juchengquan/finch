@@ -4,6 +4,8 @@ import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Money } from '@/components/primitives';
+import { Amount } from '@/components/ui/amount';
+import { amountKindFor } from '@/lib/amount';
 import { Chev, ChevL, Plus, Trash } from '@/components/icons';
 import { MobilePage } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -19,7 +21,7 @@ import { StatusBadge } from '@/components/ui/status-badge';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
-import { activeSkips, resumeOccurrence, scheduledPostedMap, scheduledSummary, upcomingOccurrences } from '@/lib/select';
+import { activeSkips, resumeOccurrence, scheduledPostedMap, scheduledSummary, skippedOn, upcomingOccurrences } from '@/lib/select';
 import { parseInstallmentTotal } from '@/lib/installment';
 import { occurrenceDaysInMonth } from '@/lib/recurrence';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
@@ -288,8 +290,6 @@ export default function ScheduledPage() {
   const firstDow = new Date(view.y, view.m, 1).getDay();
   const daysInMonth = new Date(view.y, view.m + 1, 0).getDate();
 
-  const dotsByDay = buildDotsByDay(scheduled, view.y, view.m);
-
   const shift = (delta: number) =>
     setView(() => {
       const d = new Date(view.y, view.m + delta, 1);
@@ -331,6 +331,11 @@ export default function ScheduledPage() {
   const pad = (n: number) => String(n).padStart(2, '0');
   const isoOf = (day: number) => `${view.y}-${pad(view.m + 1)}-${pad(day)}`;
   const occPending = scheduledPostedMap(allTxns);
+  // A skipped occurrence keeps its row, marked, but is no longer money about to
+  // move: it loses its calendar dot. Posting it anyway wins over the skip.
+  const isSkipped = (templateId: string, day: number) =>
+    skippedOn(templateId, isoOf(day), occPending, scheduledSkips);
+  const dotsByDay = buildDotsByDay(scheduled, view.y, view.m, isSkipped);
   // Detail dialog: the next occurrences of one template, its skips still in
   // effect, and what a bare "Post now" would post. Empty until today resolves.
   const todayIso = today ?? '';
@@ -355,16 +360,21 @@ export default function ScheduledPage() {
         : detail && detail.type === 'transfer' && !detail.fromAccountId
           ? t('detail.missingAccount')
           : null;
-  const occStatus = (templateId: string, day: number): 'pending' | 'done' | 'upcoming' => {
+  const occStatus = (templateId: string, day: number): OccurrenceStatus => {
+    if (isSkipped(templateId, day)) return 'skipped';
     const v = occPending.get(`${templateId}|${isoOf(day)}`);
     return v === undefined ? 'upcoming' : v ? 'pending' : 'done';
   };
   // The day an undated list row speaks for: its first occurrence this month (what
-  // the engine posts on: a day-31 item lands on the 30th in a 30-day month), else
-  // its start day (quarterly/yearly) or day of month.
-  const listDay = (it: ScheduledTemplate) =>
-    occurrenceDaysInMonth(it, view.y, view.m)[0]
+  // the engine posts on: a day-31 item lands on the 30th in a 30-day month) that
+  // isn't skipped, else its start day (quarterly/yearly) or day of month. The row
+  // is the whole item's, so it reads as skipped only when every occurrence is.
+  const listDay = (it: ScheduledTemplate) => {
+    const days = occurrenceDaysInMonth(it, view.y, view.m);
+    return days.find((day) => !isSkipped(it.id, day))
+      ?? days[0]
       ?? (recursOnStartDay(it.frequency) ? startDayOf(it.startDate) : it.dayOfMonth || 0);
+  };
 
   return (
     <MobilePage
@@ -501,7 +511,7 @@ export default function ScheduledPage() {
             {onSelectedDay.length > 0 ? (
               onSelectedDay.map((item) => (
                 <ScheduledCard
-                  key={item.id}
+                  key={`${item.id}|${item.day}`}
                   item={item}
                   status={occStatus(item.id, item.day)}
                   onOpen={() => setDetailId(item.id)}
@@ -519,7 +529,7 @@ export default function ScheduledPage() {
                 <div className="text-muted-foreground mt-3 px-1 font-mono text-[10px] tracking-wider uppercase">{t('upcoming')}</div>
                 {afterSelectedDay.map((item) => (
                   <ScheduledCard
-                    key={item.id}
+                    key={`${item.id}|${item.day}`}
                     item={item}
                     status={occStatus(item.id, item.day)}
                     onOpen={() => setDetailId(item.id)}
@@ -894,6 +904,8 @@ export default function ScheduledPage() {
   );
 }
 
+type OccurrenceStatus = 'pending' | 'done' | 'upcoming' | 'skipped';
+
 interface CalendarItem {
   id: string;
   name: string;
@@ -944,11 +956,17 @@ function daysForMonth(items: ScheduledTemplate[], viewYear: number, viewMonth: n
   return result;
 }
 
-function buildDotsByDay(items: ScheduledTemplate[], viewYear: number, viewMonth: number) {
+function buildDotsByDay(
+  items: ScheduledTemplate[],
+  viewYear: number,
+  viewMonth: number,
+  isSkipped: (templateId: string, day: number) => boolean,
+) {
   const map = new Map<number, { color: string }[]>();
   for (const it of items) {
     const color = it.color ?? 'var(--primary)';
     for (const day of occurrenceDaysInMonth(it, viewYear, viewMonth)) {
+      if (isSkipped(it.id, day)) continue;
       const arr = map.get(day) ?? [];
       arr.push({ color });
       map.set(day, arr);
@@ -959,7 +977,7 @@ function buildDotsByDay(items: ScheduledTemplate[], viewYear: number, viewMonth:
 
 function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: {
   item: CalendarItem;
-  status?: 'pending' | 'done' | 'upcoming';
+  status?: OccurrenceStatus;
   onOpen: () => void;
   onEdit: (t: ScheduledTemplate) => void;
   onDelete: () => void;
@@ -967,10 +985,15 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
   const scheduled = useFinanceStore((s) => s.scheduled);
   const accounts = useFinanceStore((s) => s.accounts);
   const categories = useFinanceStore((s) => s.categories);
-  const { native, base } = useMoney();
+  const { base } = useMoney();
   const tpl = scheduled.find((r) => r.id === item.id);
   const amountAccountId = tpl?.type === 'transfer' ? (tpl?.fromAccountId ?? tpl?.accountId) : tpl?.accountId;
   const currency = accounts.find((a) => a.id === amountAccountId)?.currency ?? base;
+  // Template amounts are stored unsigned: the direction is the type's. A transfer
+  // is neither money in nor out, so it carries no sign.
+  const signed = item.amount == null
+    ? null
+    : item.type === 'expense' ? -Math.abs(item.amount) : Math.abs(item.amount);
   const tCard = useTranslations('scheduled.card');
   const tForm = useTranslations('scheduled.form');
   const freqLabel = item.frequency === 'once'
@@ -1016,9 +1039,18 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
           </div>
         </div>
       </button>
-      <span className={cn('text-sm font-medium tabular-nums', (item.amount ?? 0) > 0 ? 'text-success' : 'text-foreground')}>
-        {native(item.amount ?? 0, currency)}
-      </span>
+      {signed == null ? (
+        <span className="text-muted-foreground text-xs">{tCard('variable')}</span>
+      ) : (
+        <Amount
+          value={signed}
+          currency={currency}
+          kind={amountKindFor(item.type, signed)}
+          signed={item.type === 'income'}
+          mono={false}
+          className={cn('text-sm font-medium', status === 'skipped' && 'text-muted-foreground line-through')}
+        />
+      )}
       <div className="flex items-center gap-0.5">
         <RowActions
           onEdit={() => {

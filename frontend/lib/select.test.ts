@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
@@ -1882,4 +1882,65 @@ test('attachmentsForTx accepts a receipt keyed by either the posting id or the e
   ]);
   // A row with no entry id still matches its own posting.
   expect(attachmentsForTx(attachments, { id: 'p2' }).map((a) => a.id)).toEqual(['by-posting']);
+});
+
+test('a pending row whose date has arrived is due, whatever its cached kind still says', () => {
+  // pending_kind is written when the row is; nothing on the web rewrites it at midnight.
+  const stale = tx({ date: '2026-05-10', pending: true, pendingKind: 'upcoming' });
+  expect(pendingKindOf(stale, '2026-05-09')).toBe('upcoming');
+  expect(pendingKindOf(stale, '2026-05-10')).toBe('due');
+  // Before today is known (server render) the cached kind stands in.
+  expect(pendingKindOf(stale, null)).toBe('upcoming');
+  expect(pendingKindOf(tx({ pending: true, pendingKind: null }), null)).toBe('due');
+});
+
+test('isDuePending selects one ledger\'s pending rows dated on or before the day', () => {
+  const due = (over: Partial<Tx>) => isDuePending(tx({ pending: true, date: '2026-05-10', ...over }), 'personal', '2026-05-10');
+  expect(due({})).toBe(true);
+  expect(due({ ledgerId: undefined })).toBe(true); // no ledger = the default one
+  expect(due({ date: '2026-05-11' })).toBe(false);
+  expect(due({ pending: false })).toBe(false);
+  expect(due({ ledgerId: 'family' })).toBe(false);
+});
+
+test('Activity groups pending rows by the date rule once today is known', () => {
+  const rows = [
+    tx({ id: 'later', date: '2026-05-11', pending: true, pendingKind: 'upcoming' }),
+    tx({ id: 'arrived', date: '2026-05-10', pending: true, pendingKind: 'upcoming' }),
+  ];
+  const { sections } = activityFeed(rows, 10, '2026-05-10');
+  expect(sections.map((s) => [s.kind === 'pending' && s.pendingKind, s.items.map((t) => t.id)])).toEqual([
+    ['due', ['arrived']],
+    ['upcoming', ['later']],
+  ]);
+});
+
+test('counterpartyTxCounts counts real purchases once, in every ledger, without pending rows', () => {
+  const cps = [{ id: 'cp1', name: 'Grab' }, { id: 'cp2', name: 'Cafe' }, { id: 'cp3', name: 'Unused' }];
+  const counts = counterpartyTxCounts([
+    tx({ counterpartyId: 'cp1', entryId: 'e1' }),
+    tx({ counterpartyId: 'cp1', entryId: 'e2', ledgerId: 'family' }),
+    // One purchase paid from two accounts: one entry, two rows.
+    tx({ counterpartyId: 'cp2', entryId: 'e3', account: 'cc' }),
+    tx({ counterpartyId: 'cp2', entryId: 'e3', account: 'chk' }),
+    // A grid purchase: one entry per card, one group.
+    tx({ counterpartyId: 'cp2', entryId: 'e4', groupId: 'g1' }),
+    tx({ counterpartyId: 'cp2', entryId: 'e5', groupId: 'g1' }),
+    // Not linked, but named after the merchant (as iOS resolves it).
+    tx({ merchant: ' grab ', entryId: 'e6' }),
+    tx({ counterpartyId: 'cp1', entryId: 'e7', pending: true }),
+    tx({ merchant: 'Somewhere else', entryId: 'e8' }),
+  ], cps);
+  expect(counts.get('cp1')).toBe(3);
+  expect(counts.get('cp2')).toBe(2);
+  expect(counts.get('cp3')).toBeUndefined();
+});
+
+test('skippedOn is true only for a skip still in effect', () => {
+  const posted = new Map([['s1|2026-05-10', false]]);
+  const skips = { s1: ['2026-05-03', '2026-05-10'] };
+  expect(skippedOn('s1', '2026-05-03', posted, skips)).toBe(true);
+  expect(skippedOn('s1', '2026-05-10', posted, skips)).toBe(false); // posted wins
+  expect(skippedOn('s1', '2026-05-17', posted, skips)).toBe(false);
+  expect(skippedOn('s2', '2026-05-03', posted, skips)).toBe(false);
 });

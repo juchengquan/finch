@@ -11,6 +11,7 @@ import {
   Chev,
   Coins,
   Fork,
+  Note,
   Sync,
   Tag,
   Wallet,
@@ -47,6 +48,7 @@ const FIELD_ICON: Record<string, typeof Wallet> = {
   tag: Tag,
   fork: Fork,
   calendar: Calendar,
+  note: Note,
 };
 
 // Scoped fallback used until the query DB is ready (MOCK isn't ledger-scoped).
@@ -530,7 +532,7 @@ export function AddExpenseForm({
             className="bg-transparent text-right text-[15px] outline-none"
           />
         </Field>
-        <Field icon="edit" label={t('fields.note')}>
+        <Field icon="note" label={t('fields.note')}>
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}

@@ -92,3 +92,35 @@ test('updateScheduled sends account changes with the patch', async () => {
     patch: { accountId: 'sav', fromAccountId: 'chk' },
   });
 });
+
+test('confirmAllPending with a day flips only the rows due by then, and sends that day', async () => {
+  const before = useFinanceStore.getState();
+  const row = (id: string, date: string, over = {}) =>
+    ({ id, merchant: id, category: null, amount: -1, account: 'chk', date, pending: true, ledgerId: 'personal', ...over });
+  const rows = [
+    row('due', '2026-05-25', { pendingKind: 'upcoming' }), // stale cache: its date has arrived
+    row('out', '2026-05-24', { kind: 'transfer', entryId: 'e1' }),
+    row('in', '2026-05-24', { kind: 'transfer', entryId: 'e1', amount: 1 }),
+    row('later', '2026-05-26'),
+    row('elsewhere', '2026-05-24', { ledgerId: 'family' }),
+  ];
+  const pendingIds = () => useFinanceStore.getState().transactions.filter((t) => t.pending).map((t) => t.id);
+  try {
+    useFinanceStore.setState({ transactions: rows as never });
+    useFinanceStore.getState().confirmAllPending('personal', '2026-05-25');
+    expect(pendingIds()).toEqual(['later', 'elsewhere']);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(JSON.parse(String(calls[0]!.init?.body))).toEqual({
+      action: 'confirmAllPending', args: { ledgerId: 'personal', dueAsOf: '2026-05-25' },
+    });
+
+    // With no day it still confirms the whole ledger.
+    useFinanceStore.setState({ transactions: rows as never });
+    useFinanceStore.getState().confirmAllPending('personal');
+    expect(pendingIds()).toEqual(['elsewhere']);
+    await new Promise((r) => setTimeout(r, 10));
+    expect(JSON.parse(String(calls[1]!.init?.body)).args).toEqual({ ledgerId: 'personal' });
+  } finally {
+    useFinanceStore.setState(before, true);
+  }
+});

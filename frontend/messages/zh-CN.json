@@ -424,7 +424,15 @@
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1(同币种)",
       "amountBaseLocked": "{amount}(已锁定)",
-      "explainer": "汇率在导入时即锁定。两笔交易共用 amount_base,使跨账本报表保持一致。",
+      "fields": {
+        "baseAmount": "本位币金额",
+        "exchangeRate": "汇率",
+        "fromCurrency": "转出币种",
+        "toCurrency": "转入币种",
+        "time": "时间",
+        "note": "备注"
+      },
+      "explainer": "汇率在导入时即锁定。两笔交易共用同一本位币金额,使跨账本报表保持一致。",
       "interledgerExplainer": "跨账本转账是两条完整的分录,每个账本一条,各自以本账本的跨账本权益类别平账,并由同一个关联 id 绑定。修改或删除任意一侧都会同时改动两侧。"
     },
     "editDialog": {
@@ -536,6 +544,7 @@
     },
     "card": {
       "once": "单次",
+      "variable": "金额不固定",
       "autoChip": "自动",
       "deleteTitle": "删除 {name}?",
       "deleteDescription": "将从日历中移除该计划项。"
@@ -939,13 +948,8 @@
       "reconcile": "对账",
       "details": {
         "type": "类型",
-        "currency": "货币",
-        "lastSync": "最近同步",
-        "lastSyncValue": "2 分钟前",
-        "linkedSince": "关联时间",
-        "linkedSinceValue": "2024 年 1 月"
+        "currency": "货币"
       },
-      "autoCategorize": "自动分类:开启",
       "detailsHeaderShort": "账户详情",
       "detailsDialog": {
         "title": "账户详情",
@@ -1035,7 +1039,7 @@
         "voidedToast": "已作废 {merchant}"
       },
       "allTransactions": "全部交易 · {count}",
-      "filterLabel": "筛选"
+      "showMore": "显示更多（还剩 {total} 条）"
     },
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
@@ -1200,8 +1204,8 @@
     "items": "项",
     "intro": "确认后会计入报表与余额。也可取消以作废。",
     "empty": "都处理完了 —— 没有待处理的项目。",
-    "confirmAll": "全部确认",
-    "confirmedAllToast": "已全部确认"
+    "confirmDue": "确认已到期({count})",
+    "confirmedDueToast": "已确认 {count} 项"
   },
   "ledgerSwitcher": {
     "switchAria": "切换账本",
@@ -1270,7 +1274,8 @@
     "unusualTitle": "偏离该商户均值 {multiplier} 个标准差(约 {mean})",
     "pending": "待处理",
     "upcoming": "即将到期",
-    "done": "已完成"
+    "done": "已完成",
+    "skipped": "已跳过"
   },
   "rowLink": {
     "transferTo": "转账至「{ledger}」",
@@ -1827,6 +1832,10 @@
     "updatedSuffix": " · 更新于 {date}",
     "deleteLatestAria": "删除最新 {currency} 汇率",
     "removedToast": "{currency} 汇率已删除",
+    "deleteConfirm": {
+      "title": "删除 {currency} 汇率?",
+      "description": "{date} 的 {currency} 汇率将被删除。"
+    },
     "addRate": "添加汇率",
     "manualFallback": "手动",
     "rateError": "请输入大于 0 的汇率",

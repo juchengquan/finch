@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Check, Plus, Search, Swap } from '@/components/icons';
@@ -15,6 +15,7 @@ import { MergeDialog } from '@/components/merge-dialog';
 import { LEDGER } from '@/lib/data';
 import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
+import { counterpartyTxCounts } from '@/lib/select';
 import { cn } from '@/lib/utils';
 import { useHydrated } from '@/components/use-hydrated';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -25,12 +26,12 @@ interface MerchantData {
   name: string;
   verified: boolean;
   color: string;
-  txCount: number | null;
+  /** Confirmed purchases across every ledger. */
+  txCount: number;
 }
 
-// Decorative-only fields (color/txCount) the table doesn't store — fall back
-// to the static seed by id, deriving a stable hue→hex for merchants created
-// in-app.
+// The table doesn't store a color — fall back to the static seed by id,
+// deriving a stable hue→hex for merchants created in-app.
 const MOCK_BY_ID = new Map(LEDGER.counterparties.map((c) => [c.id, c]));
 const colorFor = (id: string, name: string): string => {
   const hue = MOCK_BY_ID.get(id)?.hue ?? [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
@@ -60,7 +61,7 @@ function MerchantRow({ c, border, onEdit, onMerge, onDelete }: { c: MerchantData
             )}
           </div>
           <div className="flex items-center gap-1">
-            {c.txCount != null && <div className="text-muted-foreground font-mono text-[11px]">{c.txCount}×</div>}
+            <div className="text-muted-foreground font-mono text-[11px]">{c.txCount}×</div>
             <RowActions
               onEdit={onEdit}
               onMerge={onMerge}
@@ -92,6 +93,7 @@ function MerchantRow({ c, border, onEdit, onMerge, onDelete }: { c: MerchantData
 
 export default function MerchantsPage() {
   const counterparties = useFinanceStore((s) => s.counterparties);
+  const allTxns = useFinanceStore((s) => s.transactions);
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
   const updateCounterparty = useFinanceStore((s) => s.updateCounterparty);
   const deleteCounterparty = useFinanceStore((s) => s.deleteCounterparty);
@@ -107,11 +109,12 @@ export default function MerchantsPage() {
   // that an empty list is the truth (every merchant deleted) and shows the
   // empty state, not demo rows.
   const projected = counterparties; // merchants are global (no per-ledger filter)
+  const txCounts = useMemo(() => counterpartyTxCounts(allTxns, counterparties), [allTxns, counterparties]);
   const rows: MerchantData[] = projected.length
-    ? projected.map((c) => ({ id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount: MOCK_BY_ID.get(c.id)?.txCount ?? null }))
+    ? projected.map((c) => ({ id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount: txCounts.get(c.id) ?? 0 }))
     : hydrated
       ? []
-      : LEDGER.counterparties.map((c) => ({ id: c.id, name: c.name, verified: c.verified === 1, color: oklchToHex(0.65, 0.2, c.hue), txCount: c.txCount }));
+      : LEDGER.counterparties.map((c) => ({ id: c.id, name: c.name, verified: c.verified === 1, color: oklchToHex(0.65, 0.2, c.hue), txCount: 0 }));
 
   const q = query.toLowerCase();
   const list = rows.filter((c) => !q || c.name.toLowerCase().includes(q));

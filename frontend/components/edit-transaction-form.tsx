@@ -9,7 +9,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Banknote, Calendar, Chev, Check, Clock, Coins, Fork, Tag, Wallet } from '@/components/icons';
+import { Banknote, Calendar, Chev, Check, Clock, Coins, Fork, Note, Tag, Wallet } from '@/components/icons';
 import { CURRENCIES } from '@/lib/data';
 import { minorUnits } from '@/lib/currency';
 import { roundToMinorUnits } from '@/lib/round';
@@ -39,6 +39,7 @@ const FIELD_ICON: Record<string, typeof Wallet> = {
   calendar: Calendar,
   clock: Clock,
   check: Check,
+  note: Note,
 };
 
 type Option = { id: string; name: string };
@@ -365,7 +366,7 @@ export function EditTransactionForm({
             itemClassName="px-3 py-1"
           />
         </Field>
-        <Field icon="edit" label={t('note')}>
+        <Field icon="note" label={t('note')}>
           <input
             value={note}
             onChange={(e) => setNote(e.target.value)}
