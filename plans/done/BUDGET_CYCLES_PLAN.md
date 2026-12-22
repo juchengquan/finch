@@ -368,6 +368,14 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 - **Filters changed (`account_ids` / `category_ids`), or an ended or one-shot
   budget made to run again:** `updateBudget` works `carry_forward` out again for
   the periods already rolled (#1053).
+- **Scheduled items posted into a closed period:** `postScheduled` and
+  `generateDueScheduled` call `invalidateRollover` for what they book confirmed; a
+  row generated as pending does so when it is confirmed (#1063).
+- **Categories merged, moved or deleted:** `editCategoriesWithRollover` resets a
+  running budget only if its closed periods now count other spending. A change that
+  stays inside the budget, or a budget on every category, keeps its
+  `carry_forward` (#1063). Deleting a budget's own category leaves it counting
+  nothing, in the closed periods as in the open one.
 - **Backdated edit with a `pending_amount` staged:** `carry_forward` is worked
   out again in place, so the staged amount still waits for the boundary (#1053).
 - **`category_ids = []`:** budget matches any tx — `invalidateRollover`

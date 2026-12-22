@@ -3,6 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { nowIso } from '../_shared/clock';
+import { txTouches } from '../_shared/tx-touches';
 import { postSingle } from '../_shared/post-helpers';
 import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
@@ -10,6 +11,7 @@ import { occurrencesUpTo } from '@/lib/recurrence';
 import { bookedShares } from '@/lib/scheduled-shares';
 import type { ScheduledTemplate } from '@/lib/store';
 import { parseInstallmentTotal } from '@/lib/installment';
+import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   createScheduled as qCreateScheduled,
   updateScheduled as qUpdateScheduled,
@@ -355,7 +357,8 @@ export const handlers = {
       return;
     }
 
-    await postSingle(exec, ledgerId, t.accountId, sign * t.amount, desc, date, t.id, t.category ?? null, occurrenceDate, postTime);
+    const { entryId } = await postSingle(exec, ledgerId, t.accountId, sign * t.amount, desc, date, t.id, t.category ?? null, occurrenceDate, postTime);
+    await invalidateRollover(exec, [await txTouches(exec, entryId)]);
   },
   // Skip ONE occurrence: it stops being due, is not generated and the caps do
   // not count it. Refuses a date that is not an occurrence of this template, and
@@ -440,6 +443,15 @@ export const handlers = {
         await exec(`RELEASE ${sp}`);
       }
     }
+    // What this run booked (all stamped `ts`) may fall in a budget period that has
+    // closed (#1063). A pending row counts once it is confirmed, which does this itself.
+    const booked = await exec(
+      "SELECT id FROM entries WHERE source_template_id IS NOT NULL AND created_at = ? AND status = 'confirmed'",
+      [ts],
+    );
+    const touched: (Touched | null)[] = [];
+    for (const e of booked) touched.push(await txTouches(exec, String(e.id)));
+    await invalidateRollover(exec, touched);
     if (!isYMD(today)) return;
     await recordRun(exec, today, floor);
     await recordRefused(exec, refused, skips);

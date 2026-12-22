@@ -14,8 +14,8 @@ export async function postSingle(
   categoryId: string | null = null,
   occurrenceDate: string | null = null,
   time: string | null = null,
-): Promise<void> {
-  await postSimple(exec, {
+): Promise<{ entryId: string }> {
+  return postSimple(exec, {
     ledgerId, accountId, date, time,
     amount, description, categoryId,
     kind: amount > 0 ? 'income' : 'expense',

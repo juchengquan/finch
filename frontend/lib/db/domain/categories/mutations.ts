@@ -11,6 +11,7 @@ import {
 import { assertCanBeParent, assertSubtreeFitsUnder, categoryDepth, isInSubtreeOf, subtreeDepth } from './_depth';
 import { MAX_CATEGORY_DEPTH } from './types';
 import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
+import { editCategoriesWithRollover } from '@/lib/budgets/rollover';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -77,14 +78,15 @@ export const handlers = {
       await assertSubtreeFitsUnder(exec, id, patch.parentId);
     }
     if (patch.type !== undefined || patch.parentId !== undefined) await assertNotSystem(exec, id);
-    await qUpdateCategory(exec, id, patch);
+    const write = () => qUpdateCategory(exec, id, patch);
+    await (patch.parentId === undefined ? write() : editCategoriesWithRollover(exec, write));
     return;
   },
   deleteCategory: async (exec, args: Args['deleteCategory']) => {
     const id = str(args.id);
     await assertNotSystem(exec, id);
     try {
-      await qDeleteCategory(exec, id);
+      await editCategoriesWithRollover(exec, () => qDeleteCategory(exec, id));
     } catch (err) {
       if (isForeignKeyError(err)) {
         throw new I18nError('error.category.inUse', {}, 'Category is in use by a scheduled split');
@@ -96,8 +98,10 @@ export const handlers = {
     const sourceId = str(args.sourceId);
     const targetId = str(args.targetId);
     await validateMerge(exec, sourceId, targetId);
-    await mergeOne(exec, sourceId, targetId);
-    await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+    await editCategoriesWithRollover(exec, async () => {
+      await mergeOne(exec, sourceId, targetId);
+      await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+    });
   },
   mergeCategories: async (exec, args: Args['mergeCategories']) => {
     const sourceIds = Array.isArray(args.sourceIds) ? args.sourceIds.map(str) : [];
@@ -107,8 +111,10 @@ export const handlers = {
     }
     // Validate every source before writing anything: one bad id aborts the set.
     for (const sourceId of sourceIds) await validateMerge(exec, sourceId, targetId);
-    for (const sourceId of sourceIds) await mergeOne(exec, sourceId, targetId);
-    for (const sourceId of sourceIds) await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+    await editCategoriesWithRollover(exec, async () => {
+      for (const sourceId of sourceIds) await mergeOne(exec, sourceId, targetId);
+      for (const sourceId of sourceIds) await exec('DELETE FROM categories WHERE id = ?', [sourceId]);
+    });
   },
   setCategoryOrder: async (exec, args: Args['setCategoryOrder']) => {
     const raw = Array.isArray(args.moves) ? args.moves : [];
@@ -186,12 +192,14 @@ export const handlers = {
       }
       if (parent.has(move.id)) parent.set(move.id, move.parentId);
     }
-    for (const move of moves) {
-      await exec(
-        "UPDATE categories SET parent_id = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?",
-        [move.parentId, move.sortOrder, move.id],
-      );
-    }
+    await editCategoriesWithRollover(exec, async () => {
+      for (const move of moves) {
+        await exec(
+          "UPDATE categories SET parent_id = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?",
+          [move.parentId, move.sortOrder, move.id],
+        );
+      }
+    });
   },
   copyCategories: async (exec, args: Args['copyCategories']) => ({
     skippedLocked: 0,

@@ -752,3 +752,173 @@ test('a cycle that would start on the same day as another budget of that name is
   await expect(applyMutation(exec, 'updateBudgetCycle', { id: 'b', patch: { frequency: 'monthly', startDate: '2026-04-01' } }))
     .rejects.toThrow('A budget with this name and cycle already exists.');
 });
+
+// ---------------------------------------------------------------------------
+// Closed periods that change without a transaction being edited (#1063): a
+// scheduled item posts into one, or a category is merged, moved or deleted.
+// ---------------------------------------------------------------------------
+
+const addTemplate = (exec: Exec, over: Record<string, unknown> = {}) => applyMutation(exec, 'createScheduled', {
+  id: 'tpl', ledgerId: 'personal', name: 'Bill', type: 'expense', amount: 30, frequency: 'monthly', dayOfMonth: 20,
+  accountId: 'rcash', category: 'food', startDate: '2026-04-20', autoPost: true, ...over,
+});
+
+/** `twoAccounts` with one template only: $30 of food from Cash on the 20th, from April on. */
+async function withTemplate(over: Record<string, unknown> = {}): Promise<Exec> {
+  const exec = await twoAccounts();
+  await exec('DELETE FROM scheduled_templates');
+  await addTemplate(exec, over);
+  return exec;
+}
+
+type Filters = { accountIds?: string[]; categoryIds?: string[] };
+
+for (const [action, args] of [
+  ['postScheduled', { templateId: 'tpl', date: '2026-04-20' }],
+  ['generateDueScheduled', { today: '2026-05-15' }],
+] as const) {
+  for (const [name, filters, after] of [
+    ['its category', { categoryIds: ['food'] }, 70],
+    ['its account', { accountIds: ['rcash'] }, 70],
+    ['another category', { categoryIds: ['trans'] }, 7],
+    ['another account', { accountIds: ['rcard'] }, 7],
+  ] as [string, Filters, number][]) {
+    test(`${action} into a closed period: a budget on ${name} ${after === 7 ? 'keeps its carry-over' : 'counts it'}`, async () => {
+      const exec = await withTemplate();
+      await rolledBudget(exec, filters);
+      await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+      await applyMutation(exec, action, args);
+      expect(await carriedInMay(exec)).toBe(after);
+    });
+  }
+
+  test(`${action} leaves a carry-over alone when it posts income or a transfer`, async () => {
+    for (const over of [{ type: 'income', category: null }, { type: 'transfer', category: null, fromAccountId: 'rcard' }]) {
+      const exec = await withTemplate(over);
+      await rolledBudget(exec);
+      await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+      await applyMutation(exec, action, args);
+      expect(await exec("SELECT id FROM entries WHERE source_template_id = 'tpl'")).toHaveLength(1);
+      expect(await carriedInMay(exec)).toBe(7);
+    }
+  });
+}
+
+test('a generated row that waits to be confirmed counts once it is, not before', async () => {
+  const exec = await withTemplate({ autoPost: false });
+  await rolledBudget(exec);
+  await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+  await applyMutation(exec, 'generateDueScheduled', { today: '2026-05-15' });
+  expect(await carriedInMay(exec)).toBe(7);
+  const [row] = await exec("SELECT id FROM entries WHERE source_template_id = 'tpl'");
+  await applyMutation(exec, 'confirmTransaction', { id: String(row.id) });
+  expect(await carriedInMay(exec)).toBe(70);
+});
+
+test('a generator run counts the rows of every template, and recalculates once', async () => {
+  const exec = await withTemplate();
+  // Mondays: April 6, 13, 20 and 27, then May.
+  await addTemplate(exec, { id: 'tpl2', name: 'Weekly', amount: 5, frequency: 'weekly', weekDay: 1, startDate: '2026-04-06', accountId: 'rcard' });
+  await rolledBudget(exec, { categoryIds: ['food'], accountIds: ['rcard'] }); // the second template's
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { amount: 500 } }); // staged: worked out on the spot
+  let recalculated = 0;
+  const counting: Exec = (sql, bind) => {
+    if (sql.startsWith('UPDATE budgets')) recalculated++;
+    return exec(sql, bind);
+  };
+  await applyMutation(counting, 'generateDueScheduled', { today: '2026-05-15' });
+  expect(await carried(exec)).toBe(80);
+  expect(recalculated).toBe(1);
+});
+
+/** Categories of their own, each with a purchase in April: Eating ($10) over Lunch ($20)
+ *  over Sushi ($5), and Fun ($40), from Cash; and $1 of Lunch from Card. */
+async function categoryTree(): Promise<Exec> {
+  const exec = await twoAccounts();
+  for (const [id, parent, amount] of [['eating', null, 10], ['lunch', 'eating', 20], ['sushi', 'lunch', 5], ['fun', null, 40]] as const) {
+    await exec(
+      `INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at)
+       VALUES (?,'personal',?,?,'expense',90,datetime('now'),datetime('now'))`, [id, parent, id]);
+    await spend(exec, -amount, { categoryId: id, merchant: id });
+  }
+  await spend(exec, -1, { categoryId: 'lunch', accountId: 'rcard', merchant: 'Card lunch' });
+  return exec;
+}
+
+const place = (id: string, parentId: string | null) => ({ moves: [{ id, parentId, sortOrder: 0 }] });
+
+for (const [name, action, args, categoryIds, before, after] of [
+  ["merging into a budget's category", 'mergeCategory', { sourceId: 'lunch', targetId: 'fun' }, ['fun'], 60, 34],
+  ["merging a budget's own category away", 'mergeCategory', { sourceId: 'fun', targetId: 'sushi' }, ['fun'], 60, 55],
+  ['merging out from under a budget', 'mergeCategory', { sourceId: 'lunch', targetId: 'fun' }, ['eating'], 64, 90],
+  ['merging several at once', 'mergeCategories', { sourceIds: ['lunch', 'eating'], targetId: 'fun' }, ['fun'], 60, 24],
+  ['moving a category in', 'updateCategory', { id: 'lunch', patch: { parentId: 'fun' } }, ['fun'], 60, 34],
+  ['moving a category out', 'updateCategory', { id: 'lunch', patch: { parentId: null } }, ['eating'], 64, 90],
+  ['dragging a category in', 'setCategoryOrder', place('lunch', 'fun'), ['fun'], 60, 34],
+  ['dragging a category out', 'setCategoryOrder', place('lunch', null), ['eating'], 64, 90],
+  ["deleting a budget's own category", 'deleteCategory', { id: 'fun' }, ['fun'], 60, 100],
+  // Sushi becomes a top-level category, so it leaves the budget too.
+  ["deleting a category under a budget's", 'deleteCategory', { id: 'lunch' }, ['eating'], 64, 90],
+] as [string, string, Record<string, unknown>, string[], number, number][]) {
+  test(`${name} refreshes the carry-over`, async () => {
+    const exec = await categoryTree();
+    await rolledBudget(exec, { categoryIds });
+    expect(await carried(exec)).toBe(before);
+    await applyMutation(exec, action, args);
+    expect(await carriedInMay(exec)).toBe(after);
+  });
+
+  test(`${name} refreshes it on the spot when an amount is staged, which stays staged`, async () => {
+    const exec = await categoryTree();
+    await rolledBudget(exec, { categoryIds });
+    await applyMutation(exec, 'updateBudget', { id: 'b', patch: { amount: 500 } });
+    await applyMutation(exec, action, args);
+    expect(await readBudget(exec, 'b')).toEqual({ amount: 100, carryForward: after, pendingAmount: 500, lastRolledPeriod: '2026-04-01' });
+  });
+
+  test(`${name} leaves a budget that has ended alone`, async () => {
+    const exec = await categoryTree();
+    await rolledBudget(exec, { categoryIds });
+    await exec("UPDATE budgets SET end_date = '2026-05-31' WHERE id = 'b'");
+    await applyMutation(exec, action, args);
+    expect(await readBudget(exec, 'b')).toMatchObject({ carryForward: before, lastRolledPeriod: '2026-04-01' });
+  });
+}
+
+test("a category change counts only what the budget's accounts paid", async () => {
+  const exec = await categoryTree();
+  await rolledBudget(exec, { categoryIds: ['fun'], accountIds: ['rcard'] });
+  expect(await carried(exec)).toBe(100);
+  await applyMutation(exec, 'mergeCategory', { sourceId: 'lunch', targetId: 'fun' });
+  expect(await carriedInMay(exec)).toBe(99);
+});
+
+// A recalculation counts old periods with today's limit, so it runs only where the
+// closed periods count other spending than before.
+for (const [name, filters, action, args] of [
+  ['merges two categories the budget covers', { categoryIds: ['eating'] }, 'mergeCategory', { sourceId: 'sushi', targetId: 'lunch' }],
+  ['moves a category inside the budget', { categoryIds: ['eating'] }, 'updateCategory', { id: 'sushi', patch: { parentId: 'eating' } }],
+  ['concerns a category outside the budget', { categoryIds: ['eating'] }, 'deleteCategory', { id: 'fun' }],
+  ['concerns spending on another account', { categoryIds: ['eating'], accountIds: ['rcard'] }, 'updateCategory', { id: 'sushi', patch: { parentId: null } }],
+  ['deletes, under a budget on every category', {}, 'deleteCategory', { id: 'fun' }],
+  ['merges, under a budget on every category', {}, 'mergeCategory', { sourceId: 'lunch', targetId: 'fun' }],
+] as [string, Filters, string, Record<string, unknown>][]) {
+  test(`a category change that ${name} leaves the carry-over alone`, async () => {
+    const exec = await categoryTree();
+    await rolledBudget(exec, filters);
+    await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+    await applyMutation(exec, action, args);
+    expect(await carriedInMay(exec)).toBe(7);
+  });
+}
+
+test('a category change leaves the carry-over alone when it moves only spending from outside the closed periods', async () => {
+  for (const date of ['2026-03-31', '2026-05-01']) {
+    const exec = await categoryTree();
+    await exec("UPDATE entries SET date = ? WHERE description = 'fun'", [date]);
+    await rolledBudget(exec, { categoryIds: ['eating'] });
+    await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+    await applyMutation(exec, 'mergeCategory', { sourceId: 'fun', targetId: 'eating' });
+    expect(await carriedInMay(exec)).toBe(7);
+  }
+});
