@@ -268,7 +268,7 @@ export default function AccountSettingsPage() {
               ]),
             )}
           >
-            <SelectTrigger size="sm" className="w-36 sm:w-44">
+            <SelectTrigger aria-label={tSettings('language.row')} size="sm" className="w-36 sm:w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -399,7 +399,7 @@ export default function AccountSettingsPage() {
             value={String(backupConfig.frequencyMs)}
             onValueChange={(v) => setBackupFrequency(Number(v))}
           >
-            <SelectTrigger className="h-8 w-36 sm:w-44 text-[13px]">
+            <SelectTrigger aria-label={tBackup('frequency.row')} className="h-8 w-36 sm:w-44 text-[13px]">
               <SelectValue>
                 {tBackup(
                   `frequency.${FREQ_OPTIONS.find((o) => o.ms === backupConfig.frequencyMs)?.key ?? 'off'}`,
@@ -418,7 +418,7 @@ export default function AccountSettingsPage() {
             value={String(backupConfig.retention)}
             onValueChange={(v) => setBackupRetention(Number(v))}
           >
-            <SelectTrigger className="h-8 w-28 text-[13px]">
+            <SelectTrigger aria-label={tBackup('retention.row')} className="h-8 w-28 text-[13px]">
               <SelectValue>{tBackup('retention.files', { count: backupConfig.retention })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -441,7 +441,7 @@ export default function AccountSettingsPage() {
               value=""
               onValueChange={(name) => setRestoreTarget(backup.backups.find((b) => b.name === name) ?? null)}
             >
-              <SelectTrigger size="sm" className="w-36 sm:w-44">
+              <SelectTrigger aria-label={tBackup('restore.row')} size="sm" className="w-36 sm:w-44">
                 <SelectValue placeholder={tBackup('restore.pickPlaceholder')} />
               </SelectTrigger>
               <SelectContent>

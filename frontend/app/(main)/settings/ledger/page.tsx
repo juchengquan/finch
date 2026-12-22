@@ -145,7 +145,7 @@ export default function LedgerSettingsPage() {
               if (v !== active.base) setPendingBase(v);
             }}
           >
-            <SelectTrigger size="sm" className="w-24">
+            <SelectTrigger aria-label={tLedger('baseCurrency')} size="sm" className="w-24">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -159,7 +159,7 @@ export default function LedgerSettingsPage() {
         </SettingsRow>
         <SettingsRow icon={Wallet} label={tLedger('displayCurrency')}>
           <Select value={currency} onValueChange={(v) => setCurrency(v as Currency)}>
-            <SelectTrigger size="sm" className="w-24">
+            <SelectTrigger aria-label={tLedger('displayCurrency')} size="sm" className="w-24">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
