@@ -339,6 +339,10 @@ for (const [name, categoryIds, accountIds] of [
   ['by account', [], ['ryen']],
   ['by several accounts', [], ['rcash', 'rcard']],
   ['by category and account', ['rfood'], ['rcash', 'rcard']],
+  // Each paid its share of a purchase made on both.
+  ['by one of the paying accounts', [], ['rcash']],
+  ['by the other paying account', [], ['rcard']],
+  ['by category and one of the paying accounts', ['rfood'], ['rcard']],
 ] as [string, string[], string[]][]) {
   test(`a budget filtered ${name} uses what the rollover counts as spent, refunds included`, async () => {
     const { used, spent } = await usedAndSpent(await aprilWithRefunds(), 'b-same', categoryIds, accountIds);
@@ -347,3 +351,47 @@ for (const [name, categoryIds, accountIds] of [
     if (categoryIds[0] === 'rfun') expect(used).toBeLessThan(0);
   });
 }
+
+/** $50 on one account and $40 on the other, in April and again in May. */
+async function sofaOnTwoAccounts(): Promise<Exec> {
+  const exec = await seeded();
+  for (const id of ['rcash', 'rcard']) {
+    await exec(
+      `INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+       VALUES (?,'personal',?,'cash','USD',0,90,1,1,datetime('now'),datetime('now'))`, [id, id]);
+  }
+  for (const date of ['2026-04-10', '2026-05-10']) {
+    await applyMutation(exec, 'addTransaction', {
+      ledgerId: 'personal', amount: -90, currency: 'USD', merchant: 'Sofa', categoryId: 'food', date, skipRules: true,
+      accounts: [{ accountId: 'rcash', amount: -50 }, { accountId: 'rcard', amount: -40 }],
+    });
+  }
+  return exec;
+}
+
+test('a budget on one of two paying accounts carries over what is left after that account\'s share', async () => {
+  for (const [accountIds, share] of [[['rcash'], 50], [['rcard'], 40], [['rcash', 'rcard'], 90], [['chk'], 0]] as [string[], number][]) {
+    const exec = await sofaOnTwoAccounts();
+    await insertBudget(exec, 'b-share', { amount: 100, rollover: 1, categoryIds: [] });
+    await exec("UPDATE budgets SET account_ids = ? WHERE id = 'b-share'", [JSON.stringify(accountIds)]);
+    await exec("DELETE FROM entries WHERE description != 'Sofa' AND date >= '2026-04-01'");
+    const { budgets, transactions } = await projectState(exec);
+    expect(budgetProgress(budgets.find((b) => b.id === 'b-share')!, transactions, '2026-04-30').used).toBe(share);
+    await rollBudgetsIfDue(exec, '2026-05-15');
+    expect((await readBudget(exec, 'b-share')).carryForward).toBe(100 - share);
+  }
+});
+
+test('a period already rolled over keeps its carry-over; only the periods rolled from now on count the share', async () => {
+  const exec = await sofaOnTwoAccounts();
+  await insertBudget(exec, 'b-old', { amount: 100, rollover: 1, categoryIds: [] });
+  // As the old rule left it: April's whole 90 counted against the 50 this account paid.
+  await exec(`UPDATE budgets SET account_ids = '["rcash"]', last_rolled_period = '2026-04-01', carry_forward = 10 WHERE id = 'b-old'`);
+
+  await rollBudgetsIfDue(exec, '2026-05-15');
+  expect(await readBudget(exec, 'b-old')).toMatchObject({ carryForward: 10, lastRolledPeriod: '2026-04-01' });
+
+  // May closes: 100 + the stored 10, less this account's 50.
+  await rollBudgetsIfDue(exec, '2026-06-15');
+  expect(await readBudget(exec, 'b-old')).toMatchObject({ carryForward: 60, lastRolledPeriod: '2026-05-01' });
+});
