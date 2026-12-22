@@ -48,7 +48,9 @@ export function ListRow({ leading, title, subtitle, trailing, className, childre
 
 /** A row that opens another page: icon, name, an optional figure, a chevron.
  *  `leading` replaces the icon with something else as wide (w-6). In a ColumnFrame's
- *  list, set `current` on the open item's row; beside its item the chevron goes. */
+ *  list, set `current` on the open item's row; beside its item the chevron goes.
+ *  A row of another shape (a budget with its bar) puts its body in `children` instead
+ *  of `title` and `figure`, over the whole width: no chevron. */
 export function ListLinkRow({
   href,
   icon: Icon,
@@ -58,17 +60,19 @@ export function ListLinkRow({
   figure,
   current,
   className,
+  children,
 }: {
   href: string;
   icon?: LucideIcon;
   leading?: ReactNode;
-  title: ReactNode;
+  title?: ReactNode;
   /** A small mark after the name. */
   badge?: ReactNode;
   figure?: ReactNode;
   /** The page this row opens is the one on screen. */
   current?: boolean;
   className?: string;
+  children?: ReactNode;
 }) {
   return (
     <Link
@@ -86,12 +90,18 @@ export function ListLinkRow({
           <Icon size={19} strokeWidth={1.9} />
         </span>
       )}
-      <span className="flex min-w-0 flex-1 items-center gap-1.5">
-        <span className="truncate text-[15px]">{title}</span>
-        {badge}
-      </span>
-      {figure != null && <span className="text-muted-foreground shrink-0 text-[15px] tabular-nums">{figure}</span>}
-      <Chev size={16} aria-hidden className="text-muted-foreground columns:hidden shrink-0" />
+      {children != null ? (
+        <div className="min-w-0 flex-1">{children}</div>
+      ) : (
+        <>
+          <span className="flex min-w-0 flex-1 items-center gap-1.5">
+            <span className="truncate text-[15px]">{title}</span>
+            {badge}
+          </span>
+          {figure != null && <span className="text-muted-foreground shrink-0 text-[15px] tabular-nums">{figure}</span>}
+          <Chev size={16} aria-hidden className="text-muted-foreground columns:hidden shrink-0" />
+        </>
+      )}
     </Link>
   );
 }

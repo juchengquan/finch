@@ -1,24 +1,17 @@
 'use client';
 
-import { useState } from 'react';
-import { useParams } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
-import { useAppLocale } from '@/components/i18n-provider';
-import { BarChart, Money, Ring } from '@/components/primitives';
-import { Clock, Edit, X } from '@/components/icons';
-import { Card, ListCard } from '@/components/ui/list-card';
-import { SectionHeader } from '@/components/ui/section-header';
-import { TransactionRow } from '@/components/transaction-row';
-import { MobilePage, PageBody } from '@/components/mobile-page';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { useLookups } from '@/components/use-lookups';
-import { useFinanceStore } from '@/lib/store';
-import { useMoney } from '@/components/use-money';
-import { budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@/lib/select';
+import { useLocale, useTranslations } from 'next-intl';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
-import { periodLabel, nextPeriod, cycleLabel, type Frequency } from '@/lib/budgets/period';
-import type { BudgetRow } from '@/lib/db/domain/budgets/queries';
+import { BudgetHistoryChart } from '@/components/budget-history-chart';
+import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
+import { Alert, Clock, Dots, Edit, Target, X } from '@/components/icons';
+import { useLedger } from '@/components/ledger-provider';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { TransactionRow } from '@/components/transaction-row';
+import { BudgetBar } from '@/components/ui/budget-bar';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -29,202 +22,216 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import { cn } from '@/lib/utils';
-import { useToday } from '@/components/use-today';
-import { useLedger } from '@/components/ledger-provider';
-import { useHydrated } from '@/components/use-hydrated';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import { HeaderButton } from '@/components/ui/header-button';
+import { Card, ListCard } from '@/components/ui/list-card';
+import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
+import { useBudgetWords, windowLabel } from '@/components/use-budget-words';
+import { useFollowLedger } from '@/components/use-follow-ledger';
+import { useHydrated } from '@/components/use-hydrated';
+import { useLookups } from '@/components/use-lookups';
+import { useMoney } from '@/components/use-money';
+import { useToday } from '@/components/use-today';
+import { nextPeriod, periodLabel, type Frequency } from '@/lib/budgets/period';
+import { budgetTone } from '@/lib/budgets/summary';
+import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import { budgetCycleHistory, budgetMatchedTransactions, budgetProgress } from '@/lib/select';
+import { roundToMinorUnits } from '@/lib/round';
+import { useFinanceStore } from '@/lib/store';
+import { cn } from '@/lib/utils';
 
-function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
-  const { catById, acctById } = useLookups();
-  const { fmt } = useMoney();
-  const { active } = useLedger();
-  const t = useTranslations('budgets.detail');
-  const tCommon = useTranslations('common');
-  const { locale } = useAppLocale();
-  const allTxns = useFinanceStore((s) => s.transactions);
-  const allCategories = useFinanceStore((s) => s.categories);
-  const removeBudget = useFinanceStore((s) => s.removeBudget);
-  const [editOpen, setEditOpen] = useState(false);
-  const [confirmDelete, setConfirmDelete] = useState(false);
-  // A tapped past-cycle bar on the history chart; null = the current cycle.
-  const [selectedCycleFrom, setSelectedCycleFrom] = useState<string | null>(null);
-
-  const ledgerTxns = allTxns.filter((tx) => (tx.ledgerId ?? 'personal') === budget.ledgerId);
+export default function BudgetDetailPage() {
+  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const hydrated = useHydrated();
-  const localToday = useToday();
-  // Local today; the latest transaction date stands in until it is known (see budgets/page.tsx).
-  const today = localToday ?? (ledgerTxns.reduce((m, tx) => (tx.date > m ? tx.date : m), '') || '2026-05-30');
-  const p = budgetProgress(budget, ledgerTxns, today, allCategories, active.base);
-  const isIncome = budget.type === 'income';
-  // Ported from iOS: 3-color banding for expense budgets (matches the budgets
-  // list card) — green < 70, amber 70–90, red > 90 / over. Income stays success.
-  const ringColor = isIncome
-    ? 'var(--success)'
-    : p.over || p.pct > 90
-      ? 'var(--destructive)'
-      : p.pct >= 70
-        ? 'var(--warning)'
-        : 'var(--primary)';
+  const today = useToday();
+  const budget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
+  const ledgerReady = useFollowLedger(budget, '/budgets');
 
-  // Trailing cycle history for the chart; one bar per cycle, oldest first.
-  const history = budgetCycleHistory(budget, ledgerTxns, today, allCategories, 6, active.base);
-  const selectedCycle = history.find((c) => c.from === selectedCycleFrom && !c.isCurrent) ?? null;
-  // Tapping a past-cycle bar filters the transaction list to that cycle's
-  // window; the current cycle is the default.
-  const activeWindow = selectedCycle ?? p;
-  const matched = budgetMatchedTransactions(budget, ledgerTxns, activeWindow, allCategories);
+  // A budget deleted while it is open, here or on another device, closes. One that
+  // was never there is a stale link, and says so.
+  const [shownId, setShownId] = useState<string | null>(null);
+  if (hydrated && budget && shownId !== id) setShownId(id);
+  const deleted = !budget && shownId === id;
+  useEffect(() => {
+    if (deleted) router.replace('/budgets');
+  }, [deleted, router]);
 
-  const chip = (label: string) => (
-    <span key={label} className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs">
-      {label}
-    </span>
-  );
-
-  if (!hydrated || localToday == null) {
+  if (deleted) return null;
+  if (!hydrated || !today || (budget && !ledgerReady)) {
     return (
-      <MobilePage header={<ScreenHeader title={budget.name} back backHref="/budgets" />}>
+      <MobilePage header={<DetailHeader title={budget?.name ?? ''} backHref="/budgets" />}>
         <PageSkeleton rows={4} />
       </MobilePage>
     );
   }
+  if (!budget) return <BudgetNotFound />;
+  // Another budget starts on its current period.
+  return <BudgetDetail key={budget.id} budget={budget} today={today} />;
+}
+
+function BudgetNotFound() {
+  const t = useTranslations('budgets.detail');
+  const router = useRouter();
+  return (
+    <MobilePage header={<DetailHeader title={t('fallbackTitle')} backHref="/budgets" />}>
+      <PageBody className={cn(DETAIL_WIDTH, 'pt-4')}>
+        <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <Target size={28} aria-hidden />
+          <p className="text-muted-foreground text-sm">{t('notFound')}</p>
+          <Button variant="outline" onClick={() => router.push('/budgets')}>{t('backToBudgets')}</Button>
+        </Card>
+      </PageBody>
+    </MobilePage>
+  );
+}
+
+function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
+  const { catById, acctById } = useLookups();
+  const { fmt } = useMoney();
+  const { active } = useLedger();
+  const locale = useLocale();
+  const words = useBudgetWords();
+  const t = useTranslations('budgets.detail');
+  const tCommon = useTranslations('common');
+  const transactions = useFinanceStore((s) => s.transactions);
+  const categories = useFinanceStore((s) => s.categories);
+  const removeBudget = useFinanceStore((s) => s.removeBudget);
+  const clearPendingAmount = useFinanceStore((s) => s.clearPendingAmount);
+  const [editOpen, setEditOpen] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  /** The first day of the past period picked in the chart; null for the current one. */
+  const [selectedFrom, setSelectedFrom] = useState<string | null>(null);
+
+  const isIncome = budget.type === 'income';
+  const frequency = budget.frequency as Frequency;
+  const p = budgetProgress(budget, transactions, today, categories, active.base);
+  const history = budgetCycleHistory(budget, transactions, today, categories, 6, active.base);
+  const selected = history.find((c) => c.from === selectedFrom && !c.isCurrent) ?? null;
+  const matched = budgetMatchedTransactions(budget, transactions, selected ?? p, categories);
+  const nameOf = (from: string) => periodLabel(from, frequency, budget.startDate, locale);
+  const labels = [
+    ...budget.categoryIds.map((id) => ({ id, name: catById(id).name })),
+    ...budget.accountIds.map((id) => ({ id, name: acctById(id).name })),
+  ];
+
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <HeaderButton aria-label={t('actionsAria', { name: budget.name })}><Dots size={18} /></HeaderButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-44">
+        <DropdownMenuItem onClick={() => setEditOpen(true)}><Edit size={14} />{t('edit')}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}><X size={14} />{t('delete')}</DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
   return (
-    <MobilePage header={<ScreenHeader title={budget.name} back backHref="/budgets" />}>
-      <PageBody>
-        <Card className="mb-4 flex items-center gap-5">
-          <Ring
-            value={p.used}
-            max={p.base}
-            size={104}
-            stroke={10}
-            color={ringColor}
-            track="var(--secondary)"
-          >
-            <div className="text-center">
-              <div className="text-2xl leading-none font-semibold">{p.pct}%</div>
-              <div className="text-muted-foreground mt-1 text-xs leading-none">{isIncome ? t('saved') : t('used')}</div>
-            </div>
-          </Ring>
-          <div className="min-w-0">
-            <div className="text-3xl font-semibold tracking-tight">
-              <Money value={p.used} />
-            </div>
-            <div className="text-muted-foreground mt-1 text-xs">
-              {t('of')} <Money value={p.base} /> · <span className="capitalize">{budget.frequency}</span>
-              {budget.carryForward > 0 && (
-                <span className="text-success">
-                  {' '}{t('carried', { amount: fmt(budget.carryForward) })}
-                </span>
-              )}
-            </div>
-            <div className="text-muted-foreground mt-0.5 text-xs">
-              {periodLabel(p.from, budget.frequency as Frequency, budget.startDate, locale)} · {p.from.replace(/-/g, '/')}–{p.to.replace(/-/g, '/')}
-            </div>
-            {budget.pendingAmount != null && (
-              <div className="text-warning bg-warning/10 mt-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs">
-                <Clock size={11} />
+    <MobilePage
+      header={
+        <DetailHeader
+          title={budget.name}
+          caption={
+            <span className={cn('flex min-w-0 items-center gap-1 tabular-nums', p.over && 'text-destructive')}>
+              {p.over && <Alert size={13} aria-hidden className="shrink-0" />}
+              <span className="truncate">{words.left(budget, p)}</span>
+            </span>
+          }
+          backHref="/budgets"
+          actions={menu}
+        />
+      }
+    >
+      <PageBody className={cn(DETAIL_WIDTH, 'flex flex-col gap-5 pt-4')}>
+        <Card className="text-muted-foreground text-[13px] tabular-nums">
+          <p className="flex flex-wrap items-baseline gap-x-1.5 text-[15px]">
+            {t.rich('usedOf', {
+              used: () => <span className={cn('text-foreground text-[22px] leading-7 font-semibold', p.over && 'text-destructive')}>{fmt(p.used)}</span>,
+              base: fmt(p.base),
+            })}
+          </p>
+          <BudgetBar used={p.used} base={p.base} over={p.over} tone={budgetTone(budget.type, p)} className="my-2.5 h-2" />
+          <div className="flex justify-between gap-3">
+            <span className={cn(p.over && 'text-destructive')}>{t(isIncome ? 'pctSaved' : 'pctUsed', { pct: p.pct })}</span>
+            <span>{words.time(budget, p, today)}</span>
+          </div>
+          <p className="mt-1">
+            {words.period(budget)} · {windowLabel(p)}
+            {budget.carryForward > 0 && !isIncome && <> · <span className="text-success">{t('carried', { amount: fmt(budget.carryForward) })}</span></>}
+          </p>
+          {budget.pendingAmount != null && (
+            <div className="bg-warning/10 text-warning mt-3 flex items-center justify-between gap-2 rounded-lg py-1 pr-1 pl-3">
+              <span className="flex min-w-0 items-center gap-1.5">
+                <Clock size={13} aria-hidden className="shrink-0" />
                 {t('pendingFromNext', {
                   amount: fmt(budget.pendingAmount),
-                  period: periodLabel(
-                    nextPeriod(p.from, budget.frequency as Frequency, budget.startDate),
-                    budget.frequency as Frequency,
-                    budget.startDate,
-                    locale,
-                  ),
+                  period: nameOf(nextPeriod(p.from, frequency, budget.startDate)),
                 })}
-              </div>
-            )}
-            <div
-              className={cn(
-                'mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium',
-                p.over ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
-              )}
-            >
-              {isIncome
-                ? t('toGo', { amount: fmt(p.remaining < 0 ? 0 : p.remaining) })
-                : p.over
-                  ? t('over', { amount: fmt(-p.remaining) })
-                  : t('left', { amount: fmt(p.remaining) })}
-            </div>
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
-                <Edit size={14} />{t('editButton')}
-              </Button>
-              <Button variant="ghost" size="sm" className="text-destructive hover:text-destructive" onClick={() => setConfirmDelete(true)}>
-                <X size={14} />{t('deleteButton')}
+              </span>
+              <Button variant="ghost" size="sm" aria-label={t('clearPendingAria')} onClick={() => clearPendingAmount(budget.id)}>
+                {t('clearPending')}
               </Button>
             </div>
-          </div>
+          )}
         </Card>
 
-        {(budget.categoryIds.length > 0 || budget.accountIds.length > 0) && (
-          <div className="mb-5 flex flex-wrap gap-1.5">
-            {budget.categoryIds.map((cid) => chip(catById(cid).name))}
-            {budget.accountIds.map((aid) => chip(acctById(aid).name))}
+        {labels.length > 0 && (
+          <div className="-mt-2 flex flex-wrap gap-1.5">
+            {labels.map(({ id, name }) => (
+              <span key={id} className="bg-secondary text-secondary-foreground rounded-full px-2.5 py-0.5 text-[13px]">{name}</span>
+            ))}
           </div>
         )}
 
         {history.length >= 2 && (
-          <section className="mb-5">
+          <section>
             <SectionHeader title={t('history.title')} />
-            <Card>
-              <BarChart
-                values={history.map((c) => (c.base > 0 ? Math.min(1, c.used / c.base) : 0))}
-                labels={history.map((c) => cycleLabel(c.from, budget.frequency as Frequency, locale))}
-                barColors={history.map((c) => (c.over ? 'var(--destructive)' : 'var(--success)'))}
-                barOpacities={history.map((c) =>
-                  selectedCycle ? (c.from === selectedCycle.from ? 1 : 0.3) : c.isCurrent ? 0.45 : 1,
-                )}
-                barLabels={history.map((c) =>
-                  t('history.barAria', {
-                    cycle: cycleLabel(c.from, budget.frequency as Frequency, locale),
-                    used: fmt(c.used),
-                    cap: fmt(c.base),
-                  }),
-                )}
-                barSelected={history.map((c) => (selectedCycle ? c.from === selectedCycle.from : c.isCurrent))}
-                onBarTap={(i) => {
-                  const c = history[i];
-                  if (!c) return;
-                  setSelectedCycleFrom((cur) => (c.isCurrent || c.from === cur ? null : c.from));
-                }}
-                width={320}
-                height={110}
-                className="h-32 w-full max-w-xs"
-              />
-              <div className="text-muted-foreground mt-1.5 text-xs">
-                {t('history.caption', { count: history.length, amount: fmt(budget.amount) })}
+            <Card className="text-muted-foreground text-[13px]">
+              <BudgetHistoryChart points={history} frequency={frequency} selectedFrom={selected?.from ?? null} onSelect={setSelectedFrom} />
+              <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
+                <span className="flex items-center gap-2">
+                  <span aria-hidden className="border-foreground/70 w-5 border-t border-dashed" />
+                  {t('history.caption', { count: history.length, amount: fmt(budget.amount) })}
+                </span>
+                {!selected && <span>{t('history.hint')}</span>}
               </div>
-              {!selectedCycle && (
-                <div className="text-muted-foreground mt-0.5 text-xs">{t('history.hint')}</div>
-              )}
             </Card>
           </section>
         )}
 
-        <SectionHeader
-          title={selectedCycle ? t('history.selectedTitle') : isIncome ? t('incomeTitle') : t('transactionsTitle')}
-          figure={matched.length}
-          action={selectedCycle && (
-            <Button variant="link" size="sm" className="h-auto py-0 pr-4 pl-0 text-[13px]" onClick={() => setSelectedCycleFrom(null)}>
-              {t('history.backToCurrent')}
-            </Button>
+        <section>
+          <SectionHeader
+            title={selected ? nameOf(selected.from) : isIncome ? t('incomeTitle') : t('transactionsTitle')}
+            figure={matched.length}
+            action={selected && (
+              <Button variant="link" size="sm" className="h-auto py-0 pr-4 pl-0 text-[13px]" onClick={() => setSelectedFrom(null)}>
+                {t('history.backToCurrent')}
+              </Button>
+            )}
+          />
+          {selected && (
+            <p className="text-muted-foreground mb-2 flex flex-wrap gap-x-3 px-4 text-[13px] tabular-nums">
+              <span>{windowLabel(selected)}</span>
+              <span>{t.rich('usedOf', { used: () => fmt(selected.used), base: fmt(selected.base) })}</span>
+              <span className={cn(selected.over && 'text-destructive')}>
+                {words.left(budget, { over: selected.over, remaining: roundToMinorUnits(selected.base - selected.used, active.base) })}
+              </span>
+            </p>
           )}
-        />
-        {selectedCycle && (
-          <div className="text-muted-foreground mb-2 px-4 text-xs">
-            {selectedCycle.from.replace(/-/g, '/')}–{selectedCycle.to.replace(/-/g, '/')} · {fmt(selectedCycle.used)} / {fmt(selectedCycle.base)}
-          </div>
-        )}
-        <ListCard>
-          {matched.length === 0 && (
-            <div className="text-muted-foreground p-4 text-center text-sm">
-              {t('noneInCycle')}
-            </div>
-          )}
-          {matched.map((tx) => <TransactionRow key={tx.id} tx={tx} showAccount="wide" />)}
-        </ListCard>
+          <ListCard>
+            {matched.length === 0 && <div className="text-muted-foreground p-4 text-center text-sm">{t('noneInCycle')}</div>}
+            {matched.map((tx) => <TransactionRow key={tx.id} tx={tx} showAccount="wide" />)}
+          </ListCard>
+        </section>
       </PageBody>
 
       <BudgetFormDialog open={editOpen} onOpenChange={setEditOpen} budget={budget} />
@@ -242,9 +249,9 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
             <Button
               variant="destructive"
               onClick={() => {
+                // The page closes itself once the budget is gone.
                 removeBudget(budget.id);
                 toast.success(t('deleteDialog.deletedToast'), { description: budget.name });
-                window.history.back();
               }}
             >
               {tCommon('delete')}
@@ -252,29 +259,6 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </MobilePage>
-  );
-}
-
-export default function BudgetDetailPage() {
-  const params = useParams();
-  const id = params.id as string;
-  const namedBudget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
-  const hydrated = useHydrated();
-  const t = useTranslations('budgets.detail');
-  if (namedBudget) return <NamedBudgetDetail key={namedBudget.id} budget={namedBudget} />;
-  // Until the first server load settles the store is still the seed, so a
-  // deep link to a real budget would read Not Found; show a placeholder.
-  if (!hydrated) {
-    return (
-      <MobilePage header={<ScreenHeader title={t('fallbackTitle')} back backHref="/budgets" />}>
-        <PageSkeleton rows={3} />
-      </MobilePage>
-    );
-  }
-  return (
-    <MobilePage header={<ScreenHeader title={t('fallbackTitle')} back backHref="/budgets" />}>
-      <div className="text-muted-foreground px-5 pt-16 text-center text-sm">{t('notFound')}</div>
     </MobilePage>
   );
 }

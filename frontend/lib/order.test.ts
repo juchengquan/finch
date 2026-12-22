@@ -55,49 +55,30 @@ test('moveAmongVisible: boundaries and unknown ids are a no-op', () => {
 
 // ─── the budgets page's visible list ────────────────────────────────────────
 
-const budget = (id: string, type: 'expense' | 'income', groupId: string | null = null, ledgerId = 'personal') =>
+const budget = (id: string, groupId: string | null = null, ledgerId = 'personal', type = 'expense') =>
   ({ id, ledgerId, type, groupId });
 
-test('ledgerBudgetList: the stored order is what the tab renders', () => {
-  const budgets = [
-    budget('e1', 'expense'),
-    budget('e2', 'expense'),
-    budget('e3', 'expense'),
-    budget('i1', 'income'),
-    budget('other', 'expense', null, 'family'),
-  ];
-  const groups: { id: string }[] = [];
-  // Unset → the incoming order, today's default.
-  expect(ledgerBudgetList(budgets, { ledgerId: 'personal', tab: 'expense', groups }).typed.map((b) => b.id))
-    .toEqual(['e1', 'e2', 'e3']);
-  // Stored order → the visible list follows it; other ledgers are untouched.
-  const view = ledgerBudgetList(budgets, { ledgerId: 'personal', tab: 'expense', groups, order: ['e3', 'e1'] });
-  expect(view.typed.map((b) => b.id)).toEqual(['e3', 'e1', 'e2']);
-  expect(view.ungrouped.map((b) => b.id)).toEqual(['e3', 'e1', 'e2']);
-  // The income tab is filtered by type but ordered by the same flat order.
-  expect(ledgerBudgetList(budgets, { ledgerId: 'personal', tab: 'income', groups, order: ['i1', 'e3'] })
-    .typed.map((b) => b.id)).toEqual(['i1']);
-  // flatIds covers every budget of the ledger (both tabs).
-  expect(view.flatIds).toEqual(['e3', 'e1', 'e2', 'i1']);
+test('ledgerBudgetList: the stored order is what the page lists, spending and income together', () => {
+  const budgets = [budget('e1'), budget('i1', null, 'personal', 'income'), budget('e2'), budget('other', null, 'family')];
+  // Unset → the incoming order.
+  expect(ledgerBudgetList(budgets, { ledgerId: 'personal', groups: [] }).ungrouped.map((b) => b.id)).toEqual(['e1', 'i1', 'e2']);
+  // Stored order → the list follows it; other ledgers are left out.
+  const view = ledgerBudgetList(budgets, { ledgerId: 'personal', groups: [], order: ['e2', 'e1'] });
+  expect(view.ungrouped.map((b) => b.id)).toEqual(['e2', 'e1', 'i1']);
+  expect(view.flatIds).toEqual(['e2', 'e1', 'i1']);
 });
 
-test('ledgerBudgetList: groups and ungrouped split the tab in stored order', () => {
-  const budgets = [
-    budget('g1a', 'expense', 'g1'),
-    budget('g1b', 'expense', 'g1'),
-    budget('g2a', 'expense', 'g2'),
-    budget('u1', 'expense'),
-    budget('u2', 'expense'),
-  ];
+test('ledgerBudgetList: groups and ungrouped split the list in stored order', () => {
+  const budgets = [budget('g1a', 'g1'), budget('g1b', 'g1'), budget('g2a', 'g2'), budget('u1'), budget('u2'), budget('orphan', 'deleted-group')];
   const view = ledgerBudgetList(budgets, {
     ledgerId: 'personal',
-    tab: 'expense',
-    groups: [{ id: 'g1' }, { id: 'g2' }],
+    groups: [{ id: 'g1' }, { id: 'g2' }, { id: 'empty' }],
     order: ['u2', 'g2a', 'g1b', 'g1a', 'u1'],
   });
   expect(view.groups.map((g) => [g.id, g.items.map((b) => b.id)])).toEqual([
     ['g1', ['g1b', 'g1a']],
     ['g2', ['g2a']],
+    ['empty', []],
   ]);
-  expect(view.ungrouped.map((b) => b.id)).toEqual(['u2', 'u1']);
+  expect(view.ungrouped.map((b) => b.id)).toEqual(['u2', 'u1', 'orphan']);
 });
