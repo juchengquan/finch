@@ -597,49 +597,71 @@
       "trends": "Trends",
       "breakdown": "Breakdown"
     },
-    "metrics": {
-      "spending": "Spending",
-      "income": "Income",
-      "cashflow": "Cashflow",
-      "networth": "Net worth"
+    "period": {
+      "label": "Period",
+      "m3": "3M",
+      "m6": "6M",
+      "y1": "1Y",
+      "full": "{count, plural, =12 {1 year} other {# months}}"
     },
-    "headers": {
-      "yourSpending": "Your spending",
-      "lessThanLast": "You're spending less",
-      "moreThanLast": "You're spending more",
-      "thisMonth": "this month",
-      "thanLastMonth": "than last month"
+    "cards": {
+      "tips": "Highlights",
+      "monthlySpending": "Monthly spending",
+      "savingsRate": "Savings rate",
+      "netWorth": "Net worth",
+      "categoryBreakdown": "Spending by category",
+      "forecast": "Forecast",
+      "cashflow": "Cash flow",
+      "weeklyDigest": "Last week",
+      "incomeSankey": "Money flow",
+      "categoryDeltas": "Month changes",
+      "monthlyIncome": "Monthly income",
+      "netWorthExplained": "Net worth explained",
+      "netWorthByType": "Net worth by type",
+      "spendingHeatmap": "Daily spending",
+      "whatIf": "What if…"
     },
-    "breakdown": {
-      "monthLabel": "Month",
-      "spent": "Spent",
-      "categoriesCount": "{count} categories",
-      "exportMonth": "Export {month} CSV",
-      "exportGeneric": "Export month CSV",
-      "noSpending": "No spending in {scope}.",
-      "scopeFallback": "this ledger",
-      "exportToast": "Transactions exported",
-      "exportDescription": "{month} · CSV",
-      "exportDownloaded": "CSV downloaded",
-      "exportFailure": "Export failed"
+    "customize": {
+      "title": "Customize",
+      "description": "Choose the cards to show, and drag them into order. Kept on this device.",
+      "show": "Show {card}",
+      "reset": "Reset",
+      "more": "{count, plural, one {# more card} other {# more cards}}",
+      "noCards": "No cards shown",
+      "noCardsHint": "Turn some on in Customize."
     },
-    "chartLegend": {
-      "income": "Income",
-      "expense": "Expense"
+    "spent": "Spent",
+    "income": "Income",
+    "net": "Net",
+    "other": "Other",
+    "today": "Today",
+    "allTime": "All time",
+    "refunded": "refunded",
+    "lastWeeks": "Last {count} weeks",
+    "otherCategories": "{count} others",
+    "seeBreakdown": "See all categories",
+    "noSpending": "No spending in {period}.",
+    "noSpendingRecently": "No spending in this time.",
+    "noIncome": "No income in {period}.",
+    "nothingInOrOut": "Nothing came in or went out in {period}.",
+    "noBalances": "No account holds anything yet.",
+    "emptyTitle": "No insights yet",
+    "insightsEmpty": "Add a few transactions to see insights.",
+    "savingsRate": {
+      "saved": "of income saved in {month}",
+      "overspent": "More spent than earned in {month}"
     },
     "forecast": {
-      "title": "Spending forecast",
-      "dayOf": "day {elapsed} of {total}",
+      "daysLeft": "{count, plural, one {# day left} other {# days left}}",
       "projected": "projected",
       "vsPrev": "{dir} {pct}% vs {month}",
-      "spentSoFar": "Spent so far · {amount}",
-      "runRateRest": "Run-rate rest · {amount}",
-      "scheduled": "Scheduled · {amount}",
-      "skippedScheduled": "Not included — no exchange rate: {names}"
+      "spentSoFar": "Spent so far",
+      "runRateRest": "Rest of the month, at this pace",
+      "scheduled": "Upcoming scheduled",
+      "skippedScheduled": "Not included, no exchange rate: {names}"
     },
     "whatIf": {
-      "title": "What if…",
-      "subtitle": "Drag a slider to cut a category — based on your {count, plural, one {last month} other {last # months}} of spending",
+      "subtitle": "Drag a slider to cut a category. Based on {count, plural, one {the last full month} other {the last # full months}} with spending.",
       "avgPerMonth": "{amount}/mo avg",
       "sliderAria": "Cut {category} by percentage",
       "rowSaves": "−{pct}% · {amount}/mo",
@@ -648,48 +670,44 @@
       "perMonthChip": "+{amount}/mo",
       "netChange": "Avg monthly net: {before} → {after}",
       "prompt": "Move a slider to see what you’d save.",
-      "reset": "Reset"
+      "reset": "Reset",
+      "empty": "Not enough spending yet to try a cut."
     },
     "incomeFlow": {
-      "title": "Where {month} income went",
-      "incomeIn": "{amount} in",
-      "incomeLabel": "Income",
-      "savedLabel": "Saved",
-      "savedTotal": "Saved · {amount}"
-    },
-    "heatmap": {
-      "title": "Daily spending",
-      "last12Weeks": "last 12 weeks"
-    },
-    "insightsEmpty": "Add a few transactions to see insights.",
-    "deltas": {
-      "title": "{prev} vs {cur}",
-      "topChanges": "Top changes"
+      "saved": "Saved"
     },
     "netWorthExplained": {
-      "title": "Net-worth explained",
-      "subtitle": "What moved your net worth, by month — income, spending, transfers, adjustments, and cross-currency FX.",
       "income": "Income",
-      "expense": "Expense",
-      "transfer": "Transfer",
-      "adjustment": "Adjustment",
-      "fx": "Cross-currency FX",
-      "interledger": "Moved between ledgers",
-      "chartAria": "Net-worth movement, six months, stacked by month around the zero axis",
-      "netLatest": "Last month net: {value}"
+      "expense": "Spent",
+      "transfer": "Transfers",
+      "adjustment": "Adjustments",
+      "fx": "Exchange rates",
+      "interledger": "Other ledgers"
     },
     "netWorthByType": {
-      "title": "Net worth by type",
-      "subtitle": "Where your net worth sits, by account type.",
       "cash": "Cash",
       "savings": "Savings",
       "investment": "Investment",
       "creditCard": "Credit card",
       "fx": "FX",
-      "virtual": "Virtual",
-      "chartAria": "Net worth decomposed across the six account types, positive above zero and negative below",
-      "totalNote": "Net: {value}"
+      "virtual": "Virtual"
+    },
+    "breakdown": {
+      "monthLabel": "Month",
+      "categoriesCount": "{count, plural, one {# category} other {# categories}}",
+      "exportCsv": "Export CSV",
+      "exportPdf": "Export PDF",
+      "exportToast": "Month exported",
+      "exportFailure": "Export failed"
     }
+  },
+  "charts": {
+    "period": "Period"
+  },
+  "sortable": {
+    "up": "Move {name} up",
+    "down": "Move {name} down",
+    "moved": "{name} moved to {position} of {count}"
   },
   "activity": {
     "showMore": "Show more ({total} left)",
@@ -1269,7 +1287,6 @@
     "belowZero": "Already below zero"
   },
   "weeklyDigest": {
-    "title": "Last week",
     "spent": "spent",
     "vsLastWeek": "vs last wk",
     "txnsCount": "{count, plural, one {# transaction} other {# transactions}}",
@@ -1278,7 +1295,8 @@
     "netNegative": "−{amount} net",
     "vsTypical": "vs typical {amount}",
     "topCategories": "Top categories",
-    "biggestHit": "Biggest hit"
+    "biggestHit": "Biggest hit",
+    "empty": "Nothing recorded yet."
   },
   "badges": {
     "refund": "Refund",

@@ -164,3 +164,4 @@ export {
   Wrench,
   Zap,
 } from 'lucide-react';
+export { GripVertical as Grip } from 'lucide-react';

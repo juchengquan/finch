@@ -46,6 +46,9 @@ export function useMoney() {
     // sums like net worth) or into the display currency (for an "≈" secondary line).
     // Numeric — feeds further math, so privacy doesn't touch it.
     toBase: (amount: number, from: string) => convertCur(amount, from, base),
+    // Ledger-base → display, as a number: for a chart, whose axis steps must be round
+    // in the currency they are printed in.
+    toDisplay: convert,
     fmtFrom: (amount: number, from: string, opts?: { signed?: boolean }) =>
       privacy ? MONEY_MASK : fmtNative(convertCur(amount, from, display), display, opts),
     shortFrom: (amount: number, from: string) =>

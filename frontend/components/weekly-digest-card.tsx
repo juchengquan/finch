@@ -1,31 +1,22 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Card } from '@/components/ui/list-card';
+import { InsightsPanel, NothingToShow, useInsights } from '@/components/insights-panel';
 import { useLookups } from '@/components/use-lookups';
-import { Calendar } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/components/use-money';
-import type { WeeklyDigest } from '@/lib/select';
+import { dayRange } from '@/lib/month-label';
+import { weeklyDigest } from '@/lib/select';
 
-const MONTH_SHORT = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
-
-/** "Aug 4 – 10" when both ends share a month; "Jul 28 – Aug 3" when they straddle. */
-function weekLabel(start: string, end: string): string {
-  const [, sm, sd] = start.split('-').map(Number);
-  const [, em, ed] = end.split('-').map(Number);
-  if (sm === em) return `${MONTH_SHORT[sm - 1]} ${sd} – ${ed}`;
-  return `${MONTH_SHORT[sm - 1]} ${sd} – ${MONTH_SHORT[em - 1]} ${ed}`;
-}
-
-/** Sunday-night recap card: last week's spend with prev-week / typical comparisons,
- *  top categories, and the biggest single hit. Renders nothing when there's no
- *  digest to show (handed a null by the parent). */
-export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
+/** Sunday-night recap: the last full week's spending against the week before and a
+ *  typical one, its top categories, and the biggest single hit. */
+export function WeeklyDigestCard() {
+  const { transactions, ledgerId, today, locale } = useInsights();
   const { catById } = useLookups();
   const { fmt, short } = useMoney();
   const t = useTranslations('weeklyDigest');
-  if (!digest) return null;
+  const digest = weeklyDigest(transactions, ledgerId, today);
+  if (!digest) return <InsightsPanel id="weeklyDigest" period=""><NothingToShow>{t('empty')}</NothingToShow></InsightsPanel>;
 
   const { spent, income, net, vsPrevPct, vsAvgPct, avgSpent, topCategories, biggestExpense, txCount } = digest;
   const pctChip = (pct: number, label: string) => {
@@ -34,7 +25,7 @@ export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
       <span
         className={cn(
           'rounded-full px-2 py-0.5 text-xs font-medium',
-          up ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
+          up ? 'bg-negative/10 text-negative' : 'bg-success/10 text-success',
         )}
       >
         {up ? '↑' : '↓'} {Math.abs(Math.round(pct * 100))}% {label}
@@ -43,18 +34,10 @@ export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
   };
 
   return (
-    <Card className="mb-4">
-      <div className="mb-2 flex items-baseline justify-between">
-        <div className="flex items-center gap-1.5 text-sm font-semibold">
-          <Calendar size={14} />
-          {t('title')}
-        </div>
-        <span className="text-muted-foreground text-xs">{weekLabel(digest.weekStart, digest.weekEnd)}</span>
-      </div>
-
-      <div className="mb-3 flex items-baseline gap-3">
-        <span className="text-3xl font-semibold tracking-tight">{fmt(spent)}</span>
-        <span className="text-muted-foreground text-xs">{t('spent')}</span>
+    <InsightsPanel id="weeklyDigest" period={dayRange(digest.weekStart, digest.weekEnd, locale)}>
+      <div className="mb-3 flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+        <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmt(spent)}</span>
+        <span className="text-muted-foreground text-[13px]">{t('spent')}</span>
         {vsPrevPct != null && pctChip(vsPrevPct, t('vsLastWeek'))}
       </div>
 
@@ -76,7 +59,7 @@ export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
               const color = cat.color ?? 'var(--muted-foreground)';
               return (
                 <div key={c.categoryId} className="flex items-baseline gap-2">
-                  <span className="size-1.5 shrink-0 rounded-full" style={{ background: color }} />
+                  <span aria-hidden className="size-2 shrink-0 self-center rounded-full" style={{ background: color }} />
                   <span className="flex-1 truncate text-sm">{cat.name}</span>
                   <span className="text-sm tabular-nums">{short(c.amount)}</span>
                 </div>
@@ -90,9 +73,9 @@ export function WeeklyDigestCard({ digest }: { digest: WeeklyDigest | null }) {
         <div className="border-border mt-3 flex items-baseline gap-1.5 border-t pt-3 text-[13px]">
           <span className="text-muted-foreground">{t('biggestHit')}</span>
           <span className="flex-1 truncate">{biggestExpense.merchant}</span>
-          <span className="text-destructive tabular-nums">{short(biggestExpense.amount)}</span>
+          <span className="tabular-nums">{short(biggestExpense.amount)}</span>
         </div>
       )}
-    </Card>
+    </InsightsPanel>
   );
 }

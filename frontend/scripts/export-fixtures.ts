@@ -203,7 +203,7 @@ function renderedInsights(i: Record<string, unknown>): { tone: string; title: st
     cards[m.key].replace(/\{(\w+)\}/g, (_, p: string) => String(m.params?.[p] ?? `{${p}}`));
   const insights = generateInsights({
     transactions: i.txns as Tx[],
-    categories: (i.categories as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name, budget: 0 })),
+    categories: (i.categories as { id: string; name: string }[]).map((c) => ({ id: c.id, name: c.name })),
     goals: [],
     accounts: i.accounts as AccountRow[],
     ledgerId: i.ledgerId as string,

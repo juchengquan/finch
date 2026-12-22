@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { generateInsights, type InsightCtx } from '@/lib/insights';
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),
@@ -61,7 +62,7 @@ test('spending trend compares this month to last', () => {
       tx({ category: 'food', amount: -100, date: '2026-04-10' }), // last month
       tx({ category: 'food', amount: -80, date: '2026-05-10' }), // this month
     ],
-    categories: [{ id: 'food', name: 'Food', budget: 1000 }],
+    categories: [{ id: 'food', name: 'Food' }],
   });
   const trend = generateInsights(ctx).find((i) => i.title.key === 'spendingDown' || i.title.key === 'spendingUp');
   expect(trend?.title.key).toBe('spendingDown');
@@ -69,18 +70,43 @@ test('spending trend compares this month to last', () => {
   expect(trend?.tone).toBe('pos');
 });
 
-test('over-budget category surfaces as a warning, worst first', () => {
-  const ctx = baseCtx({
+const budget = (over: Partial<BudgetRow>): BudgetRow => ({
+  id: 'b', ledgerId: 'personal', groupId: null, name: 'B', type: 'expense', amount: 100, saved: 0, carryForward: 0,
+  frequency: 'monthly', startDate: '2026-01-01', endDate: null, isRecurring: 1, rollover: 0, rolloverLimit: null,
+  pendingAmount: null, lastRolledPeriod: null, accountIds: [], categoryIds: [], warningPct: 80, notes: null, icon: null, color: null,
+  ...over,
+});
+
+const overBudget = (over: Partial<InsightCtx>) =>
+  generateInsights(baseCtx({ today: '2026-05-20', month: '2026-05', ...over })).find((i) => i.title.key === 'overBudget');
+
+test('the budget furthest over its limit surfaces as a warning, under its own name', () => {
+  const over = overBudget({
     transactions: [tx({ category: 'food', amount: -120 }), tx({ category: 'fun', amount: -60 })],
-    categories: [
-      { id: 'food', name: 'Food', budget: 100 },
-      { id: 'fun', name: 'Fun', budget: 50 },
-    ],
+    budgets: [budget({ id: 'b1', name: 'Groceries', categoryIds: ['food'] }), budget({ id: 'b2', name: 'Going out', amount: 50, categoryIds: ['fun'] })],
   });
-  const out = generateInsights(ctx);
-  const over = out.find((i) => i.title.key === 'overBudget');
   expect(over?.tone).toBe('warn');
-  expect(over?.title.params?.name).toBe('Food'); // 20 over beats Fun's 10 over
+  expect(over?.title.params?.name).toBe('Groceries'); // 20 over beats 10 over
+  expect(over?.body.params).toEqual({ spent: '$120.00', budget: '$100.00', over: '$20.00' });
+});
+
+test('a budget on several categories counts what is under them, in its own cycle', () => {
+  const over = overBudget({
+    categories: [{ id: 'shop', name: 'Shopping' }, { id: 'shoes', name: 'Shoes', parentId: 'shop' }, { id: 'home', name: 'Home' }],
+    transactions: [
+      tx({ category: 'shoes', amount: -70, date: '2026-05-18' }), tx({ category: 'home', amount: -50, date: '2026-05-19' }),
+      tx({ category: 'home', amount: -999, date: '2026-05-01' }), // before this week
+    ],
+    budgets: [budget({ frequency: 'weekly', startDate: '2026-05-04', categoryIds: ['shop', 'home'] })],
+  });
+  expect(over?.body.params?.spent).toBe('$120.00');
+});
+
+test('a goal, another ledger and a budget within its limit are not over', () => {
+  const spent = [tx({ amount: -120 })];
+  expect(overBudget({ transactions: spent, budgets: [budget({ amount: 120 })] })).toBeUndefined();
+  expect(overBudget({ transactions: [tx({ amount: -120, ledgerId: 'travel' })], budgets: [budget({ ledgerId: 'travel' })] })).toBeUndefined();
+  expect(overBudget({ transactions: [tx({ kind: 'income', amount: 500 })], budgets: [budget({ type: 'income' })] })).toBeUndefined();
 });
 
 test('pending insight reports count and total', () => {
@@ -132,7 +158,7 @@ test('caps the number of insights', () => {
       tx({ category: 'food', amount: -120, date: '2026-05-01' }),
       tx({ pending: true, amount: -20 }),
     ],
-    categories: [{ id: 'food', name: 'Food', budget: 100 }],
+    categories: [{ id: 'food', name: 'Food' }],
     goals: [{ id: 'g1', name: 'Car', target: 1000, saved: 500 }],
     accounts: [acct({ id: 'cc', balance: 100 })],
   });
@@ -185,8 +211,8 @@ test('topCategoryByWeekday surfaces the dominant category on its weekday', () =>
     baseCtx({
       transactions: rows,
       categories: [
-        { id: 'dining', name: 'Dining out', budget: 0 },
-        { id: 'groceries', name: 'Groceries', budget: 0 },
+        { id: 'dining', name: 'Dining out' },
+        { id: 'groceries', name: 'Groceries' },
       ],
     }),
   );

@@ -28,7 +28,7 @@ shadcn wrappers and our own primitives. All kebab-case. What a page is built fro
 | `pill-group.tsx` | `PillGroup` |
 | `amount.tsx` | `Amount` (see below) |
 | `budget-bar.tsx` | `BudgetBar` (see "Budgets") |
-| `refund-badge.tsx`, `insight-card.tsx`, `apr-vs-may.tsx`, `cat-bar.tsx`, `skeleton.tsx` | as named |
+| `refund-badge.tsx`, `apr-vs-may.tsx`, `cat-bar.tsx`, `skeleton.tsx` | as named |
 
 ##### Exception: `amount.tsx` is a formatting primitive
 
@@ -210,6 +210,43 @@ figures. Don't work any of them out in a component.
 - **The bar** is `BudgetBar`, and `BudgetHistoryChart` for past periods. Over a budget,
   both show the limit as a line and stripe what is past it: never cut off at 100%, and
   never told by colour alone.
+
+## Charts
+
+All in `components/primitives.tsx`. They read the theme's colours and take amounts in
+the ledger's base currency.
+
+| Need | Use |
+|---|---|
+| Money per month | `MoneyChart`: `kind="bars"` (side by side), `"stacked"` (up and down from zero) or `"line"`. It draws the value axis, names one point's figures over the plot, and carries the keyboard, the screen-reader table and privacy mode |
+| Amounts to compare in a list | `BarList`: name, note, figure, bar |
+| A share or a rate | `Ring` |
+| Spending per day | `CalendarHeatmap`, read like a `MoneyChart` |
+| A trend beside its figure | `Sparkline`, decorative: say the figure in text |
+| One amount shared out | `Sankey`, decorative: list the amounts under it |
+
+- **Don't stretch text.** A chart is HTML in percentages, with SVG only for lines, so it
+  keeps its shape at any width.
+- **The axis** comes from `lib/chart-scale.ts`: round steps that always include zero, one
+  unit for the whole axis. Convert with `useMoney().toDisplay` before scaling.
+- **Colours:** income `--success`, spending `--negative` beside income and `--primary` on
+  its own. Never tell two things apart by colour alone.
+- **Month and range names** come from `lib/month-label.ts`, never from an English list.
+
+## Insights cards
+
+`lib/insights-layout.ts` lists the cards and what they start as; what the user changes is
+kept on the device (`useInsightsLayout`). To add a card, add its id there, its component
+to `INSIGHTS_CARD` (`components/insights-cards.tsx`) and its name to `insights.cards`. A
+saved layout shows the new card last, without a reset.
+
+- A card is an `InsightsPanel` whose `period` says the time it covers: `usePeriod(months)`
+  for the page's own, otherwise its month, week or day.
+- It is never blank or missing: with nothing to count it says so (`NothingToShow`).
+- Two cards that show one thing use one selector. A month's spending is `monthlySpending`;
+  by category it is `spendingByCategory`, whose rows add up to it.
+- `SortableList` (`components/sortable-list.tsx`) is a list put in order by dragging, with
+  a finger too, or with buttons. It isn't about Insights; use it wherever rows are ordered.
 
 ## PageShell pattern
 

@@ -597,49 +597,71 @@
       "trends": "趋势",
       "breakdown": "明细"
     },
-    "metrics": {
-      "spending": "支出",
-      "income": "收入",
+    "period": {
+      "label": "时间范围",
+      "m3": "3个月",
+      "m6": "6个月",
+      "y1": "1年",
+      "full": "{count, plural, =12 {1 年} other {# 个月}}"
+    },
+    "cards": {
+      "tips": "要点",
+      "monthlySpending": "每月支出",
+      "savingsRate": "储蓄率",
+      "netWorth": "净资产",
+      "categoryBreakdown": "分类支出",
+      "forecast": "支出预测",
       "cashflow": "现金流",
-      "networth": "净资产"
+      "weeklyDigest": "上周",
+      "incomeSankey": "资金流向",
+      "categoryDeltas": "月度变化",
+      "monthlyIncome": "每月收入",
+      "netWorthExplained": "净资产变化原因",
+      "netWorthByType": "按类型分净资产",
+      "spendingHeatmap": "每日支出",
+      "whatIf": "如果…"
     },
-    "headers": {
-      "yourSpending": "本月支出",
-      "lessThanLast": "本月支出少了",
-      "moreThanLast": "本月支出多了",
-      "thisMonth": "本月",
-      "thanLastMonth": "比上月"
+    "customize": {
+      "title": "自定义",
+      "description": "选择要显示的卡片，并拖动排序。仅保存在此设备上。",
+      "show": "显示{card}",
+      "reset": "恢复默认",
+      "more": "还有 {count} 张卡片",
+      "noCards": "没有显示任何卡片",
+      "noCardsHint": "可在「自定义」中开启。"
     },
-    "breakdown": {
-      "monthLabel": "月份",
-      "spent": "已花",
-      "categoriesCount": "{count} 个类别",
-      "exportMonth": "导出 {month} CSV",
-      "exportGeneric": "导出该月 CSV",
-      "noSpending": "{scope}没有支出。",
-      "scopeFallback": "该账本",
-      "exportToast": "交易已导出",
-      "exportDescription": "{month} · CSV",
-      "exportDownloaded": "CSV 已下载",
-      "exportFailure": "导出失败"
-    },
-    "chartLegend": {
-      "income": "收入",
-      "expense": "支出"
+    "spent": "支出",
+    "income": "收入",
+    "net": "净额",
+    "other": "其他",
+    "today": "今天",
+    "allTime": "全部时间",
+    "refunded": "已退款",
+    "lastWeeks": "近 {count} 周",
+    "otherCategories": "其他 {count} 个类别",
+    "seeBreakdown": "查看全部类别",
+    "noSpending": "{period}没有支出。",
+    "noSpendingRecently": "这段时间没有支出。",
+    "noIncome": "{period}没有收入。",
+    "nothingInOrOut": "{period}没有收支。",
+    "noBalances": "还没有账户有余额。",
+    "emptyTitle": "暂无洞察",
+    "insightsEmpty": "添加几笔交易后即可查看洞察。",
+    "savingsRate": {
+      "saved": "{month}收入中存下的比例",
+      "overspent": "{month}支出超过了收入"
     },
     "forecast": {
-      "title": "支出预测",
-      "dayOf": "第 {elapsed} 天 / 共 {total} 天",
+      "daysLeft": "还剩 {count} 天",
       "projected": "预计",
       "vsPrev": "比 {month} {dir} {pct}%",
-      "spentSoFar": "已花费 · {amount}",
-      "runRateRest": "按当前节奏剩余 · {amount}",
-      "scheduled": "已计划 · {amount}",
-      "skippedScheduled": "未计入 —— 缺少汇率:{names}"
+      "spentSoFar": "已花费",
+      "runRateRest": "按当前节奏到月底",
+      "scheduled": "即将到来的计划支出",
+      "skippedScheduled": "未计入，缺少汇率：{names}"
     },
     "whatIf": {
-      "title": "如果…",
-      "subtitle": "拖动滑块削减某个分类 — 基于你{count, plural, other {过去 # 个月}}的支出",
+      "subtitle": "拖动滑块削减某个分类。基于最近 {count} 个有支出的完整月份。",
       "avgPerMonth": "均 {amount}/月",
       "sliderAria": "按百分比削减{category}",
       "rowSaves": "−{pct}% · {amount}/月",
@@ -648,48 +670,44 @@
       "perMonthChip": "+{amount}/月",
       "netChange": "月均结余：{before} → {after}",
       "prompt": "拖动滑块，看看你能省多少。",
-      "reset": "重置"
+      "reset": "重置",
+      "empty": "支出记录还不够，暂时无法模拟。"
     },
     "incomeFlow": {
-      "title": "{month}收入去向",
-      "incomeIn": "收入 {amount}",
-      "incomeLabel": "收入",
-      "savedLabel": "结余",
-      "savedTotal": "结余 · {amount}"
-    },
-    "heatmap": {
-      "title": "每日支出",
-      "last12Weeks": "近 12 周"
-    },
-    "insightsEmpty": "添加几笔交易后即可查看洞察。",
-    "deltas": {
-      "title": "{prev} vs {cur}",
-      "topChanges": "主要变化"
+      "saved": "结余"
     },
     "netWorthExplained": {
-      "title": "净资产构成",
-      "subtitle": "按月份分解推动净资产变化的因素 — 收入、支出、转账、调整与跨币种汇兑。",
       "income": "收入",
       "expense": "支出",
       "transfer": "转账",
       "adjustment": "调整",
-      "fx": "跨币种汇兑",
-      "interledger": "跨账本转移",
-      "chartAria": "按月堆叠的净资产变化(六个月,围绕零轴)",
-      "netLatest": "上月净变化: {value}"
+      "fx": "汇率变动",
+      "interledger": "其他账本"
     },
     "netWorthByType": {
-      "title": "按类型分净资产",
-      "subtitle": "查看净资产在不同账户类型中的分布。",
       "cash": "现金",
       "savings": "储蓄",
       "investment": "投资",
       "creditCard": "信用卡",
       "fx": "外币",
-      "virtual": "虚拟账户",
-      "chartAria": "按六种账户类型分解净资产,正值在零轴上方,负值在下方",
-      "totalNote": "净资产: {value}"
+      "virtual": "虚拟账户"
+    },
+    "breakdown": {
+      "monthLabel": "月份",
+      "categoriesCount": "{count} 个类别",
+      "exportCsv": "导出 CSV",
+      "exportPdf": "导出 PDF",
+      "exportToast": "该月已导出",
+      "exportFailure": "导出失败"
     }
+  },
+  "charts": {
+    "period": "时间"
+  },
+  "sortable": {
+    "up": "上移{name}",
+    "down": "下移{name}",
+    "moved": "{name}已移到第 {position} 位，共 {count} 项"
   },
   "activity": {
     "showMore": "显示更多（还剩 {total} 条）",
@@ -1269,7 +1287,6 @@
     "belowZero": "已低于零"
   },
   "weeklyDigest": {
-    "title": "上周",
     "spent": "已花",
     "vsLastWeek": "对比上周",
     "txnsCount": "{count} 笔交易",
@@ -1278,7 +1295,8 @@
     "netNegative": "−{amount} 净额",
     "vsTypical": "对比平均 {amount}",
     "topCategories": "主要类别",
-    "biggestHit": "最大支出"
+    "biggestHit": "最大支出",
+    "empty": "还没有任何记录。"
   },
   "badges": {
     "refund": "退款",
