@@ -4,6 +4,7 @@ import { useMemo } from 'react';
 import { useLedger } from '@/components/ledger-provider';
 import { useCurrency } from '@/components/use-currency';
 import { useFinanceStore } from '@/lib/store';
+import { plainAmount, plainAmountShort } from '@/lib/amount';
 import { convertAmount, fmtNative, fmtNativeShort } from '@/lib/data';
 import { latestRateMap, convertViaRates } from '@/lib/fx';
 import { usePrivacy, MONEY_MASK } from '@/lib/use-privacy';
@@ -42,6 +43,9 @@ export function useMoney() {
     fmt: (amount: number, opts?: { signed?: boolean }) =>
       privacy ? MONEY_MASK : fmtNative(convert(amount), display, opts),
     short: (amount: number) => (privacy ? MONEY_MASK : fmtNativeShort(convert(amount), display)),
+    // The same two without a sign or a symbol, for a calendar's small cells.
+    plain: (amount: number) => (privacy ? MONEY_MASK : plainAmount(convert(amount), display)),
+    plainShort: (amount: number) => (privacy ? MONEY_MASK : plainAmountShort(convert(amount))),
     // Re-express an account-currency amount into the ledger base (for cross-account
     // sums like net worth) or into the display currency (for an "≈" secondary line).
     // Numeric — feeds further math, so privacy doesn't touch it.

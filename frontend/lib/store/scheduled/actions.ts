@@ -95,13 +95,13 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     syncMutation('updateScheduled', { id, patch });
   },
 
-  deleteScheduled: (id: string): void => {
+  deleteScheduled: (id: string) => {
     set((s) => {
       const scheduledSkips = { ...s.scheduledSkips };
       delete scheduledSkips[id];
       return { scheduled: s.scheduled.filter((t) => t.id !== id), scheduledSkips };
     });
-    syncMutation('deleteScheduled', { id });
+    return syncMutation('deleteScheduled', { id });
   },
 
   updateScheduledSplit: (templateId: string, index: number, pct: number) => {
@@ -133,23 +133,24 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     return syncMutation('removeScheduledSplit', { templateId, index });
   },
 
-  postScheduled: (templateId: string, date?: string, occurrenceDate?: string) => {
+  postScheduled: (templateId: string, date: string) => {
     // The server posts and returns the projected state, so there is nothing to
     // apply optimistically: the occurrence's new entry arrives with the reply.
-    // Returned so the caller can toast only once it resolves ok.
-    return syncMutation('postScheduled', { templateId, date, occurrenceDate });
+    // Returned, like the skips below, so the caller can toast only once it
+    // resolves ok. `expectOpen`: another tab may have skipped the date meanwhile.
+    return syncMutation('postScheduled', { templateId, date, occurrenceDate: date, expectOpen: true });
   },
 
-  skipScheduledOccurrence: (templateId: string, date: string): void => {
+  skipScheduledOccurrence: (templateId: string, date: string) => {
     set((s) => {
       const dates = s.scheduledSkips[templateId] ?? [];
       if (dates.includes(date)) return s;
       return { scheduledSkips: { ...s.scheduledSkips, [templateId]: [...dates, date].sort() } };
     });
-    syncMutation('skipScheduledOccurrence', { templateId, date });
+    return syncMutation('skipScheduledOccurrence', { templateId, date });
   },
 
-  unskipScheduledOccurrence: (templateId: string, date: string): void => {
+  unskipScheduledOccurrence: (templateId: string, date: string) => {
     set((s) => {
       const dates = s.scheduledSkips[templateId];
       if (!dates?.includes(date)) return s;
@@ -159,6 +160,6 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       else delete scheduledSkips[templateId];
       return { scheduledSkips };
     });
-    syncMutation('unskipScheduledOccurrence', { templateId, date });
+    return syncMutation('unskipScheduledOccurrence', { templateId, date });
   },
 });

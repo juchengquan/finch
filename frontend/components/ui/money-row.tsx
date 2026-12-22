@@ -22,7 +22,8 @@ export function KindStripe({ kind, className }: { kind: AmountKind; className?: 
  * A row's second line when it has several facts. What gives way when they don't
  * all fit: the note goes first, then the name is shortened; the date and the
  * account stay. With `lines={2}` whatever doesn't fit beside the date continues
- * below it, so the account always has room to be read in full.
+ * below it, so the account always has room to be read in full. With `lines={3}` the
+ * date itself wraps rather than being cut, for a row that is about its date.
  */
 export function RowDetails({
   name,
@@ -39,7 +40,7 @@ export function RowDetails({
   account?: ReactNode;
   accountClass?: string;
   note?: ReactNode;
-  lines?: 1 | 2;
+  lines?: 1 | 2 | 3;
 }) {
   // Each part brings its own leading separator in a fixed width, and the whole
   // line starts that much to the left, outside what the row shows. So a part
@@ -47,7 +48,7 @@ export function RowDetails({
   const part = (key: string, content: ReactNode, className?: string) =>
     content ? (
       <span key={key} data-part={key} className={className}>
-        <span aria-hidden className="inline-block w-3 text-center">·</span>
+        <span aria-hidden className="inline-block w-3 text-center indent-0">·</span>
         {content}
       </span>
     ) : null;
@@ -56,19 +57,19 @@ export function RowDetails({
     // Never shortened while there is a name to shorten.
     part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate'),
   ];
-  const accountPart = part('account', account, cn(lines === 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
+  const accountPart = part('account', account, cn(lines >= 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
   const keepTogether = lines === 1 || account;
   return (
-    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
+    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 3 ? 'max-h-[54px]' : lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
       {keepTogether ? (
         <span className="flex max-w-full min-w-0">
           {nameAndDate}
           {lines === 1 && accountPart}
         </span>
       ) : (
-        <>{part('name', name, 'max-w-full truncate')}{part('when', when, 'max-w-full truncate')}</>
+        <>{part('name', name, 'max-w-full truncate')}{part('when', when, lines === 3 ? 'max-w-full pl-3 -indent-3 whitespace-normal' : 'max-w-full truncate')}</>
       )}
-      {lines === 2 && accountPart}
+      {lines >= 2 && accountPart}
       {part('note', note, 'min-w-20 flex-[1_1_5rem] truncate')}
     </span>
   );
@@ -90,6 +91,11 @@ export interface MoneyRowProps {
   stripe?: AmountKind;
   /** Controls after the row's own button (confirm, ⋯). */
   trailing?: ReactNode;
+  /** Small icon buttons (`size-6`) under the amount while the row is hovered or has the
+   *  keyboard's focus. They are as wide
+   *  as a short amount: words would cover the line beside it. A finger sees neither, so
+   *  offer the same in a ⋯ menu too. */
+  hoverActions?: ReactNode;
   /** What pressing the row does. Without `onPress` or `href` it is plain text. */
   onPress?: () => void;
   href?: string;
@@ -97,6 +103,8 @@ export interface MoneyRowProps {
   pressed?: boolean;
   /** Tint the row as chosen. */
   highlighted?: boolean;
+  /** The page this row opens is the one on screen (`href` rows of a ColumnFrame). */
+  current?: boolean;
   className?: string;
 }
 
@@ -115,10 +123,12 @@ export function MoneyRow({
   amountNote,
   stripe,
   trailing,
+  hoverActions,
   onPress,
   href,
   pressed,
   highlighted,
+  current,
   className,
 }: MoneyRowProps) {
   const t = useTranslations('transactionRow.kind');
@@ -139,7 +149,13 @@ export function MoneyRow({
         )}
       </span>
       {amount != null && (
-        <span className="shrink-0 text-right">
+        <span
+          className={cn(
+            'shrink-0 text-right',
+            // Moves up to make room, so nothing else in the row does.
+            hoverActions && 'transition-transform group-hover/row:-translate-y-3 group-has-focus-visible/row:-translate-y-3',
+          )}
+        >
           <span data-slot="row-amount" className="block text-[15px] leading-5 font-medium">{amount}</span>
           {amountNote != null && (
             <span data-slot="row-amount-note" className="text-muted-foreground mt-0.5 block text-xs leading-[18px]">{amountNote}</span>
@@ -156,15 +172,32 @@ export function MoneyRow({
     'hover:bg-muted/50 focus-visible:ring-ring/60 cursor-pointer text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
   );
 
+  const main = href ? (
+    <Link href={href} aria-current={current ? 'page' : undefined} className={pressClass}>{body}</Link>
+  ) : onPress ? (
+    <button type="button" onClick={onPress} aria-pressed={pressed} className={pressClass}>{body}</button>
+  ) : (
+    <div className={bodyClass}>{body}</div>
+  );
+
   return (
-    <div data-slot="money-row" className={cn('flex items-center', highlighted && 'bg-primary/5', className)}>
-      {href ? (
-        <Link href={href} className={pressClass}>{body}</Link>
-      ) : onPress ? (
-        <button type="button" onClick={onPress} aria-pressed={pressed} className={pressClass}>{body}</button>
-      ) : (
-        <div className={bodyClass}>{body}</div>
-      )}
+    <div data-slot="money-row" className={cn('flex items-center', highlighted && 'bg-primary/5', current && 'bg-primary/10', hoverActions && 'group/row', className)}>
+      {hoverActions ? (
+        // Not inside the link or button: a control can't hold another.
+        <div className="relative flex min-w-0 flex-1">
+          {main}
+          <div
+            data-slot="row-hover-actions"
+            className={cn(
+              'pointer-events-none absolute bottom-1 flex gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-focus-visible/row:pointer-events-auto group-has-focus-visible/row:opacity-100',
+              // In line with the amount's end, left of the stripe.
+              trailing ? 'right-[19px]' : 'right-[31px]',
+            )}
+          >
+            {hoverActions}
+          </div>
+        </div>
+      ) : main}
       {trailing && <div className="flex shrink-0 items-center pr-2">{trailing}</div>}
     </div>
   );

@@ -214,6 +214,7 @@ export function DesktopTopBar({
   const { openAddExpense } = useAddExpense();
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
+  const scheduled = useFinanceStore((s) => s.scheduled);
   // A transfer has no name; its date says more than its id.
   const transferDate = useFinanceStore((s) => {
     const [, section, id] = pathname.split('/');
@@ -229,12 +230,13 @@ export function DesktopTopBar({
   // Resolve the detail row's display name from the live store first (so a
   // renamed account / budget reflects immediately); fall back to the static
   // BREADCRUMB_SECTIONS.name() — used for routes whose detail page derives
-  // its title some other way (transfers, scheduled), or when the id doesn't
+  // its title some other way (transfers), or when the id doesn't
   // match a row (e.g. mid-route during deletion).
   const liveCurrent = (() => {
     if (!segments[1]) return null;
     if (segments[0] === 'accounts') return accounts.find((a) => a.id === segments[1])?.name ?? null;
     if (segments[0] === 'budgets') return budgets.find((b) => b.id === segments[1])?.name ?? null;
+    if (segments[0] === 'scheduled') return scheduled.find((t) => t.id === segments[1])?.name ?? null;
     if (segments[0] === 'transfers') return transferDate;
     return null;
   })();

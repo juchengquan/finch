@@ -5,6 +5,8 @@ import {
   amountKindFor,
   amountSign,
   formatAmount,
+  plainAmount,
+  plainAmountShort,
   wantsSigned,
 } from '@/lib/amount';
 import { convertAmount, fmtNative } from '@/lib/data';
@@ -75,4 +77,10 @@ test('formatAmount carries the currency sign convention', () => {
 test('privacy mode masks the figure, sign and all', () => {
   expect(formatAmount(-12.5, { currency: 'USD', privacy: true })).toBe(MONEY_MASK);
   expect(formatAmount(0, { currency: 'USD', privacy: true })).toBe(MONEY_MASK);
+});
+
+test('a calendar cell’s figure is exact, unsigned, and has cents only when there are any', () => {
+  expect([-1850, 9.99, 88.3, 4200.004].map((v) => plainAmount(v, 'USD'))).toEqual(['1,850', '9.99', '88.30', '4,200']);
+  expect(plainAmount(-12000.4, 'JPY')).toBe('12,000');
+  expect([1850.5, -1234567, 88.3].map(plainAmountShort)).toEqual(['1.85K', '1.23M', '88.3']);
 });

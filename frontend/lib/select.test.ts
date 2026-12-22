@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
@@ -650,67 +650,6 @@ test('monthForecast skips a scheduled bill with no exchange rate and reports it'
   expect(f.skippedScheduled).toEqual([{ id: 'krw-bill', name: 'Seoul rent', currency: 'KRW' }]);
 });
 
-test('scheduledSummary: headline is net and the parts are scoped to the ledger', () => {
-  const accounts = [acct({ id: 'chk', currency: 'USD' }), acct({ id: 'fam', ledgerId: 'family', currency: 'USD' })];
-  const rows = [
-    rt({ id: 'in', ledgerId: 'personal', type: 'income', amount: 5800 }),
-    rt({ id: 'rent', ledgerId: 'personal', type: 'expense', amount: 1850 }),
-    rt({ id: 'move', ledgerId: 'personal', type: 'transfer', amount: 800 }),
-    rt({ id: 'other', ledgerId: 'family', type: 'expense', amount: 999 }),
-  ];
-  const s = scheduledSummary(rows, 'personal', 'USD', { accounts });
-  expect(s.incoming).toBe(5800);
-  expect(s.outgoing).toBe(2650);
-  expect(s.net).toBe(3150);
-  expect(s.skipped).toEqual([]);
-});
-
-test('scheduledSummary converts each template from its account currency to ledger base', () => {
-  const accounts = [
-    acct({ id: 'usd', currency: 'USD' }),
-    acct({ id: 'jpy', currency: 'JPY' }),
-    acct({ id: 'krw', currency: 'KRW' }),
-  ];
-  const rates = [{ date: '2026-05-01', currency: 'JPY', rate: 0.0065, source: 'ECB' }];
-  const rows = [
-    rt({ id: 'pay', ledgerId: 'personal', type: 'income', accountId: 'usd', amount: 100 }),
-    rt({ id: 'tokyo', name: 'Tokyo rent', ledgerId: 'personal', accountId: 'jpy', amount: 10000 }),
-    rt({ id: 'seoul', name: 'Seoul bill', ledgerId: 'personal', accountId: 'krw', amount: 500000 }),
-  ];
-  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates });
-  expect(s.incoming).toBe(100);
-  expect(s.outgoing).toBe(65);
-  expect(s.net).toBe(35);
-  expect(s.skipped).toEqual([{ id: 'seoul', name: 'Seoul bill', currency: 'KRW' }]);
-});
-
-test('scheduledSummary values a transfer template in its FROM account currency', () => {
-  const accounts = [
-    acct({ id: 'usd', currency: 'USD' }),
-    acct({ id: 'jpy', currency: 'JPY' }),
-  ];
-  const rows = [
-    rt({ id: 'tr', ledgerId: 'personal', type: 'transfer', accountId: 'jpy', fromAccountId: 'usd', amount: 100 }),
-  ];
-  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
-  expect(s.outgoing).toBe(100); // 100 USD from the source; not 100 JPY × 0.0064
-  expect(s.net).toBe(-100);
-  expect(s.skipped).toEqual([]);
-});
-
-test('scheduledSummary falls back to the static rate table when the DB has no rows', () => {
-  const accounts = [acct({ id: 'gbp', currency: 'GBP' }), acct({ id: 'usd', currency: 'USD' })];
-  const rows = [
-    rt({ id: 'pay', ledgerId: 'personal', type: 'income', accountId: 'gbp', amount: 100 }),
-    rt({ id: 'rent', ledgerId: 'personal', type: 'expense', accountId: 'usd', amount: 20 }),
-  ];
-  const s = scheduledSummary(rows, 'personal', 'USD', { accounts, rates: [] });
-  expect(s.incoming).toBeCloseTo(126.6, 2); // 100 GBP × static 1.266
-  expect(s.outgoing).toBe(20);
-  expect(s.net).toBeCloseTo(106.6, 2);
-  expect(s.skipped).toEqual([]);
-});
-
 test('monthForecast resolves each occurrence at its own date and falls back to static rates', () => {
   const accounts = [
     acct({ id: 'jpy', currency: 'JPY' }),
@@ -1359,6 +1298,10 @@ test('resumeOccurrence: oldest missed first, then the next due, nil when the pla
   // A one-payment plan with its payment booked has nothing left.
   const one = sched({ id: 'once', startDate: '2026-05-01', installmentTotal: 1 });
   expect(resumeOccurrence(one, new Map([['once|2026-05-01', false]]), [], '2026-05-15')).toBeNull();
+  // One that starts years from now is waiting for its first date, not over.
+  const later = sched({ id: 'later', startDate: '2029-02-01' });
+  expect(resumeOccurrence(later, new Map(), [], '2026-05-15')).toBe('2029-02-01');
+  expect(upcomingOccurrences(later, new Map(), [], '2026-05-15', 1)).toEqual([{ date: '2029-02-01', status: 'upcoming' }]);
 });
 
 // ---------------------------------------------------------------------------

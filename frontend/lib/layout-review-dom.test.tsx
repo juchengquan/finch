@@ -145,11 +145,6 @@ const txn = (id: string, over: Record<string, unknown> = {}) => ({
   account: 'chk', date: '2026-05-20', pending: false, kind: 'expense', ledgerId: 'personal', ...over,
 });
 
-const template = (id: string, over: Record<string, unknown> = {}) => ({
-  id, ledgerId: 'personal', name: id, type: 'expense', amount: 50, frequency: 'monthly', dayOfMonth: 10,
-  accountId: 'chk', account: 'Checking', autoPost: 0, nextRun: '', lastRun: '', startDate: '2026-01-10', ...over,
-});
-
 async function click(el: Element) {
   const pointerDown = new win.PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0 });
   await act(async () => {
@@ -203,14 +198,6 @@ function buttonByText(rootEl: HTMLElement, text: string): HTMLButtonElement {
 }
 
 const bodies = () => calls.map((c) => JSON.parse(String(c.init?.body)));
-/** The row titled `name`. */
-function rowOf(el: HTMLElement, name: string): HTMLElement {
-  const row = ([...el.querySelectorAll('[data-slot="money-row"]')] as HTMLElement[])
-    .find((r) => r.querySelector('[data-slot="row-title"]')?.textContent === name);
-  if (!row) throw new Error(`no row for ${name}`);
-  return row;
-}
-
 test('Pending: the button counts and confirms only what is due, a transfer once', async () => {
   setSystemTime(new Date('2026-05-25T12:00:00'));
   const { default: PendingPage } = await import('@/app/(main)/pending/page');
@@ -295,99 +282,6 @@ test('Account: no invented sync facts and no dead Filter label', async () => {
   const text = el.textContent!;
   for (const gone of ['Last sync', '2 min ago', 'Linked since', 'Auto-categorize', 'Filter']) expect(text).not.toContain(gone);
   expect(text).toContain('· USD');
-});
-
-test('Scheduled: the type gives the sign and the stripe, and no amount reads Variable', async () => {
-  setSystemTime(new Date('2026-05-05T12:00:00'));
-  const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
-  setupStore({
-    scheduled: [
-      template('Rent'),
-      template('Salary', { type: 'income' }),
-      template('Save', { type: 'transfer', accountId: 'sav', fromAccountId: 'chk' }),
-      template('Power', { amount: null }),
-    ],
-  });
-  const el = await render(<ScheduledPage />);
-  // Plain figures, a minus only on spending; the stripe says the type.
-  const shown = (name: string) => [
-    rowOf(el, name).querySelector('[data-slot="row-amount"]')!.textContent,
-    rowOf(el, name).querySelector('[data-slot="kind-stripe"]')!.getAttribute('data-kind'),
-  ];
-  expect(shown('Rent')).toEqual(['−$50.00', 'expense']);
-  expect(shown('Salary')).toEqual(['$50.00', 'income']);
-  expect(shown('Save')).toEqual(['$50.00', 'transfer']);
-  expect(el.querySelector('[data-slot="row-amount"] .text-negative, [data-slot="row-amount"] .text-success')).toBeNull();
-  expect(rowOf(el, 'Power').textContent).toContain('Variable');
-  expect(rowOf(el, 'Power').textContent).not.toContain('0.00');
-});
-
-test('Scheduled: a skipped date keeps its row marked Skipped, loses its dot, and can be un-skipped', async () => {
-  setSystemTime(new Date('2026-05-05T12:00:00'));
-  const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
-  setupStore({
-    scheduled: [template('Rent'), template('Gym', { dayOfMonth: 12, startDate: '2026-01-12' })],
-    scheduledSkips: { Rent: ['2026-05-10'] },
-  });
-  const el = await render(<ScheduledPage />);
-  const day = (n: number) => el.querySelector(`[aria-label="May ${n}"]`) as HTMLElement;
-  const dots = (n: number) => day(n).querySelectorAll('.rounded-full').length;
-  expect(dots(10)).toBe(0);
-  expect(dots(12)).toBe(1);
-  expect(rowOf(el, 'Gym').textContent).toContain('Upcoming');
-
-  await click(day(10));
-  const card = rowOf(el, 'Rent');
-  expect(card.textContent).toContain('Skipped');
-  expect(card.textContent).not.toContain('Upcoming');
-  expect(card.querySelector('.line-through')!.textContent).toBe('−$50.00');
-
-  // The row opens the detail dialog, where the skip is undone as before.
-  await click(card.querySelector('button')!);
-  await click(buttonByText(document.body, en.scheduled.detail.unskip));
-  expect(bodies().at(-1)).toMatchObject({ action: 'unskipScheduledOccurrence', args: { templateId: 'Rent' } });
-  expect(rowOf(el, 'Rent').textContent).toContain('Upcoming');
-  expect(dots(10)).toBe(1);
-});
-
-/** A weekly item on the Mondays of May 2026 (4, 11, 18, 25), with some skipped. */
-async function renderWeekly(skipped: string[]) {
-  setSystemTime(new Date('2026-05-02T12:00:00'));
-  const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
-  setupStore({
-    scheduled: [template('Class', { frequency: 'weekly', weekDay: 1, startDate: '2026-05-04' })],
-    scheduledSkips: { Class: skipped },
-  });
-  return render(<ScheduledPage />);
-}
-const badges = (el: HTMLElement) =>
-  ([...el.querySelectorAll('[data-slot="row-status"]')] as HTMLElement[]).map((n) => n.textContent!);
-
-test('Scheduled: a weekly item with one date skipped speaks for its next date, not as skipped', async () => {
-  const el = await renderWeekly(['2026-05-04']);
-  expect(badges(el)).toEqual(['Upcoming']);
-  expect(rowOf(el, 'Class').querySelector('button')!.textContent).toStartWith('11'); // the day it speaks for
-  expect(el.querySelector('.line-through')).toBeNull();
-});
-
-test('Scheduled: a weekly item reads Skipped once every date in the month is', async () => {
-  const el = await renderWeekly(['2026-05-04', '2026-05-11', '2026-05-18', '2026-05-25']);
-  expect(badges(el)).toEqual(['Skipped']);
-  expect(el.querySelector('.line-through')!.textContent).toBe('−$50.00');
-});
-
-test('Scheduled: a selected skipped day reads Skipped, and each later date has its own row', async () => {
-  const errors: string[] = [];
-  const consoleError = console.error;
-  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(' ')); };
-  try {
-    const el = await renderWeekly(['2026-05-04', '2026-05-18']);
-    await click(el.querySelector('[aria-label="May 4"]')!);
-    expect(badges(el)).toEqual(['Skipped', 'Upcoming', 'Skipped', 'Upcoming']); // 4, then 11, 18, 25
-    expect(errors.filter((e) => e.includes('same key'))).toEqual([]);
-  } finally {
-    console.error = consoleError;
-  }
 });
 
 test('Forms: the Note field has a note icon, not the wallet', async () => {

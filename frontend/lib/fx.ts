@@ -81,29 +81,6 @@ export function rateToHubAt(rates: ExchangeRate[], currency: string, date: strin
   return FALLBACK_USD_PER_UNIT[currency] ?? null;
 }
 
-/** Latest stored USD-per-1-unit for `currency`, then the static fallback. */
-export function latestRateToHub(rates: ExchangeRate[], currency: string): number | null {
-  if (currency === HUB_CURRENCY) return 1;
-  let latest: { date: string; rate: number } | null = null;
-  for (const r of rates) {
-    if (r.currency !== currency || r.source === 'derived') continue;
-    if (!latest || r.date > latest.date) latest = { date: r.date, rate: r.rate };
-  }
-  return latest?.rate ?? FALLBACK_USD_PER_UNIT[currency] ?? null;
-}
-
-function convertWith(
-  amount: number,
-  from: string,
-  to: string,
-  rf: number | null,
-  rt: number | null,
-): number | null {
-  if (from === to) return amount;
-  if (rf == null || rt == null || rt === 0) return null;
-  return (amount * rf) / rt;
-}
-
 /** Convert at `date`, resolving each currency's rate as the posting write path
  *  does; null when either side has neither a stored nor a static rate. */
 export function convertAtDate(
@@ -114,16 +91,8 @@ export function convertAtDate(
   date: string,
 ): number | null {
   if (from === to) return amount;
-  return convertWith(amount, from, to, rateToHubAt(rates, from, date), rateToHubAt(rates, to, date));
-}
-
-/** Convert using each currency's latest stored rate (then static fallback). */
-export function convertLatest(
-  amount: number,
-  from: string,
-  to: string,
-  rates: ExchangeRate[],
-): number | null {
-  if (from === to) return amount;
-  return convertWith(amount, from, to, latestRateToHub(rates, from), latestRateToHub(rates, to));
+  const rf = rateToHubAt(rates, from, date);
+  const rt = rateToHubAt(rates, to, date);
+  if (rf == null || rt == null || rt === 0) return null;
+  return (amount * rf) / rt;
 }
