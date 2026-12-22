@@ -12,7 +12,7 @@ import type { Attachment } from '@/lib/db/domain/attachments/types';
 import type { AccountType } from '@/lib/account-types';
 import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
-import { r2, roundSum, roundToMinorUnits } from '@/lib/round';
+import { r2, roundSum, roundTo, roundToMinorUnits } from '@/lib/round';
 import { minorUnits } from '@/lib/currency';
 import { convertAtDate, convertLatest } from '@/lib/fx';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
@@ -2378,9 +2378,10 @@ export function inCycleWindow(t: { date: string; time?: string | null }, w: Cycl
 export interface BudgetProgress extends CycleWindow {
   /** Limit (expense) or target (income), incl. expense carry-forward. */
   base: number;
-  /** Spent (expense) or earned/saved (income) in the window. */
+  /** Spent less refunds (expense) or earned/saved (income) in the window. Below
+   *  zero when more was refunded than spent. */
   used: number;
-  /** base − used (can be negative when over). */
+  /** base − used: negative when over, more than `base` when `used` is negative. */
   remaining: number;
   pct: number;
   over: boolean;
@@ -2457,25 +2458,33 @@ function matchesBudget(t: Tx, budget: BudgetRow, scope: BudgetScope): boolean {
   return true;
 }
 
-/** Spend (expense) or earned (income) in one window under the budget's filters. */
+/** What a matched row adds to a budget's used figure; 0 when it counts for
+ *  nothing. A spending budget adds what went out and takes a refund off again
+ *  (#1052), as `categorySpend` and the rollover (budgets/rollover.ts) do; any
+ *  other money in is not a refund and leaves it alone. An income budget adds what
+ *  came in. */
+function usedBy(t: Tx, budget: BudgetRow, scope: BudgetScope): number {
+  const amt = matchedAmount(t, scope.matchSet);
+  if (budget.type === 'expense') return amt < 0 || kindOf(t) === 'refund' ? -amt : 0;
+  return amt > 0 ? amt : 0;
+}
+
+/** Spend net of refunds (expense) or earned (income) in one window under the
+ *  budget's filters. A refund counts in the window of its own date, so a window can
+ *  end up below zero. */
 function usedInWindow(budget: BudgetRow, txns: Tx[], scope: BudgetScope, win: CycleWindow): number {
   let used = 0;
   for (const t of txns) {
     if (!matchesBudget(t, budget, scope)) continue;
     if (!inCycleWindow(t, win)) continue;
-    const amt = matchedAmount(t, scope.matchSet);
-    if (budget.type === 'expense') {
-      if (amt < 0) used += -amt;
-    } else if (amt > 0) {
-      used += amt;
-    }
+    used += usedBy(t, budget, scope);
   }
   return used;
 }
 
 /**
  * Progress for one named budget over its active cycle. Expense budgets sum
- * matching outflows; recurring income budgets sum matching inflows; one-shot
+ * matching outflows less matching refunds; recurring income budgets sum matching inflows; one-shot
  * income/goal budgets seed `used` with the `saved` offset and add matching
  * inflows on top (`used = saved + Σ matched inflows`). Matching spans
  * account · category · tags · merchants (AND across, OR within, empty =
@@ -2515,7 +2524,8 @@ export function budgetProgress(
   const base = roundToMinorUnits(budget.amount + (budget.type === 'expense' ? budget.carryForward : 0), currency);
   used = roundSum(used);
   const remaining = roundToMinorUnits(base - used, currency);
-  const pct = base ? Math.round((used / base) * 100) : 0;
+  // Half away from zero, as iOS rounds it: `used` can be negative.
+  const pct = base ? roundTo((used / base) * 100, 0) : 0;
   const over = budget.type === 'expense' && used > base;
   return { ...win, base, used, remaining, pct, over };
 }
@@ -2612,8 +2622,7 @@ export function budgetMatchedTransactions(
   for (const t of txns) {
     if (!matchesBudget(t, budget, scope)) continue;
     if (!inCycleWindow(t, window)) continue;
-    const amt = matchedAmount(t, scope.matchSet);
-    if (budget.type === 'expense' ? amt < 0 : amt > 0) out.push(t);
+    if (usedBy(t, budget, scope) !== 0) out.push(t);
   }
   return out.sort((a, b) => {
     if (a.date !== b.date) return a.date < b.date ? 1 : -1;

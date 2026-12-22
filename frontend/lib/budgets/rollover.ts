@@ -75,6 +75,11 @@ export async function withDescendants(exec: Exec, ids: string[]): Promise<Set<st
   return new Set((await exec(DESCENDANTS_SQL(ids.length), ids)).map((r) => String(r.id)));
 }
 
+/** What a period's confirmed expenses, less refunds, come to under the budget's
+ *  category and account filters, as `budgetProgress` (lib/select.ts) counts it: a
+ *  budget on some of the accounts that paid for a purchase counts what those
+ *  accounts paid, not the whole purchase (#1052). Tag and merchant filters and a
+ *  turnover time are not applied here. */
 async function spentInRange(
   exec: Exec,
   budget: BudgetRow,
@@ -93,6 +98,8 @@ async function spentInRange(
     "(p.category_id IS NULL OR (SELECT c.kind FROM categories c WHERE c.id = p.category_id) != 'equity')",
   ];
   const bind: (string | number)[] = [budget.ledger_id, from, to];
+  const amountBind: string[] = [];
+  let amount = 'p.amount_base';
 
   // category_ids = [] is treated as "matches every category".
   if (budget.category_ids.length) {
@@ -103,16 +110,22 @@ async function spentInRange(
     const placeholders = budget.account_ids.map(() => '?').join(',');
     where.push(`EXISTS (SELECT 1 FROM postings ap WHERE ap.entry_id = e.id AND ap.account_id IN (${placeholders}))`);
     bind.push(...budget.account_ids);
+    // These accounts' part of what the entry's accounts paid: exactly 1 when one
+    // account paid, so only a purchase or refund on several is scaled.
+    amount = `p.amount_base * (
+      SELECT SUM(CASE WHEN ap.account_id IN (${placeholders}) THEN ap.amount_base ELSE 0 END) / SUM(ap.amount_base)
+        FROM postings ap WHERE ap.entry_id = e.id AND ap.account_id IS NOT NULL)`;
+    amountBind.push(...budget.account_ids);
   }
   // A sum of stored base amounts: rounded to the base currency's digits, never
   // fewer than 2 (older rows were stored to the cent whatever the currency), so a
   // dinar ledger keeps its fils and every other ledger rounds as before (#926).
   const rows = await exec(
-    `SELECT COALESCE(ROUND(SUM(p.amount_base), ?), 0) AS spent
+    `SELECT COALESCE(ROUND(SUM(${amount}), ?), 0) AS spent
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
       WHERE ${where.join(' AND ')}`,
-    [Math.max(2, minorUnits(base)), ...bind],
+    [...amountBind, Math.max(2, minorUnits(base)), ...bind],
   );
   // Posting sign: category leg for an expense is positive (no negation needed).
   return Number(rows[0]?.spent ?? 0);

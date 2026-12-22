@@ -457,3 +457,55 @@ test('budgetMatchedTransactions orders newest first and enforces sign', () => {
   ];
   expect(budgetMatchedTransactions(goal, incomeTxns, win).map((t) => t.id)).toEqual(['in']);
 });
+
+// ---------------------------------------------------------------------------
+// Refunds (#1052). The figures are pinned for both apps in select.fixtures.ts
+// (`refund-*`); here is what a refund does to one budget, in one place.
+// ---------------------------------------------------------------------------
+
+const refunded = (amount: number, date: string, p: Partial<Tx> = {}) => tx({ amount, date, category: 'food', kind: 'refund', ...p });
+const bought = (amount: number, date: string, p: Partial<Tx> = {}) => tx({ amount: -amount, date, category: 'food', kind: 'expense', ...p });
+
+test('budgetProgress: a refund lowers what a spending budget has used', () => {
+  const b = budget({ categoryIds: ['food'], amount: 400 });
+  const used = (...txns: Tx[]) => budgetProgress(b, txns, '2026-05-20');
+  expect(used(bought(300, '2026-05-03'), refunded(300, '2026-05-10'))).toMatchObject({ used: 0, remaining: 400, pct: 0, over: false });
+  expect(used(bought(300, '2026-05-03'), refunded(100, '2026-05-10'))).toMatchObject({ used: 200, remaining: 200, pct: 50 });
+  expect(used(bought(450, '2026-05-03'))).toMatchObject({ over: true });
+  expect(used(bought(450, '2026-05-03'), refunded(100, '2026-05-10'))).toMatchObject({ used: 350, over: false });
+  // Not confirmed yet, or not for this budget.
+  expect(used(bought(300, '2026-05-03'), refunded(300, '2026-05-10', { pending: true })).used).toBe(300);
+  expect(used(bought(300, '2026-05-03'), refunded(300, '2026-05-10', { category: 'transport' })).used).toBe(300);
+});
+
+test('budgetProgress goes below zero when more was refunded than spent', () => {
+  const b = budget({ categoryIds: ['food'], amount: 400 });
+  const p = budgetProgress(b, [bought(20, '2026-05-03'), refunded(120, '2026-05-10')], '2026-05-20');
+  expect(p).toMatchObject({ used: -100, base: 400, remaining: 500, pct: -25, over: false });
+  // Ties round away from zero, as Swift's .rounded() does.
+  expect(budgetProgress(b, [refunded(10, '2026-05-10')], '2026-05-20').pct).toBe(-3);
+  expect(budgetProgress(b, [bought(10, '2026-05-10')], '2026-05-20').pct).toBe(3);
+});
+
+test('a refund counts in the period of its own date, not the purchase\'s', () => {
+  const b = budget({ categoryIds: ['food'], amount: 100, startDate: '2026-03-01' });
+  const txns = [bought(300, '2026-03-28'), refunded(300, '2026-04-02'), bought(40, '2026-04-10')];
+  const points = budgetCycleHistory(b, txns, '2026-04-20');
+  expect(points.map((p) => [p.used, p.over])).toEqual([[300, true], [-260, false]]);
+  expect(budgetProgress(b, txns, '2026-04-20').used).toBe(-260);
+});
+
+test('budgetMatchedTransactions lists the refunds, so the rows add up to the figure', () => {
+  const b = budget({ categoryIds: ['food'], amount: 400 });
+  const txns = [
+    bought(300, '2026-05-03', { id: 'jacket' }),
+    refunded(100, '2026-05-10', { id: 'back' }),
+    refunded(50, '2026-05-11', { id: 'later', pending: true }),
+    refunded(70, '2026-05-12', { id: 'bus', category: 'transport' }),
+    tx({ id: 'gift', amount: 20, date: '2026-05-13', category: 'food', kind: 'income' }),
+  ];
+  const p = budgetProgress(b, txns, '2026-05-20');
+  const rows = budgetMatchedTransactions(b, txns, p);
+  expect(rows.map((t) => t.id)).toEqual(['back', 'jacket']);
+  expect(-rows.reduce((sum, t) => sum + t.amount, 0)).toBe(p.used);
+});
