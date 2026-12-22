@@ -273,6 +273,27 @@ describe('⌘K', () => {
   });
 });
 
+test('every address \u2318K leads to waits for the unsaved changes', async () => {
+  const { server } = await open(named('Whole Foods Market'), (s) => s.elsewhere('createTag', { id: 'tag-q', ledgerId: 'personal', name: 'Qtag' }));
+  await server.elsewhere('createCategory', { name: 'Qcategory', ledgerId: 'personal', type: 'expense' });
+  await server.elsewhere('createCounterparty', { id: 'cp-q', name: 'Qmerchant' });
+  await server.elsewhere('createAccount', { id: 'acc-q', ledgerId: 'personal', name: 'Qaccount', type: 'cash', currency: 'USD', openingBalance: 0 });
+  await React.act(async () => { useFinanceStore.setState(await server.state() as never); });
+  const category = (await server.state()).categories.find((c) => c.name === 'Qcategory')!.id;
+  for (const [query, href] of [
+    ['Qmerchant', '/merchants/cp-q'], ['Qcategory', `/categories/${category}`], ['Qtag', '/tags/tag-q'], ['Qaccount', '/accounts/acc-q'], ['backups', '/settings/backups'],
+  ]) {
+    await dom.type(input(t.fields.note), 'typed');
+    await palette(query);
+    expect({ query, asked: asked(), visits: dom.visits }).toEqual({ query, asked: true, visits: [] });
+    await dom.click(button(en.form.unsaved.discard));
+    await dom.flush();
+    expect(dom.visits).toEqual([href]);
+    dom.visits.length = 0;
+    await dom.click(document.querySelector('[data-slot="money-row"] button')!);
+  }
+});
+
 describe('a transaction as a page', () => {
   const PAGES = [
     ['/tx/<id>', () => import('@/app/tx/[id]/page'), named('Apple')],
