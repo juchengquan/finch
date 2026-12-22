@@ -90,7 +90,7 @@ export const handlers = {
     // plain 'HH:mm' string comparison.
     if (patch.startTime != null && !/^\d{2}:\d{2}$/.test(String(patch.startTime))) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
-    await qUpdateBudgetCycle(exec, str(args.id), patch);
+    await withDedupMessage(() => qUpdateBudgetCycle(exec, str(args.id), patch));
   },
   clearPendingAmount: (exec, args: Args['clearPendingAmount']) =>
     qClearPendingAmount(exec, str(args.id)),

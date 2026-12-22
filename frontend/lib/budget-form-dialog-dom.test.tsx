@@ -241,3 +241,25 @@ test('a double click on Save sends the cycle change once', async () => {
   const cycleCalls = calls.filter((c) => JSON.parse(String(c.init?.body)).action === 'updateBudgetCycle');
   expect(cycleCalls).toHaveLength(1);
 });
+
+test('a cycle change is sent after the other edits, so they cannot recalculate the new cycle', async () => {
+  setupStore();
+  const a = budget({ startDate: '2026-05-01', carryForward: 40, lastRolledPeriod: '2026-05-01', categoryIds: ['food'], isRecurring: 0 });
+  useFinanceStore.setState({ budgets: [a] } as never);
+  await renderDialog({ open: true, onOpenChange: () => {}, budget: a });
+  await setInputValue(document.querySelector('#b-start') as HTMLInputElement, '2026-05-15');
+  await click(document.querySelector('#b-recurring')!);
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Food')!);
+  await click([...document.querySelectorAll('button')].find((b) => b.textContent?.includes(en.common.save))!);
+  await flush(60);
+  const sent = calls.map((c) => JSON.parse(String(c.init?.body)));
+  expect(sent.map((c) => c.action)).toEqual(['updateBudget', 'updateBudgetCycle']);
+  expect(sent[0].args.patch).toEqual({ isRecurring: 1, categoryIds: [] });
+});
+
+test('a cycle change shows nothing carried over before the server answers', async () => {
+  setupStore();
+  useFinanceStore.setState({ budgets: [budget({ carryForward: 40 })] } as never);
+  await act(async () => { void useFinanceStore.getState().updateBudgetCycle('bgt-1', { frequency: 'weekly', startDate: '2026-05-04' }); });
+  expect(useFinanceStore.getState().budgets[0]).toMatchObject({ frequency: 'weekly', carryForward: 0 });
+});

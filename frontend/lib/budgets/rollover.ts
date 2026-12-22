@@ -150,6 +150,23 @@ export function lastClosedPeriod(
   return prevPeriod(current, b.frequency, b.start_date);
 }
 
+/** The start date a running budget starts over from: that of the period in progress, so
+ *  the closed ones are gone from every later count (#1053). A shortened one (Feb 28 for
+ *  a cycle on the 31st) would move the cycle to the 28th for good, so then it is the last
+ *  period before it to start on the cycle's own day. Any other budget keeps its own. */
+export function restartDate(
+  b: Pick<BudgetRow, 'is_recurring' | 'start_date' | 'end_date' | 'frequency'>,
+  today: string,
+): string {
+  if (!rolls(b, today)) return b.start_date;
+  const first = periodOf(b.start_date, b.frequency, b.start_date);
+  let start = periodOf(today, b.frequency, b.start_date);
+  if (b.frequency === 'monthly' || b.frequency === 'quarterly' || b.frequency === 'yearly') {
+    while (start.slice(8) !== first.slice(8)) start = prevPeriod(start, b.frequency, b.start_date);
+  }
+  return start;
+}
+
 /** The carry-over once `period` has closed, when `carry` came into it: what is left
  *  of a spending budget that carries over, up to its limit; otherwise `carry`. */
 async function carryAfter(exec: Exec, b: BudgetRow, base: string, period: string, carry: number): Promise<number> {
@@ -238,15 +255,15 @@ async function recalculate(exec: Exec, b: BudgetRow, lastRolled: string): Promis
   await exec("UPDATE budgets SET carry_forward = ?, updated_at = datetime('now') WHERE id = ?", [carry, b.id]);
 }
 
+/** What one transaction touches. Of an edit, the one before and the one after both count. */
+export interface Touched { date: string; categoryIds: string[]; accountIds: string[] }
+
 /**
  * After a transaction edit / add / confirm / cancel, check whether any affected
  * categories/accounts live under a budget whose `last_rolled_period` covers
  * the affected date. If so, reset rollover state for that budget so the next
- * `rollBudgetsIfDue` replays from start_date forward.
- *
- * `affected` carries the union of every category + account touched by the
- * mutation (old + new). `earliestDate` is the earliest YYYY-MM-DD across
- * all involved transactions.
+ * `rollBudgetsIfDue` replays from start_date forward. A write to many rows
+ * hands them all over at once, so that a budget is worked on once.
  *
  * A budget with empty `category_ids` (or `account_ids`) is treated as
  * "matches everything" — those filters mean "no restriction".
@@ -255,32 +272,28 @@ async function recalculate(exec: Exec, b: BudgetRow, lastRolled: string): Promis
  */
 export async function invalidateRollover(
   exec: Exec,
-  affected: { categoryIds: string[]; accountIds: string[] },
-  earliestDate: string,
+  touches: (Touched | null)[],
   today: string = nowIso().slice(0, 10),
 ): Promise<{ invalidated: number }> {
-  if (!earliestDate) return { invalidated: 0 };
+  const touched = touches.filter((t) => t !== null);
+  if (!touched.length) return { invalidated: 0 };
   const budgets = await loadBudgets(exec);
   let invalidated = 0;
   for (const b of budgets) {
     if (b.last_rolled_period == null || !rolls(b, today)) continue;
 
-    let catOverlap = b.category_ids.length === 0;
-    if (!catOverlap) {
-      const covered = await withDescendants(exec, b.category_ids);
-      catOverlap = affected.categoryIds.some((c) => covered.has(c));
-    }
-    const acctOverlap = b.account_ids.length === 0
-      || affected.accountIds.some((a) => b.account_ids.includes(a));
-    if (!catOverlap || !acctOverlap) continue;
-
-    const affectedPeriod = periodOf(earliestDate, b.frequency, b.start_date);
-    if (affectedPeriod > b.last_rolled_period) continue;
+    const { last_rolled_period: lastRolled, category_ids, account_ids } = b;
+    const covered = await withDescendants(exec, category_ids);
+    const affected = touched.some((t) =>
+      (category_ids.length === 0 || t.categoryIds.some((c) => covered.has(c)))
+      && (account_ids.length === 0 || t.accountIds.some((a) => account_ids.includes(a)))
+      && periodOf(t.date, b.frequency, b.start_date) <= lastRolled);
+    if (!affected) continue;
 
     if (b.pending_amount != null) {
       // A replay would take the reset for missed boundaries and apply the staged
       // amount at the first of them, not when the period in progress ends.
-      await recalculate(exec, b, b.last_rolled_period);
+      await recalculate(exec, b, lastRolled);
     } else {
       await exec(
         `UPDATE budgets

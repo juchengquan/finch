@@ -4,7 +4,7 @@
 // budgets and the goals table were removed in the budgets redesign.
 
 import type { Exec } from '../core/repo';
-import { lastClosedPeriod } from '@/lib/budgets/rollover';
+import { lastClosedPeriod, restartDate } from '@/lib/budgets/rollover';
 import type { Frequency } from '@/lib/budgets/period';
 import { nowIso } from '@/lib/db/domain/_shared/clock';
 import { I18nError } from '@/lib/i18n-error';
@@ -179,11 +179,11 @@ export async function clearPendingAmount(exec: Exec, id: string): Promise<void> 
 
 /**
  * Apply a cycle change immediately. Writes amount + frequency + start_date
- * in one shot, **discards** pending_amount, and starts the new cycle with
- * nothing carried over: that amount belonged to the old one (#1053). The
- * periods of the new cycle that have already closed count as rolled, or the
- * next `rollBudgetsIfDue` would carry over what they left. Preserves
- * rollover_limit.
+ * in one shot, **discards** pending_amount, and starts the budget over with
+ * nothing carried over: that amount belonged to the old cycle (#1053). A running
+ * budget gets the start of the new cycle's current period as its start_date
+ * (`restartDate`), so its closed periods can't be carried over later either.
+ * Preserves rollover_limit.
  */
 export async function updateBudgetCycle(
   exec: Exec,
@@ -202,19 +202,22 @@ export async function updateBudgetCycle(
   const endTime = patch.endTime === undefined
     ? (existing[0].end_time == null ? null : String(existing[0].end_time))
     : patch.endTime;
-  const lastRolled = lastClosedPeriod({
+  const cycle = {
     frequency: patch.frequency as Frequency,
     start_date: patch.startDate,
     end_date: endDate,
     is_recurring: Number(existing[0].is_recurring ?? 1),
-  }, today);
+  };
+  const startDate = restartDate(cycle, today);
+  // Null, unless that is a period or more back (see `restartDate`).
+  const lastRolled = lastClosedPeriod({ ...cycle, start_date: startDate }, today);
   await exec(
     `UPDATE budgets
        SET amount = ?, frequency = ?, start_date = ?, start_time = ?, end_date = ?, end_time = ?,
            pending_amount = NULL, carry_forward = 0, last_rolled_period = ?,
            updated_at = datetime('now')
      WHERE id = ?`,
-    [amount, patch.frequency, patch.startDate, patch.startTime ?? null, endDate, endTime, lastRolled, id],
+    [amount, patch.frequency, startDate, patch.startTime ?? null, endDate, endTime, lastRolled, id],
   );
 }
 

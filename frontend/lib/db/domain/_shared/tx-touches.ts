@@ -5,14 +5,14 @@
 // postings.
 import { resolveEntryRef } from '../../core/entries';
 import type { Exec } from '../../core/repo';
+import type { Touched } from '@/lib/budgets/rollover';
 
-type Touches = { date: string; accountIds: string[]; categoryIds: string[] };
-
-export async function txTouches(exec: Exec, id: string): Promise<Touches | null> {
+/** Null for a transaction no rollover counts: anything but an expense or a refund. */
+export async function txTouches(exec: Exec, id: string): Promise<Touched | null> {
   const ref = await resolveEntryRef(exec, id);
   if (!ref) return null;
   const { entryId } = ref;
-  const [e] = await exec('SELECT date FROM entries WHERE id = ?', [entryId]);
+  const [e] = await exec("SELECT date FROM entries WHERE id = ? AND kind IN ('expense','refund')", [entryId]);
   if (!e) return null;
   const postings = await exec(
     'SELECT account_id, category_id FROM postings WHERE entry_id = ?',
@@ -27,16 +27,4 @@ export async function txTouches(exec: Exec, id: string): Promise<Touches | null>
   }
   if (!accountIds.size) return null;
   return { date: String(e.date), accountIds: [...accountIds], categoryIds: [...categoryIds] };
-}
-
-export function mergeTouches(
-  a: Touches | null,
-  b: Touches | null,
-): { earliestDate: string; categoryIds: string[]; accountIds: string[] } | null {
-  if (!a && !b) return null;
-  const dates = [a?.date, b?.date].filter((d): d is string => Boolean(d));
-  const earliestDate = dates.sort()[0];
-  const cats = new Set<string>([...(a?.categoryIds ?? []), ...(b?.categoryIds ?? [])]);
-  const accts = new Set<string>([...(a?.accountIds ?? []), ...(b?.accountIds ?? [])]);
-  return { earliestDate, categoryIds: [...cats], accountIds: [...accts] };
 }

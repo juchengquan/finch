@@ -1,5 +1,6 @@
 import { test, expect } from 'bun:test';
 import { migrate } from './core/schema';
+import { cycleWindow } from '@/lib/select';
 import { applyMutation } from '@/lib/db/mutate';
 import { projectState } from '@/lib/db/state';
 import { listBudgetGroups as listGroups } from '@/lib/db/queries/budgetGroups';
@@ -142,10 +143,10 @@ test('updateBudgetCycle writes amount + cycle + clears pending + carries nothing
   const [row] = await exec("SELECT amount, frequency, start_date, pending_amount, last_rolled_period, carry_forward FROM budgets WHERE id = 'bgt-cyc'");
   expect(Number(row.amount)).toBe(175);
   expect(String(row.frequency)).toBe('weekly');
-  expect(String(row.start_date)).toBe('2026-05-04');
+  // It starts over at the week in progress (#1053).
+  expect(String(row.start_date)).toBe(cycleWindow('weekly', '2026-05-04', new Date().toISOString().slice(0, 10)).from);
   expect(row.pending_amount).toBeNull();
-  // A closed week of the new cycle, so none of them is rolled again.
-  expect(String(row.last_rolled_period) > '2026-05-04').toBe(true);
+  expect(row.last_rolled_period).toBeNull();
   expect(Number(row.carry_forward)).toBe(0);
 });
 

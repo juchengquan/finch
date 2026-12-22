@@ -97,10 +97,13 @@ named-budget model:
 
 1. **Cycle change is immediate, amount carries over** — same dollar
    number, new unit. `pending_amount` discarded, `rollover_limit`
-   preserved. `carry_forward` resets to 0 and `last_rolled_period` to the new
-   cycle's last closed period, so carrying over starts with the period in
-   progress (#1053; it used to keep `carry_forward` and reset the marker to
-   NULL, which counted the old amount twice).
+   preserved. `carry_forward` resets to 0, and a running
+   budget starts over: its `start_date` becomes the start of the new cycle's
+   current period and `last_rolled_period` NULL, so no later replay can bring
+   the closed periods back (#1053). A period shortened by a short month (Feb 28
+   for a cycle on the 31st) can't be a `start_date`, as the cycle would stay on
+   the 28th: then it is the last start on the cycle's own day, and the periods
+   closed since are marked as rolled.
 2. **Amount change is staged** in a new `pending_amount` column. The
    current period's `budgetProgress.base` keeps using the existing
    `amount`. The rollover loop commits `pending_amount → amount` as
@@ -230,7 +233,8 @@ case 'updateBudgetCycle': {
   //   start_date     = patch.startDate ?? row.start_date
   //   pending_amount = NULL              (discard)
   //   carry_forward  = 0                 (it belonged to the old cycle, #1053)
-  //   last_rolled_period = the new cycle's last closed period, or NULL
+  //   start_date     = the start of the new cycle's current period
+  //   last_rolled_period = NULL
   // rollover_limit preserved.
 }
 ```
@@ -409,7 +413,7 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 
 `lib/db/budgets-entity.test.ts` (extend):
 - `updateBudgetCycle` applies immediately, clears `pending_amount`,
-  resets `carry_forward`, marks the closed periods as rolled.
+  resets `carry_forward`, starts at the current period.
 - `updateBudget` with amount-only patch stages to `pending_amount`.
 - `updateBudget` with amount + filters patches amount immediately.
 

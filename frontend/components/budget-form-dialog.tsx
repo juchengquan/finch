@@ -133,7 +133,7 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
   const [counterpartyIds, setCounterpartyIds] = useState<Set<string>>(new Set(budget?.counterpartyIds ?? []));
   const [saved, setSaved] = useState(budget ? String(budget.saved) : '');
   // In flight to the server: a second click must not interleave
-  // updateBudgetCycle -> updateBudget with a first one (or reset the cycle twice).
+  // updateBudget -> updateBudgetCycle with a first one (or reset the cycle twice).
   // The ref is the real guard (two clicks in one frame share the same render's
   // `saving`); the state only drives the disabled UI.
   const [saving, setSaving] = useState(false);
@@ -254,19 +254,12 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
     try {
     if (editing && budget) {
       if (cycleChanged) {
-        // Cycle change is immediate per §4a: amount carries over,
-        // pending_amount discarded, last_rolled_period reset. Wait for it to
-        // land before the side patch: both re-project the store, and out-of-
-        // order replies would let the earlier state overwrite the later one.
-        const cycleRes = await updateBudgetCycle(budget.id, {
-          frequency,
-          startDate,
-          amount: amountChanged ? amt : undefined,
-        });
-        if (!cycleRes.ok) return;
         // Bundle any non-cycle edits through updateBudget; the server's
         // amount-staging rule won't trigger because the patch isn't
-        // amount-only.
+        // amount-only. They go first: new filters, or repeating again, recalculate
+        // the carry-over, and the cycle change then starts it over from 0 (#1053).
+        // Wait for each to land: both re-project the store, and out-of-order
+        // replies would let the earlier state overwrite the later one.
         const sidePatch = {
           name: n !== budget.name ? n : undefined,
           type: type !== budget.type ? type : undefined,
@@ -281,6 +274,14 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
           const sideRes = await updateBudget(budget.id, sidePatch);
           if (!sideRes.ok) return;
         }
+        // Cycle change is immediate per §4a: amount carries over,
+        // pending_amount discarded, the budget starts over.
+        const cycleRes = await updateBudgetCycle(budget.id, {
+          frequency,
+          startDate,
+          amount: amountChanged ? amt : undefined,
+        });
+        if (!cycleRes.ok) return;
         toast.success(t('toasts.cycleUpdated'), { description: `${n} · ${t(`frequencies.${frequency as Frequency}`)}` });
       } else {
         const patch = budgetEditPatch(budget, {
