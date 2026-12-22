@@ -234,6 +234,9 @@ function AccountDetail({ account }: { account: AccountRow }) {
     }
     if (!statementDate) return void toast.error(t('reconcileCard.statementDateError'));
     setFinishing(true);
+    // Pressing the button is agreeing to the balance on screen, so from here on it is
+    // the user's own: after a refusal it must not follow the account to another.
+    updateSession({ statementBalance });
     const result = await reconcileAccount({
       accountId,
       statementBalance: targetNumber,

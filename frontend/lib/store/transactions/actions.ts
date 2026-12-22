@@ -11,7 +11,7 @@
 // the whole store.
 
 import { newId } from '../_shared/ids';
-import { applyServerState, syncMutation, type SyncResult } from '../hydrate';
+import { applyServerState, mutationsSettled, syncMutation, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
 import { isDuePending } from '@/lib/select';
 import { allocateByLargestRemainder } from '@/lib/split-allocation';
@@ -235,13 +235,15 @@ export const transactionActions = (set: SetState, get: GetState) => ({
 
   /** `expectedAdjustment` is the difference on screen: the server books exactly
    *  that, or marks the account reconciled when it is 0, or refuses. */
-  reconcileAccount: ({ accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment }: {
+  reconcileAccount: async ({ accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment }: {
     accountId: string;
     statementBalance: number;
     statementDate: string;
     postAdjustment: boolean;
     expectedAdjustment?: number;
   }): Promise<SyncResult> => {
+    // The difference counts the ticks just made, so they have to be there first.
+    await mutationsSettled();
     // Optimistic checkpoint stamp; the remainder Adjustment + cleared
     // flips on it arrive on the round-trip (we don't try to mirror the
     // SUM-and-post logic client-side — it's all in the server case).

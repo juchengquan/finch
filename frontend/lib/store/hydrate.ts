@@ -41,8 +41,30 @@ export type SyncResult =
   | { ok: true; count?: number; entryId?: string }
   | { ok: false; error: unknown };
 
+/** Mutations sent and not answered yet. */
+const inFlight = new Set<Promise<SyncResult>>();
+
+/** Wait until the server has answered, or refused, every mutation already on its
+ *  way from this tab. They are separate requests and can overtake each other, so an
+ *  action that depends on the ones before it waits here first. A request that gets
+ *  no answer at all is only waited for `limitMs`. */
+export async function mutationsSettled(limitMs = 5000): Promise<void> {
+  if (inFlight.size === 0) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, limitMs); });
+  await Promise.race([Promise.allSettled([...inFlight]), limit]);
+  clearTimeout(timer);
+}
+
 export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
+  const sent = send(action, args);
+  inFlight.add(sent);
+  void sent.finally(() => inFlight.delete(sent));
+  return sent;
+}
+
+function send(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
   return import('@/lib/api-client')
     .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args))
     .then(({ state, count, entryId }) => {

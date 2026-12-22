@@ -499,6 +499,32 @@ test('Reconcile: archiving the account ends the session once the server has done
   expect(inSession(await reconciling())).toBe(false);
 });
 
+test('Reconcile: after a refusal the balance the user was looking at stays, though nobody typed it', async () => {
+  const { applyServerState } = await import('@/lib/store/hydrate');
+  const press = async (openingBalance: number, name: string) => {
+    const page = await startReconcile({ openingBalance });
+    expect(statement(page).value).toBe('137.5');
+    dom.refuse('error.reconcile.adjustmentChanged');
+    await dom.click(button(page, name));
+    dom.refuse(null);
+    // The reload that follows: $7 more was spent, and cleared, somewhere else.
+    await act(() => applyServerState({
+      accounts: [account('chk', 'Checking', { balance: 130.5, openingBalance })],
+      transactions: [
+        makeTx({ amount: -30, nativeAmount: -30, clearedAt: '2026-12-21' }),
+        makeTx({ id: 'late', amount: -7, nativeAmount: -7, clearedAt: '2026-12-22' }),
+      ],
+    }));
+    expect(statement(page).value).toBe('137.5');
+    expect(button(page, REC.doneButton).hasAttribute('disabled')).toBe(true);
+    const shown = button(page, 'Post adjustment').textContent;
+    await dom.click(page.querySelector(`[aria-label="${REC.cancelAria}"]`)!);
+    return shown;
+  };
+  expect(await press(167.5, REC.doneButton)).toBe('Post adjustment for $7.00');
+  expect(await press(137.5, 'Post adjustment')).toBe('Post adjustment for $37.00'); // it said $30.00
+});
+
 test('Reconcile: Done is refused when the cleared rows no longer add up to what is on screen, and the session stays', async () => {
   const { SYNC_FAILED_EVENT } = await import('@/lib/store/hydrate');
   const page = await startReconcile();
