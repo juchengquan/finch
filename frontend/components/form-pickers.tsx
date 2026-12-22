@@ -4,12 +4,13 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
-import { Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
 import { useLookups } from '@/components/use-lookups';
-import { FormPickRow, RowNote } from '@/components/ui/form-row';
+import { FormPickRow, RowNote, type FormTone } from '@/components/ui/form-row';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
 import { categoryOptions } from '@/lib/category-options';
 import { newId } from '@/lib/store/_shared/ids';
+import { CURRENCIES } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import type { MerchantPick } from '@/lib/transaction-edit';
 
@@ -311,6 +312,120 @@ export function TagRow({ ledgerId, value, added, onToggle, onCreate }: {
         create={{ label: (name) => t('tags.create', { name }), onCreate: (name) => onCreate({ id: newId('tag'), name }) }}
         emptyText={t('tags.empty')}
       />
+    </>
+  );
+}
+
+/** A row that picks any number from a list: a budget's categories, accounts, tags
+ *  and merchants. Empty means all, which the row says. */
+export function MultiPickRow({ icon, tone = 'plain', label, options, selected, onChange, emptyLabel }: {
+  icon?: LucideIcon;
+  tone?: FormTone;
+  label: string;
+  options: readonly PickerOption[];
+  selected: ReadonlySet<string>;
+  onChange: (ids: string[]) => void;
+  /** What no pick means. */
+  emptyLabel: string;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  const names = options.filter((o) => selected.has(o.id)).map((o) => o.label);
+  const toggle = (id: string) => {
+    const next = new Set(selected);
+    if (next.has(id)) next.delete(id);
+    else next.add(id);
+    onChange([...next]);
+  };
+  return (
+    <>
+      <FormPickRow
+        icon={icon ?? Filter}
+        tone={tone}
+        label={label}
+        value={names.length > 0 && (
+          <span className="flex flex-wrap gap-1.5 py-0.5">
+            {names.map((name) => <span key={name} className="bg-secondary text-secondary-foreground rounded-full px-2.5 text-[13px] leading-6">{name}</span>)}
+          </span>
+        )}
+        placeholder={emptyLabel}
+        onClick={() => setOpen(true)}
+      />
+      <SearchPicker
+        open={open}
+        onOpenChange={setOpen}
+        title={label}
+        searchLabel={t('searchFor', { what: label })}
+        options={options}
+        selected={[...selected]}
+        onPick={toggle}
+      />
+    </>
+  );
+}
+
+/** Currencies, searchable: there are many.
+ */
+export function CurrencyPicker({ id, label, value, onChange, disabled }: {
+  id?: string;
+  label: string;
+  value: string;
+  onChange: (code: string) => void;
+  disabled?: boolean;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  const options = useMemo(
+    () => Object.keys(CURRENCIES).sort().map((code) => ({ id: code, label: code, detail: CURRENCIES[code as keyof typeof CURRENCIES]?.sym })),
+    [],
+  );
+  return (
+    <>
+      <FormPickRow
+        icon={Coins}
+        tone="amount"
+        label={label}
+        id={id}
+        value={value}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      />
+      <SearchPicker open={open} onOpenChange={setOpen} title={label} searchLabel={t('currency.search')} options={options} selected={value} onPick={onChange} />
+    </>
+  );
+}
+
+/** One from a short list: the budget's cycle, its group, a scheduled item's day. */
+export function ChoiceRow({ icon, tone = 'plain', label, value, placeholder, options, onChange, disabled, note, stacked = false }: {
+  icon: LucideIcon;
+  tone?: FormTone;
+  label: string;
+  value: string;
+  /** Shown when nothing is picked yet. */
+  placeholder?: string;
+  options: readonly PickerOption[];
+  onChange: (id: string) => void;
+  disabled?: boolean;
+  note?: ReactNode;
+  /** Inside a row of someone else's: no card divider or chevron of its own layout. */
+  stacked?: boolean;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FormPickRow
+        icon={icon}
+        tone={tone}
+        label={label}
+        className={stacked ? 'min-h-10 px-0 py-0' : undefined}
+        value={options.find((o) => o.id === value)?.label}
+        placeholder={placeholder ?? value}
+        disabled={disabled}
+        note={note}
+        onClick={() => setOpen(true)}
+      />
+      <SearchPicker open={open} onOpenChange={setOpen} title={label} searchLabel={t('searchFor', { what: label })} options={options} selected={value} onPick={onChange} />
     </>
   );
 }

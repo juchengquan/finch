@@ -51,7 +51,7 @@ const headings = (el: ParentNode) => [...el.querySelectorAll('h2')].map((h) => h
 const sent = () => dom.calls.filter((c) => c.action) as { action: string; args: object }[];
 /** Past the moment in which a second press is ignored. */
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 750)); });
-const dialog = () => document.querySelector('[data-slot="dialog-content"]');
+const dialog = () => document.querySelector('[data-slot="form-sheet"], [data-slot="dialog-content"]');
 
 test('Scheduled: the list goes by next due month, across the year end, with overdue marked and ended last', async () => {
   dom.setStore({

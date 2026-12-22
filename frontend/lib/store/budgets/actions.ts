@@ -6,7 +6,7 @@
 // to the DB's 0/1 ints on the way out).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 import type { BudgetRow, BudgetType, BudgetPatch } from '@/lib/db/domain/budgets/types';
 import { localToday } from '@/lib/local-today';
@@ -32,7 +32,7 @@ export interface NewBudgetInput {
 }
 
 export const budgetActions = (set: SetState, get: GetState) => ({
-  createBudget: (input: NewBudgetInput): string => {
+  createBudget: (input: NewBudgetInput): { id: string; synced: Promise<SyncResult> } => {
     const id = newId('bgt', { long: false });
     const ledgerId = input.ledgerId ?? 'personal';
     const isRecurring = input.isRecurring != null ? (input.isRecurring ? 1 : 0) : input.type === 'income' ? 0 : 1;
@@ -61,7 +61,7 @@ export const budgetActions = (set: SetState, get: GetState) => ({
       warningPct: input.warningPct ?? 80,
     };
     set((s) => ({ budgets: [...s.budgets, row] }));
-    syncMutation('createBudget', {
+    const synced = syncMutation('createBudget', {
       id,
       ledgerId,
       groupId: row.groupId,
@@ -81,7 +81,7 @@ export const budgetActions = (set: SetState, get: GetState) => ({
       counterpartyIds: row.counterpartyIds,
       warningPct: row.warningPct,
     });
-    return id;
+    return { id, synced };
   },
 
   updateBudget: (id: string, patch: BudgetPatch) => {

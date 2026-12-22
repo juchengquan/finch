@@ -36,17 +36,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { convertAmount } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
-import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel } from '@/lib/account-types';
+import { AccountFormDialog } from '@/components/account-form';
+import { accountTypeLabel } from '@/lib/account-types';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
@@ -116,7 +112,6 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const { id: accountId, ledgerId, name, type, currency, balance } = account;
   const allTxns = useFinanceStore((s) => s.transactions);
   const holdings = useFinanceStore((s) => s.holdings);
-  const updateAccount = useFinanceStore((s) => s.updateAccount);
   const archiveAccount = useFinanceStore((s) => s.archiveAccount);
   const unarchiveAccount = useFinanceStore((s) => s.unarchiveAccount);
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
@@ -155,7 +150,6 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const [openingOpen, setOpeningOpen] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('');
   const [openingDate, setOpeningDate] = useState('');
-  const [draft, setDraft] = useState({ name: '', type: 'savings' });
   // Reconcile-to-statement session. While one is open the page is in reconcile
   // mode: the paged transaction list is swapped for a full ticking surface (see
   // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
@@ -181,19 +175,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const storeCategories = useFinanceStore((s) => s.categories);
 
-  const openEdit = () => {
-    setDraft({ name, type });
-    setEditOpen(true);
-  };
-
-  const saveDetails = () => {
-    // currency is intentionally omitted — it's fixed at account creation.
-    updateAccount(accountId, {
-      name: draft.name.trim(),
-      type: draft.type,
-    });
-    toast.success(t('editDialog.updatedToast'), { description: draft.name.trim() || name });
-  };
+  const openEdit = () => setEditOpen(true);
 
   const openAdjust = () => {
     setAdjustTarget(String(balance));
@@ -603,49 +585,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         )}
       </PageBody>
 
-      <Dialog open={editOpen} onOpenChange={setEditOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('editDialog.title')}</DialogTitle>
-            <DialogDescription>{name}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="acct-name">{t('editDialog.name')}</Label>
-              <Input id="acct-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} autoFocus />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="acct-type">{t('editDialog.type')}</Label>
-                <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })} items={ACCOUNT_TYPE_OPTIONS}>
-                  <SelectTrigger id="acct-type" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <div className="flex flex-col gap-1.5">
-                <label data-slot="label" htmlFor="acct-currency" className={labelClassName}>{t('editDialog.currency')}</label>
-                <div
-                  id="acct-currency"
-                  className="border-input bg-muted text-muted-foreground flex h-9 w-full items-center rounded-md border px-3 text-sm"
-                >
-                  {currency}
-                </div>
-                <p className="text-muted-foreground text-xs">{t('editDialog.currencyHint')}</p>
-              </div>
-            </div>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <DialogClose asChild>
-              <Button onClick={saveDetails}>{tCommon('save')}</Button>
-            </DialogClose>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AccountFormDialog open={editOpen} onOpenChange={setEditOpen} account={account} />
 
       <Dialog open={confirmArchive} onOpenChange={setConfirmArchive}>
         <DialogContent>

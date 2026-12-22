@@ -214,16 +214,16 @@ test('Budgets: reordering moves a budget among the ones beside it, income goals 
 test('Budgets: a new budget, an income goal and a group each have their own menu item', async () => {
   dom.setStore({ budgets: [budget('a', 'A')], budgetGroups: [group('g', 'G')] });
   const { list } = await open();
-  const dialog = () => document.querySelector('[data-slot="dialog-content"]')!;
+  const dialog = () => document.querySelector('[data-slot="form-sheet"], [data-slot="dialog-content"]')!;
   const choose = async (item: string) => {
     await dom.click(button(list, t.newButton));
     await dom.click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === item)!);
     return dialog().textContent!;
   };
-  expect(await choose(t.menu.newGoal)).toContain('Track income/savings progress in Personal.');
-  await dom.click(button(dialog(), en.common.cancel));
-  expect(await choose(t.menu.newBudget)).toContain('Track spending against a limit in Personal.');
-  await dom.click(button(dialog(), en.common.cancel));
+  expect(await choose(t.menu.newGoal)).toContain(en.budgets.form.savedSoFar);
+  await dom.click(dialog().querySelector('[aria-label="Close"]')!);
+  expect(await choose(t.menu.newBudget)).toContain(en.budgets.form.cycle);
+  await dom.click(dialog().querySelector('[aria-label="Close"]')!);
   expect(await choose(t.menu.newGroup)).toContain(t.groupDialog.newTitle);
 });
 

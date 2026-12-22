@@ -36,6 +36,12 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
       return true;
     }
   };
+  /** A control by its id, for rows whose label carries more than its name. */
+  const byId = (id: string, root: ParentNode = document) => {
+    const found = root.querySelector(`#${id}`);
+    if (!found) throw new Error(`no #${id}`);
+    return found as HTMLElement;
+  };
   const asked = () => visible(document.querySelectorAll('[role="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
   /** ✓, whatever it is called on this form. */
   const save = () => dom.click(sheet().querySelector('[data-slot="form-bar"] > button:last-of-type')!);
@@ -57,5 +63,5 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     await React.act(async () => { el.dispatchEvent(new window.Event('change', { bubbles: true })); });
     await dom.flush();
   }
-  return { missing, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
+  return { missing, byId, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
 }

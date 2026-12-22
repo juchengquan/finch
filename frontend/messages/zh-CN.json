@@ -508,16 +508,13 @@
       "name": "名称",
       "namePlaceholder": "例如:房租",
       "description": "描述",
-      "descriptionOptional": "(可选)",
       "descriptionPlaceholder": "每次入账时显示 —— 默认与名称相同",
       "amount": "金额",
-      "amountSuffix": " · {currency}",
       "toAccount": "目标账户",
       "fromAccount": "来源账户",
       "account": "账户",
       "selectAccount": "选择账户",
       "category": "类别",
-      "categoryNone": "无",
       "date": "日期",
       "time": "时间",
       "recurring": "重复",
@@ -553,13 +550,17 @@
       "splitRemoveAria": "移除 {account} 的分账",
       "splitAdd": "添加分账",
       "splitsHint": "把收入拆分到多个账户。请先保存计划项,再在此添加分账。",
-      "addButton": "添加"
+      "addButton": "添加",
+      "typeAria": "类型"
     },
     "errors": {
       "nameRequired": "请输入名称",
       "accountRequired": "请选择账户",
       "fromAccountRequired": "请选择来源账户",
-      "invalidInstallment": "分期总数无效"
+      "invalidInstallment": "分期数必须是整数",
+      "amountInvalid": "请输入有效金额",
+      "dayOfMonth": "日期必须在 1 到 31 之间",
+      "repeat": "重复次数必须是大于等于 1 的整数"
     },
     "toasts": {
       "added": "计划项已添加",
@@ -568,7 +569,8 @@
       "posted": "计划项已入账",
       "skipped": "已跳过该期",
       "unskipped": "该期已恢复"
-    }
+    },
+    "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。"
   },
   "insightCards": {
     "weekdays": {
@@ -868,8 +870,6 @@
     "form": {
       "newTitle": "新建预算",
       "editTitle": "编辑预算",
-      "expenseDescription": "在 {ledger} 中按上限跟踪支出。",
-      "incomeDescription": "在 {ledger} 中跟踪收入/储蓄进度。",
       "types": {
         "expense": "支出",
         "income": "收入"
@@ -895,23 +895,13 @@
         "yearly": "每年"
       },
       "recurring": "循环",
-      "recurringSuffix": " · {hint}",
-      "recurringRepeats": "每个周期重复",
-      "recurringOneShotGoal": "一次性目标(手动贡献)",
-      "recurringOneTime": "一次性",
       "rollover": "未用预算结转",
-      "rolloverDailyHint": "(每日周期不可用)",
       "categories": "类别",
       "accounts": "账户",
       "tags": "标签",
       "merchants": "商户",
       "savedSoFar": "已存金额",
       "savedSoFarHelp": "开始跟踪之前你已经存下的金额。匹配的交易会在此基础上累加。",
-      "chip": {
-        "summary": "· {count}",
-        "all": "· 全部",
-        "noneAvailable": "无可用项"
-      },
       "hint": {
         "cycleImmediate": "周期更改立即生效。",
         "amountStaged": "金额更改将在 {period} 生效。",
@@ -930,7 +920,11 @@
         "cycleUpdated": "周期已更新",
         "amountStaged": "金额已暂存",
         "stagedTakesEffect": "{period} 生效"
-      }
+      },
+      "typeAria": "类型",
+      "create": "创建预算",
+      "allOf": "全部{what}",
+      "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。"
     },
     "detail": {
       "fallbackTitle": "预算",
@@ -1005,14 +999,6 @@
       "openingBalance": "期初余额",
       "reconcile": "对账",
       "archive": "归档",
-      "editDialog": {
-        "title": "编辑账户",
-        "name": "名称",
-        "type": "类型",
-        "currency": "货币",
-        "currencyHint": "在账户创建时确定,无法更改。如需使用其他货币,请新建账户。",
-        "updatedToast": "账户已更新"
-      },
       "archiveDialog": {
         "title": "归档 {name}?",
         "description": "账户会从列表中隐藏,但其交易历史保留。可通过账户列表的筛选按钮显示已归档账户并恢复。",
@@ -1110,19 +1096,6 @@
       "title": "<ledger></ledger> 还未关联任何账户。",
       "description": "添加第一个账户开始跟踪余额与交易。"
     },
-    "createDialog": {
-      "title": "新建账户",
-      "description": "添加到 {ledger}",
-      "name": "名称",
-      "type": "类型",
-      "group": "分组",
-      "noGroup": "不分组",
-      "currency": "货币",
-      "openingBalance": "初始余额({currency})",
-      "openingBalancePlaceholder": "0.00",
-      "cardColor": "颜色",
-      "createdToast": "账户已创建"
-    },
     "groupDialog": {
       "newTitle": "新建分组",
       "editTitle": "编辑分组",
@@ -1136,6 +1109,26 @@
       "title": "删除分组?",
       "moveHint": "{count} 个账户将移至未分组。",
       "deletedToast": "分组已删除"
+    },
+    "form": {
+      "newTitle": "新建账户",
+      "editTitle": "编辑账户",
+      "name": "名称",
+      "type": "类型",
+      "currency": "货币",
+      "currencyHint": "账户创建后即固定。",
+      "group": "分组",
+      "noGroup": "不分组",
+      "openingBalance": "期初余额 · {currency}",
+      "openingDate": "起始日期",
+      "create": "创建账户",
+      "createdToast": "账户已创建",
+      "updatedToast": "账户已更新",
+      "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。",
+      "errors": {
+        "name": "请输入名称",
+        "openingBalance": "请输入期初余额"
+      }
     }
   },
   "merchants": {
@@ -1507,6 +1500,10 @@
       "search": "搜索标签",
       "create": "新建标签「{name}」",
       "empty": "暂无标签。输入即可创建。"
+    },
+    "searchFor": "搜索{what}",
+    "currency": {
+      "search": "搜索货币"
     }
   },
   "txn": {

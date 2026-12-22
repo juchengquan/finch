@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
@@ -27,10 +26,8 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { useClosedGroups } from '@/components/use-closed-groups';
 import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
+import { AccountFormDialog } from '@/components/account-form';
 import { netWorthTotals } from '@/lib/select';
-import { CURRENCIES } from '@/lib/data';
-import { ACCOUNT_DEFAULT_HEX } from '@/lib/colors';
-import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 
 /** The rows of one group: its accounts, then its archived ones when those are
@@ -79,12 +76,7 @@ function AccountRows({
   );
 }
 
-/** The create form's choice for an account without a group. */
-const NO_GROUP = 'none';
 
-const EMPTY_DRAFT = { name: '', type: 'savings', group: NO_GROUP, currency: '', openingBalance: '', color: ACCOUNT_DEFAULT_HEX };
-
-const CURRENCY_CODES = Object.keys(CURRENCIES);
 
 interface GroupDraft {
   id: string | null; // null => create
@@ -101,14 +93,12 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const tCommon = useTranslations('common');
   const accounts = useFinanceStore((s) => s.accounts);
   const accountGroups = useFinanceStore((s) => s.accountGroups);
-  const createAccount = useFinanceStore((s) => s.createAccount);
   const createAccountGroup = useFinanceStore((s) => s.createAccountGroup);
   const updateAccountGroup = useFinanceStore((s) => s.updateAccountGroup);
   const deleteAccountGroup = useFinanceStore((s) => s.deleteAccountGroup);
   const unarchiveAccount = useFinanceStore((s) => s.unarchiveAccount);
 
   const [createOpen, setCreateOpen] = useState(false);
-  const [draft, setDraft] = useState(EMPTY_DRAFT);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
   const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
@@ -117,28 +107,8 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const hydrated = useHydrated();
 
   const ledgerGroups = accountGroups.filter((g) => g.ledgerId === activeId);
-  const groupOptions = [...ledgerGroups, { id: NO_GROUP, name: t('createDialog.noGroup') }];
 
-  const openCreate = () => {
-    setDraft({ ...EMPTY_DRAFT, group: ledgerGroups[0]?.id ?? NO_GROUP, currency: active.base });
-    setCreateOpen(true);
-  };
-
-  const saveCreate = () => {
-    const name = draft.name.trim();
-    if (!name) return;
-    createAccount({
-      name,
-      type: draft.type,
-      currency: draft.currency || active.base,
-      groupId: draft.group === NO_GROUP ? null : draft.group,
-      openingBalance: Number(draft.openingBalance) || 0,
-      color: draft.color,
-      ledgerId: activeId,
-    });
-    toast.success(t('createDialog.createdToast'), { description: name });
-    setCreateOpen(false);
-  };
+  const openCreate = () => setCreateOpen(true);
 
   const ledgerAccounts = accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   const archivedAccounts = showArchived ? accounts.filter((a) => a.ledgerId === activeId && a.isActive === false) : [];
@@ -332,69 +302,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
         })}
       </PageBody>
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('createDialog.title')}</DialogTitle>
-            <DialogDescription>{t('createDialog.description', { ledger: active.name })}</DialogDescription>
-          </DialogHeader>
-          <div className="flex flex-col gap-3">
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="new-name">{t('createDialog.name')}</Label>
-              <Input id="new-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} autoFocus />
-            </Field>
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="new-type">{t('createDialog.type')}</Label>
-                <Select value={draft.type} onValueChange={(v) => setDraft({ ...draft, type: v })} items={ACCOUNT_TYPE_OPTIONS}>
-                  <SelectTrigger id="new-type" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {ACCOUNT_TYPE_OPTIONS.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="new-group">{t('createDialog.group')}</Label>
-                <Select
-                  value={draft.group}
-                  onValueChange={(v) => setDraft({ ...draft, group: v })}
-                  items={Object.fromEntries(groupOptions.map((g) => [g.id, g.name]))}
-                >
-                  <SelectTrigger id="new-group" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {groupOptions.map((g) => <SelectItem key={g.id} value={g.id}>{g.name}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="new-currency">{t('createDialog.currency')}</Label>
-                <Select value={draft.currency} onValueChange={(v) => setDraft({ ...draft, currency: v })}>
-                  <SelectTrigger id="new-currency" className="w-full"><SelectValue /></SelectTrigger>
-                  <SelectContent>
-                    {CURRENCY_CODES.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-                  </SelectContent>
-                </Select>
-              </Field>
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="new-balance">{t('createDialog.openingBalance', { currency: draft.currency || active.base })}</Label>
-                <Input id="new-balance" inputMode="decimal" value={draft.openingBalance} onChange={(e) => setDraft({ ...draft, openingBalance: e.target.value })} placeholder={t('createDialog.openingBalancePlaceholder')} />
-              </Field>
-            </div>
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="new-color">{t('createDialog.cardColor')}</Label>
-              <input id="new-color" type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="border-border h-9 w-full cursor-pointer rounded-md border bg-transparent" />
-            </Field>
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button onClick={saveCreate} disabled={!draft.name.trim()}>{tCommon('create')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <AccountFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
       <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>
         <DialogContent>

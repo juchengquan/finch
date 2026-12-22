@@ -115,12 +115,12 @@ test('Accounts: a ledger without groups can still get an account', async () => {
   const { list } = await open();
   await dom.click(button(list, en.accounts.newButton));
   await dom.click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent === en.accounts.menu.newAccount)!);
-  const name = document.querySelector<HTMLInputElement>('#new-name')!;
+  const name = document.querySelector<HTMLInputElement>('#acct-name')!;
   await act(() => {
     Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(name, 'First');
     name.dispatchEvent(new Event('input', { bubbles: true }));
   });
-  await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.common.create));
+  await dom.click(document.querySelector('[data-slot="form-sheet"] [data-slot="form-bar"] > button:last-of-type')!);
   expect(dom.calls.at(-1)).toMatchObject({ action: 'createAccount', args: { name: 'First', groupId: null } });
 });
 
@@ -283,10 +283,11 @@ test('Account page: every action is in the ⋯ menu, and none of them is on the 
   await dom.click(detail.querySelector('[aria-label="Actions for Checking"]')!);
   expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(actions);
 
-  for (const [action, title] of [[t.edit, t.editDialog.title], [t.adjustBalance, 'Adjust Checking'], [t.openingBalance, 'Opening balance for Checking'], [t.archive, 'Archive Checking?']]) {
+  for (const [action, title] of [[t.edit, en.accounts.form.editTitle], [t.adjustBalance, 'Adjust Checking'], [t.openingBalance, 'Opening balance for Checking'], [t.archive, 'Archive Checking?']]) {
     dom.setStore({ transactions: [makeTx()] });
     await pressMenuItem(dom, (await open('chk')).detail, 'Actions for Checking', action);
-    expect(document.querySelector('[data-slot="dialog-title"]')!.textContent).toBe(title);
+    const shown = document.querySelector('[data-slot="dialog-title"], [data-slot="form-bar"] span');
+    expect(shown!.textContent).toBe(title);
   }
   // Archiving leaves the page, which is not one to come Back to.
   await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, t.archiveDialog.confirm));
