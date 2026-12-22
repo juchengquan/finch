@@ -114,6 +114,8 @@ test('sharedLimit: only budgets of one kind over one period have a total', () =>
   // Both say 'monthly', but a goal and a one-time budget don't repeat.
   expect(of(budget('a'), goal('b'))).toBeNull();
   expect(of(budget('a'), budget('b', { isRecurring: 0 }))).toBeNull();
+  // The same period, but a limit and a target.
+  expect(of(budget('a'), goal('b', { isRecurring: 1 }))).toBeNull();
   expect(of(goal('a'), goal('b'))).toBe(4000);
   expect(of()).toBeNull();
 });
