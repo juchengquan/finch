@@ -45,7 +45,6 @@ function AccountForm({ account, leave, onDone, onWork }: {
   const errorText = useErrorText();
   const { activeId, active } = useLedger();
   const accountGroups = useFinanceStore((s) => s.accountGroups);
-  const accounts = useFinanceStore((s) => s.accounts);
   const editing = !!account;
   const [name, setName] = useState(account?.name ?? '');
   const [type, setType] = useState(account?.type ?? 'savings');

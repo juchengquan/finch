@@ -36,18 +36,13 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
 } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { convertAmount } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel } from '@/lib/account-types';
+import { accountTypeLabel } from '@/lib/account-types';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';

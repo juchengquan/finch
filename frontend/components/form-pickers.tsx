@@ -396,7 +396,7 @@ export function CurrencyPicker({ id, label, value, onChange, disabled }: {
 }
 
 /** One from a short list: the budget's cycle, its group, a scheduled item's day. */
-export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChange, disabled, note }: {
+export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChange, disabled, note, stacked = false }: {
   icon: LucideIcon;
   tone?: FormTone;
   label: string;
@@ -405,6 +405,8 @@ export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChang
   onChange: (id: string) => void;
   disabled?: boolean;
   note?: ReactNode;
+  /** Inside a row of someone else's: no card divider or chevron of its own layout. */
+  stacked?: boolean;
 }) {
   const t = useTranslations('picker');
   const [open, setOpen] = useState(false);
@@ -414,6 +416,7 @@ export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChang
         icon={icon}
         tone={tone}
         label={label}
+        className={stacked ? 'min-h-10 px-0 py-0' : undefined}
         value={options.find((o) => o.id === value)?.label ?? value}
         disabled={disabled}
         note={note}

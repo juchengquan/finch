@@ -18,7 +18,6 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
@@ -29,9 +28,6 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { netWorthTotals } from '@/lib/select';
-import { CURRENCIES } from '@/lib/data';
-import { ACCOUNT_DEFAULT_HEX } from '@/lib/colors';
-import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 
 /** The rows of one group: its accounts, then its archived ones when those are
@@ -80,11 +76,7 @@ function AccountRows({
   );
 }
 
-/** The create form's choice for an account without a group. */
-const NO_GROUP = 'none';
 
-
-const CURRENCY_CODES = Object.keys(CURRENCIES);
 
 interface GroupDraft {
   id: string | null; // null => create
@@ -101,7 +93,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const tCommon = useTranslations('common');
   const accounts = useFinanceStore((s) => s.accounts);
   const accountGroups = useFinanceStore((s) => s.accountGroups);
-  const createAccount = useFinanceStore((s) => s.createAccount);
   const createAccountGroup = useFinanceStore((s) => s.createAccountGroup);
   const updateAccountGroup = useFinanceStore((s) => s.updateAccountGroup);
   const deleteAccountGroup = useFinanceStore((s) => s.deleteAccountGroup);
@@ -116,7 +107,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const hydrated = useHydrated();
 
   const ledgerGroups = accountGroups.filter((g) => g.ledgerId === activeId);
-  const groupOptions = [...ledgerGroups, { id: NO_GROUP, name: t('createDialog.noGroup') }];
 
   const openCreate = () => setCreateOpen(true);
 

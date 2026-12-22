@@ -17,7 +17,6 @@ import { Camera, Chev, ChevL, Doc, Download, Paperclip, Trash, X } from '@/compo
 import { attachmentUrl } from '@/lib/api-client';
 import { RECEIPT_ACCEPT, partitionReceipts, type ReceiptRejection } from '@/lib/attachments/pending';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
-import { cn } from '@/lib/utils';
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;

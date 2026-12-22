@@ -9,7 +9,7 @@ import { ledgerServer } from './ledger-server.fixtures';
 import type { ScheduledTemplate } from '@/lib/store';
 
 const dom = setupDom();
-const { sheet, button, input, byId, asked, save, close, alerts, pick } = formTester(dom);
+const { sheet, button, input, byId, asked, save, close, alerts } = formTester(dom);
 const en = await import('@/messages/en.json');
 const t = en.scheduled.form;
 

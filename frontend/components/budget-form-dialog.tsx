@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAppLocale } from '@/components/i18n-provider';
@@ -92,7 +92,6 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     merchants: counterparties.map((c) => ({ id: c.id, label: c.name })),
   };
 
-  const amountNum = (v: string) => Number.parseFloat(v) || 0;
   const amt = parseFloat(amount);
   const savedNum = Number.isFinite(parseFloat(saved)) ? parseFloat(saved) : 0;
   const income = type === 'income';
