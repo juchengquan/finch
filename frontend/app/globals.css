@@ -99,6 +99,8 @@
   --negative-ink: #a83f2c;
   --success-ink: #537153;
   --warning-ink: #8f6300;
+  /* Warning as a budget's bar: 3:1 on its track, which the accent (2.2:1) isn't. */
+  --warning-bar: #ab7e1f;
   --chart-4-ink: #4f6d91;
   --chart-5-ink: #7c5d99;
 
@@ -165,6 +167,7 @@
   --negative-ink: #ff7d70;
   --success-ink: #9bb89b;
   --warning-ink: #d8b366;
+  --warning-bar: var(--warning);
   --chart-4-ink: #85a8cc;
   --chart-5-ink: #b699d2;
 

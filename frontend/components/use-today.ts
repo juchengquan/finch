@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { localToday } from '@/lib/local-today';
+import { localNow, localToday } from '@/lib/local-today';
 
 // Re-check once a minute, so a page left open past midnight moves to the new day.
 // One timer however many rows ask.
@@ -26,4 +26,9 @@ const subscribe = (onChange: () => void) => {
  *  to something deterministic for that first paint. */
 export function useToday(): string | null {
   return useSyncExternalStore(subscribe, localToday, () => null);
+}
+
+/** The user's local date and time to the minute (YYYY-MM-DD HH:MM), null as above. */
+export function useNow(): string | null {
+  return useSyncExternalStore(subscribe, localNow, () => null);
 }

@@ -32,7 +32,7 @@ test('setBudgetOrder persists and merges per ledger', async () => {
 
 test('a stored budget order is what the budgets page list renders', async () => {
   const exec = await seededAndAudited();
-  // The seeded ledger's income budgets (the ones the page's income tab shows),
+  // The seeded ledger's income budgets (enough for an order),
   // in the order the projection returns them (created_at — today's default).
   const income = (await projectState(exec)).budgets.filter((b) => b.ledgerId === 'personal' && b.type === 'income');
   expect(income.length).toBeGreaterThan(1);
@@ -42,10 +42,9 @@ test('a stored budget order is what the budgets page list renders', async () => 
     const s = await projectState(exec);
     return ledgerBudgetList(s.budgets, {
       ledgerId: 'personal',
-      tab: 'income',
       groups: s.budgetGroups.filter((g) => g.ledgerId === 'personal'),
       order: s.budgetOrderByLedger.personal,
-    }).ungrouped.map((b) => b.id);
+    }).ungrouped.filter((b) => b.type === 'income').map((b) => b.id);
   };
   // Unset → today's order.
   expect(await view()).toEqual(before);

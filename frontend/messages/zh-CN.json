@@ -755,33 +755,68 @@
   },
   "budgets": {
     "title": "预算",
+    "allBudgets": "所有预算",
+    "selectBudget": "选择一个预算",
     "addAria": "添加",
     "newButton": "新建",
-    "tabs": {
-      "expense": "支出",
-      "income": "收入"
-    },
     "menu": {
       "newBudget": "新建预算",
+      "newGoal": "新建收入目标",
       "newGroup": "新建分组"
     },
-    "ungroupedLabel": "未分组",
     "reorder": "排序",
     "reorderDone": "完成",
     "moveUpAria": "上移 {name}",
     "moveDownAria": "下移 {name}",
-    "emptyGroup": "暂无{type}预算",
+    "emptyGroup": "此分组暂无预算",
     "empty": {
-      "title": "<ledger></ledger> 还没有{type}预算",
+      "title": "<ledger></ledger> 还没有预算",
       "description": "点击 + 设置每月上限或储蓄目标。"
+    },
+    "summary": {
+      "title": {
+        "monthly": "每月预算",
+        "daily": "每日预算",
+        "weekly": "每周预算",
+        "biweekly": "每两周预算",
+        "quarterly": "每季预算",
+        "yearly": "每年预算",
+        "once": "一次性预算"
+      },
+      "left": "剩余 <amount></amount>",
+      "over": "超出 <amount></amount>",
+      "overCount": "{count} 个超支",
+      "spentOf": "已用 {used} / {base}",
+      "income": "收入目标",
+      "savedOf": "已存 {used} / {base}",
+      "otherSpending": "未计入:{count} 个非{period, select, daily {每日} weekly {每周} biweekly {每两周} quarterly {每季} yearly {每年} other {每月}}预算",
+      "otherSpendingOver": "({count} 个超支)",
+      "otherIncome": "未计入:{count} 个其他收入预算",
+      "notRunning": "未计入:{count} 个今天不在有效期内的"
     },
     "card": {
       "pendingAria": "金额变更待生效",
-      "pctOfTarget": "已达目标 {pct}%",
       "over": "超出 {amount}",
       "left": "剩余 {amount}",
-      "daysLeft": "剩余 {days} 天"
+      "toGo": "还需 {amount}",
+      "reached": "已达目标",
+      "daysLeft": "剩余 {days} 天",
+      "starts": "{date} 开始",
+      "ends": "{date} 结束",
+      "ended": "{date} 已结束",
+      "incomeGoal": "收入目标",
+      "incomeEvery": "{period}收入",
+      "periods": {
+        "monthly": "每月",
+        "daily": "每日",
+        "weekly": "每周",
+        "biweekly": "每两周",
+        "quarterly": "每季",
+        "yearly": "每年",
+        "once": "一次性"
+      }
     },
+    "groupNotRunning": "{count} 个不在有效期内",
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
       "rename": "重命名",
@@ -857,36 +892,27 @@
     "detail": {
       "fallbackTitle": "预算",
       "notFound": "未找到该预算。",
-      "saved": "已存",
-      "used": "已用",
-      "of": "/",
-      "carried": "(结转 +{amount})",
-      "pendingFromNext": "下一周期 {period} 的 {amount}",
-      "toGo": "还需 {amount}",
-      "over": "超出 {amount}",
-      "left": "剩余 {amount}",
-      "editButton": "编辑",
-      "contributeButton": "贡献",
-      "deleteButton": "删除",
+      "backToBudgets": "返回预算",
+      "actionsAria": "{name} 的操作",
+      "edit": "编辑",
+      "delete": "删除",
+      "usedOf": "<used></used> / {base}",
+      "pctUsed": "已用 {pct}%",
+      "pctSaved": "已存 {pct}%",
+      "carried": "结转 +{amount}",
+      "pendingFromNext": "{period} 起为 {amount}",
+      "clearPending": "清除",
+      "clearPendingAria": "清除待生效金额",
       "incomeTitle": "收入",
       "transactionsTitle": "交易",
-      "manualOnly": "进度仅通过手动贡献跟踪。",
       "noneInCycle": "本周期暂无交易",
       "history": {
         "title": "历史",
-        "caption": "最近 {count} 个周期 · 预算 {amount}",
+        "caption": "预算 {amount} · 最近 {count} 个周期",
         "hint": "点按柱状条查看过去周期",
         "barAria": "{cycle}:已用 {used} / {cap}",
-        "selectedTitle": "所选周期",
+        "barAriaOver": ",超出 {amount}",
         "backToCurrent": "本周期"
-      },
-      "contributeDialog": {
-        "title": "添加到 {name}",
-        "description": "为该目标记录一笔贡献。",
-        "submit": "添加",
-        "addedToast": "贡献已添加",
-        "addedDescription": "{name} · +{amount}",
-        "amountError": "请输入大于 0 的金额"
       },
       "deleteDialog": {
         "title": "删除该预算?",

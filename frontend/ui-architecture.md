@@ -27,6 +27,7 @@ shadcn wrappers and our own primitives. All kebab-case. What a page is built fro
 | `page-header.tsx` | `PageHeader` |
 | `pill-group.tsx` | `PillGroup` |
 | `amount.tsx` | `Amount` (see below) |
+| `budget-bar.tsx` | `BudgetBar` (see "Budgets") |
 | `refund-badge.tsx`, `insight-card.tsx`, `apr-vs-may.tsx`, `cat-bar.tsx`, `skeleton.tsx` | as named |
 
 ##### Exception: `amount.tsx` is a formatting primitive
@@ -122,7 +123,7 @@ anything. Don't write card classes, row borders or section labels by hand.
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe` |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
 | A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts (Activity) totals `ledgerAmountOf`, passes no currency, and must first leave out transfers it holds both sides of (see `monthFeed`) |
-| Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list); `SettingsRow` in `SettingsSection` for settings |
+| Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape); `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
 | A card of anything else | `Card` |
 | Another card or row shell | `CARD_CLASS` (`lib/shape.ts`) and the `list-rows` utility, which draws the dividers between direct children |
@@ -137,8 +138,8 @@ anything. Don't write card classes, row borders or section labels by hand.
 ## Columns: a list and what is opened from it
 
 `ColumnFrame` (`components/column-frame.tsx`) shows a list and the open item side by
-side where there is room, and one at a time where there isn't. Accounts uses it;
-Budgets and Scheduled are next. Three files make a section:
+side where there is room, and one at a time where there isn't. Accounts and Budgets
+use it; Scheduled is next. Three files make a section:
 
 ```tsx
 // budgets/layout.tsx: the list lives here, so opening another item never redraws it
@@ -191,6 +192,24 @@ const openId = useParams<{ id?: string }>().id ?? null;
   `sticky` works inside its column.
 - `DetailHeader` replaces `ScreenHeader` on such an item: one sticky bar for every
   width, with back on a phone and close beside the list.
+
+## Budgets
+
+The list, the summary card and the budget page say the same things with the same
+figures. Don't work any of them out in a component.
+
+- **Figures:** `budgetFigures` (`lib/budgets/summary.ts`) gives each budget with what
+  its row prints; `sharedLimit` (a group's total, or null when its budgets don't add
+  up) and `summarizeBudgets` (the card) take those, so they can't disagree. Both count
+  only budgets running today. The rules are on `summarizeBudgets`; whatever is left
+  out, the card and the group say. An ended budget is worked out for its last day
+  (`budgetDay`).
+- **Days left** is `budgetDaysLeft`: today counts, as on iOS, and a turnover time ends
+  it. A forecast's `daysRemaining` is another figure, without today.
+- **Words:** `useBudgetWords()` for what is left or over, the period and the time left.
+- **The bar** is `BudgetBar`, and `BudgetHistoryChart` for past periods. Over a budget,
+  both show the limit as a line and stripe what is past it: never cut off at 100%, and
+  never told by colour alone.
 
 ## PageShell pattern
 

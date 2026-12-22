@@ -33,35 +33,30 @@ export function applyIdOrder<T extends { id: string }>(
     .map((x) => x.item);
 }
 
-/** The budgets page's visible list for one ledger tab, with the stored
- *  per-ledger order (`budgetOrderByLedger[ledgerId]`) applied.
+/** A ledger's budgets as the page lists them, with the stored per-ledger order
+ *  (`budgetOrderByLedger[ledgerId]`) applied: spending budgets and income goals in
+ *  one list, those without a group (or whose group is gone) and then the groups.
  *
- *  `flatIds` is the whole ledger's budget order (every type and group) that a
- *  move persists; `typed` is the current tab in display order; `groups` and
- *  `ungrouped` split `typed` the way the page renders it. Keeping this pure
- *  lets the page and the tests share one definition of "the stored order is
- *  what the user sees". */
-export function ledgerBudgetList<B extends { id: string; ledgerId: string; type: string; groupId: string | null }>(
+ *  `flatIds` is the ledger's whole order, which a move persists. Keeping this pure
+ *  lets the page and the tests share one definition of "the stored order is what
+ *  the user sees". */
+export function ledgerBudgetList<B extends { id: string; ledgerId: string; groupId: string | null }>(
   budgets: readonly B[],
-  opts: { ledgerId: string; tab: string; groups: readonly { id: string }[]; order?: readonly string[] | null },
-): { flatIds: string[]; typed: B[]; groups: { id: string; items: B[] }[]; ungrouped: B[] } {
-  const ledgerBudgets = budgets.filter((b) => b.ledgerId === opts.ledgerId);
-  const flatIds = applyIdOrder(ledgerBudgets, opts.order).map((b) => b.id);
-  const typed = applyIdOrder(ledgerBudgets.filter((b) => b.type === opts.tab), opts.order);
+  opts: { ledgerId: string; groups: readonly { id: string }[]; order?: readonly string[] | null },
+): { flatIds: string[]; ungrouped: B[]; groups: { id: string; items: B[] }[] } {
+  const listed = applyIdOrder(budgets.filter((b) => b.ledgerId === opts.ledgerId), opts.order);
   const groupIds = new Set(opts.groups.map((g) => g.id));
-  const ungrouped = typed.filter((b) => !b.groupId || !groupIds.has(b.groupId));
   return {
-    flatIds,
-    typed,
-    groups: opts.groups.map((g) => ({ id: g.id, items: typed.filter((b) => b.groupId === g.id) })),
-    ungrouped,
+    flatIds: listed.map((b) => b.id),
+    ungrouped: listed.filter((b) => !b.groupId || !groupIds.has(b.groupId)),
+    groups: opts.groups.map((g) => ({ id: g.id, items: listed.filter((b) => b.groupId === g.id) })),
   };
 }
 
 /** Move `id` one slot up (-1) or down (1) among `visible`, then return the new
  *  full `order` with the two ids' positions swapped.
  *
- *  `visible` is the list the user actually sees (one budget group, one tab);
+ *  `visible` is the list the user actually sees (one budget group);
  *  `order` is the whole flat order being persisted. Swapping in the full list
  *  keeps every other id exactly where it was, even when other groups' ids sit
  *  between the two. Returns null at a boundary (or if an id is missing) so the

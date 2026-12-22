@@ -135,20 +135,6 @@ test('Page header: the small title takes over from the large one, and toasts fol
   }
 });
 
-test('Budgets: a group’s total only when every budget in it runs over the same period', async () => {
-  const { default: BudgetsPage } = await import('@/app/(main)/budgets/page');
-  const budget = (id: string, groupId: string, frequency: string, amount: number) => ({
-    id, ledgerId: 'personal', groupId, name: id, type: 'expense', amount, frequency, startDate: '2026-01-01', categoryIds: [],
-    accountIds: [], carryForward: 0, rollover: 0, pendingAmount: null, saved: 0, sortOrder: 0,
-  });
-  dom.setStore({
-    budgetGroups: [{ id: 'same', ledgerId: 'personal', name: 'Same' }, { id: 'mixed', ledgerId: 'personal', name: 'Mixed' }],
-    budgets: [budget('a', 'same', 'monthly', 100), budget('b', 'same', 'monthly', 50), budget('c', 'mixed', 'weekly', 20), budget('d', 'mixed', 'yearly', 12000)],
-  });
-  const el = await dom.render(<BudgetsPage />);
-  expect([...el.querySelectorAll('[data-slot="group-card"] h2 > button')].map((h) => h.textContent)).toEqual(['Same$150.00', 'Mixed']);
-});
-
 test('Rules: the preview shows the amount as typed, which is what the rule compares', async () => {
   const { RuleBuilderDialog } = await import('@/components/rule-builder-dialog');
   dom.setStore({ transactions: [makeTx({ merchant: 'Ramen', amount: -8.04, nativeAmount: -1200, currency: 'JPY' })] });

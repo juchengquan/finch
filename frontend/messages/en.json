@@ -755,33 +755,68 @@
   },
   "budgets": {
     "title": "Budgets",
+    "allBudgets": "All budgets",
+    "selectBudget": "Select a budget",
     "addAria": "Add",
     "newButton": "New",
-    "tabs": {
-      "expense": "expense",
-      "income": "income"
-    },
     "menu": {
       "newBudget": "New budget",
+      "newGoal": "New income goal",
       "newGroup": "New group"
     },
-    "ungroupedLabel": "Ungrouped",
     "reorder": "Reorder",
     "reorderDone": "Done",
     "moveUpAria": "Move {name} up",
     "moveDownAria": "Move {name} down",
-    "emptyGroup": "No {type} budgets",
+    "emptyGroup": "No budgets in this group",
     "empty": {
-      "title": "No {type} budgets in <ledger></ledger> yet",
+      "title": "No budgets in <ledger></ledger> yet",
       "description": "Tap + to set a monthly cap or savings target."
+    },
+    "summary": {
+      "title": {
+        "monthly": "Monthly budgets",
+        "daily": "Daily budgets",
+        "weekly": "Weekly budgets",
+        "biweekly": "Biweekly budgets",
+        "quarterly": "Quarterly budgets",
+        "yearly": "Yearly budgets",
+        "once": "One-time budgets"
+      },
+      "left": "<amount></amount> left to spend",
+      "over": "<amount></amount> over",
+      "overCount": "{count} over",
+      "spentOf": "{used} spent of {base}",
+      "income": "Income goals",
+      "savedOf": "{used} saved of {base}",
+      "otherSpending": "Not counted: {count} not {period, select, daily {daily} weekly {weekly} biweekly {biweekly} quarterly {quarterly} yearly {yearly} other {monthly}}",
+      "otherSpendingOver": " ({count} over)",
+      "otherIncome": "Not counted: {count} other income {count, plural, one {budget} other {budgets}}",
+      "notRunning": "Not counted: {count} not running today"
     },
     "card": {
       "pendingAria": "Amount change pending",
-      "pctOfTarget": "{pct}% of target",
       "over": "{amount} over",
       "left": "{amount} left",
-      "daysLeft": "{days, plural, one {# day left} other {# days left}}"
+      "toGo": "{amount} to go",
+      "reached": "Target reached",
+      "daysLeft": "{days, plural, one {# day left} other {# days left}}",
+      "starts": "Starts {date}",
+      "ends": "Ends {date}",
+      "ended": "Ended {date}",
+      "incomeGoal": "Income goal",
+      "incomeEvery": "{period} income",
+      "periods": {
+        "monthly": "Monthly",
+        "daily": "Daily",
+        "weekly": "Weekly",
+        "biweekly": "Biweekly",
+        "quarterly": "Quarterly",
+        "yearly": "Yearly",
+        "once": "One-time"
+      }
     },
+    "groupNotRunning": "{count} not running",
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
       "rename": "Rename",
@@ -857,36 +892,27 @@
     "detail": {
       "fallbackTitle": "Budget",
       "notFound": "Budget not found.",
-      "saved": "saved",
-      "used": "used",
-      "of": "of",
-      "carried": "(+{amount} carried)",
+      "backToBudgets": "Back to budgets",
+      "actionsAria": "Actions for {name}",
+      "edit": "Edit",
+      "delete": "Delete",
+      "usedOf": "<used></used> of {base}",
+      "pctUsed": "{pct}% used",
+      "pctSaved": "{pct}% saved",
+      "carried": "+{amount} carried over",
       "pendingFromNext": "{amount} from {period}",
-      "toGo": "{amount} to go",
-      "over": "{amount} over",
-      "left": "{amount} left",
-      "editButton": "Edit",
-      "contributeButton": "Contribute",
-      "deleteButton": "Delete",
+      "clearPending": "Clear",
+      "clearPendingAria": "Clear the pending amount",
       "incomeTitle": "Income",
       "transactionsTitle": "Transactions",
-      "manualOnly": "Progress is tracked via manual contributions.",
       "noneInCycle": "No transactions in this cycle yet",
       "history": {
         "title": "History",
-        "caption": "Last {count} cycles · budget {amount}",
+        "caption": "Budget {amount} · last {count} cycles",
         "hint": "Tap a bar to view a past cycle",
         "barAria": "{cycle}: {used} of {cap}",
-        "selectedTitle": "Selected cycle",
+        "barAriaOver": ", {amount} over",
         "backToCurrent": "This cycle"
-      },
-      "contributeDialog": {
-        "title": "Add to {name}",
-        "description": "Record a contribution toward this goal.",
-        "submit": "Add",
-        "addedToast": "Contribution added",
-        "addedDescription": "{name} · +{amount}",
-        "amountError": "Enter an amount greater than 0"
       },
       "deleteDialog": {
         "title": "Delete budget?",
