@@ -52,6 +52,22 @@ async function uploadReceipts(
   return { uploaded, failed };
 }
 
+/** Which rows confirming the `named` ones confirms: their entries' other legs,
+ *  and the other half of a transfer between ledgers, in whatever ledger it is
+ *  (#1044). What the server's confirm actions do. */
+function confirmedWith(rows: readonly Tx[], named: (t: Tx) => boolean): (t: Tx) => boolean {
+  const entries = new Set<string>();
+  const links = new Set<string>();
+  for (const t of rows) {
+    if (!named(t)) continue;
+    if (t.entryId != null) entries.add(t.entryId);
+    if (t.interledgerLinkId != null) links.add(t.interledgerLinkId);
+  }
+  return (t) => named(t)
+    || (t.entryId != null && entries.has(t.entryId))
+    || (t.interledgerLinkId != null && links.has(t.interledgerLinkId));
+}
+
 /** Insert a transaction optimistically and start its server write. Returns
  *  the client id and the sync's promise, so a caller that needs the server's
  *  id (a receipt upload) can wait for it. */
@@ -245,12 +261,8 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // status (flowing into reports/balances); cancelling voids the transaction.
   confirmPending: (id: string): void => {
     set((s) => {
-      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
-      return {
-        transactions: s.transactions.map((t) =>
-          t.id === id || (entryId != null && t.entryId === entryId) ? { ...t, pending: false } : t,
-        ),
-      };
+      const confirms = confirmedWith(s.transactions, (t) => t.id === id);
+      return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
     syncMutation('confirmTransaction', { id });
   },
@@ -263,9 +275,16 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     // mutation handles status flip + counterparty link + description rewrite
     // in a single UPDATE. We patch the local row's counterpartyId + merchant
     // so the UI doesn't wait for the round-trip to render the canonical name.
-    set((s) => ({
-      transactions: s.transactions.map((t) => {
-        if (t.id !== id) return t;
+    set((s) => {
+      const confirms = confirmedWith(s.transactions, (t) => t.id === id);
+      const entryId = s.transactions.find((t) => t.id === id)?.entryId;
+      return { transactions: s.transactions.map((t) => {
+        if (!confirms(t)) return t;
+        // The merchant goes on the entry itself, and only while it is pending: a row
+        // already confirmed and the other half of a transfer between ledgers keep
+        // theirs, as on the server.
+        const named = t.id === id || (entryId != null && t.entryId === entryId);
+        if (!named || !t.pending) return { ...t, pending: false };
         // Optimistic preview: if we know the canonical name, surface it
         // immediately. The server re-projects and replaces this with the
         // authoritative row.
@@ -285,8 +304,8 @@ export const transactionActions = (set: SetState, get: GetState) => ({
           patched.merchant = resolution.name;
         }
         return patched;
-      }),
-    }));
+      }) };
+    });
     syncMutation('confirmPendingWithMerchant', {
       id,
       counterpartyId: resolution.kind === 'existing' ? resolution.id : null,
@@ -311,14 +330,12 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   /** Confirm one ledger's pending rows: those due by `dueAsOf` (YYYY-MM-DD), or
    *  every one without it. */
   confirmAllPending: (ledgerId: string, dueAsOf?: string): void => {
-    set((s) => ({
-      transactions: s.transactions.map((t) => {
-        const hit = dueAsOf
-          ? isDuePending(t, ledgerId, dueAsOf)
-          : t.pending && (t.ledgerId ?? 'personal') === ledgerId;
-        return hit ? { ...t, pending: false } : t;
-      }),
-    }));
+    set((s) => {
+      const confirms = confirmedWith(s.transactions, (t) => (dueAsOf
+        ? isDuePending(t, ledgerId, dueAsOf)
+        : !!t.pending && (t.ledgerId ?? 'personal') === ledgerId));
+      return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
+    });
     syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
   },
 
