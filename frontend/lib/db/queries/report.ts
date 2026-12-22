@@ -107,15 +107,19 @@ export async function transactionsReport(
     bind,
   );
 
+  // A leg with neither an account nor a category is money whose category was deleted,
+  // or never chosen: a row of its own, so the rows add up to the totals.
   const categoryRows: Row[] = await exec(
-    `SELECT c.name AS name, c.kind AS kind, COUNT(DISTINCT e.id) AS entries,
-            COALESCE(SUM(p.amount_base), 0) AS amount
+    `SELECT c.name AS name,
+            COALESCE(c.kind, CASE e.kind WHEN 'income' THEN 'income' ELSE 'expense' END) AS cat_kind,
+            COUNT(DISTINCT e.id) AS entries, COALESCE(SUM(p.amount_base), 0) AS amount
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
-       JOIN categories c ON c.id = p.category_id
-      WHERE e.ledger_id = ? AND e.kind != 'opening' AND c.kind != 'equity'${confirmed}
-      GROUP BY c.id, c.name, c.kind
-      ORDER BY c.kind, ABS(SUM(p.amount_base)) DESC, c.name`,
+       LEFT JOIN categories c ON c.id = p.category_id
+      WHERE e.ledger_id = ? AND e.kind != 'opening' AND p.account_id IS NULL
+        AND (c.kind != 'equity' OR (c.id IS NULL AND e.kind IN ('income', 'expense', 'refund')))${confirmed}
+      GROUP BY c.id, c.name, cat_kind
+      ORDER BY cat_kind, ABS(SUM(p.amount_base)) DESC, c.name`,
     bind,
   );
 
@@ -138,8 +142,8 @@ export async function transactionsReport(
     amount: amount(r.amount),
   }));
   const byCategory: ReportSummaryRow[] = categoryRows.map((r) => ({
-    name: str(r.name),
-    kind: str(r.kind),
+    name: r.name == null ? null : str(r.name),
+    kind: str(r.cat_kind),
     entries: Number(r.entries ?? 0),
     amount: amount(r.amount),
   }));

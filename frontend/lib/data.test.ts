@@ -14,6 +14,12 @@ test('fmtNative renders JPY with no decimals', () => {
   expect(fmtNative(3000, 'JPY')).toBe('¥3,000');
 });
 
+test('a currency we have no symbol for goes by its code, not by a dollar sign', () => {
+  expect(fmtNative(-1234.5, 'KWD')).toBe('−KWD\u00a01,234.500');
+  expect(fmtNative(990000, 'KRW')).toBe('KRW\u00a0990,000');
+  expect(fmtNativeShort(1500, 'KRW')).toBe('KRW\u00a01.5k');
+});
+
 test('fmtNativeShort abbreviates thousands', () => {
   expect(fmtNativeShort(1234, 'USD')).toBe('$1.2k');
   expect(fmtNativeShort(500, 'USD')).toBe('$500');

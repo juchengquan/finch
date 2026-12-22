@@ -34,7 +34,8 @@ export interface ReportTransaction {
 }
 
 export interface ReportSummaryRow {
-  name: string;
+  /** null: money with no category, which the renderer names in its language. */
+  name: string | null;
   /** Category kind (expense/income); absent for accounts. */
   kind?: string;
   /** Distinct entries that touched it. */

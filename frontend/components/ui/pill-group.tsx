@@ -99,7 +99,7 @@ export function PillGroup<T extends string | number>({
         PILL_RADIUS,
         className,
       )}
-      role={semantics === 'tabs' && !hasLinks ? 'tablist' : undefined}
+      role={hasLinks ? undefined : semantics === 'tabs' ? 'tablist' : ariaLabel ? 'group' : undefined}
       aria-label={ariaLabel}
     >
       {items.map((item) => {

@@ -130,7 +130,7 @@ describe('5. grid purchases split their categories by amount', () => {
   test('the Saturday card reads the grid purchase by category', () => {
     const cards = generateInsights({
       transactions: INSIGHT_ROWS,
-      categories: IOS_CATEGORIES.map((c) => ({ id: c.id, name: c.name, budget: 0 })),
+      categories: IOS_CATEGORIES.map((c) => ({ id: c.id, name: c.name })),
       goals: [], accounts: IOS_ACCOUNTS, ledgerId: 'personal', month: '2026-05',
       fmt: (n) => n.toFixed(2), weekdayName: (d) => String(d),
     });

@@ -404,8 +404,9 @@ export function prevMonth(month: string): string {
 
 const MONTH_LABELS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
-/** YYYY-MM keys for the N months ending at (and including) `endMonth`, oldest first. */
-function monthsBack(endMonth: string, n: number): string[] {
+/** YYYY-MM keys for the N months ending at (and including) `endMonth`, oldest first:
+ *  the months of `monthlySpending`, `monthlyCashflow` and `netWorthByMonth`. */
+export function monthsBack(endMonth: string, n: number): string[] {
   if (!endMonth) return [];
   const [y, m] = endMonth.split('-').map(Number);
   const out: string[] = [];
@@ -428,6 +429,48 @@ export function monthlySpending(txns: Tx[], ledgerId: string, endMonth: string, 
     by.set(mo, (by.get(mo) ?? 0) + -t.amount);
   }
   return months.map((mo) => ({ m: MONTH_LABELS[Number(mo.slice(5)) - 1], v: roundSum(by.get(mo) ?? 0) }));
+}
+
+/** Stands in for a category's id where spending has none. */
+export const UNCATEGORIZED = '__uncategorized__';
+
+export interface CategoryShare {
+  /** null: money spent with no category (its category was deleted). */
+  categoryId: string | null;
+  /** Below zero when more came back in refunds than was spent. */
+  spent: number;
+  /** Its part (0–1) of everything spent; null for a row below zero. */
+  share: number | null;
+}
+
+/**
+ * A month's spending by category, largest first, for every place that lists it:
+ * Insights' card, its Breakdown and its highlights. The rows always add up to
+ * `total`, which is that month's `monthlySpending`: money without a category is a row
+ * of its own, and so is a category that got more back than it spent (last).
+ */
+export function spendingByCategory(txns: Tx[], ledgerId: string, month: string): { total: number; rows: CategoryShare[] } {
+  if (!month) return { total: 0, rows: [] };
+  const total = monthlySpending(txns, ledgerId, month, 1)[0].v;
+  const rows: { categoryId: string | null; spent: number }[] = Object.entries(categorySpend(txns, ledgerId, month))
+    .map(([categoryId, spent]) => ({ categoryId, spent: roundSum(spent) }));
+  rows.push({ categoryId: null, spent: roundSum(total - rows.reduce((s, r) => s + r.spent, 0)) });
+  const spentOnly = rows.reduce((s, r) => s + Math.max(0, r.spent), 0);
+  return {
+    total,
+    rows: rows
+      .filter((r) => r.spent !== 0)
+      .sort((a, b) => b.spent - a.spent || (a.categoryId ?? '').localeCompare(b.categoryId ?? ''))
+      .map((r) => ({ ...r, share: r.spent > 0 ? r.spent / spentOnly : null })),
+  };
+}
+
+/** What part of a month's income was kept: (income − spent) ÷ income. Below zero when
+ *  more was spent than earned; null in a month with no income. */
+export function savingsRate(txns: Tx[], ledgerId: string, month: string): { income: number; spent: number; rate: number | null } {
+  if (!month) return { income: 0, spent: 0, rate: null };
+  const { inc: income, exp: spent } = monthlyCashflow(txns, ledgerId, month, 1)[0];
+  return { income, spent, rate: income > 0 ? (income - spent) / income : null };
 }
 
 /** Daily expense totals (positive) for the N days ending at `endDate`, oldest first. */
@@ -830,9 +873,13 @@ export function scheduledSummary(
 export interface IncomeFlow {
   /** Total confirmed income for the month (positive). */
   income: number;
-  /** Top expense categories by spend, oldest=first (sorted desc). */
+  /** Top expense categories by spend (sorted desc); the rest together as
+   *  `__other__`, and money without a category as `UNCATEGORIZED`. */
   categories: { id: string; name: string; spent: number; color: string }[];
-  /** income − Σ categories' spent, floor 0. */
+  /** Categories that got more back than they spent (positive): money in, like the
+   *  income, so what came in is what was spent and saved. Absent when none. */
+  refunded?: { id: string; name: string; back: number; color: string }[];
+  /** income − the month's spending, floor 0: what `savingsRate` calls saved. */
   saved: number;
 }
 
@@ -857,18 +904,19 @@ export function incomeCategoryFlow(
     if (month && t.date.slice(0, 7) !== month) continue;
     income += t.amount;
   }
-  const byCat = categorySpend(txns, ledgerId, month);
+  const { total, rows } = spendingByCategory(txns, ledgerId, month);
   const lookup = new Map(categories.map((c) => [c.id, { name: c.name, color: c.color ?? FALLBACK_CAT_COLOR }]));
-  const ranked = Object.entries(byCat)
-    .map(([id, spent]) => ({ id, name: lookup.get(id)?.name ?? id, color: lookup.get(id)?.color ?? FALLBACK_CAT_COLOR, spent }))
-    .filter((c) => c.spent > 0)
-    .sort((a, b) => b.spent - a.spent);
+  const named = rows.map(({ categoryId, spent }) => {
+    const id = categoryId ?? UNCATEGORIZED;
+    return { id, name: lookup.get(id)?.name ?? id, color: lookup.get(id)?.color ?? FALLBACK_CAT_COLOR, spent };
+  });
+  const ranked = named.filter((r) => r.spent > 0);
+  const refunded = named.filter((r) => r.spent < 0).map(({ spent, ...r }) => ({ ...r, back: -spent }));
   const top = ranked.slice(0, topN);
   const restSpent = ranked.slice(topN).reduce((s, c) => s + c.spent, 0);
   if (restSpent > 0) top.push({ id: '__other__', name: 'Other', color: FALLBACK_CAT_COLOR, spent: restSpent });
-  const spentTotal = ranked.reduce((s, c) => s + c.spent, 0);
-  const saved = Math.max(0, roundSum(income - spentTotal));
-  return { income: roundSum(income), categories: top.map((c) => ({ ...c, spent: roundSum(c.spent) })), saved };
+  const saved = Math.max(0, roundSum(income - total));
+  return { income: roundSum(income), categories: top.map((c) => ({ ...c, spent: roundSum(c.spent) })), ...(refunded.length ? { refunded } : {}), saved };
 }
 
 /** Income / expense totals per month (both positive). Mirrors MOCK.cashflow. */
@@ -895,6 +943,7 @@ export function monthlyCashflow(txns: Tx[], ledgerId: string, endMonth: string, 
 /**
  * Top categories by absolute month-over-month spend delta. `a` = previous month,
  * `b` = current month, `d` = percent change (mirrors the old APR_VS_MAY shape).
+ * Spending without a category is one of them, under the id `UNCATEGORIZED`.
  */
 export function topCategoryDeltas(
   txns: Tx[],
@@ -905,8 +954,12 @@ export function topCategoryDeltas(
 ): { name: string; a: number; b: number; d: number }[] {
   if (!curMonth) return [];
   const prev = prevMonth(curMonth);
-  const cur = categorySpend(txns, ledgerId, curMonth);
-  const prv = categorySpend(txns, ledgerId, prev);
+  const spentIn = (month: string) => {
+    const none = spendingByCategory(txns, ledgerId, month).rows.find((r) => r.categoryId === null);
+    return { ...categorySpend(txns, ledgerId, month), ...(none && { [UNCATEGORIZED]: none.spent }) };
+  };
+  const cur: Record<string, number> = spentIn(curMonth);
+  const prv: Record<string, number> = spentIn(prev);
   const nameById = new Map(categories.map((c) => [c.id, c.name]));
   const seen = new Set<string>([...Object.keys(cur), ...Object.keys(prv)]);
   return [...seen]

@@ -81,6 +81,26 @@ test('report: no ledger id means the default ledger; an unknown id is null', asy
   expect(await transactionsReport(exec, { ledgerId: 'nope' }, AT)).toBeNull();
 });
 
+test('report: money without a category is a row, so the categories add up to the totals', async () => {
+  const exec = await seededAndAudited();
+  const scope = { ledgerId: 'personal', from: '2025-06-01', to: '2025-06-30' };
+  const before = (await transactionsReport(exec, scope, AT))!;
+  const gone = before.byCategory.find((r) => r.kind === 'expense')!;
+  const [{ id }] = await exec('SELECT id FROM categories WHERE name = ? AND ledger_id = ?', [gone.name, 'personal']);
+  await applyMutation(exec, 'deleteCategory', { id: String(id) });
+
+  const report = (await transactionsReport(exec, scope, AT))!;
+  const row = report.byCategory.find((r) => r.name === null && r.kind === 'expense');
+  expect(row).toEqual({ name: null, kind: 'expense', entries: gone.entries, amount: gone.amount });
+  const sum = (kind: string) => report.byCategory.filter((r) => r.kind === kind).reduce((s, r) => s + r.amount, 0);
+  expect(sum('expense')).toBeCloseTo(report.totals.expenses, 6);
+  expect(-sum('income')).toBeCloseTo(report.totals.income, 6);
+  expect(report.totals).toEqual(before.totals);
+
+  expect(validatePdf(renderTransactionsReportPdf(report)).text).toContain('Uncategorized');
+  expect(validatePdf(renderTransactionsReportPdf(report, 'zh-CN')).text).toContain('未分类');
+});
+
 const fixture = (patch: Partial<TransactionsReport> = {}): TransactionsReport => ({
   ledger: { id: 'personal', name: 'Personal', currency: 'USD' },
   from: null,

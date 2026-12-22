@@ -1,38 +1,48 @@
 // Computed insights (INSIGHTS_PLAN.md Phase A): pure, ranked rules over the
-// projected store. Each rule returns an Insight or null; the page falls back to
-// curated copy when the engine produces nothing (cold/empty ledger).
+// projected store. Each rule returns an Insight or null; the Highlights card
+// (components/insights-cards.tsx) says so when none has anything to report.
 //
-// Insight titles and bodies are returned as ICU message keys + interpolation
-// params so the InsightCard can translate via `useTranslations('insightCards')`.
-// Pre-formatted monetary strings come from `ctx.fmt`; weekday names come from
-// `ctx.weekdayName` so the caller can supply locale-aware labels.
+// Titles and bodies are ICU message keys with their params, translated by the card
+// (`insightCards`). Money arrives formatted by `ctx.fmt`, weekday names by
+// `ctx.weekdayName`, so the caller decides the language.
 
 import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import { categorySpend, netWorthSeries, prevMonth, kindOf, byPurchase } from '@/lib/select';
+import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import { budgetPhase } from '@/lib/budgets/summary';
+import { budgetProgress, byPurchase, kindOf, monthlySpending, netWorthSeries, spendingByCategory } from '@/lib/select';
 
 type Params = Record<string, string | number>;
+
+/** What an insight looks at, for the page to say: the month in the context, or
+ *  everything recorded. Left out where the text says it (now, this budget). */
+export type InsightSpan = 'month' | 'all';
 
 export interface Insight {
   tone: 'pos' | 'warn' | 'neut';
   icon: string;
   title: { key: string; params?: Params };
   body: { key: string; params?: Params };
+  span?: InsightSpan;
 }
 
 export interface InsightCtx {
   transactions: Tx[];
-  categories: { id: string; name: string; budget: number }[];
+  /** `parentId` lets a budget on a category catch what is under it. */
+  categories: { id: string; name: string; parentId?: string | null }[];
+  /** With `today`, what the over-budget rule reads. */
+  budgets?: BudgetRow[];
+  today?: string;
+  /** The ledger's base currency. */
+  currency?: string;
   goals: { id: string; name: string; target: number; saved: number }[];
   accounts: AccountRow[];
   ledgerId: string;
-  month: string; // current month (YYYY-MM); budget/spend rules scope to it
+  month: string; // current month (YYYY-MM); the spending rules scope to it
   fmt: (n: number) => string;
   /** Locale-aware weekday name for index 0-6 (Sun-Sat). */
   weekdayName: (dow: number) => string;
 }
-
-const sumValues = (m: Record<string, number>) => Object.values(m).reduce((s, v) => s + v, 0);
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
 
@@ -62,8 +72,7 @@ function patternExpenses(ctx: InsightCtx): Tx[] {
 // Total spending this month vs last month.
 const spendingTrend: Rule = (ctx) => {
   if (!ctx.month) return null;
-  const cur = sumValues(categorySpend(ctx.transactions, ctx.ledgerId, ctx.month));
-  const prev = sumValues(categorySpend(ctx.transactions, ctx.ledgerId, prevMonth(ctx.month)));
+  const [{ v: prev }, { v: cur }] = monthlySpending(ctx.transactions, ctx.ledgerId, ctx.month, 2);
   if (prev <= 0) return null;
   const pct = Math.round(((cur - prev) / prev) * 100);
   if (pct === 0) return null;
@@ -71,27 +80,30 @@ const spendingTrend: Rule = (ctx) => {
   return {
     tone: down ? 'pos' : 'warn',
     icon: down ? 'arrow-d' : 'arrow-u',
+    span: 'month',
     title: { key: down ? 'spendingDown' : 'spendingUp', params: { pct: Math.abs(pct) } },
     body: { key: 'spendingBody', params: { cur: ctx.fmt(cur), prev: ctx.fmt(prev) } },
   };
 };
 
-// Worst over-budget category.
+// The budget furthest over its limit in its current cycle, whatever its period or
+// what it covers. Only budgets running today count, as in the Budgets page's totals:
+// one that ended has no current cycle. iOS's `overBudgetInsight` counts those too.
 const overBudget: Rule = (ctx) => {
-  const spent = categorySpend(ctx.transactions, ctx.ledgerId, ctx.month);
-  let worst: { name: string; spent: number; budget: number; over: number } | null = null;
-  for (const c of ctx.categories) {
-    if (!c.budget) continue;
-    const s = spent[c.id] ?? 0;
-    const over = s - c.budget;
-    if (over > 0 && (!worst || over > worst.over)) worst = { name: c.name, spent: s, budget: c.budget, over };
+  if (!ctx.today) return null;
+  const nodes = ctx.categories.map((c) => ({ id: c.id, parentId: c.parentId ?? null }));
+  let worst: { name: string; used: number; base: number; over: number } | null = null;
+  for (const b of ctx.budgets ?? []) {
+    if (b.ledgerId !== ctx.ledgerId || b.type !== 'expense' || budgetPhase(b, ctx.today) !== 'running') continue;
+    const { over, used, base, remaining } = budgetProgress(b, ctx.transactions, ctx.today, nodes, ctx.currency);
+    if (over && (!worst || -remaining > worst.over)) worst = { name: b.name, used, base, over: -remaining };
   }
   if (!worst) return null;
   return {
     tone: 'warn',
     icon: 'arrow-u',
     title: { key: 'overBudget', params: { name: worst.name } },
-    body: { key: 'overBudgetBody', params: { spent: ctx.fmt(worst.spent), budget: ctx.fmt(worst.budget), over: ctx.fmt(worst.over) } },
+    body: { key: 'overBudgetBody', params: { spent: ctx.fmt(worst.used), budget: ctx.fmt(worst.base), over: ctx.fmt(worst.over) } },
   };
 };
 
@@ -110,21 +122,18 @@ const pending: Rule = (ctx) => {
   };
 };
 
-// Top spending category + its share.
+// Top spending category + its share, as the category card and Breakdown print them.
 const topCategory: Rule = (ctx) => {
-  const spent = categorySpend(ctx.transactions, ctx.ledgerId, ctx.month);
-  const entries = Object.entries(spent);
-  if (!entries.length) return null;
-  const total = entries.reduce((s, [, v]) => s + v, 0);
-  if (total <= 0) return null;
-  const [topId, topSpent] = entries.reduce((a, b) => (b[1] > a[1] ? b : a));
-  const name = ctx.categories.find((c) => c.id === topId)?.name ?? topId;
-  const pct = Math.round((topSpent / total) * 100);
+  const top = spendingByCategory(ctx.transactions, ctx.ledgerId, ctx.month).rows[0];
+  // No category leads when most of the money has none.
+  if (!top?.share || top.categoryId === null) return null;
+  const name = ctx.categories.find((c) => c.id === top.categoryId)?.name ?? top.categoryId;
   return {
     tone: 'neut',
     icon: 'fork',
+    span: 'month',
     title: { key: 'topCategory', params: { name } },
-    body: { key: 'topCategoryBody', params: { amount: ctx.fmt(topSpent), pct } },
+    body: { key: 'topCategoryBody', params: { amount: ctx.fmt(top.spent), pct: Math.round(top.share * 100) } },
   };
 };
 
@@ -149,6 +158,7 @@ const weekdaySkew: Rule = (ctx) => {
   return {
     tone: 'neut',
     icon: 'sparkle',
+    span: 'all',
     title: { key: 'weekdaySkew', params: { day } },
     body: { key: 'weekdaySkewBody', params: { ratio: ratio.toFixed(1), day } },
   };
@@ -187,10 +197,10 @@ const weekendVsWeekday: Rule = (ctx) => {
   const cursor = new Date(`${earliest}T00:00:00Z`);
   const end = new Date(`${latest}T00:00:00Z`);
   while (cursor <= end) {
-    const dow = cursor.getDay();
+    const dow = cursor.getUTCDay();
     if (dow === 0 || dow === 6) weekendDays++;
     else weekdayDays++;
-    cursor.setDate(cursor.getDate() + 1);
+    cursor.setUTCDate(cursor.getUTCDate() + 1);
   }
   if (weekendDays < 6 || weekdayDays < 15) return null;
   const weekendPerDay = weekendSum / weekendDays;
@@ -201,6 +211,7 @@ const weekendVsWeekday: Rule = (ctx) => {
   return {
     tone: 'neut',
     icon: 'calendar',
+    span: 'all',
     title: { key: 'weekendVsWeekday' },
     body: { key: 'weekendVsWeekdayBody', params: { ratio: ratio.toFixed(1), weekend: ctx.fmt(weekendPerDay), weekday: ctx.fmt(weekdayPerDay) } },
   };
@@ -245,6 +256,7 @@ const topCategoryByWeekday: Rule = (ctx) => {
   return {
     tone: 'neut',
     icon: 'tag',
+    span: 'all',
     title: { key: 'topCategoryByWeekday', params: { day, name } },
     body: { key: 'topCategoryByWeekdayBody', params: { pct: Math.round(best.share * 100), day, name } },
   };
@@ -274,6 +286,7 @@ const endOfMonthBump: Rule = (ctx) => {
   return {
     tone: 'neut',
     icon: 'calendar',
+    span: 'all',
     title: { key: 'endOfMonthBump' },
     body: { key: 'endOfMonthBumpBody', params: { ratio: ratio.toFixed(1) } },
   };
@@ -303,6 +316,7 @@ const quietestDay: Rule = (ctx) => {
   return {
     tone: 'pos',
     icon: 'check',
+    span: 'all',
     title: { key: 'quietestDay', params: { day } },
     body: { key: 'quietestDayBody', params: { pct: Math.round((1 - ratio) * 100), day } },
   };
