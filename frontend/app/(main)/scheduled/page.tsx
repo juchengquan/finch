@@ -366,11 +366,15 @@ export default function ScheduledPage() {
     return v === undefined ? 'upcoming' : v ? 'pending' : 'done';
   };
   // The day an undated list row speaks for: its first occurrence this month (what
-  // the engine posts on: a day-31 item lands on the 30th in a 30-day month), else
-  // its start day (quarterly/yearly) or day of month.
-  const listDay = (it: ScheduledTemplate) =>
-    occurrenceDaysInMonth(it, view.y, view.m)[0]
+  // the engine posts on: a day-31 item lands on the 30th in a 30-day month) that
+  // isn't skipped, else its start day (quarterly/yearly) or day of month. The row
+  // is the whole item's, so it reads as skipped only when every occurrence is.
+  const listDay = (it: ScheduledTemplate) => {
+    const days = occurrenceDaysInMonth(it, view.y, view.m);
+    return days.find((day) => !isSkipped(it.id, day))
+      ?? days[0]
       ?? (recursOnStartDay(it.frequency) ? startDayOf(it.startDate) : it.dayOfMonth || 0);
+  };
 
   return (
     <MobilePage
@@ -507,7 +511,7 @@ export default function ScheduledPage() {
             {onSelectedDay.length > 0 ? (
               onSelectedDay.map((item) => (
                 <ScheduledCard
-                  key={item.id}
+                  key={`${item.id}|${item.day}`}
                   item={item}
                   status={occStatus(item.id, item.day)}
                   onOpen={() => setDetailId(item.id)}
@@ -525,7 +529,7 @@ export default function ScheduledPage() {
                 <div className="text-muted-foreground mt-3 px-1 font-mono text-[10px] tracking-wider uppercase">{t('upcoming')}</div>
                 {afterSelectedDay.map((item) => (
                   <ScheduledCard
-                    key={item.id}
+                    key={`${item.id}|${item.day}`}
                     item={item}
                     status={occStatus(item.id, item.day)}
                     onOpen={() => setDetailId(item.id)}

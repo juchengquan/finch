@@ -100,6 +100,12 @@ async function render(element: React.ReactElement, params: Record<string, string
   container = document.createElement('div');
   document.body.appendChild(container);
   root = createRoot(container);
+  await show(element, params);
+  return container;
+}
+
+/** Draw into the current root: again with other route params, the page keeps its state. */
+async function show(element: React.ReactElement, params: Record<string, string> = {}) {
   await act(async () => {
     root!.render(
       <AppRouterContext.Provider value={router as never}>
@@ -112,7 +118,6 @@ async function render(element: React.ReactElement, params: Record<string, string
     );
   });
   await flush();
-  return container;
 }
 
 /** One USD ledger with two accounts; each test adds what it is about. */
@@ -243,6 +248,34 @@ test('Account: the whole history is reachable, a page at a time', async () => {
   expect(el.textContent).not.toContain('Show more');
 });
 
+test('Account: another account starts from its first page again', async () => {
+  const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
+  setupStore({
+    transactions: [
+      ...Array.from({ length: 120 }, (_, i) => txn(`shop-${i}`)),
+      ...Array.from({ length: 120 }, (_, i) => txn(`saved-${i}`, { account: 'sav' })),
+    ],
+  });
+  const el = await render(<AccountPage />, { id: 'chk' });
+  await click(buttonByText(el, 'Show more (70 left)'));
+  expect(el.textContent).toContain('Show more (20 left)');
+
+  await show(<AccountPage />, { id: 'sav' });
+  expect(el.textContent).toContain('saved-0');
+  expect(el.textContent).toContain('Show more (70 left)');
+});
+
+test('Activity: a pending row whose day has come is under Pending, whatever its cached kind says', async () => {
+  setSystemTime(new Date('2026-05-25T12:00:00'));
+  const { default: ActivityPage } = await import('@/app/(main)/activity/page');
+  const { I18nProvider } = await import('@/components/i18n-provider');
+  setupStore({ transactions: [txn('Gym', { date: '2026-05-25', pending: true, pendingKind: 'upcoming' })] });
+  const el = await render(<I18nProvider><ActivityPage /></I18nProvider>);
+  expect(el.textContent).toContain('Gym');
+  expect(el.textContent).toContain(en.badges.pending);
+  expect(el.textContent).not.toContain(en.badges.upcoming);
+});
+
 test('Account: reconcile mode shows every row at once', async () => {
   const { default: AccountPage } = await import('@/app/(main)/accounts/[id]/page');
   setupStore({ transactions: Array.from({ length: 60 }, (_, i) => txn(`shop-${i}`)) });
@@ -278,11 +311,11 @@ test('Scheduled: the type gives the sign and colour, and no amount reads Variabl
   const el = await render(<ScheduledPage />);
   const amount = (name: string) => cardOf(el, name).querySelector('.tabular-nums.font-medium') as HTMLElement | null;
   expect(amount('Rent')!.textContent).toBe('−$50.00');
-  expect(amount('Rent')!.className).not.toContain('text-success');
+  expect(amount('Rent')!.className).toContain('text-negative');
   expect(amount('Salary')!.textContent).toBe('+$50.00');
   expect(amount('Salary')!.className).toContain('text-success');
   expect(amount('Save')!.textContent).toBe('$50.00');
-  expect(amount('Save')!.className).not.toContain('text-success');
+  expect(amount('Save')!.className).toContain('text-chart-4');
   expect(cardOf(el, 'Power').textContent).toContain('Variable');
   expect(cardOf(el, 'Power').textContent).not.toContain('0.00');
 });
@@ -313,6 +346,48 @@ test('Scheduled: a skipped date keeps its row marked Skipped, loses its dot, and
   expect(bodies().at(-1)).toMatchObject({ action: 'unskipScheduledOccurrence', args: { templateId: 'Rent' } });
   expect(cardOf(el, 'Rent').textContent).toContain('Upcoming');
   expect(dots(10)).toBe(1);
+});
+
+/** A weekly item on the Mondays of May 2026 (4, 11, 18, 25), with some skipped. */
+async function renderWeekly(skipped: string[]) {
+  setSystemTime(new Date('2026-05-02T12:00:00'));
+  const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
+  setupStore({
+    scheduled: [template('Class', { frequency: 'weekly', weekDay: 1, startDate: '2026-05-04' })],
+    scheduledSkips: { Class: skipped },
+  });
+  return render(<ScheduledPage />);
+}
+const badges = (el: HTMLElement) =>
+  ([...el.querySelectorAll('.bg-card .uppercase')] as HTMLElement[])
+    .map((n) => n.textContent!)
+    .filter((s) => s === en.badges.skipped || s === en.badges.upcoming);
+
+test('Scheduled: a weekly item with one date skipped speaks for its next date, not as skipped', async () => {
+  const el = await renderWeekly(['2026-05-04']);
+  expect(badges(el)).toEqual(['Upcoming']);
+  expect(cardOf(el, 'Class').textContent).toContain('weekly11'); // the day it speaks for
+  expect(el.querySelector('.line-through')).toBeNull();
+});
+
+test('Scheduled: a weekly item reads Skipped once every date in the month is', async () => {
+  const el = await renderWeekly(['2026-05-04', '2026-05-11', '2026-05-18', '2026-05-25']);
+  expect(badges(el)).toEqual(['Skipped']);
+  expect(el.querySelector('.line-through')!.textContent).toBe('−$50.00');
+});
+
+test('Scheduled: a selected skipped day reads Skipped, and each later date has its own row', async () => {
+  const errors: string[] = [];
+  const consoleError = console.error;
+  console.error = (...args: unknown[]) => { errors.push(args.map(String).join(' ')); };
+  try {
+    const el = await renderWeekly(['2026-05-04', '2026-05-18']);
+    await click(el.querySelector('[aria-label="May 4"]')!);
+    expect(badges(el)).toEqual(['Skipped', 'Upcoming', 'Skipped', 'Upcoming']); // 4, then 11, 18, 25
+    expect(errors.filter((e) => e.includes('same key'))).toEqual([]);
+  } finally {
+    console.error = consoleError;
+  }
 });
 
 test('Forms: the Note field has a note icon, not the wallet', async () => {

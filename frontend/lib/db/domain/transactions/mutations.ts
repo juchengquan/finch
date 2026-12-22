@@ -54,6 +54,13 @@ async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
   }
 }
 
+/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
+function isCalendarDate(s: string): boolean {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
+  const d = new Date(`${s}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+}
+
 export const handlers = {
   addTransaction: async (exec, args: Args['addTransaction']) => {
     const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
@@ -363,8 +370,8 @@ export const handlers = {
   confirmAllPending: async (exec, args: Args['confirmAllPending']) => {
     const ledgerId = str(args.ledgerId || 'personal');
     const dueAsOf = args.dueAsOf == null ? null : str(args.dueAsOf);
-    if (dueAsOf !== null && !/^\d{4}-\d{2}-\d{2}$/.test(dueAsOf)) {
-      throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as YYYY-MM-DD');
+    if (dueAsOf !== null && !isCalendarDate(dueAsOf)) {
+      throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as a real YYYY-MM-DD date');
     }
     const dueSql = dueAsOf === null ? '' : ' AND date <= ?';
     const dueArgs = dueAsOf === null ? [] : [dueAsOf];

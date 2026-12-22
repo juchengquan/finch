@@ -1310,10 +1310,10 @@ test('confirmAllPending without dueAsOf still confirms every pending row, future
   expect(await balanceOf(exec, 'chk')).toBeCloseTo(before - 40, 2);
 });
 
-test('confirmAllPending refuses a malformed dueAsOf instead of confirming everything', async () => {
+test('confirmAllPending refuses a dueAsOf that is not a real day instead of confirming everything', async () => {
   const exec = await seededAndAudited();
   await seedDueAndFuture(exec);
-  for (const dueAsOf of ['', 'today', '2026-05-25T00:00']) {
+  for (const dueAsOf of ['', 'today', '2026-05-25T00:00', '9999-99-99', '2026-02-30', '2026-00-10']) {
     await expect(applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal', dueAsOf })).rejects.toThrow('dueAsOf');
   }
   expect(await statusOfDescription(exec, 'Past')).toBe('pending');
