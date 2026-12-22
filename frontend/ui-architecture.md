@@ -120,7 +120,7 @@ anything. Don't write card classes, row borders or section labels by hand.
 |---|---|
 | A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it, `showDate={false}` is for lists grouped by day. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages) |
 | A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells |
-| Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe` |
+| Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe`; `current` on the open one in a column list; `hoverActions` for quick icon buttons that a ⋯ menu in `trailing` offers too |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
 | A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts (Activity) totals `ledgerAmountOf`, passes no currency, and must first leave out transfers it holds both sides of (see `monthFeed`) |
 | Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape); `SettingsRow` in `SettingsSection` for settings |
@@ -138,8 +138,8 @@ anything. Don't write card classes, row borders or section labels by hand.
 ## Columns: a list and what is opened from it
 
 `ColumnFrame` (`components/column-frame.tsx`) shows a list and the open item side by
-side where there is room, and one at a time where there isn't. Accounts and Budgets
-use it; Scheduled is next. Three files make a section:
+side where there is room, and one at a time where there isn't. Accounts, Budgets and
+Scheduled use it. Three files make a section:
 
 ```tsx
 // budgets/layout.tsx: the list lives here, so opening another item never redraws it
@@ -178,6 +178,8 @@ const openId = useParams<{ id?: string }>().id ?? null;
     `layout.tsx`, or closing an item starts it over.
   - `page.tsx` is seen only beside the list, never on a phone. A view a phone has
     instead of the list (Scheduled's Calendar/List switch) goes in the `list` slot.
+    Hide the one not in view with CSS (`columns:hidden`, `columns:flex hidden`): the
+    frame gives the focus back to the row that was pressed, or the first one shown.
 - **Ledgers:** `const ready = useFollowLedger(item, '/budgets')` in the item's page. A
   link into another ledger shows that ledger in this tab only; when the user picks
   another ledger, the item closes. Draw a skeleton until `ready`. Only what the user
@@ -210,6 +212,25 @@ figures. Don't work any of them out in a component.
 - **The bar** is `BudgetBar`, and `BudgetHistoryChart` for past periods. Over a budget,
   both show the limit as a line and stripe what is past it: never cut off at 100%, and
   never told by colour alone.
+
+## Scheduled
+
+The list, the calendar, the item's page and the ⋯ menus say the same dates. Don't work
+any of them out in a component.
+
+- **Dates:** `scheduledItem` (`lib/scheduled.ts`) says when an item is next due,
+  whether that is overdue, or why it has ended; `monthOccurrences` gives the dates of a
+  month with the state of each. Both follow what Post and the generator will do: skips,
+  posted dates and a plan's last payment count. `scheduledGroups` makes the list.
+- **Money:** `monthCash` gives each day's and the month's in and out: what is
+  *scheduled*, posted or not, in the ledger's base at each date's own rate. Transfers,
+  skipped dates and amounts that vary are in neither; an item without a rate is named.
+- **State and actions** are in `ScheduledProvider`, in the section's layout: the
+  calendar's month and day, and `post`, `skip`, `unskip` and `remove`. Every action takes
+  the date shown beside its button, asks before posting one still to come, and ignores a
+  second press for a moment, because the row has moved to its next date by then. Use
+  `DateActions` and `ScheduledMenu` rather than calling them from a new button.
+- **Words** (days, months, frequencies, "next …"): `useScheduledWords()`.
 
 ## Charts
 

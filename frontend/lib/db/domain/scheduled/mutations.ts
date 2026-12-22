@@ -287,6 +287,22 @@ export const handlers = {
         `"${t.name}" was already posted for ${occurrenceDate}`,
       );
     }
+    if (args.expectOpen) {
+      if (occurrencesUpTo(t, occurrenceDate).at(-1) !== occurrenceDate) {
+        throw new I18nError(
+          'error.scheduled.notAnOccurrence',
+          { name: t.name, date: occurrenceDate },
+          `${occurrenceDate} is not an occurrence of "${t.name}"`,
+        );
+      }
+      if ((await loadSkips(exec))[t.id]?.includes(occurrenceDate)) {
+        throw new I18nError(
+          'error.scheduled.skipped',
+          { name: t.name, date: occurrenceDate },
+          `"${t.name}" is skipped on ${occurrenceDate}`,
+        );
+      }
+    }
     const desc = t.description || t.name;
     const postTime = postingTime(args.time ? str(args.time) : undefined, t.startTime);
 

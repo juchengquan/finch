@@ -14,7 +14,7 @@ import { occurrencesUpTo } from '@/lib/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
 import { r2, roundSum, roundTo, roundToMinorUnits } from '@/lib/round';
 import { minorUnits } from '@/lib/currency';
-import { convertAtDate, convertLatest } from '@/lib/fx';
+import { convertAtDate } from '@/lib/fx';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
@@ -526,13 +526,15 @@ export interface ScheduledFxSkip {
 
 interface ScheduledCurrencyLookup {
   currencyOf: (t: ScheduledTemplate) => string;
-  /** Convert to ledger base at `date` (an occurrence date), or with the latest
-   *  rate when no date is given; null only when neither stored nor static rates
-   *  can convert. Rounded to the base currency's minor units like a posting. */
-  toBase: (amount: number, from: string, date?: string) => number | null;
+  /** Convert to ledger base at `date` (an occurrence date); null only when neither
+   *  stored nor static rates can convert. Rounded to the base currency's minor units
+   *  like a posting. */
+  toBase: (amount: number, from: string, date: string) => number | null;
 }
 
-function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): ScheduledCurrencyLookup {
+/** How a scheduled amount is valued in the ledger's base: the forecast's rules, and
+ *  the calendar's (lib/scheduled.ts). */
+export function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): ScheduledCurrencyLookup {
   if (!fx?.accounts) return { currencyOf: () => base, toBase: (amount) => amount };
   const currencyById = new Map(fx.accounts.map((a) => [a.id, a.currency]));
   const rates = fx.rates ?? [];
@@ -545,9 +547,7 @@ function scheduledCurrencyLookup(base: string, fx?: ScheduledFxOptions): Schedul
     },
     toBase: (amount, from, date) => {
       if (from === base) return amount;
-      const converted = date
-        ? convertAtDate(amount, from, base, rates, date)
-        : convertLatest(amount, from, base, rates);
+      const converted = convertAtDate(amount, from, base, rates, date);
       return converted == null ? null : roundToMinorUnits(converted, base);
     },
   };
@@ -831,42 +831,6 @@ export function monthForecast(
     daysInMonth,
     dailyRunRate: roundToMinorUnits(dailyRunRate, currency),
     ...(skippedScheduled.length ? { skippedScheduled } : {}),
-  };
-}
-
-/** Per-ledger scheduled totals in the ledger's base currency: incoming and
- *  outgoing magnitudes (each template amount converted from its account's
- *  currency) and their net, incoming − outgoing. Items whose account currency
- *  has no rate to the base are left out of the totals and returned in
- *  `skipped` so the page can say so. */
-export function scheduledSummary(
-  scheduled: ScheduledTemplate[],
-  ledgerId: string,
-  currency = 'USD',
-  fx?: ScheduledFxOptions,
-): { incoming: number; outgoing: number; net: number; skipped: ScheduledFxSkip[] } {
-  const lookup = scheduledCurrencyLookup(currency, fx);
-  let incoming = 0;
-  let outgoing = 0;
-  const skipped: ScheduledFxSkip[] = [];
-  for (const t of scheduled) {
-    if (templateLedgerOf(t) !== ledgerId || t.amount == null) continue;
-    const accountCurrency = lookup.currencyOf(t);
-    const amountBase = lookup.toBase(Math.abs(t.amount), accountCurrency);
-    if (amountBase == null) {
-      skipped.push({ id: t.id, name: t.name, currency: accountCurrency });
-      continue;
-    }
-    if (t.type === 'income') incoming += amountBase;
-    else outgoing += amountBase;
-  }
-  const incomingRounded = roundToMinorUnits(incoming, currency);
-  const outgoingRounded = roundToMinorUnits(outgoing, currency);
-  return {
-    incoming: incomingRounded,
-    outgoing: outgoingRounded,
-    net: roundToMinorUnits(incomingRounded - outgoingRounded, currency),
-    skipped,
   };
 }
 
@@ -1980,7 +1944,7 @@ export function planComplete(t: ScheduledTemplate, posted: Map<string, boolean>)
  *  floor to when auto-post started covering a template (`autoPostSince`). The
  *  web has no auto-post-since handling at all, so it cannot apply that rule;
  *  this is the posted/skipped part only. */
-function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped: Set<string>, today: string): string | null {
+export function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped: Set<string>, today: string): string | null {
   const prefix = `${t.id}|`;
   let floor: string | null = null;
   for (const key of posted.keys()) {
@@ -1990,6 +1954,14 @@ function missedFloor(t: ScheduledTemplate, posted: Map<string, boolean>, skipped
   }
   for (const d of skipped) if (d <= today && (floor === null || d > floor)) floor = d;
   return floor;
+}
+
+/** How far ahead the next occurrence is looked for: a yearly item still resolves, and
+ *  one that starts later than that is waiting for its first date, not over. (The
+ *  native horizon is 400 days from today, whatever the start.) */
+function lookahead(t: ScheduledTemplate, today: string): string {
+  const start = (t.startDate ?? t.nextRun ?? '').slice(0, 10);
+  return addDaysIso(start > today ? start : today, 400);
 }
 
 /** The occurrence a bare "Post now" acts on: catch up oldest-first (the order
@@ -2003,7 +1975,7 @@ export function resumeOccurrence(
 ): string | null {
   if (planComplete(t, posted)) return null;
   const skipped = new Set(skippedDates ?? []);
-  const open = occurrencesUpTo(t, addDaysIso(today, 400))
+  const open = occurrencesUpTo(t, lookahead(t, today))
     .filter((d) => posted.get(`${t.id}|${d}`) === undefined && !skipped.has(d));
   if (!open.length) return null;
   const floor = missedFloor(t, posted, skipped, today);
@@ -2017,7 +1989,7 @@ export interface UpcomingOccurrence {
 }
 
 /** How many more occurrences the plan allows (Infinity with no cap). */
-function remainingPlanSlots(t: ScheduledTemplate, posted: Map<string, boolean>): number {
+export function remainingPlanSlots(t: ScheduledTemplate, posted: Map<string, boolean>): number {
   const caps = [t.installmentTotal, t.maxExecutions].filter((c): c is number => c != null);
   if (!caps.length) return Infinity;
   return Math.max(0, Math.min(...caps) - occurrencesBooked(t, posted));
@@ -2042,7 +2014,7 @@ export function upcomingOccurrences(
   if (planComplete(t, posted)) return [];
   const skipped = new Set(skippedDates ?? []);
   const key = (d: string) => `${t.id}|${d}`;
-  const all = occurrencesUpTo(t, addDaysIso(today, 400));
+  const all = occurrencesUpTo(t, lookahead(t, today));
   const floor = missedFloor(t, posted, skipped, today);
   const missed = all.filter(
     (d) => d < today && posted.get(key(d)) === undefined && !skipped.has(d) && (floor === null || d >= floor),

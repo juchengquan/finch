@@ -65,6 +65,9 @@ export { List as List } from 'lucide-react';
 export { SlidersHorizontal as Sliders } from 'lucide-react';
 export { Store as Store } from 'lucide-react';
 export { TriangleAlert as Alert } from 'lucide-react';
+export { CircleCheck as CircleCheck } from 'lucide-react';
+export { SkipForward as SkipForward } from 'lucide-react';
+export { Undo2 as Undo } from 'lucide-react';
 
 // The rest of the category icons. A category stores an icon NAME; the native app
 // offers all of these, and components/category-glyph.tsx maps name → component.

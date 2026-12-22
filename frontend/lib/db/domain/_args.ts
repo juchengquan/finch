@@ -198,7 +198,9 @@ export type Args = {
   addScheduledSplit: { templateId: string; accountId: string; pct: number };
   removeScheduledSplit: { templateId: string; index: number };
   updateScheduledSplit: { templateId: string; index: number; pct: number };
-  postScheduled: { templateId: string; date?: string; time?: string; occurrenceDate?: string };
+  /** `expectOpen`: refuse a date that isn't the item's any more, or that is skipped. The
+   *  page sends it; without it a skipped date is posted, as the native engine does. */
+  postScheduled: { templateId: string; date?: string; time?: string; occurrenceDate?: string; expectOpen?: boolean };
   skipScheduledOccurrence: { templateId: string; date: string };
   unskipScheduledOccurrence: { templateId: string; date: string };
   generateDueScheduled: { today?: string; time?: string };

@@ -25,7 +25,7 @@ interface Site {
 // Mirror of the live call sites (handler bodies reduced to a unique marker;
 // only the message↔value SHAPE matters, not what the element renders).
 const SITES: Site[] = [
-  { ns: 'scheduled', key: 'incoming', fns: ['amount'] },
+  { ns: 'scheduled', key: 'empty.title', fns: ['ledger'] },
   { ns: 'budgets', key: 'empty.title', fns: ['ledger'] },
   { ns: 'budgets', key: 'summary.left', fns: ['amount'] },
   { ns: 'budgets', key: 'summary.over', fns: ['amount'] },

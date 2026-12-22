@@ -456,32 +456,98 @@
   "scheduled": {
     "title": "Scheduled",
     "newAria": "New scheduled item",
-    "upcoming": "Upcoming",
-    "incoming": "+ <amount></amount> incoming",
-    "outgoing": "− <amount></amount> outgoing",
-    "unconverted": "Not included in totals — no exchange rate: {names}",
-    "month": "Month",
-    "year": "Year",
-    "prevMonth": "Previous month",
-    "nextMonth": "Next month",
-    "calendarDayAria": "{month} {day}",
     "newButton": "New",
-    "nothingOnDay": "Nothing on this day",
-    "detail": {
-      "postNow": "Post now",
-      "postTarget": "Posts {date}",
-      "nothingToPost": "Nothing left to post",
-      "futureTarget": "Next occurrence is {date} (in the future)",
-      "variableAmount": "Variable amount — post it by hand",
-      "missingAccount": "This transfer is missing a source account",
-      "upcoming": "Upcoming occurrences",
-      "noUpcoming": "No upcoming occurrences",
-      "skipped": "Skipped",
+    "allScheduled": "All scheduled",
+    "itemAria": "Actions for {name}",
+    "views": {
+      "aria": "View",
+      "calendar": "Calendar",
+      "list": "List"
+    },
+    "empty": {
+      "title": "Nothing scheduled in <ledger></ledger> yet",
+      "description": "Add a bill, a salary or a transfer that repeats, and finch puts it in the ledger when it is due.",
+      "noAccount": "Add an account first, so there is somewhere for it to go."
+    },
+    "calendar": {
+      "month": "Month",
+      "year": "Year",
+      "prevMonth": "Previous month",
+      "nextMonth": "Next month",
+      "today": "Today",
+      "in": "Scheduled in",
+      "out": "Scheduled out",
+      "unrated": "Not counted, no exchange rate: {names}",
+      "dayItems": "{count, plural, =0 {nothing scheduled} one {# item} other {# items}}",
+      "daySkipped": "{count} skipped",
+      "nothingOnDay": "Nothing on this day",
+      "nothingInMonth": "Nothing scheduled this month",
+      "wholeMonth": "Whole month"
+    },
+    "list": {
+      "ended": "Ended"
+    },
+    "row": {
+      "next": "next {date}",
+      "overdue": "overdue {date}",
+      "ended": "ended {date}",
+      "complete": "plan complete",
+      "nothingLeft": "nothing left",
+      "skipping": "skipping {dates}",
+      "once": "once",
+      "variable": "Variable",
+      "autoChip": "Auto"
+    },
+    "actions": {
+      "post": "Post",
       "skip": "Skip",
       "unskip": "Unskip",
-      "statusUpcoming": "upcoming",
-      "statusPending": "pending",
-      "statusDone": "posted"
+      "postDate": "Post {date}",
+      "skipDate": "Skip {date}",
+      "unskipDate": "Unskip {date}",
+      "postAria": "Post {name} for {date}",
+      "skipAria": "Skip {name} on {date}",
+      "unskipAria": "Unskip {name} on {date}"
+    },
+    "blocked": {
+      "variableAmount": "Variable amount — post it by hand",
+      "missingAccount": "This transfer is missing a source account"
+    },
+    "confirm": {
+      "deleteTitle": "Delete {name}?",
+      "deleteDescription": "This removes the scheduled item from your calendar.",
+      "postTitle": "Post {name} early?",
+      "postDescription": "It is due on {date}. This books {amount} on that date now."
+    },
+    "detail": {
+      "notFoundTitle": "Scheduled item",
+      "notFound": "This scheduled item no longer exists.",
+      "back": "Back to Scheduled",
+      "toConfirm": "Waiting to be confirmed: {dates}",
+      "schedule": "Schedule",
+      "frequency": "Frequency",
+      "dayOfMonth": "Day of month",
+      "weekday": "Weekday",
+      "starts": "Starts",
+      "ends": "Ends",
+      "repeats": "Repeats",
+      "repeatsValue": "{count, plural, one {# time} other {# times}}",
+      "installments": "Installments",
+      "installmentsValue": "{paid} of {total} paid",
+      "whenDue": "When due",
+      "whenDueAuto": "Posted automatically",
+      "whenDueConfirm": "Waits for you to confirm",
+      "whenDueByHand": "Waits for you to post it",
+      "postsTo": "Posts to",
+      "account": "Account",
+      "from": "From account",
+      "to": "To account",
+      "category": "Category",
+      "description": "Description",
+      "split": "{account} · {share}",
+      "occurrences": "Upcoming occurrences",
+      "noOccurrences": "No upcoming occurrences",
+      "skipped": "Skipped"
     },
     "form": {
       "newTitle": "New scheduled item",
@@ -542,18 +608,13 @@
       "fromAccountRequired": "Pick a source account",
       "invalidInstallment": "Invalid installment total"
     },
-    "card": {
-      "once": "once",
-      "variable": "Variable",
-      "autoChip": "Auto",
-      "deleteTitle": "Delete {name}?",
-      "deleteDescription": "This removes the scheduled item from your calendar."
-    },
     "toasts": {
       "added": "Scheduled item added",
       "updated": "Scheduled item updated",
       "deleted": "Scheduled item deleted",
-      "posted": "Scheduled item posted"
+      "posted": "Scheduled item posted",
+      "skipped": "Occurrence skipped",
+      "unskipped": "Occurrence is due again"
     }
   },
   "insightCards": {
@@ -1307,7 +1368,8 @@
     "pending": "Pending",
     "upcoming": "Upcoming",
     "done": "Done",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "overdue": "Overdue"
   },
   "transactionRow": {
     "to": "To {account}",
@@ -2036,7 +2098,8 @@
       "missingAccount": "\"{name}\" is missing an account",
       "variableAmount": "\"{name}\" has a variable amount — add it manually",
       "noSplits": "No split amounts to post for \"{name}\"",
-      "timeFormat": "Time must be HH:mm"
+      "timeFormat": "Time must be HH:mm",
+      "skipped": "\"{name}\" is skipped on {date} — unskip it first"
     },
     "budget": {
       "amountGt0": "Budget amount must be greater than 0",

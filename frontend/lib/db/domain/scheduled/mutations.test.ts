@@ -814,6 +814,21 @@ test('postScheduled refuses an occurrence that is already posted (keyed on occur
   expect(await exec("SELECT id FROM entries WHERE source_template_id = 'rt-spotify'")).toHaveLength(1);
 });
 
+test('postScheduled with expectOpen refuses a date skipped or moved meanwhile; without it a skipped one posts, as natively', async () => {
+  const exec = await seededAndAudited();
+  const args = { templateId: 'rt-spotify', date: '2026-06-22', occurrenceDate: '2026-06-22' };
+  const code = (over: object) => applyMutation(exec, 'postScheduled', { ...args, ...over }).then(() => null, (e: { code?: string }) => e.code);
+  const rows = async () => Number((await exec("SELECT COUNT(*) AS n FROM entries WHERE source_template_id = 'rt-spotify'"))[0].n);
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-06-22' });
+  expect(await code({ expectOpen: true })).toBe('error.scheduled.skipped');
+  expect(await code({ occurrenceDate: '2026-06-21', expectOpen: true })).toBe('error.scheduled.notAnOccurrence');
+  expect(await rows()).toBe(0);
+  expect(await code({})).toBeNull();
+  expect(await code({ expectOpen: true })).toBe('error.scheduled.alreadyPosted');
+  expect(await code({ date: '2026-07-22', occurrenceDate: '2026-07-22', expectOpen: true })).toBeNull();
+  expect(await rows()).toBe(2);
+});
+
 test('deleteScheduled removes the template\'s skip list', async () => {
   const exec = await seededAndAudited();
   await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'rt-spotify', date: '2026-05-22' });

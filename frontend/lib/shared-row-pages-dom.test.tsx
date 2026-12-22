@@ -74,18 +74,6 @@ test('Pending: a row names its account before the note, and a foreign currency',
   expect(row.textContent).toContain('EUR');
 });
 
-test('Scheduled: how often and the account come before the category, which gives way first', async () => {
-  const { default: ScheduledPage } = await import('@/app/(main)/scheduled/page');
-  dom.setStore({
-    scheduled: [{
-      id: 's1', ledgerId: 'personal', name: 'Rent', type: 'expense', amount: 50, frequency: 'monthly', dayOfMonth: 28,
-      accountId: 'chk', account: 'Checking', category: 'food', autoPost: 0, nextRun: '', lastRun: '', startDate: '2026-01-28',
-    }],
-  });
-  const [row] = rows(await dom.render(<ScheduledPage />));
-  expect(detailsOf(row)).toBe('Upcoming · monthly · Checking · Groceries');
-});
-
 test('Activity: the floating + makes room while rows are being selected', async () => {
   const { default: ActivityPage } = await import('@/app/(main)/activity/page');
   const { default: MainLayout } = await import('@/app/(main)/layout');

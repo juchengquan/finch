@@ -1,8 +1,10 @@
 // The amount grammar shared by every place that prints a figure. Kept free of
 // React so the rules are testable; components/ui/amount.tsx renders them.
 
-import { fmtNative } from '@/lib/data';
+import { minorUnits } from '@/lib/currency';
+import { CURRENCIES, fmtNative } from '@/lib/data';
 import { MONEY_MASK } from '@/lib/money-mask';
+import { roundToMinorUnits } from '@/lib/round';
 
 /**
  * What a figure means, not which colour happens to be nearby:
@@ -110,4 +112,20 @@ export function formatAmount(value: number, { currency, signed, privacy }: Forma
   // Zero is never signed, even when the caller asks for signs: fmtNative only
   // special-cases negatives, so it would otherwise print "+$0.00".
   return fmtNative(value, currency, { signed: signed && value !== 0 });
+}
+
+/**
+ * A figure for a calendar's small cell: no symbol, no sign, and cents only when there
+ * are any ("1,850", "9.99"). Exact, as on iOS (`displayExactBase`).
+ */
+export function plainAmount(value: number, currency: string): string {
+  const { locale } = CURRENCIES[currency as keyof typeof CURRENCIES] ?? CURRENCIES.USD;
+  const exact = roundToMinorUnits(Math.abs(value), currency);
+  const digits = Number.isInteger(exact) ? 0 : minorUnits(currency);
+  return exact.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
+/** The same to three figures ("1.85K"), where the cell has no room for all of it. */
+export function plainAmountShort(value: number): string {
+  return Math.abs(value).toLocaleString('en-US', { notation: 'compact', maximumSignificantDigits: 3 });
 }

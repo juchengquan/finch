@@ -171,6 +171,37 @@ test('ColumnFrame: the list is the same list while items open, switch and close,
   expect(el.querySelectorAll('a')[1] === b).toBe(true);
 });
 
+test('ColumnFrame: of several rows for one item, the focus goes back to the one pressed, or the first one shown', async () => {
+  const { ColumnFrame } = await import('@/components/column-frame');
+  let go: (id: string | null) => void = () => {};
+  function Section() {
+    const [openId, setOpenId] = React.useState<string | null>(null);
+    go = setOpenId;
+    const rows = ['hidden', 'first', 'second'].map((key) => <a key={key} id={key} href="#a" aria-current={openId ? 'page' : undefined}>{key}</a>);
+    return <ColumnFrame listLabel="Things" list={rows} openId={openId}>{openId}</ColumnFrame>;
+  }
+  const proto = window.HTMLElement.prototype;
+  const rects = proto.getClientRects;
+  proto.getClientRects = function (this: HTMLElement) { return (this.id === 'hidden' ? [] : [{}]) as never; };
+  try {
+    dom.setStore();
+    const el = await dom.render(<Section />);
+    const openAndClose = async () => {
+      await act(() => go('a'));
+      (document.activeElement as HTMLElement).blur();
+      await act(() => go(null));
+      return document.activeElement!.id;
+    };
+    el.querySelector('#second')!.addEventListener('click', (e) => e.preventDefault());
+    await dom.click(el.querySelector('#second')!);
+    expect(await openAndClose()).toBe('second');
+    el.querySelector('#second')!.remove();
+    expect(await openAndClose()).toBe('first');
+  } finally {
+    proto.getClientRects = rects;
+  }
+});
+
 test('ColumnFrame: the open row is brought into view when it changes, arrives late, or the list appears', async () => {
   const { ColumnFrame } = await import('@/components/column-frame');
   let set: (next: { openId: string | null; rows: string[] }) => void = () => {};

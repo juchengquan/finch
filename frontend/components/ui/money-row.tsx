@@ -90,6 +90,11 @@ export interface MoneyRowProps {
   stripe?: AmountKind;
   /** Controls after the row's own button (confirm, ⋯). */
   trailing?: ReactNode;
+  /** Small icon buttons (`size-6`) under the amount while the row is hovered or has the
+   *  keyboard's focus. They are as wide
+   *  as a short amount: words would cover the line beside it. A finger sees neither, so
+   *  offer the same in a ⋯ menu too. */
+  hoverActions?: ReactNode;
   /** What pressing the row does. Without `onPress` or `href` it is plain text. */
   onPress?: () => void;
   href?: string;
@@ -97,6 +102,8 @@ export interface MoneyRowProps {
   pressed?: boolean;
   /** Tint the row as chosen. */
   highlighted?: boolean;
+  /** The page this row opens is the one on screen (`href` rows of a ColumnFrame). */
+  current?: boolean;
   className?: string;
 }
 
@@ -115,10 +122,12 @@ export function MoneyRow({
   amountNote,
   stripe,
   trailing,
+  hoverActions,
   onPress,
   href,
   pressed,
   highlighted,
+  current,
   className,
 }: MoneyRowProps) {
   const t = useTranslations('transactionRow.kind');
@@ -139,7 +148,13 @@ export function MoneyRow({
         )}
       </span>
       {amount != null && (
-        <span className="shrink-0 text-right">
+        <span
+          className={cn(
+            'shrink-0 text-right',
+            // Moves up to make room, so nothing else in the row does.
+            hoverActions && 'transition-transform group-hover/row:-translate-y-3 group-has-focus-visible/row:-translate-y-3',
+          )}
+        >
           <span data-slot="row-amount" className="block text-[15px] leading-5 font-medium">{amount}</span>
           {amountNote != null && (
             <span data-slot="row-amount-note" className="text-muted-foreground mt-0.5 block text-xs leading-[18px]">{amountNote}</span>
@@ -156,15 +171,32 @@ export function MoneyRow({
     'hover:bg-muted/50 focus-visible:ring-ring/60 cursor-pointer text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
   );
 
+  const main = href ? (
+    <Link href={href} aria-current={current ? 'page' : undefined} className={pressClass}>{body}</Link>
+  ) : onPress ? (
+    <button type="button" onClick={onPress} aria-pressed={pressed} className={pressClass}>{body}</button>
+  ) : (
+    <div className={bodyClass}>{body}</div>
+  );
+
   return (
-    <div data-slot="money-row" className={cn('flex items-center', highlighted && 'bg-primary/5', className)}>
-      {href ? (
-        <Link href={href} className={pressClass}>{body}</Link>
-      ) : onPress ? (
-        <button type="button" onClick={onPress} aria-pressed={pressed} className={pressClass}>{body}</button>
-      ) : (
-        <div className={bodyClass}>{body}</div>
-      )}
+    <div data-slot="money-row" className={cn('flex items-center', highlighted && 'bg-primary/5', current && 'bg-primary/10', hoverActions && 'group/row', className)}>
+      {hoverActions ? (
+        // Not inside the link or button: a control can't hold another.
+        <div className="relative flex min-w-0 flex-1">
+          {main}
+          <div
+            data-slot="row-hover-actions"
+            className={cn(
+              'pointer-events-none absolute bottom-1 flex gap-1 opacity-0 transition-opacity group-hover/row:pointer-events-auto group-hover/row:opacity-100 group-has-focus-visible/row:pointer-events-auto group-has-focus-visible/row:opacity-100',
+              // In line with the amount's end, left of the stripe.
+              trailing ? 'right-[19px]' : 'right-[31px]',
+            )}
+          >
+            {hoverActions}
+          </div>
+        </div>
+      ) : main}
       {trailing && <div className="flex shrink-0 items-center pr-2">{trailing}</div>}
     </div>
   );

@@ -456,32 +456,98 @@
   "scheduled": {
     "title": "计划",
     "newAria": "新建计划项",
-    "upcoming": "即将到期",
-    "incoming": "+ <amount></amount> 入账",
-    "outgoing": "− <amount></amount> 支出",
-    "unconverted": "未计入合计 —— 缺少汇率:{names}",
-    "month": "月份",
-    "year": "年份",
-    "prevMonth": "上一月",
-    "nextMonth": "下一月",
-    "calendarDayAria": "{month} {day} 日",
     "newButton": "新建",
-    "nothingOnDay": "当日无计划",
-    "detail": {
-      "postNow": "立即入账",
-      "postTarget": "入账 {date}",
-      "nothingToPost": "没有可入账的期次",
-      "futureTarget": "下一期是 {date}(未来日期)",
-      "variableAmount": "金额不固定 —— 请手动入账",
-      "missingAccount": "该转账缺少来源账户",
-      "upcoming": "即将到期的期次",
-      "noUpcoming": "没有即将到期的期次",
-      "skipped": "已跳过",
+    "allScheduled": "全部计划",
+    "itemAria": "{name} 的操作",
+    "views": {
+      "aria": "视图",
+      "calendar": "日历",
+      "list": "列表"
+    },
+    "empty": {
+      "title": "<ledger></ledger> 还没有计划项",
+      "description": "添加定期的账单、工资或转账,到期时 finch 会把它记入账本。",
+      "noAccount": "请先添加一个账户,计划项才有地方入账。"
+    },
+    "calendar": {
+      "month": "月份",
+      "year": "年份",
+      "prevMonth": "上一月",
+      "nextMonth": "下一月",
+      "today": "今天",
+      "in": "计划入账",
+      "out": "计划支出",
+      "unrated": "未计入,缺少汇率:{names}",
+      "dayItems": "{count, plural, =0 {无计划} other {# 项}}",
+      "daySkipped": "已跳过 {count} 项",
+      "nothingOnDay": "当日无计划",
+      "nothingInMonth": "本月无计划",
+      "wholeMonth": "整月"
+    },
+    "list": {
+      "ended": "已结束"
+    },
+    "row": {
+      "next": "下次 {date}",
+      "overdue": "已逾期 {date}",
+      "ended": "已于 {date} 结束",
+      "complete": "分期已完成",
+      "nothingLeft": "没有剩余期次",
+      "skipping": "跳过 {dates}",
+      "once": "单次",
+      "variable": "金额不固定",
+      "autoChip": "自动"
+    },
+    "actions": {
+      "post": "入账",
       "skip": "跳过",
       "unskip": "取消跳过",
-      "statusUpcoming": "待入账",
-      "statusPending": "待确认",
-      "statusDone": "已入账"
+      "postDate": "入账 {date}",
+      "skipDate": "跳过 {date}",
+      "unskipDate": "取消跳过 {date}",
+      "postAria": "将 {name} 入账({date})",
+      "skipAria": "跳过 {name}({date})",
+      "unskipAria": "取消跳过 {name}({date})"
+    },
+    "blocked": {
+      "variableAmount": "金额不固定 —— 请手动入账",
+      "missingAccount": "该转账缺少来源账户"
+    },
+    "confirm": {
+      "deleteTitle": "删除 {name}?",
+      "deleteDescription": "将从日历中移除该计划项。",
+      "postTitle": "提前入账 {name}?",
+      "postDescription": "该期于 {date} 到期。现在入账会在该日期记入 {amount}。"
+    },
+    "detail": {
+      "notFoundTitle": "计划项",
+      "notFound": "该计划项已不存在。",
+      "back": "返回计划",
+      "toConfirm": "待确认:{dates}",
+      "schedule": "日程",
+      "frequency": "频率",
+      "dayOfMonth": "每月几日",
+      "weekday": "周几",
+      "starts": "开始",
+      "ends": "结束",
+      "repeats": "次数",
+      "repeatsValue": "{count} 次",
+      "installments": "分期",
+      "installmentsValue": "已付 {paid}/{total} 期",
+      "whenDue": "到期时",
+      "whenDueAuto": "自动入账",
+      "whenDueConfirm": "等待你确认",
+      "whenDueByHand": "等待你手动入账",
+      "postsTo": "入账到",
+      "account": "账户",
+      "from": "来源账户",
+      "to": "目标账户",
+      "category": "类别",
+      "description": "描述",
+      "split": "{account} · {share}",
+      "occurrences": "即将到期的期次",
+      "noOccurrences": "没有即将到期的期次",
+      "skipped": "已跳过"
     },
     "form": {
       "newTitle": "新建计划项",
@@ -542,18 +608,13 @@
       "fromAccountRequired": "请选择来源账户",
       "invalidInstallment": "分期总数无效"
     },
-    "card": {
-      "once": "单次",
-      "variable": "金额不固定",
-      "autoChip": "自动",
-      "deleteTitle": "删除 {name}?",
-      "deleteDescription": "将从日历中移除该计划项。"
-    },
     "toasts": {
       "added": "计划项已添加",
       "updated": "计划项已更新",
       "deleted": "计划项已删除",
-      "posted": "计划项已入账"
+      "posted": "计划项已入账",
+      "skipped": "已跳过该期",
+      "unskipped": "该期已恢复"
     }
   },
   "insightCards": {
@@ -1307,7 +1368,8 @@
     "pending": "待处理",
     "upcoming": "即将到期",
     "done": "已完成",
-    "skipped": "已跳过"
+    "skipped": "已跳过",
+    "overdue": "已逾期"
   },
   "transactionRow": {
     "to": "转至 {account}",
@@ -2036,7 +2098,8 @@
       "missingAccount": "\"{name}\" 缺少账户",
       "variableAmount": "\"{name}\" 金额可变 — 请手动添加",
       "noSplits": "\"{name}\" 没有可发布的拆分金额",
-      "timeFormat": "时间格式必须为 HH:mm"
+      "timeFormat": "时间格式必须为 HH:mm",
+      "skipped": "「{name}」在 {date} 已被跳过 —— 请先取消跳过"
     },
     "budget": {
       "amountGt0": "预算金额必须大于 0",

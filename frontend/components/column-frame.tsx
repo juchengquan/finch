@@ -22,8 +22,13 @@ const isShown = (el: Element | null | undefined) => el != null && el.getClientRe
 /** The open item's row; none while its group is closed or the list is loading. */
 const currentRow = (list: HTMLElement) => list.querySelector<HTMLElement>('[aria-current="page"]');
 
-const rowAt = (list: HTMLElement, href: string | null) =>
-  [...list.querySelectorAll<HTMLElement>('a[href]')].find((a) => href !== null && a.getAttribute('href') === href) ?? null;
+/** The row that opens `href`. A list can hold several (each date of a scheduled item)
+ *  and can hide some of them (its other view): the one pressed, else the first shown. */
+const rowAt = (list: HTMLElement, href: string | null, pressed: HTMLElement | null) => {
+  const rows = [...list.querySelectorAll<HTMLElement>('a[href]')].filter((a) => href !== null && a.getAttribute('href') === href);
+  if (pressed && rows.includes(pressed) && isShown(pressed)) return pressed;
+  return rows.find(isShown) ?? null;
+};
 
 /**
  * A list and the item opened from it: side by side where there is room for both,
@@ -41,6 +46,7 @@ export function ColumnFrame({ list, listLabel, openId, children }: ColumnFramePr
   const detailRef = useRef<HTMLDivElement>(null);
   /** The address of the row last opened, to find it again once it isn't current. */
   const openedHref = useRef<string | null>(null);
+  const pressedRow = useRef<HTMLElement | null>(null);
 
   // Another item starts at its top.
   useLayoutEffect(() => {
@@ -60,7 +66,7 @@ export function ColumnFrame({ list, listLabel, openId, children }: ColumnFramePr
       listShown.current = shown;
       const row = currentRow(list);
       if (row) openedHref.current = row.getAttribute('href');
-      const target = row ?? (openId === null ? rowAt(list, openedHref.current) : null);
+      const target = row ?? (openId === null ? rowAt(list, openedHref.current, pressedRow.current) : null);
       if (!wanted || !shown || !target) return;
       wanted = false;
       target.scrollIntoView({ block: 'nearest' });
@@ -89,7 +95,7 @@ export function ColumnFrame({ list, listLabel, openId, children }: ColumnFramePr
     const list = listRef.current!;
     const next = openId
       ? detailRef.current?.querySelector<HTMLElement>('[data-slot="detail-title"]')
-      : rowAt(list, openedHref.current) ?? list;
+      : rowAt(list, openedHref.current, pressedRow.current) ?? list;
     next?.focus({ preventScroll: true });
   }, [openId]);
 
@@ -102,6 +108,7 @@ export function ColumnFrame({ list, listLabel, openId, children }: ColumnFramePr
         ref={listRef}
         aria-label={listLabel}
         tabIndex={-1}
+        onClickCapture={(e) => { pressedRow.current = (e.target as Element).closest<HTMLElement>('a[href]') ?? pressedRow.current; }}
         style={{ '--list-bar-height': `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top))` } as CSSProperties}
         // No scroll anchoring: it nudged the list by a few pixels each time it was shown again.
         // On a phone the page's bars lie over the list, so "in view" is what is between them.
