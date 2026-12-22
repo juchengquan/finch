@@ -549,3 +549,11 @@ test('a merchant has the same colour on its page and in the picker', async () =>
   await dom.render(<MerchantPicker open onOpenChange={() => {}} onPick={() => {}} />);
   expect(colours(document)).toEqual(onPage);
 });
+
+test('a display currency without a rate stays chosen, and the figures say what they are in', async () => {
+  dom.setStore({ ...twoLedgers, displayCurrencyByLedger: { travel: 'KWD' } });
+  const { default: Page } = await import('@/app/(main)/settings/ledgers/[id]/page');
+  const el = await dom.render(<Page />, { pathname: '/settings/ledgers/travel', params: { id: 'travel' } });
+  expect(el.textContent).toContain('Net worth€619,00');
+  expect(el.querySelector(`[aria-label="${en.settings.ledgers.displayCurrency}"]`)!.textContent).toContain('KWD');
+});

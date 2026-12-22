@@ -78,6 +78,8 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
   const accountCount = useFinanceStore((s) => s.accounts.filter((a) => a.ledgerId === id && a.isActive !== false).length);
   const trackedCurrencies = useFinanceStore((s) => s.trackedCurrencies);
   const setTrackedCurrencies = useFinanceStore((s) => s.setTrackedCurrencies);
+  // The choice, also while it has no rate and the figures stay in the base.
+  const displayCurrency = useFinanceStore((s) => s.displayCurrencyByLedger[id]) ?? base;
   const setDisplayCurrency = useFinanceStore((s) => s.setDisplayCurrency);
   const changeLedgerBase = useFinanceStore((s) => s.changeLedgerBase);
   const updateLedger = useFinanceStore((s) => s.updateLedger);
@@ -91,7 +93,7 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
   // What the pickers offer: the tracked set, plus the hub and whatever is already
   // selected, so a ledger's current base can never vanish from its own picker.
   const tracked = effectiveTrackedCurrencies(trackedCurrencies);
-  const currencyOptions = [...new Set([...tracked, 'USD', base, currency])].sort();
+  const currencyOptions = [...new Set([...tracked, 'USD', base, displayCurrency])].sort();
   const isActive = id === activeId;
   const isOnly = ledgers.length <= 1;
 
@@ -165,7 +167,7 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
           {currencySelect(t('baseCurrency'), base, (code) => { if (code !== base) setPendingBase(code); })}
         </SettingsRow>
         <SettingsRow icon={Eye} label={t('displayCurrency')} hint={t('displayCurrencyHint')}>
-          {currencySelect(t('displayCurrency'), currency, (code) => setDisplayCurrency(id, code))}
+          {currencySelect(t('displayCurrency'), displayCurrency, (code) => setDisplayCurrency(id, code))}
         </SettingsRow>
       </SettingsSection>
 
