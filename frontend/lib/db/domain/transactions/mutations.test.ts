@@ -1027,6 +1027,47 @@ test('reconcileAccount books the amount the caller agreed to, or nothing at all'
   expect(await adjustments()).toEqual([12.5]);
 });
 
+test('reconcileAccount without an adjustment refuses when the gap is not the one the caller saw, if it says which', async () => {
+  const exec = await seededAndAudited();
+  const [sum] = await exec(
+    `SELECT COALESCE(SUM(p.amount), 0) AS s FROM postings p JOIN entries e ON e.id = p.entry_id
+      WHERE p.account_id = 'chk' AND e.status = 'confirmed' AND p.cleared_at IS NOT NULL`,
+  );
+  const statementBalance = Math.round(Number(sum.s) * 100) / 100;
+  const saved = async () => {
+    const [acct] = await exec("SELECT last_reconciled_at AS d, last_reconciled_balance AS b FROM accounts WHERE id = 'chk'");
+    const [adj] = await exec("SELECT COUNT(*) AS c FROM entries e JOIN postings p ON p.entry_id = e.id WHERE p.account_id = 'chk' AND e.kind = 'adjustment'");
+    return [acct.d, acct.b, Number(adj.c)];
+  };
+  const done = (statementDate: string, over: object = {}) =>
+    applyMutation(exec, 'reconcileAccount', { accountId: 'chk', statementBalance, statementDate, postAdjustment: false, ...over });
+
+  await done('2026-05-30', { expectedAdjustment: 0 });
+  const before = await saved();
+  expect(before).toEqual(['2026-05-30', statementBalance, 0]);
+
+  // A row is cleared somewhere else after the caller saw nothing left to explain.
+  const [row] = await exec(
+    `SELECT p.id FROM entries e JOIN postings p ON p.entry_id = e.id
+      WHERE p.account_id = 'chk' AND e.kind = 'expense' AND e.status = 'confirmed' AND p.cleared_at IS NULL LIMIT 1`,
+  );
+  await applyMutation(exec, 'setCleared', { id: String(row.id), cleared: true });
+  await expect(done('2026-05-31', { expectedAdjustment: 0 })).rejects.toMatchObject({ code: 'error.reconcile.adjustmentChanged' });
+  expect(await saved()).toEqual(before);
+
+  // Without the argument, as the native app calls it: a plain checkpoint.
+  await done('2026-05-31');
+  expect(await saved()).toEqual(['2026-05-31', statementBalance, 0]);
+  // Asked not to book, it doesn't, even when the caller saw the gap.
+  const [now] = await exec(
+    `SELECT SUM(p.amount) AS s FROM postings p JOIN entries e ON e.id = p.entry_id
+      WHERE p.account_id = 'chk' AND e.status = 'confirmed' AND p.cleared_at IS NOT NULL`,
+  );
+  const fiveOff = Math.round((Number(now.s) + 5) * 100) / 100;
+  await done('2026-06-01', { statementBalance: fiveOff, expectedAdjustment: 5 });
+  expect(await saved()).toEqual(['2026-06-01', fiveOff, 0]);
+});
+
 test('reconcileAccount with postAdjustment is a no-op on the adjustment when the gap is within the penny tolerance', async () => {
   const exec = await seededAndAudited();
   // §2: opening_balance column is gone. The cleared sum = SUM of pre-cleared opening

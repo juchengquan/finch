@@ -50,7 +50,8 @@ export type Args = {
     statementDate?: string;
     statementTime?: string | null;
     postAdjustment?: boolean;
-    /** The amount the user agreed to. The adjustment is refused when it would be another. */
+    /** The gap the user saw, 0 when there was none. With it, nothing is saved when
+     *  the gap is another by now, whether or not an adjustment is asked for. */
     expectedAdjustment?: number;
   };
   bulkRecategorize: { ids: string[]; categoryId: string | null };

@@ -239,7 +239,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
       statementBalance: targetNumber,
       statementDate,
       postAdjustment,
-      expectedAdjustment: postAdjustment ? recState.difference : undefined,
+      // Zero for Done, which is there only when nothing is left to explain.
+      expectedAdjustment: recState.difference,
     });
     setFinishing(false);
     // Refused: the session stays, over the figures the server has now.
@@ -301,10 +302,11 @@ function AccountDetail({ account }: { account: AccountRow }) {
   };
 
   const doArchive = () => {
+    // An open reconcile session ends with the server's answer, so a failed archive
+    // keeps it (endStaleSessions).
     archiveAccount(accountId);
     toast.success(t('archiveDialog.archivedToast'), { description: name });
     setConfirmArchive(false);
-    exitReconcile();
     // Not a page to come Back to.
     router.replace('/accounts');
   };

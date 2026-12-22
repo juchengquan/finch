@@ -233,8 +233,8 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('removeAttachment', { id });
   },
 
-  /** `expectedAdjustment` is the amount on the button: the server books exactly
-   *  that, or refuses. */
+  /** `expectedAdjustment` is the difference on screen: the server books exactly
+   *  that, or marks the account reconciled when it is 0, or refuses. */
   reconcileAccount: ({ accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment }: {
     accountId: string;
     statementBalance: number;

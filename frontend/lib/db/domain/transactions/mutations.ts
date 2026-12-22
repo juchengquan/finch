@@ -190,7 +190,7 @@ export const handlers = {
     }
     const doPostAdjustment = args.postAdjustment === true;
 
-    if (doPostAdjustment) {
+    if (doPostAdjustment || args.expectedAdjustment != null) {
       const [acct] = await exec('SELECT ledger_id, currency FROM accounts WHERE id = ?', [accountId]);
       if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
       const [sum] = await exec(
@@ -205,15 +205,15 @@ export const handlers = {
       // precision (#926); the cleared sum only loses its float dust.
       const cleared = roundSum(Number(sum.s));
       const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
-      // The ledger may have moved since the caller worked out the amount it showed
-      // (another tab, a sync). Book what was agreed to, or nothing.
+      // The ledger may have moved since the caller worked out the gap it showed
+      // (another tab, a sync). Save what was agreed to, or nothing.
       if (args.expectedAdjustment != null && !sameStoredAmount(delta, Number(args.expectedAdjustment), String(acct.currency))) {
-        throw new I18nError('error.reconcile.adjustmentChanged', {}, 'The cleared balance has changed. Check the new difference before posting the adjustment.');
+        throw new I18nError('error.reconcile.adjustmentChanged', {}, 'The cleared balance has changed, so nothing was saved. Check the new difference.');
       }
       // The gap is in the account's currency, so it counts once it reaches half
       // that currency's smallest unit (#758): a yen account carrying a sub-yen
       // remainder from a converted purchase is not off its statement.
-      if (Math.abs(delta) >= halfMinorUnit(String(acct.currency))) {
+      if (doPostAdjustment && Math.abs(delta) >= halfMinorUnit(String(acct.currency))) {
         const adjResult = await postAdjustment(exec, {
           ledgerId: String(acct.ledger_id),
           accountId,

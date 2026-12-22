@@ -479,12 +479,43 @@ test('Reconcile: a typed balance is kept, the difference is today’s, and what 
   expect(inSession(page)).toBe(false);
 });
 
-test('Reconcile: archiving the account ends the session', async () => {
+test('Reconcile: archiving the account ends the session once the server has done it, and a failed archive keeps it', async () => {
+  const archive = async (page: ParentNode) => {
+    await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.archive);
+    await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.accounts.detail.archiveDialog.confirm));
+    expect(dom.calls.at(-1)).toMatchObject({ action: 'archiveAccount' });
+  };
   const page = await startReconcile();
-  await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.archive);
-  await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.accounts.detail.archiveDialog.confirm));
+  await type(statement(page), '120');
+  dom.refuse('error.notFound.account');
+  await archive(page);
+  dom.refuse(null);
+  const back = await reconciling();
+  expect([inSession(back), statement(back)?.value]).toEqual([true, '120']);
+
+  dom.answer({ accounts: [account('chk', 'Checking', { isActive: false })] });
+  await archive(back);
   expect(inSession(await reconciling({ isActive: false }))).toBe(false);
   expect(inSession(await reconciling())).toBe(false);
+});
+
+test('Reconcile: Done is refused when the cleared rows no longer add up to what is on screen, and the session stays', async () => {
+  const { SYNC_FAILED_EVENT } = await import('@/lib/store/hydrate');
+  const page = await startReconcile();
+  await type(statement(page), '107.5'); // 137.50 less the $30 that is cleared
+  dom.refuse('error.reconcile.adjustmentChanged');
+  let told = '';
+  const listen = (e: Event) => { told = (e as CustomEvent<{ error: { code: string } }>).detail.error.code; };
+  window.addEventListener(SYNC_FAILED_EVENT, listen);
+  await dom.click(button(page, REC.doneButton));
+  window.removeEventListener(SYNC_FAILED_EVENT, listen);
+  expect(dom.calls.at(-1)).toMatchObject({ action: 'reconcileAccount', args: { statementBalance: 107.5, postAdjustment: false, expectedAdjustment: 0 } });
+  // What StoreHydration puts in the message, as for Post adjustment.
+  expect(told).toBe('error.reconcile.adjustmentChanged');
+  expect([inSession(page), statement(page).value]).toEqual([true, '107.5']);
+  dom.refuse(null);
+  await dom.click(button(page, REC.doneButton));
+  expect(inSession(page)).toBe(false);
 });
 
 test('Reconcile: the session ends when the server says the account is gone or archived, not while accounts are loading', async () => {
