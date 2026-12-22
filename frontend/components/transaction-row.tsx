@@ -358,7 +358,7 @@ export function TransactionTableRow({
       </td>
       <td className="py-2 pr-4 pl-2 lg:pl-4">
         <div className="flex items-center justify-end gap-3">
-          <span data-slot="row-amount" className="font-medium">{facts.amount('display')}</span>
+          <span data-slot="row-amount" className="font-medium whitespace-nowrap">{facts.amount('display')}</span>
           <KindStripe kind={kind} className="h-5" />
           <span className="sr-only">{t(`kind.${kind}`)}</span>
         </div>
