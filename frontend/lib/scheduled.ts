@@ -46,6 +46,9 @@ export interface ScheduledItem {
   ended: Ended | null;
   /** Posted dates still waiting to be confirmed, oldest first. */
   pending: string[];
+  /** Dates finch couldn't add, having no exchange rate, that still can be: posted by
+   *  hand, or skipped. Oldest first. A later payment hides them from `due`. */
+  refused: string[];
   /** Skipped dates from this cycle's on, oldest first. Older ones are history. */
   skipping: string[];
   /** The latest skip still in effect: what a bare Unskip undoes. */
@@ -67,6 +70,13 @@ function currentOccurrence(t: ScheduledTemplate, today: string): string | null {
   return daysBetween(previous, today) < daysBetween(today, next) ? previous : next;
 }
 
+function refusedDates(t: ScheduledTemplate, ctx: ScheduledContext): string[] {
+  if (!t.refused?.length || planComplete(t, ctx.posted)) return [];
+  // A date the item no longer has (its day changed) is nowhere in the calendar to post.
+  const still = new Set(occurrencesUpTo(t, ctx.today));
+  return t.refused.filter((d) => still.has(d) && !isPosted(t, d, ctx) && !ctx.skips[t.id]?.includes(d));
+}
+
 function endedFor(t: ScheduledTemplate, ctx: ScheduledContext): Ended {
   if (planComplete(t, ctx.posted)) return { why: 'complete' };
   const last = (t.frequency === 'once' ? t.startDate : t.endDate)?.slice(0, 10);
@@ -85,6 +95,7 @@ export function scheduledItem(template: ScheduledTemplate, ctx: ScheduledContext
     due: date ? { date, overdue: date < ctx.today } : null,
     ended: date ? null : endedFor(template, ctx),
     pending: [...ctx.posted].filter(([key, pending]) => pending && key.startsWith(prefix)).map(([key]) => key.slice(prefix.length)).sort(),
+    refused: refusedDates(template, ctx),
     skipping: active.filter((d) => d >= from),
     lastSkip: active.at(-1) ?? null,
   };

@@ -5,7 +5,7 @@
 import type { Exec } from '../core/repo';
 import type { ScheduledTemplate, ScheduledSplit } from '@/lib/store';
 import type { ScheduledPatch, NewScheduled } from '@/lib/db/domain/scheduled/types';
-import { loadAutoPostSince } from '@/lib/db/domain/scheduled/auto-post-mark';
+import { loadAutoPostSince, loadRefused } from '@/lib/db/domain/scheduled/auto-post-mark';
 
 // installment_paid is derived: count the CONFIRMED entries linked back
 // via source_template_id. Pending rows wait for the user's confirm action and
@@ -58,6 +58,7 @@ export async function listScheduled(exec: Exec, ledgerId?: string): Promise<Sche
     splitsByTemplate.set(String(s.template_id), arr);
   }
   const since = await loadAutoPostSince(exec);
+  const refused = await loadRefused(exec);
   return rows.map((r) => {
     const id = String(r.id);
     const splits = splitsByTemplate.get(id);
@@ -88,6 +89,7 @@ export async function listScheduled(exec: Exec, ledgerId?: string): Promise<Sche
       installmentTotal: r.installment_total == null ? null : Number(r.installment_total),
       installmentPaid: Number(r.installment_paid ?? 0),
       ...(since[id] ? { autoPostSince: since[id] } : {}),
+      ...(refused[id] ? { refused: refused[id] } : {}),
       ...(splits ? { splits } : {}),
     };
   });

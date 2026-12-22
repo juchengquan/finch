@@ -22,6 +22,9 @@ export function useScheduledWords() {
 
   return {
     day,
+    /** "Oct 1, Nov 1, Dec 1, +2": the first three of them. */
+    days: (dates: readonly string[]) =>
+      [...dates.slice(0, 3).map(day), ...(dates.length > 3 ? [`+${dates.length - 3}`] : [])].join(', '),
     /** "Fri, Dec 25": a day of the month on screen. */
     dayInMonth: (iso: string) => dayName(iso, locale),
     /** "Friday, December 25, 2026", for a screen reader. */

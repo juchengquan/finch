@@ -1,7 +1,7 @@
-// Two app_state values the native app wrote first and the web now keeps too, so
-// that neither app books what the other has settled. They travel in a `.finch`
-// backup like the rest of app_state. Mirrors FinchCore's `AutoPostMark` and
-// `AutoPostSince`.
+// What the generator remembers between runs, in app_state, so it travels in a
+// `.finch` backup. The native app wrote the first two before the web did; with
+// them neither app books what the other has settled. Mirrors FinchCore's
+// `AutoPostMark`, `AutoPostSince` and `ScheduledRefused`.
 
 import type { Exec } from '../../core/repo';
 import { getAppState, setAppState } from '../../queries/appState';
@@ -12,6 +12,11 @@ const MARK_KEY = 'scheduledAutoPostThrough';
  *  `{ templateId: 'YYYY-MM-DD' }` with sorted keys. No date before it counts as
  *  missed (`missedFloor`): it was never going to be added. */
 const SINCE_KEY = 'scheduledAutoPostSince';
+/** The dates the web's generator had no exchange rate for, a JSON
+ *  `{ templateId: ['YYYY-MM-DD', …] }`, sorted. The mark moves on past them and a
+ *  later date's booking makes them `lapsed`, so without this nothing would say they
+ *  were never added. (The native app sends a notification instead.) */
+const REFUSED_KEY = 'scheduledRefused';
 
 export const isYMD = (v: unknown): v is string => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v);
 
@@ -68,4 +73,30 @@ export async function loadAutoPostSince(exec: Exec): Promise<Record<string, stri
   const map = await loadJson(exec, SINCE_KEY);
   if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
   return Object.fromEntries(Object.entries(map).filter(([, day]) => isYMD(day)));
+}
+
+export async function loadRefused(exec: Exec): Promise<Record<string, string[]>> {
+  const map = await loadJson(exec, REFUSED_KEY);
+  if (!map || typeof map !== 'object' || Array.isArray(map)) return {};
+  const out: Record<string, string[]> = {};
+  for (const [id, dates] of Object.entries(map)) {
+    const days = Array.isArray(dates) ? dates.filter(isYMD) : [];
+    if (days.length) out[id] = days;
+  }
+  return out;
+}
+
+/** Add a run's refused dates to the ones before, less those posted or skipped since
+ *  and those of a deleted template. */
+export async function recordRefused(exec: Exec, refused: Record<string, string[]>, skips: Record<string, string[]>): Promise<void> {
+  const before = await loadRefused(exec);
+  const after: Record<string, string[]> = {};
+  for (const id of [...new Set([...Object.keys(before), ...Object.keys(refused)])].sort()) {
+    if (!(await exec('SELECT 1 FROM scheduled_templates WHERE id = ?', [id])).length) continue;
+    const posted = await exec('SELECT COALESCE(occurrence_date, date) AS d FROM entries WHERE source_template_id = ?', [id]);
+    const settled = new Set([...posted.map((r) => String(r.d)), ...(skips[id] ?? [])]);
+    const left = [...new Set([...(before[id] ?? []), ...(refused[id] ?? [])])].filter((d) => !settled.has(d)).sort();
+    if (left.length) after[id] = left;
+  }
+  if (JSON.stringify(after) !== JSON.stringify(before)) await setAppState(exec, REFUSED_KEY, JSON.stringify(after));
 }

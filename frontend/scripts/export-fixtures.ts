@@ -943,7 +943,8 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   //
   // The mark (#1058): the sweeps above left `scheduledAutoPostThrough` at
   // 2026-04-15, so these start in January and book May 1 alone, and the two that
-  // auto-post are recorded in `scheduledAutoPostSince` from April 16. May 5 is
+  // auto-post are recorded in `scheduledAutoPostSince` from April 16. (s4's three
+  // dates without a rate stay in `scheduledRefused` throughout.) May 5 is
   // before every other active template's next uncovered occurrence, so only these
   // four generate here.
   { action: 'createScheduled', args: { id: 's-auto', ledgerId: 'personal', name: 'Auto bill', type: 'expense', amount: 30, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', autoPost: true, startDate: '2026-01-01' } },

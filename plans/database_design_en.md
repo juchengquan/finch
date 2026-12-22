@@ -916,6 +916,8 @@ CREATE TABLE app_state (
 > **`scheduledAutoPostThrough`** (native-first, on the web since #1058): `"YYYY-MM-DD"`, the last day a generator ran, on either app. `generateDueScheduled` books from the day after it, or on that same day again, so neither app books what the other settled and a changed day or start books nothing old. The web catches a ledger without one up from each template's start; the app starts from that day.
 >
 > **`scheduledAutoPostSince`** (native-first, on the web since #1058): `{ templateId: "YYYY-MM-DD" }`, the first day a generator covered each auto-post template. Nothing before it reads overdue.
+>
+> **`scheduledRefused`** (web, #1058): `{ templateId: ["YYYY-MM-DD", …] }`, the dates the web's generator had no exchange rate for and won't try again. The Scheduled page names them until they are posted or skipped. The app sends a notification instead and doesn't use the key.
 
 ---
 

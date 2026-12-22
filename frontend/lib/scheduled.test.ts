@@ -120,6 +120,16 @@ test('an auto-post item owes nothing before the day it was first covered, and ev
   expect(scheduledItem({ ...old, autoPost: 0 }, ctx).due).toEqual({ date: '2026-01-01', overdue: true });
 });
 
+test('refused dates: only those that can still be posted', () => {
+  const t = item({ id: 'w', dayOfMonth: 1, startDate: '2026-08-01', refused: ['2026-08-01', '2026-09-01', '2026-10-01'] });
+  const refused = (over: Partial<ScheduledTemplate>, ctx: ScheduledContext) => scheduledItem({ ...t, ...over }, ctx).refused;
+  const ctx = at('2026-12-22', paid('w', '2026-08-01', '2026-12-01'));
+  expect(refused({}, ctx)).toEqual(['2026-09-01', '2026-10-01']);
+  // Its day moved, so the calendar has none of them; its plan is paid, so none is owed.
+  expect(refused({ dayOfMonth: 5 }, ctx)).toEqual([]);
+  expect(refused({ installmentTotal: 2 }, ctx)).toEqual([]);
+});
+
 test('posted by hand, an old date stays in sight without taking a payment or counting as money', () => {
   const splits = [{ accountId: 'usd', account: '', pct: 100, abs: null, label: '' }];
   const plan = item({ id: 'p', type: 'income', splits, installmentTotal: 3, dayOfMonth: 2, startDate: '2026-10-02' });

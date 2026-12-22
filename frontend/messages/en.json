@@ -406,6 +406,7 @@
     "newButton": "New",
     "allScheduled": "All scheduled",
     "itemAria": "Actions for {name}",
+    "refused": "Not added, no exchange rate when due: {dates}. Post or skip them on their days in the calendar.",
     "views": {
       "aria": "View",
       "calendar": "Calendar",
@@ -540,6 +541,11 @@
       "installmentHint": "Stops auto-posting after this many payments and shows progress. Leave blank for an ordinary recurring expense.",
       "color": "Color",
       "autoPost": "Auto-post",
+      "past": {
+        "auto": "From today on, each one is posted on its due date. Earlier ones aren't added.",
+        "confirm": "From today on, each one waits in To confirm on its due date. Earlier ones aren't added.",
+        "once": "This day has passed, so finch won't add it. Post it by hand from the calendar."
+      },
       "splits": "Splits",
       "splitAccount": "Split account",
       "splitPct": "Share %",

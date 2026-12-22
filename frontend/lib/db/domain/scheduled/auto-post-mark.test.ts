@@ -12,6 +12,7 @@ import { resumeOccurrence, scheduledPostedMap } from '@/lib/select';
 
 const MARK = 'scheduledAutoPostThrough';
 const SINCE = 'scheduledAutoPostSince';
+const REFUSED = 'scheduledRefused';
 
 /** A ledger with none of the seed's own templates. */
 async function ledger(): Promise<Exec> {
@@ -159,6 +160,31 @@ test('the first catch-up covers an item from its start, so a date it could not b
   expect(await booked(exec, 'seoul')).toEqual([]);
   expect(await stored(exec, SINCE)).toEqual({ seoul: '2026-11-01' });
   expect(await next(exec, 'seoul', '2026-12-23')).toBe('2026-11-01');
+});
+
+test('a date without a rate is written down until it is posted, skipped, or its item is gone', async () => {
+  const exec = await ledger();
+  await exec(
+    "INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at) VALUES ('krw','personal','Seoul','cash','KRW',0,99,1,1,'x','x')",
+  );
+  await create(exec, 'usd', { startDate: '2026-10-01' });
+  await create(exec, 'seoul', { accountId: 'krw', autoPost: false, startDate: '2026-09-01' });
+  await load(exec, '2026-11-20');
+  expect(await stored(exec, REFUSED)).toEqual({ seoul: ['2026-09-01', '2026-10-01', '2026-11-01'] });
+  // A later one joins them.
+  await load(exec, '2026-12-01');
+  expect(await stored(exec, REFUSED)).toEqual({ seoul: ['2026-09-01', '2026-10-01', '2026-11-01', '2026-12-01'] });
+
+  // With a rate, today's is booked on the same day's next run; the older ones wait.
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-12-01', currency: 'KRW', rate: 0.0007 });
+  await applyMutation(exec, 'skipScheduledOccurrence', { templateId: 'seoul', date: '2026-09-01' });
+  await applyMutation(exec, 'postScheduled', { templateId: 'seoul', date: '2026-12-01', occurrenceDate: '2026-10-01' });
+  await load(exec, '2026-12-01');
+  expect(await booked(exec, 'seoul')).toEqual(['2026-10-01', '2026-12-01']);
+  expect(await stored(exec, REFUSED)).toEqual({ seoul: ['2026-11-01'] });
+  await applyMutation(exec, 'deleteScheduled', { id: 'seoul' });
+  await load(exec, '2026-12-02');
+  expect(await stored(exec, REFUSED)).toEqual({});
 });
 
 test('a load with nothing new writes nothing', async () => {
