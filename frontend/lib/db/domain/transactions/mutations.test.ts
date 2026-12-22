@@ -823,6 +823,28 @@ test('setReviewed toggles reviewed_at; markAllReviewed clears the ledger queue',
   expect(family).toBe(0);
 });
 
+test('markAllReviewed with entryIds marks those entries and no others', async () => {
+  const exec = await seededAndAudited();
+  const add = (merchant: string, over: object = {}) => addTransaction(exec, {
+    ledgerId: 'personal', accountId: 'chk', amount: -10, merchant, date: '2026-05-25', status: 'confirmed', ...over,
+  });
+  await add('Shown');
+  await add('Hidden');
+  await add('Waiting', { status: 'pending' });
+  await add('Theirs', { ledgerId: 'family', accountId: 'f-dbs' });
+  const idOf = async (merchant: string) => String((await exec('SELECT id FROM entries WHERE description = ?', [merchant]))[0].id);
+  const reviewed = async () => (await exec("SELECT description AS d FROM entries WHERE reviewed_at IS NOT NULL AND description IN ('Shown','Hidden','Waiting','Theirs')")).map((r) => r.d);
+
+  await applyMutation(exec, 'markAllReviewed', { ledgerId: 'personal', entryIds: [] });
+  expect(await reviewed()).toEqual([]);
+  await expect(applyMutation(exec, 'markAllReviewed', { ledgerId: 'personal', entryIds: null })).rejects.toThrow('entryIds as a list');
+  expect(await reviewed()).toEqual([]);
+
+  const entryIds = await Promise.all(['Shown', 'Waiting', 'Theirs'].map(idOf));
+  await applyMutation(exec, 'markAllReviewed', { ledgerId: 'personal', entryIds });
+  expect(await reviewed()).toEqual(['Shown']);
+});
+
 test('deleteTransaction collects rel_paths via cascade and unlinks the files', async () => {
   const fs = await import('node:fs/promises');
   const path = await import('node:path');

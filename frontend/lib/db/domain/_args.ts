@@ -45,7 +45,8 @@ export type Args = {
   editTransaction: TransactionEdit;
   setCleared: { id: string; cleared: boolean };
   setReviewed: { id: string; reviewed: boolean };
-  markAllReviewed: { ledgerId?: string; accountId?: string };
+  /** `entryIds` narrows it to those entries: the ones a filter shows. */
+  markAllReviewed: { ledgerId?: string; accountId?: string; entryIds?: string[] };
   reconcileAccount: {
     accountId: string;
     statementBalance: number;

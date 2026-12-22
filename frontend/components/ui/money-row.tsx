@@ -23,7 +23,7 @@ export function KindStripe({ kind, className }: { kind: AmountKind; className?: 
  * all fit: the note goes first, then the name is shortened; the date and the
  * account stay. With `lines={2}` whatever doesn't fit beside the date continues
  * below it, so the account always has room to be read in full. With `lines={3}` the
- * date itself wraps rather than being cut, for a row that is about its date.
+ * name has a line to itself where it needs one, and the date wraps rather than being cut.
  */
 export function RowDetails({
   name,
@@ -58,7 +58,7 @@ export function RowDetails({
     part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate'),
   ];
   const accountPart = part('account', account, cn(lines >= 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
-  const keepTogether = lines === 1 || account;
+  const keepTogether = lines === 1 || (lines === 2 && account);
   return (
     <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 3 ? 'max-h-[54px]' : lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
       {keepTogether ? (

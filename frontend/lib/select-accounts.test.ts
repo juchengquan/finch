@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { makeTx } from './dom.fixtures';
-import { accountAmountOf, ledgerAmountOf, monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/lib/select';
+import { accountAmountOf, monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { Tx } from '@/lib/store';
 
@@ -89,7 +89,7 @@ describe('month totals', () => {
   });
 
   test('of a list that mixes accounts are the ledger’s figures, as on iOS', () => {
-    expect(monthFeed(posted, ledgerAmountOf).sections.map((s) => [s.month, s.moneyIn, s.moneyOut])).toEqual([
+    expect(monthFeed(posted, (t) => t.amount).sections.map((s) => [s.month, s.moneyIn, s.moneyOut])).toEqual([
       ['2026-12', 1080, -51.24],
       ['2026-11', 2.7, -216],
       ['2026-10', 21.6, 0],

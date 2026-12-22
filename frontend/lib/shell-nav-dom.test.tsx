@@ -31,7 +31,8 @@ test('phone tabs are Accounts, Budgets, Scheduled, Insights and Settings, whatev
 });
 
 test('on a phone every page in the desktop sidebar is reached by tapping', async () => {
-  dom.setStore({ transactions: [makeTx()] });
+  // Pending is reached from Activity's "To confirm", so with something to confirm.
+  dom.setStore({ transactions: [makeTx({ pending: true })] });
   const pages: Record<string, () => Promise<{ default: React.ComponentType }>> = {
     // These keep the list in the section's layout, beside whatever is open.
     '/accounts': async () => {

@@ -724,20 +724,13 @@
     "title": "动态",
     "searchAria": "搜索交易",
     "searchPlaceholder": "搜索交易",
-    "pendingLink": "查看全部待处理",
     "filters": {
       "all": "全部",
       "out": "支出",
       "in": "收入"
     },
-    "toggleFilters": "切换筛选",
-    "filtersLabel": "筛选",
-    "saveSearch": "保存",
-    "saveSearchAria": "保存当前筛选为搜索",
     "selectMode": {
-      "enter": "选择",
       "exit": "取消",
-      "enterAria": "选择交易以批量改类",
       "exitAria": "退出选择模式",
       "selectedCount": "已选 {count}",
       "selectAll": "全选 {total}",
@@ -745,24 +738,23 @@
       "regionAria": "批量改类别",
       "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
-    "reviewToggleShort": "复核",
-    "reviewToggleAria": "仅显示需要复核的交易",
     "reviewCount": "{count} 笔待复核",
     "markAllReviewed": "全部标为已复核",
     "markedReviewedToast": "已将 {count} 笔标为已复核",
-    "reviewEmpty": "都处理完了 —— 没有待复核的项目。",
     "deleteSavedSearchAria": "删除已保存搜索 {name}",
     "filterPanel": {
       "from": "起",
       "to": "止",
       "minAmount": "最小金额",
       "maxAmount": "最大金额",
-      "clear": "清除"
+      "direction": "收入或支出",
+      "tags": "标签"
     },
     "empty": {
       "title": "暂无交易",
-      "filteredDescription": "没有匹配当前筛选的项目。清除筛选可查看全部。",
-      "freshDescription": "添加一笔支出开始记账 —— 它会出现在这里。"
+      "description": "添加一笔支出开始记账 —— 它会出现在这里。",
+      "filteredTitle": "没有匹配的交易",
+      "filteredDescription": "没有符合当前搜索和筛选的交易。"
     },
     "table": {
       "date": "日期",
@@ -779,7 +771,24 @@
       "hint": "仅保存在此设备上 —— 保存的搜索不计入账本,也不会出现在导出中。",
       "savedToast": "已保存「{name}」"
     },
-    "deletedTagChip": "标签已删除"
+    "filter": "筛选",
+    "filterAria": "{count, plural, =0 {筛选} other {筛选,已启用 # 项}}",
+    "clearFilters": "清除筛选",
+    "clearAll": "清除搜索和筛选",
+    "select": "选择交易",
+    "saveSearch": "保存此搜索",
+    "needsReview": "{count, plural, =0 {待复核} other {待复核 · #}}",
+    "savedTagGone": "「{name}」中的标签已删除,因此不再按它筛选。",
+    "reviewDialog": {
+      "title": "将 {count} 笔交易标为已复核?",
+      "description": "它们会从待复核中移除。打开某一笔可以取消标记。"
+    },
+    "reviewDone": {
+      "title": "都处理完了",
+      "description": "所有交易都已复核。",
+      "elsewhere": "这里没有待复核的交易。清除搜索和筛选可查看其余 {count} 笔。"
+    },
+    "openPending": "打开待处理"
   },
   "budgets": {
     "title": "预算",
@@ -1214,36 +1223,38 @@
     "saveAsPlaceholder": "商户名称",
     "saveAsAria": "新商户名称",
     "unverified": "未核验",
-    "ambiguousUnknown": "?",
     "other": "其他…",
-    "clearOverride": "清除覆盖",
-    "cancelAria": "取消",
-    "errors": {
-      "pickOrName": "请先选择或输入商户"
-    },
+    "clearOverride": "恢复为建议的商户",
     "toasts": {
-      "confirmed": "已确认 {account} · {label}",
-      "voided": "已作废 {merchant}",
-      "transferConfirmed": "已确认转账"
+      "confirmed": "已确认 {name}",
+      "savedAs": "已确认,保存为 {name}",
+      "linkedTo": "已确认,关联到 {name}",
+      "voided": "已作废 {name}"
     },
     "confirm": {
       "default": "确认",
       "verify": "确认并核验",
       "create": "确认并创建"
     },
-    "resolutionLabel": {
-      "savedAs": "已保存为 {name}",
-      "confirmed": "已确认",
-      "linkedTo": "已关联到 {name}"
+    "changeMerchant": "商户:{name}。更改",
+    "confirmAria": "确认 {name}",
+    "voidAria": "作废 {name}",
+    "void": "作废",
+    "otherLedger": "确认或作废这一笔,「{ledger}」中的另一半也会一并处理。",
+    "voidDialog": {
+      "title": "作废 {name}?",
+      "description": "这笔待处理的交易会被删除,无法撤销。",
+      "otherLedger": "「{ledger}」中的另一半也会一并删除。"
     }
   },
   "pending": {
     "title": "待处理",
-    "items": "项",
-    "intro": "确认后会计入报表与余额。也可取消以作废。",
+    "intro": "确认后才会计入报表与余额。",
     "empty": "都处理完了 —— 没有待处理的项目。",
     "confirmDue": "确认已到期({count})",
-    "confirmedDueToast": "已确认 {count} 项"
+    "confirmedDueToast": "已确认 {count} 项",
+    "due": "待确认({count})",
+    "upcoming": "即将到期({count})"
   },
   "ledgerSwitcher": {
     "switchAria": "切换账本",
@@ -1346,11 +1357,13 @@
       "refund": "退款",
       "transfer": "转账",
       "adjustment": "调整"
-    }
+    },
+    "paidFrom": "付款账户:{accounts}"
   },
   "monthHeader": {
     "in": "收入",
-    "out": "支出"
+    "out": "支出",
+    "net": "净额"
   },
   "rowLink": {
     "transferTo": "转账至「{ledger}」",

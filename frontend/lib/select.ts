@@ -136,23 +136,6 @@ export function timeLabel(time?: string | null): string {
 }
 
 /**
- * The heading above a day's transactions: `Sun, Jun 1`, with the year
- * (`Sun, Jun 1, 2025`) when the day is not in the current year — the mobile
- * feed has no other place to show it, while the desktop table does. `today`
- * is the user's local YYYY-MM-DD; without it the year is always shown rather
- * than guessed.
- */
-export function dayHeading(date: string, today?: string | null, locale = 'en-US'): string {
-  const sameYear = !!today && today.slice(0, 4) === date.slice(0, 4);
-  return new Date(`${date}T00:00`).toLocaleDateString(locale, {
-    weekday: 'short',
-    month: 'short',
-    day: 'numeric',
-    ...(sameYear ? {} : { year: 'numeric' }),
-  });
-}
-
-/**
  * Whether a pending row is waiting now ('due') or dated later ('upcoming').
  * The answer is the date's; the stored `pendingKind` is a cache of it that
  * nothing on the web rewrites at midnight, so a row written for the future still
@@ -170,62 +153,11 @@ export function isDuePending(t: Tx, ledgerId: string, today: string): boolean {
   return !!t.pending && ledgerOf(t) === ledgerId && pendingKindOf(t, today) === 'due';
 }
 
-/** One section of the activity feed: pending rows grouped by kind, or a day's
- *  rows. Both carry their rows in input order. */
-export type ActivitySection =
-  | { kind: 'pending'; pendingKind: 'due' | 'upcoming'; items: Tx[] }
-  | { kind: 'date'; date: string; items: Tx[] };
-
-/**
- * Activity feed sections: pending rows first, one section per `pendingKindOf`
- * ('due' before 'upcoming' — a due row waits on a decision now, an upcoming one
- * is dated later), then every other row grouped by day. Order inside a section
- * follows the input, so the page sorts once (newest first) and each section
- * keeps it. A pending row with no kind (an old pack or a fixture) counts as
- * due: it is at least as likely to need attention as an upcoming one.
- */
-export function activitySections(txns: Tx[], today?: string | null): ActivitySection[] {
-  const pending: Record<'due' | 'upcoming', Tx[]> = { due: [], upcoming: [] };
-  const days = new Map<string, Tx[]>();
-  for (const t of txns) {
-    if (t.pending) {
-      pending[pendingKindOf(t, today)].push(t);
-      continue;
-    }
-    const day = days.get(t.date);
-    if (day) day.push(t);
-    else days.set(t.date, [t]);
-  }
-  const out: ActivitySection[] = [];
-  for (const k of ['due', 'upcoming'] as const) {
-    if (pending[k].length) out.push({ kind: 'pending', pendingKind: k, items: pending[k] });
-  }
-  for (const [date, items] of days) out.push({ kind: 'date', date, items });
-  return out;
-}
-
-/**
- * The activity feed at one page limit: every pending row (they are inherently
- * few) plus the first `limit` dated rows. Pending sections therefore never
- * split across a page boundary, and "Show more" only appends dated rows below
- * content already read. `remaining` is how many dated rows are still hidden.
- * The input is the page's filtered, newest-first list.
- */
-export function activityFeed(txns: Tx[], limit: number, today?: string | null): { sections: ActivitySection[]; remaining: number } {
-  const max = Math.max(0, limit);
-  const pending = txns.filter((t) => t.pending);
-  const dated = txns.filter((t) => !t.pending);
-  return {
-    sections: activitySections([...pending, ...dated.slice(0, max)], today),
-    remaining: Math.max(0, dated.length - max),
-  };
-}
-
 /** One month of a transaction list, with what came in and went out over it. */
-export interface MonthSection {
+export interface MonthSection<T = Tx> {
   /** YYYY-MM. */
   month: string;
-  txns: Tx[];
+  txns: T[];
   /** ≥ 0 and ≤ 0, in the currency `monthFeed` was asked to total. */
   moneyIn: number;
   moneyOut: number;
@@ -235,9 +167,6 @@ export interface MonthSection {
  *  hasn't been to the server yet falls back to what was typed. */
 export const accountAmountOf = (t: Tx): number => t.accountAmount ?? t.nativeAmount ?? t.amount;
 
-/** What a row counts for in the ledger, in its base currency. */
-export const ledgerAmountOf = (t: Tx): number => t.amount;
-
 /**
  * Transactions by month, the first `limit` rows of them. The input is the whole
  * list, newest first: a month's totals cover the whole month even when the page
@@ -246,20 +175,20 @@ export const ledgerAmountOf = (t: Tx): number => t.amount;
  *
  * `amountOf` says what is totalled, and must match what the rows print: an account
  * page totals `accountAmountOf`, in the account's currency; a list that mixes
- * accounts totals `ledgerAmountOf`, in the ledger's base currency.
+ * accounts totals the ledger's base currency.
  *
  * As on iOS (`MonthGrouping`) the totals split by direction and not by kind, so a
  * refund, an adjustment and an account's leg of a transfer count on the side they
  * moved the money. Pending rows have moved nothing. A list that mixes accounts
- * holds both legs of a transfer and must leave those out first, as
- * `MonthGrouping.counted` does.
+ * holds both legs of a transfer, which must cancel, as in `MonthGrouping.counted`:
+ * Activity passes a row per transaction, with its total (lib/activity.ts).
  */
-export function monthFeed(
-  txns: Tx[],
-  amountOf: (t: Tx) => number,
+export function monthFeed<T extends { date: string; pending?: boolean }>(
+  txns: readonly T[],
+  amountOf: (t: T) => number,
   limit = Infinity,
-): { sections: MonthSection[]; remaining: number } {
-  const months = new Map<string, MonthSection>();
+): { sections: MonthSection<T>[]; remaining: number } {
+  const months = new Map<string, MonthSection<T>>();
   txns.forEach((t, i) => {
     const month = t.date.slice(0, 7);
     let section = months.get(month);

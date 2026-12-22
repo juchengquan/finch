@@ -225,18 +225,21 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('setCleared', { id: transactionId, cleared });
   },
 
-  markAllReviewed: (ledgerId: string, opts?: { accountId?: string }): void => {
-    const accountId = opts?.accountId;
+  /** Of one ledger: everything posted, one account's rows, or the entries named. */
+  markAllReviewed: (ledgerId: string, opts?: { accountId?: string; entryIds?: string[] }): Promise<SyncResult> => {
+    const { accountId, entryIds } = opts ?? {};
+    const named = entryIds && new Set(entryIds);
     const stamp = new Date().toISOString();
     set((s) => ({
       transactions: s.transactions.map((t) => {
         if ((t.ledgerId ?? 'personal') !== ledgerId) return t;
         if (accountId && t.account !== accountId) return t;
+        if (named && !named.has(t.entryId ?? t.id)) return t;
         if (t.pending || t.reviewedAt) return t;
         return { ...t, reviewedAt: stamp };
       }),
     }));
-    syncMutation('markAllReviewed', { ledgerId, accountId });
+    return syncMutation('markAllReviewed', { ledgerId, accountId, entryIds });
   },
 
   /** `expectedAdjustment` is the difference on screen: the server books exactly
@@ -270,18 +273,18 @@ export const transactionActions = (set: SetState, get: GetState) => ({
 
   // Pending items are transactions with status='pending'. Confirming flips the
   // status (flowing into reports/balances); cancelling voids the transaction.
-  confirmPending: (id: string): void => {
+  confirmPending: (id: string): Promise<SyncResult> => {
     set((s) => {
       const confirms = confirmedWith(s.transactions, (t) => t.id === id);
       return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
-    syncMutation('confirmTransaction', { id });
+    return syncMutation('confirmTransaction', { id });
   },
 
   confirmPendingWithMatch: (
     id: string,
     resolution: { kind: 'existing'; id: string } | { kind: 'new'; name: string } | { kind: 'skip' },
-  ): void => {
+  ): Promise<SyncResult> => {
     // Optimistically flip status. The server-side `confirmPendingWithMerchant`
     // mutation handles status flip + counterparty link + description rewrite
     // in a single UPDATE. We patch the local row's counterpartyId + merchant
@@ -317,7 +320,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
         return patched;
       }) };
     });
-    syncMutation('confirmPendingWithMerchant', {
+    return syncMutation('confirmPendingWithMerchant', {
       id,
       counterpartyId: resolution.kind === 'existing' ? resolution.id : null,
       newCounterpartyName: resolution.kind === 'new' ? resolution.name : null,
@@ -326,7 +329,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
 
   // Also skips the scheduled occurrence the row fulfilled, so the next load
   // doesn't generate it again.
-  cancelPending: (id: string): void => {
+  cancelPending: (id: string): Promise<SyncResult> => {
     set((s) => {
       const entryId = s.transactions.find((t) => t.id === id)?.entryId;
       return {
@@ -335,18 +338,18 @@ export const transactionActions = (set: SetState, get: GetState) => ({
         ),
       };
     });
-    syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
+    return syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 
   /** Confirm one ledger's pending rows: those due by `dueAsOf` (YYYY-MM-DD), or
    *  every one without it. */
-  confirmAllPending: (ledgerId: string, dueAsOf?: string): void => {
+  confirmAllPending: (ledgerId: string, dueAsOf?: string): Promise<SyncResult> => {
     set((s) => {
       const confirms = confirmedWith(s.transactions, (t) => (dueAsOf
         ? isDuePending(t, ledgerId, dueAsOf)
         : !!t.pending && (t.ledgerId ?? 'personal') === ledgerId));
       return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
-    syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
+    return syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
   },
 });
