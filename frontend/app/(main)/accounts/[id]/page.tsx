@@ -378,8 +378,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <button
                 type="button"
                 onClick={exitReconcile}
+                // Too late to take back: Done or Post adjustment is on its way.
+                disabled={finishing}
                 aria-label={t('reconcileCard.cancelAria')}
-                className="text-muted-foreground hover:text-foreground cursor-pointer text-xs"
+                className="text-muted-foreground hover:text-foreground cursor-pointer text-xs disabled:pointer-events-none disabled:opacity-50"
               >
                 {t('reconcileCard.cancel')}
               </button>

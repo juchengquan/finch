@@ -544,6 +544,25 @@ test('Reconcile: Done is refused when the cleared rows no longer add up to what 
   expect(inSession(page)).toBe(false);
 });
 
+test('Reconcile: Cancel is off while Done is on its way, so it cannot seem to stop it', async () => {
+  const { useFinanceStore } = await import('@/lib/store');
+  const { reconcileAccount } = useFinanceStore.getState();
+  let answer: (result: { ok: boolean }) => void = () => {};
+  dom.setStore({ reconcileAccount: () => new Promise((resolve) => { answer = resolve; }) });
+  try {
+    const page = await startReconcile();
+    await type(statement(page), '107.5');
+    const cancel = () => page.querySelector<HTMLButtonElement>(`button[aria-label="${REC.cancelAria}"]`)!;
+    expect(cancel().disabled).toBe(false);
+    await dom.click(button(page, REC.doneButton));
+    expect(cancel().disabled).toBe(true);
+    await act(async () => answer({ ok: false }));
+    expect([cancel().disabled, inSession(page)]).toEqual([false, true]);
+  } finally {
+    dom.setStore({ reconcileAccount });
+  }
+});
+
 test('Reconcile: the session ends when the server says the account is gone or archived, not while accounts are loading', async () => {
   const { applyServerState } = await import('@/lib/store/hydrate');
   const server = (accounts: object[]) => act(() => applyServerState({ accounts }));
