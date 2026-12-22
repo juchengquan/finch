@@ -76,6 +76,32 @@ export async function withDescendants(exec: Exec, ids: string[]): Promise<Set<st
   return new Set((await exec(DESCENDANTS_SQL(ids.length), ids)).map((r) => String(r.id)));
 }
 
+/** Which category legs a budget counts from `from` to `to`, as a condition on
+ *  `postings p` joined to `entries e`, and its values. */
+function countedLegs(budget: BudgetRow, from: string, to: string): { where: string; bind: string[] } {
+  // Query against plain category legs of expense/refund entries.
+  // The transfers-kind gate replaces the legacy transfer_group_id IS NULL check.
+  const where: string[] = [
+    'e.ledger_id = ?',
+    'e.date BETWEEN ? AND ?',
+    "e.kind IN ('expense','refund')",
+    "e.status = 'confirmed'",
+    'p.account_id IS NULL',
+    "(p.category_id IS NULL OR (SELECT c.kind FROM categories c WHERE c.id = p.category_id) != 'equity')",
+  ];
+  const bind = [budget.ledger_id, from, to];
+  // category_ids = [] is treated as "matches every category".
+  if (budget.category_ids.length) {
+    where.push(`p.category_id IN (${DESCENDANTS_SQL(budget.category_ids.length)})`);
+    bind.push(...budget.category_ids);
+  }
+  if (budget.account_ids.length) {
+    where.push(`EXISTS (SELECT 1 FROM postings ap WHERE ap.entry_id = e.id AND ap.account_id IN (${budget.account_ids.map(() => '?').join(',')}))`);
+    bind.push(...budget.account_ids);
+  }
+  return { where: where.join(' AND '), bind };
+}
+
 /** What a period's confirmed expenses, less refunds, come to under the budget's
  *  category and account filters, as `budgetProgress` (lib/select.ts) counts it: a
  *  budget on some of the accounts that paid for a purchase counts what those
@@ -88,29 +114,11 @@ async function spentInRange(
   from: string,
   to: string,
 ): Promise<number> {
-  // Query against plain category legs of expense/refund entries.
-  // The transfers-kind gate replaces the legacy transfer_group_id IS NULL check.
-  const where: string[] = [
-    'e.ledger_id = ?',
-    'e.date BETWEEN ? AND ?',
-    "e.kind IN ('expense','refund')",
-    "e.status = 'confirmed'",
-    'p.account_id IS NULL',
-    "(p.category_id IS NULL OR (SELECT c.kind FROM categories c WHERE c.id = p.category_id) != 'equity')",
-  ];
-  const bind: (string | number)[] = [budget.ledger_id, from, to];
+  const { where, bind } = countedLegs(budget, from, to);
   const amountBind: string[] = [];
   let amount = 'p.amount_base';
-
-  // category_ids = [] is treated as "matches every category".
-  if (budget.category_ids.length) {
-    where.push(`p.category_id IN (${DESCENDANTS_SQL(budget.category_ids.length)})`);
-    bind.push(...budget.category_ids);
-  }
   if (budget.account_ids.length) {
     const placeholders = budget.account_ids.map(() => '?').join(',');
-    where.push(`EXISTS (SELECT 1 FROM postings ap WHERE ap.entry_id = e.id AND ap.account_id IN (${placeholders}))`);
-    bind.push(...budget.account_ids);
     // These accounts' part of what the entry's accounts paid: exactly 1 when one
     // account paid, so only a purchase or refund on several is scaled.
     amount = `p.amount_base * (
@@ -125,7 +133,7 @@ async function spentInRange(
     `SELECT COALESCE(ROUND(SUM(${amount}), ?), 0) AS spent
        FROM postings p
        JOIN entries e ON e.id = p.entry_id
-      WHERE ${where.join(' AND ')}`,
+      WHERE ${where}`,
     [...amountBind, Math.max(2, minorUnits(base)), ...bind],
   );
   // Posting sign: category leg for an expense is positive (no negation needed).
@@ -255,13 +263,31 @@ async function recalculate(exec: Exec, b: BudgetRow, lastRolled: string): Promis
   await exec("UPDATE budgets SET carry_forward = ?, updated_at = datetime('now') WHERE id = ?", [carry, b.id]);
 }
 
+/** Have a budget's closed periods counted again: now if an amount is staged, else by the
+ *  next `rollBudgetsIfDue`. */
+async function countAgain(exec: Exec, b: BudgetRow, lastRolled: string): Promise<void> {
+  if (b.pending_amount != null) {
+    // A replay would take the reset for missed boundaries and apply the staged
+    // amount at the first of them, not when the period in progress ends.
+    await recalculate(exec, b, lastRolled);
+    return;
+  }
+  await exec(
+    `UPDATE budgets
+       SET last_rolled_period = NULL, carry_forward = 0,
+           updated_at = datetime('now')
+     WHERE id = ?`,
+    [b.id],
+  );
+}
+
 /** What one transaction touches. Of an edit, the one before and the one after both count. */
 export interface Touched { date: string; categoryIds: string[]; accountIds: string[] }
 
 /**
  * After a transaction edit / add / confirm / cancel, check whether any affected
- * categories/accounts live under a budget whose `last_rolled_period` covers
- * the affected date. If so, reset rollover state for that budget so the next
+ * categories/accounts live under a budget whose closed periods, from `start_date`
+ * to `last_rolled_period`, cover the affected date. If so, reset rollover state for that budget so the next
  * `rollBudgetsIfDue` replays from start_date forward. A write to many rows
  * hands them all over at once, so that a budget is worked on once.
  *
@@ -287,22 +313,10 @@ export async function invalidateRollover(
     const affected = touched.some((t) =>
       (category_ids.length === 0 || t.categoryIds.some((c) => covered.has(c)))
       && (account_ids.length === 0 || t.accountIds.some((a) => account_ids.includes(a)))
-      && periodOf(t.date, b.frequency, b.start_date) <= lastRolled);
+      && t.date >= b.start_date && periodOf(t.date, b.frequency, b.start_date) <= lastRolled);
     if (!affected) continue;
 
-    if (b.pending_amount != null) {
-      // A replay would take the reset for missed boundaries and apply the staged
-      // amount at the first of them, not when the period in progress ends.
-      await recalculate(exec, b, lastRolled);
-    } else {
-      await exec(
-        `UPDATE budgets
-           SET last_rolled_period = NULL, carry_forward = 0,
-               updated_at = datetime('now')
-         WHERE id = ?`,
-        [b.id],
-      );
-    }
+    await countAgain(exec, b, lastRolled);
     invalidated++;
   }
   return { invalidated };
@@ -333,4 +347,42 @@ export async function editBudgetWithRollover(
   const sameFilters = sameIds(before.account_ids, account_ids) && sameIds(before.category_ids, category_ids);
   if (sameFilters && rolls(before, today)) return;
   await recalculate(exec, { ...before, account_ids, category_ids }, before.last_rolled_period);
+}
+
+/**
+ * Run `edit`, which merges, moves or deletes categories, then have the closed periods
+ * counted again for every budget on a category that now counts other spending in them
+ * (#1063). It compares the category legs counted before and after, so a change that
+ * stays inside a budget leaves its carry-over alone: a recount would apply today's
+ * limit to every old period. A budget on every category is never affected.
+ *
+ * A budget left with no category that exists keeps what it has: it counts nothing any
+ * more, and would carry a full limit over for every closed period. Giving it another
+ * category recalculates it (`editBudgetWithRollover`).
+ */
+export async function editCategoriesWithRollover(
+  exec: Exec,
+  edit: () => Promise<void>,
+  today: string = nowIso().slice(0, 10),
+): Promise<void> {
+  const closedLegs = async (b: BudgetRow, lastRolled: string): Promise<string[]> => {
+    const from = periodOf(b.start_date, b.frequency, b.start_date);
+    const { to } = periodRange(lastRolled, b.frequency, b.start_date);
+    const { where, bind } = countedLegs(b, from, to);
+    const rows = await exec(`SELECT p.id FROM postings p JOIN entries e ON e.id = p.entry_id WHERE ${where}`, bind);
+    return rows.map((r) => String(r.id));
+  };
+  const before = new Map<string, string[]>();
+  for (const b of await loadBudgets(exec)) {
+    if (b.last_rolled_period == null || !b.category_ids.length || !rolls(b, today)) continue;
+    before.set(b.id, await closedLegs(b, b.last_rolled_period));
+  }
+  await edit();
+  if (!before.size) return;
+  for (const b of await loadBudgets(exec)) {
+    const legs = before.get(b.id);
+    if (!legs || b.last_rolled_period == null) continue;
+    if (!(await withDescendants(exec, b.category_ids)).size) continue;
+    if (!sameIds(legs, await closedLegs(b, b.last_rolled_period))) await countAgain(exec, b, b.last_rolled_period);
+  }
 }
