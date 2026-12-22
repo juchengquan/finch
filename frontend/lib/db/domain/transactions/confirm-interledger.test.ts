@@ -277,6 +277,66 @@ describe('confirmAllPending reaches the other ledger only for linked halves', ()
   });
 });
 
+// No app writes a link like these; a damaged or hand-made file could. Pinned as
+// both engines behave today: everything pending that carries the link confirms.
+describe('links no app writes', () => {
+  const pending = async (exec: Exec, ledgerId: string, accountId: string, merchant: string, date: string) => {
+    await applyMutation(exec, 'addTransaction', {
+      ledgerId, accountId, amount: -10, merchant, date, status: 'pending', skipRules: true,
+    });
+    return String((await exec('SELECT id FROM entries WHERE description = ?', [merchant]))[0].id);
+  };
+
+  for (const [name, confirm] of ACTIONS) {
+    test(`shared by more than two entries: ${name} confirms them all`, async () => {
+      for (const side of ['out', 'in'] as const) {
+        const { exec } = await seededDb();
+        await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal' });
+        const before = await balances(exec);
+        const visa = await balance(exec, 'f-visa');
+        const pair = await pendingPair(exec);
+        const third = await pending(exec, 'family', 'f-visa', 'Third', '2026-06-20');
+        const link = await linkOf(exec, pair.out);
+        await exec('UPDATE entries SET interledger_link_id = ? WHERE id = ?', [link, third]);
+
+        await confirm(exec, pair, side);
+
+        const rows = await exec('SELECT status FROM entries WHERE interledger_link_id = ?', [link]);
+        expect(rows.map((r) => r.status)).toEqual(['confirmed', 'confirmed', 'confirmed']);
+        const after = await balances(exec);
+        expect(after.chk).toBeCloseTo(before.chk - SENT, 6);
+        expect(after.dbs).toBeCloseTo(before.dbs + RECEIVED, 6);
+        expect(await balance(exec, 'f-visa')).toBeCloseTo(visa - 10, 6);
+        await expectAuditClean(exec);
+      }
+    });
+  }
+
+  for (const [action, args] of [
+    ['confirmTransaction', null],
+    ['confirmPendingWithMerchant', null],
+    ['confirmAllPending', { ledgerId: 'personal', dueAsOf: '2026-05-20' }],
+  ] as const) {
+    test(`inside a single ledger: ${action} confirms both, and no unlinked row`, async () => {
+      const { exec } = await seededDb();
+      await applyMutation(exec, 'confirmAllPending', { ledgerId: 'personal' });
+      const [chk, sav] = [await balance(exec, 'chk'), await balance(exec, 'sav')];
+      const one = await pending(exec, 'personal', 'chk', 'One', '2026-05-20');
+      const two = await pending(exec, 'personal', 'sav', 'Two', '2026-06-20');
+      const unlinked = await pending(exec, 'personal', 'sav', 'Unlinked', '2026-06-20');
+      await exec("UPDATE entries SET interledger_link_id = 'same' WHERE id IN (?, ?)", [one, two]);
+
+      await applyMutation(exec, action, args ?? { id: one });
+
+      expect([await statusOf(exec, one), await statusOf(exec, two), await statusOf(exec, unlinked)])
+        .toEqual(['confirmed', 'confirmed', 'pending']);
+      expect(await balance(exec, 'chk')).toBeCloseTo(chk - 10, 6);
+      expect(await balance(exec, 'sav')).toBeCloseTo(sav - 10, 6);
+      await expectAuditClean(exec);
+    });
+  }
+});
+
 test('an ordinary transfer confirms its own two legs and nothing else', async () => {
   const { exec } = await seededDb();
   const [chk, sav, dbs] = [await balance(exec, 'chk'), await balance(exec, 'sav'), await balance(exec, 'f-dbs')];

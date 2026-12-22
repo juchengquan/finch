@@ -280,8 +280,11 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       const entryId = s.transactions.find((t) => t.id === id)?.entryId;
       return { transactions: s.transactions.map((t) => {
         if (!confirms(t)) return t;
-        // The other half of a transfer between ledgers is confirmed, not renamed.
-        if (t.id !== id && (entryId == null || t.entryId !== entryId)) return { ...t, pending: false };
+        // The merchant goes on the entry itself, and only while it is pending: a row
+        // already confirmed and the other half of a transfer between ledgers keep
+        // theirs, as on the server.
+        const named = t.id === id || (entryId != null && t.entryId === entryId);
+        if (!named || !t.pending) return { ...t, pending: false };
         // Optimistic preview: if we know the canonical name, surface it
         // immediately. The server re-projects and replaces this with the
         // authoritative row.

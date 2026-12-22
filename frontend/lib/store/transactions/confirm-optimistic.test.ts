@@ -114,6 +114,39 @@ for (const ledgerId of ['personal', 'family']) {
   });
 }
 
+test('confirmPendingWithMatch names every leg of the entry, as the server does', async () => {
+  const { exec, rows, leg } = await ledger();
+  useFinanceStore.setState({ counterparties: (await projectState(exec)).counterparties as never });
+  const shown = await expectSameAsServer(exec, rows, () =>
+    useFinanceStore.getState().confirmPendingWithMatch(leg.id, { kind: 'existing', id: 'cp-05' }));
+  expect(shown.filter((t) => t.entryId === leg.entryId).map((t) => t.counterpartyId)).toEqual(['cp-05', 'cp-05']);
+});
+
+// The server puts the merchant on a pending row only.
+for (const [name, resolution] of [
+  ['an existing merchant', { kind: 'existing', id: 'cp-05' }],
+  ['a new merchant', { kind: 'new', name: 'Wise' }],
+] as const) {
+  test(`confirmPendingWithMatch with ${name} leaves a row that is already confirmed as it was`, async () => {
+    for (const pick of ['half', 'row', 'transfer'] as const) {
+      calls = [];
+      const { exec, rows: before, half, leg } = await ledger();
+      const target = pick === 'half' ? half('chk', '2026-05-20')
+        : pick === 'transfer' ? leg : before.find((t) => t.merchant === 'Lunch personal')!;
+      await exec("UPDATE entries SET status = 'confirmed' WHERE id = ?", [target.entryId!]);
+      const rows = await transactions(exec);
+      useFinanceStore.setState({ counterparties: (await projectState(exec)).counterparties as never });
+
+      const shown = await expectSameAsServer(exec, rows, () =>
+        useFinanceStore.getState().confirmPendingWithMatch(target.id, resolution));
+
+      expect(shown.find((t) => t.id === target.id)!.merchant).toBe(target.merchant);
+      // The half still pending is confirmed all the same.
+      if (pick === 'half') expect(pendingIn(shown)).toEqual(LATER);
+    }
+  });
+}
+
 test('an ordinary row, and an ordinary transfer, flip only themselves', async () => {
   for (const pick of ['row', 'transfer'] as const) {
     calls = [];
