@@ -17,7 +17,7 @@ import type { PageShellProps } from './shell-types';
 export function PageShell({ children, ...chrome }: PageShellProps) {
   return (
     <div
-      className="bg-background text-foreground flex h-[100dvh] overflow-hidden font-sans"
+      className="bg-background text-foreground flex h-[100dvh] overflow-hidden pt-[var(--finch-notice-height,0px)] font-sans"
       style={
         {
           '--finch-mobile-tab-bar-height': `calc(${MOBILE_TAB_BAR_HEIGHT_PX}px + env(safe-area-inset-bottom))`,

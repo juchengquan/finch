@@ -3,8 +3,9 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { Calendar, Chart, Clock, Cog, Coins, Doc, Eye, Grid, List, Plus, Search, Sparkle, Store, Swap, Tag, Target, Wallet } from '@/components/icons';
+import { Calendar, Chart, Clock, Cog, Doc, Eye, List, Plus, Search, Swap, Tag, Target, Wallet, type LucideIcon } from '@/components/icons';
 import { CATEGORY_ICON } from '@/components/category-glyph';
+import { SETTINGS_PAGES } from '@/components/settings-pages';
 import { useMoney } from '@/components/use-money';
 
 // r.icon is a string short-name (defined inline above and in the
@@ -16,16 +17,12 @@ const ICON_FOR: Record<string, typeof Wallet> = {
   list: List,
   target: Target,
   chart: Chart,
-  sparkle: Sparkle,
   calendar: Calendar,
   plus: Plus,
   cog: Cog,
   clock: Clock,
   swap: Swap,
-  store: Store,
-  grid: Grid,
   tag: Tag,
-  coins: Coins,
   eye: Eye,
 };
 import { Button } from '@/components/ui/button';
@@ -43,7 +40,7 @@ import { usePrivacy } from '@/lib/use-privacy';
 // `action: 'add-expense'` opens the add-expense sheet instead of navigating.
 // One entry per destination: the same href twice listed "Scheduled" twice
 // under one key (React warned about the duplicate). `id` is the result key.
-const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string; keywords: string[] }[] = [
+const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string | LucideIcon; keywords: string[] }[] = [
   { id: 'accounts', labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
   { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['transactions', 'feed'] },
   { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'target', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
@@ -52,13 +49,10 @@ const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expens
   { id: 'add-expense', labelKey: 'add', action: 'add-expense', icon: 'plus', keywords: ['new', 'expense', 'transaction'] },
   { id: 'privacy', labelKey: 'privacy', action: 'toggle-privacy', icon: 'eye', keywords: ['privacy', 'blur', 'hide', 'amounts', 'mask'] },
   { id: 'settings', labelKey: 'settings', href: '/settings', icon: 'cog', keywords: ['preferences'] },
-  // Ledger admin
   { id: 'pending', labelKey: 'pending', href: '/pending', icon: 'clock', keywords: ['confirm'] },
   { id: 'transfers', labelKey: 'transfers', href: '/transfers', icon: 'swap', keywords: ['move'] },
-  { id: 'merchants', labelKey: 'merchants', href: '/merchants', icon: 'store', keywords: ['counterparties'] },
-  { id: 'categories', labelKey: 'categories', href: '/categories', icon: 'grid', keywords: [] },
-  { id: 'tags', labelKey: 'tags', href: '/tags', icon: 'tag', keywords: [] },
-  { id: 'exchangeRates', labelKey: 'exchangeRates', href: '/settings/ledger', icon: 'coins', keywords: ['fx', 'exchange', 'rates', 'currency'] },
+  // "settings" finds them all.
+  ...SETTINGS_PAGES.map((page) => ({ ...page, labelKey: page.id, keywords: ['settings', ...page.keywords] })),
 ];
 
 interface CommandPaletteValue {
@@ -97,7 +91,8 @@ interface Result {
   group: string;
   label: string;
   hint?: string;
-  icon: string;
+  /** A short-name (ICON_FOR, or a category's icon), or the icon itself. */
+  icon: string | LucideIcon;
   /** Hex `#rrggbb` to tint the icon chip. Omitted = neutral chip. */
   iconColor?: string;
   run: () => void;
@@ -190,7 +185,7 @@ function PaletteBody({ close }: { close: () => void }) {
     const pageMatches = PAGES.filter((p) => {
       const label = tNav(p.labelKey);
       return matches(q, label) || p.keywords.some((k) => matches(q, k));
-    }).slice(0, q ? 8 : 8);
+    });
     for (const p of pageMatches) {
       out.push({
         key: `page:${p.id}`,
@@ -237,13 +232,13 @@ function PaletteBody({ close }: { close: () => void }) {
           label: c.name,
           icon: 'tag',
           run: () => {
-            router.push('/merchants');
+            router.push(`/merchants/${c.id}`);
             close();
           },
         });
       }
 
-      // Categories — jump to the category's budget detail page.
+      // Categories — their transactions.
       const catMatches = categories
         .filter((c) => c.ledgerId === activeId)
         .filter((c) => matches(q, c.name))
@@ -256,7 +251,7 @@ function PaletteBody({ close }: { close: () => void }) {
           icon: c.icon ?? 'tag',
           iconColor: c.color ?? undefined,
           run: () => {
-            router.push(`/budgets/${c.id}`);
+            router.push(`/categories/${c.id}`);
             close();
           },
         });
@@ -292,7 +287,7 @@ function PaletteBody({ close }: { close: () => void }) {
           label: t.name,
           icon: 'tag',
           run: () => {
-            router.push('/tags');
+            router.push(`/tags/${t.id}`);
             close();
           },
         });
@@ -375,7 +370,7 @@ function PaletteBody({ close }: { close: () => void }) {
               {items.map((r) => {
                 const idx = results.indexOf(r);
                 const active = idx === safeHighlight;
-                const RowIcon = (r.iconColor ? CATEGORY_ICON[r.icon] : ICON_FOR[r.icon]) ?? Doc;
+                const RowIcon = (typeof r.icon !== 'string' ? r.icon : r.iconColor ? CATEGORY_ICON[r.icon] : ICON_FOR[r.icon]) ?? Doc;
                 return (
                   <button
                     key={r.key}

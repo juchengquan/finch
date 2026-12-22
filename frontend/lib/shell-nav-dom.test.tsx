@@ -47,7 +47,7 @@ test('on a phone every page in the desktop sidebar is reached by tapping', async
       return { default: () => <Layout>{null}</Layout> };
     },
     '/insights': () => import('@/app/(main)/insights/page'),
-    '/settings': () => import('@/app/(main)/settings/account/page'),
+    '/settings': () => import('@/app/(main)/settings/page'),
     '/activity': () => import('@/app/(main)/activity/page'),
   };
   // Follow links from the tab bar, through the pages, leaving out the sidebar.
@@ -70,7 +70,7 @@ test('a page inside a tab keeps that tab lit', () => {
   expect(phoneTabFor('/activity')).toBe('accounts');
   expect(phoneTabFor('/pending')).toBe('accounts');
   expect(phoneTabFor('/budgets/b1')).toBe('budgets');
-  expect(phoneTabFor('/settings/ledger')).toBe('settings');
+  expect(phoneTabFor('/settings/ledgers')).toBe('settings');
   for (const id of ['categories', 'tags', 'merchants', 'rules']) expect(phoneTabFor(`/${id}`)).toBe('settings');
 });
 
@@ -81,7 +81,7 @@ test('the floating + is on every tab but Settings, as on iOS', async () => {
       .filter((b) => b.getAttribute('aria-label') === en.shell.addExpense).length;
   expect(await fab('/accounts')).toBe(1);
   expect(await fab('/activity')).toBe(1);
-  expect(await fab('/settings/account')).toBe(0);
+  expect(await fab('/settings/backups')).toBe(0);
   expect(await fab('/tags')).toBe(0);
 });
 

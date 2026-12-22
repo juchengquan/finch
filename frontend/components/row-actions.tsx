@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Dots, Edit, Swap, Trash } from '@/components/icons';
+import { Dots, Edit, Plus, Swap, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -23,10 +23,13 @@ import {
 interface RowActionsProps {
   onEdit?: () => void;
   onDelete?: () => void;
+  /** Optional entry that adds something under this row, after Edit. */
+  onAdd?: () => void;
   /** Optional merge entry, shown between Edit and Delete. */
   onMerge?: () => void;
   editLabel?: string;
   deleteLabel?: string;
+  addLabel?: string;
   mergeLabel?: string;
   confirmTitle: string;
   confirmDescription?: string;
@@ -45,9 +48,11 @@ interface RowActionsProps {
 export function RowActions({
   onEdit,
   onDelete,
+  onAdd,
   onMerge,
   editLabel,
   deleteLabel,
+  addLabel,
   mergeLabel,
   confirmTitle,
   confirmDescription,
@@ -60,6 +65,7 @@ export function RowActions({
   const tCommon = useTranslations('common');
   const resolvedEdit = editLabel ?? tCommon('edit');
   const resolvedDelete = deleteLabel ?? tCommon('delete');
+  const resolvedAdd = addLabel ?? tCommon('add');
   const resolvedMerge = mergeLabel ?? tCommon('merge');
   const resolvedConfirm = confirmLabel ?? tCommon('delete');
   const resolvedTrigger = triggerLabel ?? tCommon('moreActions');
@@ -81,6 +87,11 @@ export function RowActions({
           {onEdit && (
             <DropdownMenuItem onClick={() => onEdit()}>
               <Edit size={14} />{resolvedEdit}
+            </DropdownMenuItem>
+          )}
+          {onAdd && (
+            <DropdownMenuItem onClick={() => onAdd()}>
+              <Plus size={14} />{resolvedAdd}
             </DropdownMenuItem>
           )}
           {onMerge && (

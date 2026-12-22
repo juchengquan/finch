@@ -50,40 +50,51 @@ export function ListRow({ leading, title, subtitle, trailing, className, childre
  *  `leading` replaces the icon with something else as wide (w-6). In a ColumnFrame's
  *  list, set `current` on the open item's row; beside its item the chevron goes.
  *  A row of another shape (a budget with its bar) puts its body in `children` instead
- *  of `title` and `figure`, over the whole width: no chevron. */
+ *  of `title` and `figure`, over the whole width: no chevron.
+ *
+ *  `trailing` holds the row's own controls (a switch, a ⋯ menu) after what it opens,
+ *  in the chevron's place. `onPress` instead of `href` is for a row that opens a
+ *  dialog. */
 export function ListLinkRow({
   href,
+  onPress,
   icon: Icon,
   leading,
   title,
   badge,
+  subtitle,
   figure,
+  trailing,
   current,
   className,
   children,
 }: {
-  href: string;
   icon?: LucideIcon;
   leading?: ReactNode;
   title?: ReactNode;
   /** A small mark after the name. */
   badge?: ReactNode;
+  /** A quieter line under the name. */
+  subtitle?: ReactNode;
   figure?: ReactNode;
+  /** Controls of the row's own. They are beside the link, never inside it. */
+  trailing?: ReactNode;
   /** The page this row opens is the one on screen. */
   current?: boolean;
   className?: string;
   children?: ReactNode;
-}) {
-  return (
-    <Link
-      href={href}
-      aria-current={current ? 'page' : undefined}
-      className={cn(
-        'hover:bg-muted/50 focus-visible:ring-ring/60 flex min-h-[52px] items-center gap-3 px-4 py-2.5 text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
-        current && 'bg-primary/10 hover:bg-primary/10',
-        className,
-      )}
-    >
+} & ({ href: string; onPress?: undefined } | { href?: undefined; onPress: () => void })) {
+  const rowClass = cn(
+    'hover:bg-muted/50 focus-visible:ring-ring/60 flex min-h-[52px] items-center gap-3 px-4 py-2.5 text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
+    onPress && 'w-full cursor-pointer text-left',
+    trailing != null && 'min-w-0 flex-1 pr-2',
+    current && 'bg-primary/10 hover:bg-primary/10',
+    trailing == null && className,
+  );
+  // A button may only hold inline elements.
+  const Body = onPress ? 'span' : 'div';
+  const body = (
+    <>
       {leading}
       {Icon && (
         <span aria-hidden className="text-primary flex w-6 shrink-0 justify-center">
@@ -91,17 +102,30 @@ export function ListLinkRow({
         </span>
       )}
       {children != null ? (
-        <div className="min-w-0 flex-1">{children}</div>
+        <Body className="block min-w-0 flex-1">{children}</Body>
       ) : (
         <>
-          <span className="flex min-w-0 flex-1 items-center gap-1.5">
-            <span className="truncate text-[15px]">{title}</span>
-            {badge}
+          <span className="min-w-0 flex-1">
+            <span className="flex min-w-0 items-center gap-1.5">
+              <span className="truncate text-[15px]">{title}</span>
+              {badge}
+            </span>
+            {subtitle && <span className="text-muted-foreground block truncate text-[13px]">{subtitle}</span>}
           </span>
           {figure != null && <span className="text-muted-foreground shrink-0 text-[15px] tabular-nums">{figure}</span>}
-          <Chev size={16} aria-hidden className="text-muted-foreground columns:hidden shrink-0" />
+          {trailing == null && <Chev size={16} aria-hidden className="text-muted-foreground columns:hidden shrink-0" />}
         </>
       )}
-    </Link>
+    </>
+  );
+  const main = href != null
+    ? <Link href={href} aria-current={current ? 'page' : undefined} className={rowClass}>{body}</Link>
+    : <button type="button" onClick={onPress} className={rowClass}>{body}</button>;
+  if (trailing == null) return main;
+  return (
+    <div className={cn('flex items-center', className)}>
+      {main}
+      <div className="flex shrink-0 items-center gap-1 pr-4 pl-1">{trailing}</div>
+    </div>
   );
 }

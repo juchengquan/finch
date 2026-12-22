@@ -135,7 +135,7 @@ tailscale serve --bg --set-path /finch http://127.0.0.1:3001
 
 ## Theming
 
-CSS variables in `app/globals.css` — light "warm editorial" / dark "noir". Toggle via theme control (next-themes). Finance-semantic tokens `--success` / `--warning` supplement the shadcn set. Display currency is per-ledger, set in Settings › Ledger (derived from `useLedger()` + the store; not a provider).
+CSS variables in `app/globals.css` — light "warm editorial" / dark "noir". Toggle via theme control (next-themes). Finance-semantic tokens `--success` / `--warning` supplement the shadcn set. Display currency is per-ledger, set in Settings › Ledgers (derived from `useLedger()` + the store; not a provider).
 
 ## Provider order
 

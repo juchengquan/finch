@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -12,6 +12,8 @@ import {
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
 import { localToday } from '@/lib/local-today';
+import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
+import { NOTICE_HEIGHT_VAR } from '@/components/shell-metrics';
 import { markHydrated } from '@/components/use-hydrated';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 
@@ -27,9 +29,9 @@ import type { ErrorWithI18n } from '@/lib/i18n-error';
 // When the server won't open the ledger (it needs a newer finch, can't be
 // read safely, or is busy: plans/2026-12-15-contract-and-versions-design.md
 // §2.3), the store keeps its seed data, which isn't the user's. So the notice
-// covers the app, and points to Settings › Account, where the ledger can be
-// exported as it is, or replaced by a backup or an import (finch keeps a copy
-// first). There the notice is a banner, so those controls stay usable.
+// covers the app, and points to the pages where the ledger can be exported as it
+// is, or replaced by a backup or an import (finch keeps a copy first). On those
+// (LEDGER_FILE_PAGES) the notice is a banner, so their controls stay usable.
 //
 // After an older version of finch opened the ledger (design §2.6.2): when finch
 // recovered it, a one-time notice says so; when it holds it (new problems, an
@@ -41,7 +43,6 @@ function isLedgerUnavailable(code: string | undefined): code is string {
   return !!code && (code.startsWith('error.ledgerRefused.') || code === 'error.ledgerBusy');
 }
 
-const ACCOUNT_SETTINGS = '/settings/account';
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
 // If the first load hangs (api-client has no request timeout), the seeded
@@ -200,7 +201,7 @@ export function StoreHydration() {
 
   if (!unavailable) return null;
   const message = t.has(unavailable.code) ? t(unavailable.code, unavailable.params) : unavailable.code;
-  const onAccountSettings = pathname === ACCOUNT_SETTINGS || pathname.startsWith(`${ACCOUNT_SETTINGS}/`);
+  const onLedgerFilePage = LEDGER_FILE_PAGES.includes(pathname);
   const body = (
     <div className="space-y-2">
       <p className="text-foreground text-sm font-medium">{message}</p>
@@ -230,23 +231,45 @@ export function StoreHydration() {
         </button>
       )}
       <p className="text-muted-foreground text-xs">{t('ledgerNotice.hint')}</p>
-      {!onAccountSettings && (
-        <Link href={ACCOUNT_SETTINGS} className="text-foreground inline-block text-xs font-medium underline">
-          {t('ledgerNotice.action')}
-        </Link>
-      )}
+      <div className="flex flex-wrap gap-x-4 gap-y-1">
+        {(['importExport', 'backups'] as const).map((id) => {
+          const { href } = SETTINGS_PAGES.find((page) => page.id === id)!;
+          return href !== pathname && (
+            <Link key={id} href={href} className="text-foreground text-xs font-medium underline">
+              {t('ledgerNotice.action', { page: t(`nav.${id}`) })}
+            </Link>
+          );
+        })}
+      </div>
     </div>
   );
-  if (onAccountSettings) {
-    return (
-      <div role="alert" className="border-warning bg-card fixed inset-x-0 top-0 z-50 border-b px-5 py-3 shadow-sm">
-        {body}
-      </div>
-    );
-  }
+  if (onLedgerFilePage) return <NoticeBanner>{body}</NoticeBanner>;
   return (
     <div role="alert" className="bg-background/95 fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="border-border bg-card max-w-md rounded-xl border p-5 shadow-sm">{body}</div>
+    </div>
+  );
+}
+
+/** Along the top of the window. It says how tall it is, and the shell and a phone's
+ *  page header start below it: the first controls of a page are what it is there for. */
+function NoticeBanner({ children }: { children: ReactNode }) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const el = ref.current!;
+    const rootStyle = document.documentElement.style;
+    const publish = () => rootStyle.setProperty(NOTICE_HEIGHT_VAR, `${el.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => {
+      observer.disconnect();
+      rootStyle.removeProperty(NOTICE_HEIGHT_VAR);
+    };
+  }, []);
+  return (
+    <div ref={ref} role="alert" className="border-warning bg-card fixed inset-x-0 top-0 z-50 border-b px-5 py-3 shadow-sm">
+      {children}
     </div>
   );
 }

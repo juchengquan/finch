@@ -1,14 +1,17 @@
 'use client';
 
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Download, Plus, Swap } from '@/components/icons';
-import { MobilePage, PageBody } from '@/components/mobile-page';
-import { HeaderButton } from '@/components/ui/header-button';
-import { SearchField } from '@/components/ui/search-field';
-import { ListCard, ListRow } from '@/components/ui/list-card';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { Download, Swap } from '@/components/icons';
+import { ListPage } from '@/components/list-page';
+import { TransactionCount } from '@/components/transaction-count';
+import { useHydrated } from '@/components/use-hydrated';
+import { useReturnToRow } from '@/components/use-return-to-row';
+import { EmptyState } from '@/components/empty-state';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ListCard, ListLinkRow } from '@/components/ui/list-card';
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
@@ -17,6 +20,7 @@ import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useLedger } from '@/components/ledger-provider';
+import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
 import { TAG_PALETTE, DEFAULT_TAG_HEX } from '@/lib/colors';
 import { cn } from '@/lib/utils';
@@ -44,6 +48,12 @@ function ColorPicker({ value, onChange }: { value: string; onChange: (v: string)
 }
 
 export default function TagsPage() {
+  const t = useTranslations('tags');
+  if (!useHydrated()) return <ListPage title={t('title')}><PageSkeleton rows={6} /></ListPage>;
+  return <TagsList />;
+}
+
+function TagsList() {
   const { active, activeId, ledgers } = useLedger();
   const tags = useFinanceStore((s) => s.tags);
   const createTag = useFinanceStore((s) => s.createTag);
@@ -56,7 +66,11 @@ export default function TagsPage() {
   const tCommon = useTranslations('common');
   const tCopy = useTranslations('copy');
 
+  const transactions = useFinanceStore((s) => s.transactions);
+  useReturnToRow('/tags');
+
   const list = tags.filter((tg) => tg.ledgerId === activeId);
+  const counts = useMemo(() => filedCounts('tag', transactions, activeId), [transactions, activeId]);
 
   const [query, setQuery] = useState('');
   const q = query.toLowerCase();
@@ -94,73 +108,50 @@ export default function TagsPage() {
   const copyItems = tags.map((tg) => ({ id: tg.id, ledgerId: tg.ledgerId, label: tg.name }));
 
   return (
-    <MobilePage
-      header={<ScreenHeader title={t('title')} back backHref="/settings" />}
+    <ListPage
+      title={t('title')}
+      search={{ value: query, onChange: setQuery, label: t('searchAria'), placeholder: t('searchPlaceholder') }}
+      add={{ label: t('newAria'), onPress: () => setCreateOpen(true) }}
+      menu={
+        <>
+          <DropdownMenuItem onClick={() => setMerging({ sourceIds: [], multi: true })}><Swap size={14} />{t('merge.menu')}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setCopyOpen(true)}><Download size={14} />{tCopy('actionTags')}</DropdownMenuItem>
+        </>
+      }
     >
-      <PageBody>
-        {/* Search + Add row (visible on both mobile and desktop, Categories-style) */}
-        <div className="mb-3.5 flex items-center gap-2">
-          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
-          <HeaderButton
-            onClick={() => setCopyOpen(true)}
-            aria-label={tCopy('actionTags')}
-            title={tCopy('actionTags')}
-          >
-            <Download size={16} strokeWidth={2} />
-          </HeaderButton>
-          <HeaderButton
-            onClick={() => setMerging({ sourceIds: [], multi: true })}
-            aria-label={t('merge.action')}
-            title={t('merge.action')}
-          >
-            <Swap size={16} strokeWidth={2} />
-          </HeaderButton>
-          <HeaderButton
-            variant="default"
-            onClick={() => setCreateOpen(true)}
-            aria-label={t('newAria')}
-            title={t('newAria')}
-          >
-            <Plus size={16} strokeWidth={2} />
-          </HeaderButton>
-        </div>
-
-        {list.length === 0 ? (
-          <div className="text-muted-foreground rounded-lg border border-dashed py-10 text-center text-sm">
-            {t('emptyHint')}
-          </div>
-        ) : filteredList.length === 0 ? (
-          <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
-        ) : (
-          // Desktop: cap to the viewport (below the 64px top bar + 24px shell
-          // padding + 52px search row) so the list scrolls internally instead
-          // of the page. Mobile keeps natural page scrolling.
-          <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-            {filteredList.map((tg) => (
-              <ListRow
-                key={tg.id}
-                className="hover:bg-muted/50 transition-colors"
-                leading={
-                  <span aria-hidden className="flex w-6 shrink-0 justify-center">
-                    <span className="size-3 rounded-full" style={{ background: tg.color ?? DEFAULT_TAG_HEX }} />
-                  </span>
-                }
-                title={tg.name}
-                trailing={
-                  <RowActions
-                    onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
-                    onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
-                    mergeLabel={t('merge.action')}
-                    onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
-                    confirmTitle={t('deleteConfirm.title', { name: tg.name })}
-                    confirmDescription={t('deleteConfirm.description')}
-                  />
-                }
-              />
-            ))}
-          </ListCard>
-        )}
-      </PageBody>
+      {list.length === 0 ? (
+        <EmptyState icon="tag" title={t('emptyHint')} />
+      ) : filteredList.length === 0 ? (
+        <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
+      ) : (
+        <ListCard>
+          {filteredList.map((tg) => (
+            <ListLinkRow
+              key={tg.id}
+              href={`/tags/${tg.id}`}
+              leading={
+                <span aria-hidden className="flex w-6 shrink-0 justify-center">
+                  <span className="size-3 rounded-full" style={{ background: tg.color ?? DEFAULT_TAG_HEX }} />
+                </span>
+              }
+              title={tg.name}
+              figure={<TransactionCount count={counts.get(tg.id) ?? 0} />}
+              trailing={
+                <RowActions
+                  triggerLabel={t('actionsAria', { name: tg.name })}
+                  className="text-muted-foreground -mr-2 size-9 rounded-full"
+                  onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
+                  onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
+                  mergeLabel={t('merge.action')}
+                  onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
+                  confirmTitle={t('deleteConfirm.title', { name: tg.name })}
+                  confirmDescription={t('deleteConfirm.description')}
+                />
+              }
+            />
+          ))}
+        </ListCard>
+      )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
@@ -251,6 +242,6 @@ export default function TagsPage() {
           }}
         />
       )}
-    </MobilePage>
+    </ListPage>
   );
 }

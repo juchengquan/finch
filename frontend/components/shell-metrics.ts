@@ -27,6 +27,10 @@ export const MOBILE_SCREEN_HEADER_HEIGHT_PX = 60;
  *  screen, set by `ScreenHeader`; unset once it has scrolled away. */
 export const MOBILE_TITLE_HEIGHT_VAR = '--finch-mobile-title-height';
 
+/** CSS variable on <html>: the height of the banner along the top while finch can't
+ *  open the ledger (StoreHydration); unset without one. */
+export const NOTICE_HEIGHT_VAR = '--finch-notice-height';
+
 /**
  * CSS `max()` floor that keeps a mobile toast clear of the centered Add
  * Expense sheet's header (title + Close button). That sheet is a centered

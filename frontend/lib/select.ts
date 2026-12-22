@@ -1374,6 +1374,22 @@ export function counterpartyTxCounts(
   txns: Tx[],
   counterparties: { id: string; name: string }[],
 ): Map<string, number> {
+  const merchantOf = merchantResolver(counterparties);
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const t of txns) {
+    const key = purchaseKey(t);
+    if (t.pending || seen.has(key)) continue;
+    seen.add(key);
+    const id = merchantOf(t);
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/** Which known merchant a row belongs to: the one it is linked to, else the one it is
+ *  named after. */
+export function merchantResolver(counterparties: readonly { id: string; name: string }[]): (t: Tx) => string | undefined {
   const norm = (s: string) => s.trim().toLowerCase();
   const known = new Set(counterparties.map((c) => c.id));
   const byName = new Map<string, string>();
@@ -1381,16 +1397,7 @@ export function counterpartyTxCounts(
     const n = norm(c.name);
     if (n && !byName.has(n)) byName.set(n, c.id);
   }
-  const counts = new Map<string, number>();
-  const seen = new Set<string>();
-  for (const t of txns) {
-    const key = purchaseKey(t);
-    if (t.pending || seen.has(key)) continue;
-    seen.add(key);
-    const id = t.counterpartyId && known.has(t.counterpartyId) ? t.counterpartyId : byName.get(norm(t.merchant));
-    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
-  }
-  return counts;
+  return (t) => (t.counterpartyId && known.has(t.counterpartyId) ? t.counterpartyId : byName.get(norm(t.merchant)));
 }
 
 /**

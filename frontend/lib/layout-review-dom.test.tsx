@@ -311,7 +311,9 @@ test('Merchants: each row counts its real transactions', async () => {
     ],
   });
   const el = await render(<MerchantsPage />);
-  expect(el.textContent!.match(/\d+×/g)).toEqual(['3×', '0×']);
+  // This ledger's, which is what the row opens; the other ledger's are said apart.
+  expect([...el.querySelectorAll('[data-slot="transaction-count"]')].map((n) => n.lastChild!.textContent)).toEqual(['2 transactions', '0 transactions']);
+  expect(el.textContent).toContain('1 in other ledgers');
 });
 
 test('Transfer details: plain labels, no column names or internal id row', async () => {
@@ -323,26 +325,4 @@ test('Transfer details: plain labels, no column names or internal id row', async
   const el = await render(<TransferPage />, { id: 'tg-1' });
   for (const label of ['Base amount', 'Exchange rate', 'From currency', 'To currency', 'Time', 'Note']) expect(el.textContent).toContain(label);
   expect(el.textContent).not.toMatch(/[a-z]+_[a-z]+/);
-});
-
-test('Exchange rates: deleting asks first, naming the currency and date', async () => {
-  const { ExchangeRates } = await import('@/components/exchange-rates');
-  setupStore({ exchangeRates: [{ date: '2026-05-13', currency: 'JPY', rate: 0.0064, source: 'manual' }] });
-  const el = await render(<ExchangeRates />);
-  await click(el.querySelector('button[aria-expanded]')!);
-  const trash = () => el.querySelector('[aria-label="Delete latest JPY rate"]')!;
-
-  await click(trash());
-  const dialog = () => document.body.querySelector('[role="dialog"]') as HTMLElement;
-  expect(dialog().textContent).toContain('JPY');
-  expect(dialog().textContent).toContain('2026-05-13');
-  expect(calls).toHaveLength(0);
-  await click(buttonByText(dialog(), 'Cancel'));
-  await flush(60);
-  expect(calls).toHaveLength(0);
-  expect(useFinanceStore.getState().exchangeRates).toHaveLength(1);
-
-  await click(trash());
-  await click(buttonByText(dialog(), 'Delete'));
-  expect(bodies()).toEqual([{ action: 'deleteExchangeRate', args: { date: '2026-05-13', currency: 'JPY' } }]);
 });

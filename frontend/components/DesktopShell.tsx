@@ -9,6 +9,7 @@
 
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { Fragment } from 'react';
 import { useTranslations } from 'next-intl';
 
 import { ArrowR, Calendar, Chart, Chev, ChevU, Cog, Doc, Grid, List, Menu, Plus, Sparkle, Store, Tag, Target, Wallet } from '@/components/icons';
@@ -21,6 +22,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { SearchButton } from '@/components/command-palette';
+import { SETTINGS_PAGES } from '@/components/settings-pages';
 import { MOCK } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
@@ -35,6 +37,9 @@ const BREADCRUMB_SECTIONS: Record<string, { navKey: string; name: (id: string) =
   budgets: { navKey: 'budgets', name: (id) => id },
   transfers: { navKey: 'transfers', name: (id) => id },
   scheduled: { navKey: 'scheduled', name: (id) => id },
+  categories: { navKey: 'categories', name: () => '' },
+  tags: { navKey: 'tags', name: () => '' },
+  merchants: { navKey: 'merchants', name: () => '' },
 };
 
 // Pages with a title in the top bar but no row in the sidebar (nav.<id>).
@@ -111,7 +116,7 @@ export function DesktopSidebar({
     <aside
       aria-label={tShell('primaryNav')}
       // `relative` holds the collapsed labels, which are absolutely positioned.
-      className="bg-sidebar text-sidebar-foreground border-sidebar-border sidebar-collapsed:w-[60px] relative hidden h-[100dvh] w-[220px] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-4 transition-[width] duration-200 md:flex"
+      className="bg-sidebar text-sidebar-foreground border-sidebar-border sidebar-collapsed:w-[60px] relative hidden h-full w-[220px] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-4 transition-[width] duration-200 md:flex"
     >
       <div className="border-sidebar-border mb-3 border-b pb-3">
         {brand?.toggleable ? (
@@ -215,6 +220,16 @@ export function DesktopTopBar({
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
   const scheduled = useFinanceStore((s) => s.scheduled);
+  // What the page of one category, tag, merchant or ledger is called.
+  const itemName = useFinanceStore((s) => {
+    const [, section, a, b] = pathname.split('/');
+    if (section === 'categories') return s.categories.find((c) => c.id === a)?.name ?? null;
+    if (section === 'tags') return s.tags.find((tag) => tag.id === a)?.name ?? null;
+    if (section === 'merchants') return s.counterparties.find((c) => c.id === a)?.name ?? null;
+    if (section === 'settings' && a === 'ledgers') return s.ledgers.find((l) => l.id === b)?.name ?? null;
+    if (section === 'settings' && a === 'currencies') return b?.toUpperCase() ?? null;
+    return null;
+  });
   // A transfer has no name; its date says more than its id.
   const transferDate = useFinanceStore((s) => {
     const [, section, id] = pathname.split('/');
@@ -238,13 +253,20 @@ export function DesktopTopBar({
     if (segments[0] === 'budgets') return budgets.find((b) => b.id === segments[1])?.name ?? null;
     if (segments[0] === 'scheduled') return scheduled.find((t) => t.id === segments[1])?.name ?? null;
     if (segments[0] === 'transfers') return transferDate;
-    return null;
+    return itemName;
   })();
-  const crumb =
-    section && segments[1]
+  const settingsPage = SETTINGS_PAGES.find((page) => segments[0] === 'settings' && page.href === `/settings/${segments[1]}`);
+  const crumb = settingsPage
+    ? {
+        parents: [
+          { label: tNav('settings'), href: '/settings' },
+          ...(segments[2] ? [{ label: tNav(settingsPage.id), href: settingsPage.href }] : []),
+        ],
+        current: segments[2] ? itemName ?? '' : tNav(settingsPage.id),
+      }
+    : section && segments[1]
       ? {
-          label: tNav(section.navKey),
-          parent: `/${segments[0]}`,
+          parents: [{ label: tNav(section.navKey), href: `/${segments[0]}` }],
           current: liveCurrent || section.name(segments[1]),
         }
       : null;
@@ -267,11 +289,15 @@ export function DesktopTopBar({
           // Without this, a long account name pushed the right-side actions
           // onto a second row at 1024-1280px viewport widths.
           <nav aria-label={tShell('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-            <Link href={crumb.parent} className="text-muted-foreground shrink-0 hover:text-foreground">
-              {crumb.label}
-            </Link>
-            <Chev size={11} className="text-muted-foreground shrink-0" />
-            <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
+            {crumb.parents.map(({ href, label }) => (
+              <Fragment key={href}>
+                <Link href={href} className="text-muted-foreground shrink-0 hover:text-foreground">
+                  {label}
+                </Link>
+                <Chev size={11} aria-hidden className="text-muted-foreground shrink-0" />
+              </Fragment>
+            ))}
+            <span aria-current="page" className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
           </nav>
         ) : (
           <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{pageTitle}</h1>
