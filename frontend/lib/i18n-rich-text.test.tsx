@@ -26,12 +26,15 @@ interface Site {
 // only the message↔value SHAPE matters, not what the element renders).
 const SITES: Site[] = [
   { ns: 'scheduled', key: 'incoming', fns: ['amount'] },
-  { ns: 'budgets', key: 'empty.title', fns: ['ledger'], strs: { type: 'Spending' } },
+  { ns: 'budgets', key: 'empty.title', fns: ['ledger'] },
+  { ns: 'budgets', key: 'summary.left', fns: ['amount'] },
+  { ns: 'budgets', key: 'summary.over', fns: ['amount'] },
+  { ns: 'budgets', key: 'detail.usedOf', fns: ['used'], strs: { base: '$600.00' } },
   { ns: 'accounts', key: 'empty.title', fns: ['ledger'] },
   { ns: 'rules', key: 'intro', fns: ['ledger'] },
   { ns: 'txnDetail', key: 'ruleSuggestion.prompt', fns: ['merchant', 'category'] },
   // Already correct before this fix — included so the test guards every
-  // tag-bearing message (a sweep confirmed these are the only 6 across both locales).
+  // tag-bearing message.
   { ns: 'accountForecast', key: 'addTemplate', fns: ['link'] },
 ];
 

@@ -69,16 +69,16 @@ test('BudgetBar: over a budget it is not cut off, but shows where the budget end
     const el = await dom.render(<BudgetBar used={used} base={base} over={over} tone="success" />);
     const [track, mark] = el.querySelector('[data-slot="budget-bar"]')!.children as unknown as HTMLElement[];
     const [within, past] = track.children as unknown as HTMLElement[];
-    return [within.style.width, Boolean(past), mark?.style.left];
+    return [within.style.width, Boolean(past), mark ? mark.style.left : null];
   };
   dom.setStore();
-  expect(await parts(50, 200, false)).toEqual(['25%', false, undefined]);
-  expect(await parts(200, 200, false)).toEqual(['100%', false, undefined]);
+  expect(await parts(50, 200, false)).toEqual(['25%', false, null]);
+  expect(await parts(200, 200, false)).toEqual(['100%', false, null]);
   expect(await parts(400, 100, true)).toEqual(['25%', true, '25%']);
   // An income goal past its target is full, not over.
-  expect(await parts(400, 100, false)).toEqual(['100%', false, undefined]);
+  expect(await parts(400, 100, false)).toEqual(['100%', false, null]);
   // Nothing to divide by.
-  expect(await parts(0, 0, false)).toEqual(['0%', false, undefined]);
+  expect(await parts(0, 0, false)).toEqual(['0%', false, null]);
   expect(await parts(10, 0, true)).toEqual(['0%', true, '0%']);
 });
 
