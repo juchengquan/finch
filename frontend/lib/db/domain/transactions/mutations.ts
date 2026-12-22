@@ -171,7 +171,18 @@ export const handlers = {
   markAllReviewed: async (exec, args: Args['markAllReviewed']) => {
     const ledgerId = str(args.ledgerId || 'personal');
     const accountId = args.accountId ? str(args.accountId) : null;
-    if (accountId) {
+    if (args.entryIds !== undefined) {
+      // Never "no list, so everything": what is named is all that is marked.
+      if (!Array.isArray(args.entryIds)) {
+        throw new I18nError('error.invalidArgs', {}, 'markAllReviewed takes entryIds as a list');
+      }
+      await exec(
+        `UPDATE entries SET reviewed_at = datetime('now')
+          WHERE ledger_id = ? AND reviewed_at IS NULL AND status = 'confirmed'
+            AND id IN (SELECT value FROM json_each(?))`,
+        [ledgerId, JSON.stringify(args.entryIds.map(str))],
+      );
+    } else if (accountId) {
       await exec(
         `UPDATE entries SET reviewed_at = datetime('now')
           WHERE ledger_id = ? AND reviewed_at IS NULL

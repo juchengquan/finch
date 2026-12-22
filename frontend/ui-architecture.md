@@ -120,11 +120,11 @@ anything. Don't write card classes, row borders or section labels by hand.
 
 | Need | Use |
 |---|---|
-| A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it, `showDate={false}` is for lists grouped by day. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages) |
-| A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells |
+| A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages). `legs` makes it stand for a whole transfer or a purchase paid from several accounts (see "Activity and Pending") |
+| A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells; `actions` puts buttons in its status column. Only from 1024px: use the list below that |
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe`; `current` on the open one in a column list; `hoverActions` for quick icon buttons that a ⋯ menu in `trailing` offers too |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
-| A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts (Activity) totals `ledgerAmountOf`, passes no currency, and must first leave out transfers it holds both sides of (see `monthFeed`) |
+| A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts totals the `ActivityRow`s of `lib/activity.ts`, in which the two sides of a transfer cancel, and passes no currency. `net` adds what is left of the two; `MonthFigures` is the totals alone, for a table |
 | Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape, `trailing` for the row's own controls, `onPress` when it opens a dialog); `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
 | A card of anything else | `Card` |
@@ -330,6 +330,28 @@ any of them out in a component.
   second press for a moment, because the row has moved to its next date by then. Use
   `DateActions` and `ScheduledMenu` rather than calling them from a new button.
 - **Words** (days, months, frequencies, "next …"): `useScheduledWords()`.
+
+## Activity and Pending
+
+Both pages list, count, select and confirm **transactions**; the store has a row per
+account a transaction touches. Don't count the store's rows.
+
+- **`activityRows`** (`lib/activity.ts`) makes the rows: one for a transfer, one for a
+  purchase however many accounts or cards paid for it. `row.tx` is what is drawn, with the
+  whole amount; `row.legs` are the store's rows; `actionIds(row)` is what to name when acting
+  on all of it.
+- **`filterActivity`** then **`activityFeed`** give the page: `due`, `upcoming` and the
+  months. The rows are filtered as drawn. "Money in" or "Money out" leaves one side of a
+  transfer, which then counts in the totals, as on iOS.
+- **What acts on many rows acts on what the filter shows**, never on more: "Mark all
+  reviewed" names its entries, and a picked row that a filter hides is not counted.
+- **Confirming and voiding** go through `usePendingActions`, once per page, with
+  `PendingButtons`. It ignores the second half of a double press, which would land on the
+  row that moved up, hands the focus to the next row, and says "confirmed" only when the
+  server did.
+- **A merchant** is matched on the Pending page only, and only for purchases, income and
+  refunds. A transfer is confirmed as it is. Half of a transfer between ledgers says that
+  the other ledger changes too (`useOtherLedgerNote`).
 
 ## Settings and its lists
 

@@ -69,7 +69,8 @@ test('Pending: a row names its account before the note, and a foreign currency',
   const el = await dom.render(<PendingPage />);
   const [row] = rows(el);
   expect(detailsOf(row)).toBe('Target · Dec 20 · 12:00 · Checking · team lunch');
-  expect(row.querySelector('[data-lines]')!.getAttribute('data-lines')).toBe('2');
+  // Room for the bank's own text in full, above the date and the account.
+  expect(row.querySelector('[data-lines]')!.getAttribute('data-lines')).toBe('3');
   expect(row.querySelector('[data-part="account"]')!.className).not.toContain('hidden');
   expect(row.textContent).toContain('EUR');
 });
@@ -83,7 +84,7 @@ test('Activity: the floating + makes room while rows are being selected', async 
   // CSS hides it wherever something on the page claims its place.
   const claim = plus.className.match(/\[body:has\((\[[\w-]+\])\)_&\]:hidden/)![1];
   expect(document.querySelector(claim)).toBeNull();
-  await dom.click(el.querySelector(`[aria-label="${en.activity.selectMode.enterAria}"]`)!);
+  await pressMenuItem(dom, el, en.common.moreActions, en.activity.select);
   expect(document.querySelector(claim)).not.toBeNull();
 });
 

@@ -212,7 +212,8 @@ test('Pending: the button counts and confirms only what is due, a transfer once'
     ],
   });
   const el = await render(<PendingPage />);
-  expect(el.textContent).toContain('4 items');
+  expect(el.textContent).toContain('To confirm (3)');
+  expect(el.textContent).toContain('Upcoming (1)');
   await click(buttonByText(el, 'Confirm due (3)'));
 
   expect(bodies()).toEqual([{ action: 'confirmAllPending', args: { ledgerId: 'personal', dueAsOf: '2026-05-25' } }]);
@@ -253,15 +254,15 @@ test('Account: another account starts from its first page again', async () => {
   expect(el.textContent).toContain('Show more (70 left)');
 });
 
-test('Activity: a pending row whose day has come is under Pending, whatever its cached kind says', async () => {
+test('Activity: a pending row whose day has come is under To confirm, whatever its cached kind says', async () => {
   setSystemTime(new Date('2026-05-25T12:00:00'));
   const { default: ActivityPage } = await import('@/app/(main)/activity/page');
   const { I18nProvider } = await import('@/components/i18n-provider');
   setupStore({ transactions: [txn('Gym', { date: '2026-05-25', pending: true, pendingKind: 'upcoming' })] });
   const el = await render(<I18nProvider><ActivityPage /></I18nProvider>);
   expect(el.textContent).toContain('Gym');
-  expect(el.textContent).toContain(en.badges.pending);
-  expect(el.textContent).not.toContain(en.badges.upcoming);
+  expect(el.textContent).toContain('To confirm (1)');
+  expect(el.textContent).not.toContain('Upcoming');
 });
 
 test('Account: reconcile mode shows every row at once', async () => {

@@ -1,609 +1,480 @@
 'use client';
 
-import { Fragment, useDeferredValue, useMemo, useState } from 'react';
+import { Fragment, useDeferredValue, useId, useMemo, useState, type ReactNode } from 'react';
+import Link from 'next/link';
 import { toast } from 'sonner';
-import { useTranslations } from 'next-intl';
-import { Card, ListCard, ListLinkRow } from '@/components/ui/list-card';
-import { SearchField } from '@/components/ui/search-field';
-import { SectionHeader } from '@/components/ui/section-header';
-import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow } from '@/components/transaction-row';
-import { PageSkeleton } from '@/components/ui/skeleton';
-import { Bookmark, Check, Clock, Doc, Filter, X } from '@/components/icons';
+import { useLocale, useTranslations } from 'next-intl';
+import { ActivityFilterPanel, NO_DRAFT, readDraft, type FilterDraft } from '@/components/activity-filter';
+import { EmptyState } from '@/components/empty-state';
+import { Bookmark, Check, CircleCheck, Dots, Filter, X } from '@/components/icons';
+import { useLedger } from '@/components/ledger-provider';
 import { MobilePage, PageBody } from '@/components/mobile-page';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { PillGroup } from '@/components/ui/pill-group';
-import { SearchButton } from '@/components/command-palette';
+import { MonthFigures, MonthHeader } from '@/components/month-header';
+import { PendingButtons, PendingFeedRow, useOtherLedgerNote, usePendingActions, type PendingActions } from '@/components/pending-row';
+import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow, type RowSelection } from '@/components/transaction-row';
 import { Button } from '@/components/ui/button';
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { HeaderButton } from '@/components/ui/header-button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
+import { Card, ListCard } from '@/components/ui/list-card';
+import { ScreenHeader } from '@/components/ui/screen-header';
+import { SearchField } from '@/components/ui/search-field';
+import { SectionHeader } from '@/components/ui/section-header';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { useAppLocale } from '@/components/i18n-provider';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { useHydrated } from '@/components/use-hydrated';
 import { useMediaQuery } from '@/components/use-media-query';
+import { useToday } from '@/components/use-today';
+import { actionIds, activityFeed, activityRows, filterActivity, filterCount, needsReview, type ActivityFeed, type ActivityRow } from '@/lib/activity';
+import { monthHeading } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
-import { useLedger } from '@/components/ledger-provider';
-import { groupPendingItems } from '@/components/pending-row';
-import { EmptyState } from '@/components/empty-state';
-import { useHydrated } from '@/components/use-hydrated';
-import { useToday } from '@/components/use-today';
-import { txMatchesQuery, dayHeading, activityFeed } from '@/lib/select';
 import { cn } from '@/lib/utils';
 
-const FILTER_IDS = ['all', 'out', 'in'] as const;
+/** Posted rows drawn at first, and added by each "Show more". */
+const PAGE = 200;
 
-type Filter = (typeof FILTER_IDS)[number];
+/** "Mark all reviewed" asks first from this many rows, as on iOS: some of them are out
+ *  of sight by then, and nothing takes it back all at once. */
+const ASK_FROM = 10;
 
 export default function ActivityPage() {
-  const [filter, setFilter] = useState<Filter>('all');
-  const [query, setQuery] = useState('');
-  const [tagFilter, setTagFilter] = useState<string | null>(null);
-  const [filtersOpen, setFiltersOpen] = useState(false);
-  const [fromDate, setFromDate] = useState('');
-  const [toDate, setToDate] = useState('');
-  const [minAmt, setMinAmt] = useState('');
-  const [maxAmt, setMaxAmt] = useState('');
-  const [saveOpen, setSaveOpen] = useState(false);
-  const [saveName, setSaveName] = useState('');
-  // Review-triage filter: when on, the list narrows to unreviewed confirmed
-  // rows so Activity becomes a "what still needs a look" queue.
-  const [reviewOnly, setReviewOnly] = useState(false);
+  const t = useTranslations('activity');
+  const hydrated = useHydrated();
+  return (
+    <MobilePage header={<ScreenHeader title={t('title')} back backHref="/accounts" />}>
+      {hydrated ? <Activity /> : <PageSkeleton rows={4} />}
+    </MobilePage>
+  );
+}
+
+function Activity() {
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
-  // The pending sections reuse the badge's own words for the two kinds, so a
-  // row reads "Upcoming" in its section exactly as its badge would.
-  const tBadges = useTranslations('badges');
-  const allTxns = useFinanceStore((s) => s.transactions);
+  const { activeId } = useLedger();
+  const today = useToday();
+  const transactions = useFinanceStore((s) => s.transactions);
   const allTags = useFinanceStore((s) => s.tags);
   const allCategories = useFinanceStore((s) => s.categories);
-  const bulkRecategorize = useFinanceStore((s) => s.bulkRecategorize);
   const markAllReviewed = useFinanceStore((s) => s.markAllReviewed);
-  const { searches: savedSearches, save: saveSearch, remove: deleteSavedSearch } = useSavedSearches();
-  const { activeId } = useLedger();
-  const ledgerTags = allTags.filter((t) => t.ledgerId === activeId);
-  const { locale } = useAppLocale();
-  const ledgerCategories = allCategories.filter((c) => c.ledgerId === activeId);
+  const tags = useMemo(() => allTags.filter((tag) => tag.ledgerId === activeId), [allTags, activeId]);
 
-  // Bulk-recategorize mode: a row tap toggles selection instead of opening the
-  // detail sheet, and a floating action bar appears with a category picker.
-  // Cleared whenever the user exits the page or switches ledger (Set rebuilds).
-  const [selectMode, setSelectMode] = useState(false);
-  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const toggleSelected = (id: string) => {
-    setSelectedIds((prev) => {
-      const next = new Set(prev);
-      if (next.has(id)) next.delete(id);
-      else next.add(id);
-      return next;
-    });
+  const [draft, setDraft] = useState(NO_DRAFT);
+  const change = (next: Partial<FilterDraft>) => setDraft((d) => ({ ...d, ...next }));
+  const [review, setReview] = useState(false);
+  const [panelOpen, setPanelOpen] = useState(false);
+  const panelId = useId();
+  // The list follows a copy that may lag, so typing stays quick in a long history.
+  const lagging = useDeferredValue(draft);
+  const filter = useMemo(() => ({ ...readDraft(lagging, tags), review }), [lagging, tags, review]);
+  const now = readDraft(draft, tags);
+  const filtersOn = filterCount({ ...now, review });
+  const searching = filtersOn > 0 || now.query.trim() !== '';
+  const clearFilters = () => setDraft((d) => ({ ...NO_DRAFT, query: d.query }));
+  const clearAll = () => setDraft(NO_DRAFT);
+
+  const all = useMemo(() => activityRows(transactions, activeId), [transactions, activeId]);
+  const names = useMemo(() => ({
+    categories: Object.fromEntries(allCategories.map((c) => [c.id, c.name])),
+    tags: Object.fromEntries(allTags.map((tag) => [tag.id, tag.name])),
+  }), [allCategories, allTags]);
+  const rows = useMemo(() => filterActivity(all, filter, names), [all, filter, names]);
+  const unreviewed = useMemo(() => all.filter(needsReview).length, [all]);
+
+  // Another filter or ledger starts from the first page again.
+  const shownFor = `${activeId} ${JSON.stringify(filter)}`;
+  const [paging, setPaging] = useState({ of: shownFor, limit: PAGE });
+  const limit = paging.of === shownFor ? paging.limit : PAGE;
+  const feed = useMemo(() => activityFeed(rows, limit, today), [rows, limit, today]);
+
+  // Picking rows is about one ledger, and about the rows the filter shows: nothing out
+  // of sight is ever changed.
+  const [picking, setPicking] = useState<{ ledgerId: string; keys: ReadonlySet<string> } | null>(null);
+  const picks = picking?.ledgerId === activeId ? picking.keys : null;
+  const picked = picks ? rows.filter((row) => picks.has(row.key)) : [];
+  const pick = (keys: Iterable<string>) => setPicking({ ledgerId: activeId, keys: new Set(keys) });
+  const selectionOf = (row: ActivityRow): RowSelection | undefined => picks ? {
+    on: picks.has(row.key),
+    onToggle: () => pick(picks.has(row.key) ? [...picks].filter((key) => key !== row.key) : [...picks, row.key]),
+  } : undefined;
+
+  const [saving, setSaving] = useState(false);
+  const [asking, setAsking] = useState(false);
+  const markReviewed = async () => {
+    setAsking(false);
+    const count = rows.length;
+    const entries = rows.flatMap((row) => row.legs.map((leg) => leg.entryId ?? leg.id));
+    if ((await markAllReviewed(activeId, { entryIds: [...new Set(entries)] })).ok) toast.success(t('markedReviewedToast', { count }));
   };
-  const exitSelectMode = () => {
-    setSelectMode(false);
-    setSelectedIds(new Set());
-  };
-  const applyBulkCategory = (categoryId: string) => {
-    const ids = [...selectedIds];
-    if (!ids.length) return;
-    bulkRecategorize(ids, categoryId);
-    const cat = ledgerCategories.find((c) => c.id === categoryId);
-    toast.success(t('selectMode.appliedToast', { category: cat?.name ?? tCommon('uncategorized'), count: ids.length }));
-    exitSelectMode();
-  };
-  // Search matches what a row displays (merchant, category title, tags), not
-  // just the merchant text — id→name lookups for txMatchesQuery.
-  const searchNames = useMemo(
-    () => ({
-      categories: Object.fromEntries(allCategories.map((c) => [c.id, c.name])),
-      tags: Object.fromEntries(allTags.map((t) => [t.id, t.name])),
-    }),
-    [allCategories, allTags],
-  );
-
-  const minA = minAmt.trim() === '' ? null : Number(minAmt);
-  const maxA = maxAmt.trim() === '' ? null : Number(maxAmt);
-  const activeRangeCount =
-    (fromDate ? 1 : 0) + (toDate ? 1 : 0) + (minA != null && Number.isFinite(minA) ? 1 : 0) + (maxA != null && Number.isFinite(maxA) ? 1 : 0);
-
-  // A saved search can name a tag that no longer exists: the id would filter the
-  // list with no chip to unset it, so only a tag the ledger still has counts.
-  const activeTagFilter = tagFilter && ledgerTags.some((tg) => tg.id === tagFilter) ? tagFilter : null;
-
-  // The list follows a deferred copy of the search text, so typing stays
-  // responsive however many transactions there are; it catches up a beat later.
-  const deferredQuery = useDeferredValue(query);
-  // Filtered, then sorted newest-first (date, then time). Sorting before
-  // grouping matters: the consecutive-run grouping assumes same-date rows are
-  // adjacent, but the store's order isn't guaranteed date-contiguous
-  // (pre-hydration seed order, optimistic prepends), and one date in several
-  // groups gives duplicate `key={group.date}` warnings. Memoised: it used to run
-  // on every render, including every keystroke.
-  const txns = useMemo(() => allTxns
-    .filter((t) => {
-      if ((t.ledgerId ?? 'personal') !== activeId) return false;
-      if (filter === 'in' && t.amount <= 0) return false;
-      if (filter === 'out' && t.amount >= 0) return false;
-      if (deferredQuery && !txMatchesQuery(t, deferredQuery, searchNames)) return false;
-      if (activeTagFilter && !(t.tags ?? []).includes(activeTagFilter)) return false;
-      if (fromDate && t.date < fromDate) return false;
-      if (toDate && t.date > toDate) return false;
-      if (minA != null && Number.isFinite(minA) && Math.abs(t.amount) < minA) return false;
-      if (maxA != null && Number.isFinite(maxA) && Math.abs(t.amount) > maxA) return false;
-      if (reviewOnly && (t.pending || t.reviewedAt)) return false;
-      return true;
-    })
-    .sort((a, b) => {
-      if (a.date !== b.date) return a.date < b.date ? 1 : -1;
-      const at = a.time ?? '';
-      const bt = b.time ?? '';
-      return at < bt ? 1 : at > bt ? -1 : 0;
-    }), [allTxns, activeId, filter, deferredQuery, searchNames, activeTagFilter, fromDate, toDate, minA, maxA, reviewOnly]);
-
-  const today = useToday();
-  // Paging: the first PAGE dated rows, more on request. Rendering every row
-  // (twice, once per layout) is what made a long history slow. Pending rows are
-  // inherently few, so they are never paged: their sections stay whole and
-  // "Show more" only appends dated rows. A new filter starts from the first page.
-  const PAGE = 200;
-  const filterKey = [activeId, filter, deferredQuery, tagFilter, fromDate, toDate, minAmt, maxAmt, reviewOnly].join('|');
-  const [paging, setPaging] = useState({ key: filterKey, limit: PAGE });
-  const limit = paging.key === filterKey ? paging.limit : PAGE;
-  const { sections, remaining } = activityFeed(txns, limit, today);
-  // Render the layout that applies (both, CSS-switched, until the viewport is known).
-  const isDesktop = useMediaQuery('(min-width: 768px)');
-
-  // Count of unreviewed confirmed rows in the active ledger — drives the
-  // "Needs review" toggle badge + the empty-queue celebration.
-  // Counted as the Pending page lists them: a transfer once.
-  const pendingCount = groupPendingItems(
-    allTxns.filter((t) => t.pending && (t.ledgerId ?? 'personal') === activeId),
-  ).length;
-  const unreviewedCount = allTxns.reduce(
-    (n, t) => n + ((t.ledgerId ?? 'personal') === activeId && !t.pending && !t.reviewedAt ? 1 : 0),
-    0,
-  );
-
-  const clearRangeFilters = () => {
-    setFromDate('');
-    setToDate('');
-    setMinAmt('');
-    setMaxAmt('');
-  };
-
-  // Saved searches (client-only, localStorage) scoped to the active ledger. Any
-  // non-default filter makes the current view "saveable"; the chips re-apply a
-  // stored set in one tap.
-  const ledgerSearches = savedSearches.filter((s) => s.ledgerId === activeId);
-  const hasActiveFilters = query.trim() !== '' || filter !== 'all' || tagFilter !== null || activeRangeCount > 0;
-
-  const applySavedSearch = (s: SavedSearch) => {
-    setQuery(s.query);
-    setFilter(s.direction);
-    setTagFilter(s.tagId);
-    setFromDate(s.fromDate);
-    setToDate(s.toDate);
-    setMinAmt(s.minAmount != null ? String(s.minAmount) : '');
-    setMaxAmt(s.maxAmount != null ? String(s.maxAmount) : '');
-    if (s.fromDate || s.toDate || s.minAmount != null || s.maxAmount != null) setFiltersOpen(true);
-  };
-
-  const confirmSaveSearch = () => {
-    const name = saveName.trim();
-    if (!name) return;
-    saveSearch({
-      ledgerId: activeId,
-      name,
-      query: query.trim(),
-      direction: filter,
-      tagId: tagFilter,
-      fromDate,
-      toDate,
-      minAmount: minA != null && Number.isFinite(minA) ? minA : null,
-      maxAmount: maxA != null && Number.isFinite(maxA) ? maxA : null,
-    });
-    toast.success(t('saveDialog.savedToast', { name }));
-    setSaveName('');
-    setSaveOpen(false);
-  };
-
-  const hydrated = useHydrated();
-
-  // Pending rows come out of the date flow into one section per kind, due or upcoming
-  // (the pure grouping is tested in lib/select.test.ts); the rest keep their
-  // day groups. The sort above already ordered each section newest-first.
-  const sectionKey = (s: (typeof sections)[number]) =>
-    s.kind === 'pending' ? `pending-${s.pendingKind}` : s.date;
-  const sectionLabel = (s: (typeof sections)[number]) =>
-    s.kind === 'pending'
-      ? s.pendingKind === 'upcoming' ? tBadges('upcoming') : tBadges('pending')
-      : dayHeading(s.date, today, locale);
-
-  const selectionFor = (id: string) =>
-    selectMode ? { on: selectedIds.has(id), onToggle: () => toggleSelected(id) } : undefined;
-
-  if (!hydrated) {
-    return (
-      <MobilePage header={<ScreenHeader title={t('title')} back backHref="/accounts" trailing={<SearchButton />} />}>
-        <PageSkeleton rows={4} />
-      </MobilePage>
-    );
-  }
 
   return (
-    <MobilePage
-      header={<ScreenHeader title={t('title')} back backHref="/accounts" trailing={<SearchButton />} />}
-    >
-      <PageBody>
+    <PageBody>
+      <div className="mb-3 flex items-center gap-2">
         <SearchField
-          value={query}
-          onChange={setQuery}
+          value={draft.query}
+          onChange={(query) => change({ query })}
           label={t('searchAria')}
           placeholder={t('searchPlaceholder')}
-          className="mb-3"
+          className="flex-1"
         />
-
-        <div className="mb-4 flex flex-wrap items-center gap-1.5">
-          <PillGroup
-            items={FILTER_IDS.map((f) => ({ id: f, label: t(`filters.${f}`) }))}
-            value={filter}
-            onChange={setFilter}
-            semantics="buttons"
-            className="gap-1 p-1"
-            itemClassName="h-7 px-2 text-xs font-medium"
-          />
-          <button
-            type="button"
-            onClick={() => setFiltersOpen((o) => !o)}
-            aria-label={t('toggleFilters')}
-            aria-expanded={filtersOpen}
-            className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs font-medium whitespace-nowrap',
-              activeRangeCount > 0
-                ? 'border-primary text-primary px-2.5'
-                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
-            )}
-          >
-            <Filter size={13} className="shrink-0" />
-            <span className={activeRangeCount > 0 ? 'inline' : 'max-[379px]:hidden'}>
-              {t('filtersLabel')}{activeRangeCount > 0 ? ` · ${activeRangeCount}` : ''}
-            </span>
-          </button>
-          {hasActiveFilters && !selectMode && (
-            <button
-              type="button"
-              onClick={() => setSaveOpen(true)}
-              aria-label={t('saveSearchAria')}
-              className="border-border text-muted-foreground hover:text-foreground flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-3 text-xs font-medium"
-            >
-              <Bookmark size={13} className="shrink-0" />
-              {t('saveSearch')}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => (selectMode ? exitSelectMode() : setSelectMode(true))}
-            aria-label={selectMode ? t('selectMode.exitAria') : t('selectMode.enterAria')}
-            aria-pressed={selectMode}
-            className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 rounded-full border text-xs font-medium whitespace-nowrap',
-              selectMode
-                ? 'border-primary text-primary px-2.5'
-                : 'text-muted-foreground px-2.5 max-[379px]:w-9 max-[379px]:justify-center max-[379px]:px-0',
-            )}
-          >
-            {selectMode ? <X size={13} className="shrink-0" /> : <Check size={13} className="shrink-0" />}
-            <span className={selectMode ? 'inline' : 'max-[379px]:hidden'}>
-              {selectMode ? t('selectMode.exit') : t('selectMode.enter')}
-            </span>
-          </button>
-          <button
-            type="button"
-            onClick={() => setReviewOnly((v) => !v)}
-            aria-label={t('reviewToggleAria')}
-            aria-pressed={reviewOnly}
-            className={cn(
-              'border-border flex h-9 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full border px-2.5 text-xs font-medium',
-              reviewOnly ? 'border-primary text-primary' : 'text-muted-foreground',
-            )}
-          >
-            <Doc size={13} className="shrink-0" />
-            {/* Phones: icon + count, so the row keeps Filters/Select's labels
-                even at 360px; the word joins the count from sm up. */}
-            <span className="hidden sm:inline">
-              {t('reviewToggleShort')}{unreviewedCount > 0 ? ' · ' : ''}
-            </span>
-            {unreviewedCount > 0 && <span>{unreviewedCount}</span>}
-          </button>
-        </div>
-
-        {reviewOnly && unreviewedCount > 0 && (
-          <div className="mb-4 flex items-center justify-between gap-2">
-            <span className="text-muted-foreground text-xs">
-              {t('reviewCount', { count: unreviewedCount })}
-            </span>
-            <button
-              type="button"
-              onClick={() => {
-                markAllReviewed(activeId);
-                toast.success(t('markedReviewedToast', { count: unreviewedCount }));
-              }}
-              className="text-primary text-xs font-medium underline-offset-2 hover:underline"
-            >
-              {t('markAllReviewed')}
-            </button>
-          </div>
-        )}
-        {reviewOnly && unreviewedCount === 0 && (
-          <div className="text-muted-foreground mb-4 flex items-center gap-1.5 text-[13px]">
-            <Check size={13} className="text-success" />
-            {t('reviewEmpty')}
-          </div>
-        )}
-
-        {ledgerSearches.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {ledgerSearches.map((s) => (
-              <span
-                key={s.id}
-                className="bg-secondary text-secondary-foreground flex items-center gap-1 rounded-full py-1 pr-1 pl-2.5 text-xs"
-              >
-                <button
-                  type="button"
-                  onClick={() => applySavedSearch(s)}
-                  className="hover:text-foreground flex items-center gap-1"
-                >
-                  <Bookmark size={11} />
-                  {s.name}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => deleteSavedSearch(s.id)}
-                  aria-label={t('deleteSavedSearchAria', { name: s.name })}
-                  className="hover:text-foreground text-muted-foreground flex size-4 items-center justify-center rounded-full"
-                >
-                  <X size={11} />
-                </button>
-              </span>
-            ))}
-          </div>
-        )}
-
-        {filtersOpen && (
-          <Card className="mb-4 flex flex-col gap-3">
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-from" className="text-muted-foreground text-xs">{t('filterPanel.from')}</Label>
-                <Input id="filter-from" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} className="h-8 text-[13px]" />
-              </Field>
-              <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-to" className="text-muted-foreground text-xs">{t('filterPanel.to')}</Label>
-                <Input id="filter-to" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} className="h-8 text-[13px]" />
-              </Field>
-            </div>
-            <div className="grid grid-cols-2 gap-3">
-              <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-min" className="text-muted-foreground text-xs">{t('filterPanel.minAmount')}</Label>
-                <Input
-                  id="filter-min"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  placeholder="0"
-                  value={minAmt}
-                  onChange={(e) => setMinAmt(e.target.value)}
-                  className="h-8 text-right text-[13px]"
-                />
-              </Field>
-              <Field className="flex flex-col gap-1">
-                <Label htmlFor="filter-max" className="text-muted-foreground text-xs">{t('filterPanel.maxAmount')}</Label>
-                <Input
-                  id="filter-max"
-                  type="number"
-                  inputMode="decimal"
-                  min="0"
-                  placeholder="∞"
-                  value={maxAmt}
-                  onChange={(e) => setMaxAmt(e.target.value)}
-                  className="h-8 text-right text-[13px]"
-                />
-              </Field>
-            </div>
-            {(activeRangeCount > 0 || tagFilter) && (
-              <div className="flex justify-end">
-                <Button
-                  size="sm"
-                  variant="ghost"
-                  onClick={() => {
-                    clearRangeFilters();
-                    setTagFilter(null);
-                  }}
-                >
-                  {t('filterPanel.clear')}
-                </Button>
-              </div>
-            )}
-          </Card>
-        )}
-
-        {tagFilter && !activeTagFilter && (
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              onClick={() => setTagFilter(null)}
-              className="bg-foreground text-background flex items-center gap-1 rounded-full px-2.5 py-1 text-xs"
-            >
-              {t('deletedTagChip')}
-              <X size={10} />
-            </button>
-          </div>
-        )}
-
-        {ledgerTags.length > 0 && (
-          <div className="mb-4 flex flex-wrap gap-1.5">
-            {ledgerTags.map((tg) => (
-              <button
-                key={tg.id}
-                type="button"
-                onClick={() => setTagFilter((prev) => (prev === tg.id ? null : tg.id))}
-                className={cn(
-                  'rounded-full px-2.5 py-1 text-xs transition-colors',
-                  tagFilter === tg.id
-                    ? 'bg-foreground text-background'
-                    : 'bg-secondary text-secondary-foreground',
-                )}
-              >
-                {tg.name}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {txns.length === 0 && (
-          <EmptyState
-            icon="search"
-            title={t('empty.title')}
-            description={
-              query || tagFilter || activeRangeCount > 0
-                ? t('empty.filteredDescription')
-                : t('empty.freshDescription')
-            }
-          />
-        )}
-
-        {/* Phones: Pending isn't a tab, this is the way to it. */}
-        <ListCard className="mb-5 md:hidden">
-          <ListLinkRow href="/pending" icon={Clock} title={t('pendingLink')} figure={pendingCount} />
-        </ListCard>
-
-        {/* Mobile: grouped feed */}
-        {isDesktop !== true && <div className="md:hidden">
-          {sections.map((section) => (
-            <section key={sectionKey(section)} className="mb-5">
-              <SectionHeader title={sectionLabel(section)} />
-              <ListCard>
-                {section.items.map((tx) => (
-                  <TransactionRow
-                    key={tx.id}
-                    tx={tx}
-                    selection={selectionFor(tx.id)}
-                    // The heading already names the day.
-                    showDate={section.kind === 'pending'}
-                    showReview
-                  />
-                ))}
-              </ListCard>
-            </section>
-          ))}
-        </div>}
-
-        {/* Desktop: table */}
-        {isDesktop !== false && txns.length > 0 && (
-          <Card className="relative hidden overflow-x-auto p-0 md:block">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="text-muted-foreground text-left text-[13px]">
-                  {(['date', 'merchant', 'category', 'account', 'status', 'amount'] as const).map((column) => (
-                    <th key={column} className={cn('font-medium', TRANSACTION_TABLE_CELL[column])}>{t(`table.${column}`)}</th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                {sections.map((section) => (
-                  <Fragment key={sectionKey(section)}>
-                    {section.kind === 'pending' && (
-                      <tr className="bg-muted/50 border-border border-t">
-                        <th scope="colgroup" colSpan={6} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
-                          {sectionLabel(section)}
-                        </th>
-                      </tr>
-                    )}
-                    {section.items.map((tx) => (
-                      <TransactionTableRow key={tx.id} tx={tx} selection={selectionFor(tx.id)} />
-                    ))}
-                  </Fragment>
-                ))}
-              </tbody>
-            </table>
-          </Card>
-        )}
-
-        {remaining > 0 && (
-          <button
-            type="button"
-            onClick={() => setPaging({ key: filterKey, limit: limit + PAGE })}
-            className="bg-secondary text-foreground mt-3 h-10 w-full rounded-xl text-sm font-medium"
-          >
-            {t('showMore', { total: remaining })}
-          </button>
-        )}
-      </PageBody>
-
-      {selectMode && (
-        <div
-          role="region"
-          aria-label={t('selectMode.regionAria')}
-          // Takes the floating +'s place on a phone (see AddTransactionButton).
-          data-covers-fab
-          className="bg-card border-border fixed inset-x-4 bottom-[calc(var(--finch-mobile-tab-bar-height)+0.75rem)] z-30 flex items-center gap-2 rounded-2xl border p-2.5 shadow-lg md:right-6 md:bottom-6 md:left-auto md:max-w-md"
+        <Button
+          variant="outline"
+          aria-expanded={panelOpen}
+          aria-controls={panelOpen ? panelId : undefined}
+          aria-label={t('filterAria', { count: filtersOn })}
+          onClick={() => setPanelOpen(!panelOpen)}
+          className={cn('h-11 rounded-full px-3.5 md:h-9', filtersOn > 0 && 'border-primary bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary')}
         >
-          <span className="text-[13px] font-medium">
-            {t('selectMode.selectedCount', { count: selectedIds.size })}
-          </span>
-          {selectedIds.size < txns.length && (
-            <button
-              type="button"
-              onClick={() => setSelectedIds(new Set(txns.map((tx) => tx.id)))}
-              className="text-primary text-xs underline-offset-2 hover:underline"
-            >
-              {t('selectMode.selectAll', { total: txns.length })}
-            </button>
-          )}
-          <div className="flex-1" />
-          <Select
-            value=""
-            onValueChange={applyBulkCategory}
-            disabled={selectedIds.size === 0}
-          >
-            <SelectTrigger size="sm" className="w-[150px]">
-              <SelectValue placeholder={t('selectMode.recategorizePlaceholder')} />
-            </SelectTrigger>
-            <SelectContent>
-              {ledgerCategories.map((c) => (
-                <SelectItem key={c.id} value={c.id}>
-                  {c.name}
-                </SelectItem>
-              ))}
-            </SelectContent>
-          </Select>
+          <Filter size={16} />
+          <span className="max-md:hidden">{t('filter')}</span>
+          {filtersOn > 0 && <span className="tabular-nums">{filtersOn}</span>}
+        </Button>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <HeaderButton aria-label={tCommon('moreActions')}><Dots size={18} /></HeaderButton>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <DropdownMenuItem disabled={picks !== null || rows.length === 0} onClick={() => pick([])}><Check size={14} />{t('select')}</DropdownMenuItem>
+            <DropdownMenuItem disabled={!searching} onClick={() => setSaving(true)}><Bookmark size={14} />{t('saveSearch')}</DropdownMenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      {panelOpen && <ActivityFilterPanel id={panelId} draft={{ ...draft, tagId: now.tagId }} onChange={change} tags={tags} />}
+
+      <Chips
+        unreviewed={unreviewed}
+        review={review}
+        onReview={() => setReview(!review)}
+        onApply={(search) => {
+          const next: FilterDraft = {
+            query: search.query,
+            direction: search.direction,
+            tagId: search.tagId,
+            fromDate: search.fromDate,
+            toDate: search.toDate,
+            minAmount: search.minAmount?.toString() ?? '',
+            maxAmount: search.maxAmount?.toString() ?? '',
+          };
+          const { tagId } = readDraft(next, tags);
+          setDraft({ ...next, tagId });
+          if (search.tagId && !tagId) toast.info(t('savedTagGone', { name: search.name }));
+        }}
+        onClear={filtersOn > 0 ? clearFilters : undefined}
+      />
+
+      {review && rows.length > 0 && (
+        <div className="mb-4 flex items-center justify-between gap-2 px-4">
+          <span className="text-muted-foreground text-[13px]">{t('reviewCount', { count: rows.length })}</span>
+          <Button variant="ghost" size="sm" className="text-primary -mr-3" onClick={() => (rows.length < ASK_FROM ? markReviewed() : setAsking(true))}>
+            {t('markAllReviewed')}
+          </Button>
         </div>
       )}
 
-      <Dialog open={saveOpen} onOpenChange={setSaveOpen}>
+      {rows.length === 0 ? (
+        <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />
+      ) : (
+        <Feed feed={feed} selectionOf={selectionOf} />
+      )}
+
+      {feed.remaining > 0 && (
+        <Button variant="secondary" className="mt-5 h-10 w-full rounded-xl" onClick={() => setPaging({ of: shownFor, limit: limit + PAGE })}>
+          {t('showMore', { total: feed.remaining })}
+        </Button>
+      )}
+
+      {picks && (
+        <PickingBar
+          picked={picked}
+          total={rows.length}
+          onPickAll={() => pick(rows.map((row) => row.key))}
+          onDone={() => setPicking(null)}
+        />
+      )}
+
+      <SaveSearchDialog open={saving} onOpenChange={setSaving} filter={now} />
+
+      <Dialog open={asking} onOpenChange={setAsking}>
         <DialogContent className="max-w-sm">
           <DialogHeader>
-            <DialogTitle>{t('saveDialog.title')}</DialogTitle>
+            <DialogTitle>{t('reviewDialog.title', { count: rows.length })}</DialogTitle>
+            <DialogDescription>{t('reviewDialog.description')}</DialogDescription>
           </DialogHeader>
-          <Field className="flex flex-col gap-2">
-            <Label htmlFor="saved-search-name" className="text-muted-foreground text-xs">{t('saveDialog.name')}</Label>
-            <Input
-              id="saved-search-name"
-              autoFocus
-              value={saveName}
-              onChange={(e) => setSaveName(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter') confirmSaveSearch();
-              }}
-              placeholder={t('saveDialog.namePlaceholder')}
-            />
-            <p className="text-muted-foreground text-xs">
-              {t('saveDialog.hint')}
-            </p>
-          </Field>
           <DialogFooter>
-            <Button variant="ghost" onClick={() => setSaveOpen(false)}>{tCommon('cancel')}</Button>
-            <Button onClick={confirmSaveSearch} disabled={!saveName.trim()}>{tCommon('save')}</Button>
+            <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
+            <Button onClick={markReviewed}>{t('markAllReviewed')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </MobilePage>
+    </PageBody>
+  );
+}
+
+const CHIP = 'flex h-8 max-w-full min-w-0 items-center gap-1.5 rounded-full text-[13px] font-medium';
+
+/** The review queue, the saved searches, and the way out of a filter. */
+function Chips({ unreviewed, review, onReview, onApply, onClear }: {
+  unreviewed: number;
+  review: boolean;
+  onReview: () => void;
+  onApply: (search: SavedSearch) => void;
+  /** Absent while no filter is on. */
+  onClear?: () => void;
+}) {
+  const t = useTranslations('activity');
+  const { activeId } = useLedger();
+  const { searches, remove } = useSavedSearches();
+  const saved = searches.filter((search) => search.ledgerId === activeId);
+  // The queue's chip stays while it is open: it is also the way out.
+  const queue = unreviewed > 0 || review;
+  if (!queue && saved.length === 0 && !onClear) return null;
+  return (
+    <div className="mb-4 flex flex-wrap items-center gap-1.5">
+      {queue && (
+        <button
+          type="button"
+          aria-pressed={review}
+          onClick={onReview}
+          className={cn(CHIP, 'focus-ring cursor-pointer px-3', review ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground')}
+        >
+          <CircleCheck size={14} aria-hidden />
+          {t('needsReview', { count: unreviewed })}
+        </button>
+      )}
+      {saved.map((search) => (
+        <span key={search.id} className={cn(CHIP, 'bg-secondary text-secondary-foreground gap-0')}>
+          <button type="button" onClick={() => onApply(search)} className="focus-ring flex h-full min-w-0 cursor-pointer items-center gap-1.5 rounded-full pr-1 pl-3">
+            <Bookmark size={13} aria-hidden className="shrink-0" />
+            <span className="truncate">{search.name}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => remove(search.id)}
+            aria-label={t('deleteSavedSearchAria', { name: search.name })}
+            className="focus-ring text-muted-foreground hover:text-foreground flex h-full w-7 shrink-0 cursor-pointer items-center justify-center rounded-full"
+          >
+            <X size={12} />
+          </button>
+        </span>
+      ))}
+      {onClear && (
+        <button type="button" onClick={onClear} className={cn(CHIP, 'focus-ring text-primary cursor-pointer px-2')}>
+          <X size={13} aria-hidden />
+          {t('clearFilters')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Why the list is empty, and the way back. */
+function Nothing({ review, searching, unreviewed, onClear }: { review: boolean; searching: boolean; unreviewed: number; onClear: () => void }) {
+  const t = useTranslations('activity');
+  const clear = searching && <Button variant="outline" size="sm" onClick={onClear}>{t('clearAll')}</Button>;
+  if (review) {
+    return (
+      <EmptyState
+        title={t('reviewDone.title')}
+        description={unreviewed > 0 ? t('reviewDone.elsewhere', { count: unreviewed }) : t('reviewDone.description')}
+        action={unreviewed > 0 && clear}
+      />
+    );
+  }
+  return (
+    <EmptyState
+      icon="search"
+      title={t(searching ? 'empty.filteredTitle' : 'empty.title')}
+      description={t(searching ? 'empty.filteredDescription' : 'empty.description')}
+      action={clear}
+    />
+  );
+}
+
+interface FeedProps {
+  feed: ActivityFeed;
+  selectionOf: (row: ActivityRow) => RowSelection | undefined;
+}
+
+function Feed(props: FeedProps) {
+  // The one that applies; both, with CSS choosing, until the width is known.
+  const wide = useMediaQuery('(min-width: 1024px)');
+  const actions = usePendingActions();
+  return (
+    <>
+      {wide !== true && <div className="flex flex-col gap-5 lg:hidden"><FeedList {...props} actions={actions} /></div>}
+      {wide !== false && <Card className="relative overflow-x-auto p-0 max-lg:hidden"><FeedTable {...props} actions={actions} /></Card>}
+    </>
+  );
+}
+
+/** "To confirm (3)" and "Upcoming (2)", those that have rows. */
+function usePendingSections({ due, upcoming }: ActivityFeed) {
+  const t = useTranslations('pending');
+  return ([['due', due], ['upcoming', upcoming]] as const)
+    .filter(([, rows]) => rows.length > 0)
+    .map(([kind, rows]) => ({ kind, rows, title: t(kind, { count: rows.length }) }));
+}
+
+/** To the page with merchant matching and "Confirm due". A phone has no other way there. */
+function PendingLink() {
+  const t = useTranslations('activity');
+  return <Link href="/pending" className="focus-ring text-primary rounded-sm text-[13px] font-medium no-underline hover:underline">{t('openPending')}</Link>;
+}
+
+function FeedList({ feed, selectionOf, actions }: FeedProps & { actions: PendingActions }) {
+  return (
+    <>
+      {usePendingSections(feed).map(({ kind, rows, title }, i) => (
+        <section key={kind}>
+          <SectionHeader title={title} figure={i === 0 && <PendingLink />} />
+          <ListCard>{rows.map((row) => <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />)}</ListCard>
+        </section>
+      ))}
+      {feed.sections.map(({ month, txns, ...totals }) => (
+        <section key={month}>
+          <MonthHeader month={month} {...totals} net />
+          <ListCard>{txns.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showReview />)}</ListCard>
+        </section>
+      ))}
+    </>
+  );
+}
+
+const COLUMNS = ['date', 'merchant', 'category', 'account', 'status', 'amount'] as const;
+
+function FeedTable({ feed, selectionOf, actions }: FeedProps & { actions: PendingActions }) {
+  const t = useTranslations('activity');
+  const locale = useLocale();
+  const otherLedger = useOtherLedgerNote();
+  const band = (title: ReactNode, end: ReactNode) => (
+    <tr className="bg-muted/50 border-border border-t">
+      <th scope="colgroup" colSpan={COLUMNS.length} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
+        <span className="flex flex-wrap items-center justify-between gap-x-3">
+          {title}
+          <span className="font-normal">{end}</span>
+        </span>
+      </th>
+    </tr>
+  );
+  return (
+    <table className="w-full text-sm">
+      <thead>
+        <tr className="text-muted-foreground text-left text-[13px]">
+          {COLUMNS.map((column) => <th key={column} className={cn('font-medium', TRANSACTION_TABLE_CELL[column])}>{t(`table.${column}`)}</th>)}
+        </tr>
+      </thead>
+      <tbody>
+        {usePendingSections(feed).map(({ kind, rows, title }, i) => (
+          <Fragment key={kind}>
+            {band(title, i === 0 && <PendingLink />)}
+            {rows.map((row) => {
+              const selection = selectionOf(row);
+              return (
+                <TransactionTableRow
+                  key={row.key}
+                  tx={row.tx}
+                  legs={row.legs}
+                  selection={selection}
+                  actions={selection ? undefined : <PendingButtons row={row} actions={actions} />}
+                  note={!selection && otherLedger(row.tx)}
+                />
+              );
+            })}
+          </Fragment>
+        ))}
+        {feed.sections.map(({ month, txns, ...totals }) => (
+          <Fragment key={month}>
+            {band(monthHeading(month, locale), <MonthFigures {...totals} net />)}
+            {txns.map((row) => <TransactionTableRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} />)}
+          </Fragment>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/** While rows are being picked: how many, all of them, what to do with them, and done. */
+function PickingBar({ picked, total, onPickAll, onDone }: { picked: ActivityRow[]; total: number; onPickAll: () => void; onDone: () => void }) {
+  const t = useTranslations('activity.selectMode');
+  const { activeId } = useLedger();
+  const allCategories = useFinanceStore((s) => s.categories);
+  const bulkRecategorize = useFinanceStore((s) => s.bulkRecategorize);
+  const categories = allCategories.filter((c) => c.ledgerId === activeId);
+  const recategorize = (categoryId: string) => {
+    bulkRecategorize(picked.flatMap(actionIds), categoryId);
+    toast.success(t('appliedToast', { category: categories.find((c) => c.id === categoryId)?.name ?? '', count: picked.length }));
+    onDone();
+  };
+  return (
+    <div
+      role="region"
+      aria-label={t('regionAria')}
+      // Takes the floating +'s place on a phone (see AddTransactionButton).
+      data-covers-fab
+      className="bg-card border-border fixed inset-x-4 bottom-[calc(var(--finch-mobile-tab-bar-height)+0.75rem)] z-30 flex items-center gap-2 rounded-2xl border p-2 pl-4 shadow-lg md:right-6 md:bottom-6 md:left-auto"
+    >
+      <div className="flex min-w-0 flex-1 flex-col items-start md:flex-row md:items-center md:gap-3">
+        <span className="text-[13px] font-medium whitespace-nowrap tabular-nums" role="status">{t('selectedCount', { count: picked.length })}</span>
+        {picked.length < total && (
+          <button type="button" onClick={onPickAll} className="focus-ring text-primary cursor-pointer rounded-sm text-[13px] whitespace-nowrap hover:underline">
+            {t('selectAll', { total })}
+          </button>
+        )}
+      </div>
+      <Select value="" onValueChange={recategorize} disabled={picked.length === 0}>
+        <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder={t('recategorizePlaceholder')} /></SelectTrigger>
+        <SelectContent>
+          {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
+        </SelectContent>
+      </Select>
+      <Button variant="ghost" size="icon" className="rounded-full" onClick={onDone} aria-label={t('exitAria')} title={t('exit')}><X size={16} /></Button>
+    </div>
+  );
+}
+
+function SaveSearchDialog({ open, onOpenChange, filter }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  filter: ReturnType<typeof readDraft>;
+}) {
+  const t = useTranslations('activity.saveDialog');
+  const tCommon = useTranslations('common');
+  const { activeId } = useLedger();
+  const { save } = useSavedSearches();
+  const [name, setName] = useState('');
+  const submit = () => {
+    if (!name.trim()) return;
+    save({ ...filter, query: filter.query.trim(), ledgerId: activeId, name: name.trim() });
+    toast.success(t('savedToast', { name: name.trim() }));
+    setName('');
+    onOpenChange(false);
+  };
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm">
+        <DialogHeader>
+          <DialogTitle>{t('title')}</DialogTitle>
+        </DialogHeader>
+        <Field className="flex flex-col gap-2">
+          <Label htmlFor="saved-search-name" className="text-muted-foreground text-xs">{t('name')}</Label>
+          <Input
+            id="saved-search-name"
+            autoFocus
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            onKeyDown={(e) => { if (e.key === 'Enter') submit(); }}
+            placeholder={t('namePlaceholder')}
+          />
+          <p className="text-muted-foreground text-xs">{t('hint')}</p>
+        </Field>
+        <DialogFooter>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>{tCommon('cancel')}</Button>
+          <Button onClick={submit} disabled={!name.trim()}>{tCommon('save')}</Button>
+        </DialogFooter>
+      </DialogContent>
+    </Dialog>
   );
 }

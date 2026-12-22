@@ -724,20 +724,13 @@
     "title": "Activity",
     "searchAria": "Search transactions",
     "searchPlaceholder": "Search transactions",
-    "pendingLink": "Review all pending",
     "filters": {
       "all": "All",
-      "out": "Out",
-      "in": "In"
+      "out": "Money out",
+      "in": "Money in"
     },
-    "toggleFilters": "Toggle filters",
-    "filtersLabel": "Filters",
-    "saveSearch": "Save",
-    "saveSearchAria": "Save current filters as a search",
     "selectMode": {
-      "enter": "Select",
       "exit": "Cancel",
-      "enterAria": "Select transactions to recategorize",
       "exitAria": "Exit select mode",
       "selectedCount": "{count} selected",
       "selectAll": "Select all {total}",
@@ -745,24 +738,23 @@
       "regionAria": "Bulk recategorize",
       "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
-    "reviewToggleShort": "Review",
-    "reviewToggleAria": "Show only transactions that need review",
     "reviewCount": "{count, plural, one {# transaction to review} other {# transactions to review}}",
     "markAllReviewed": "Mark all reviewed",
     "markedReviewedToast": "Marked {count} reviewed",
-    "reviewEmpty": "All caught up — nothing to review.",
     "deleteSavedSearchAria": "Delete saved search {name}",
     "filterPanel": {
       "from": "From",
       "to": "To",
       "minAmount": "Min amount",
       "maxAmount": "Max amount",
-      "clear": "Clear"
+      "direction": "Money in or out",
+      "tags": "Tags"
     },
     "empty": {
       "title": "No transactions",
-      "filteredDescription": "Nothing matches the current filters. Clear them to see all rows.",
-      "freshDescription": "Add an expense to get started — it'll show up here."
+      "description": "Add an expense to get started — it'll show up here.",
+      "filteredTitle": "No matching transactions",
+      "filteredDescription": "Nothing matches the search and filters."
     },
     "table": {
       "date": "Date",
@@ -779,7 +771,24 @@
       "hint": "Pinned on this device only — saved searches aren't stored in your ledger or included in exports.",
       "savedToast": "Saved \"{name}\""
     },
-    "deletedTagChip": "Missing tag"
+    "filter": "Filter",
+    "filterAria": "{count, plural, =0 {Filter} other {Filter, # on}}",
+    "clearFilters": "Clear filters",
+    "clearAll": "Clear search and filters",
+    "select": "Select transactions",
+    "saveSearch": "Save this search",
+    "needsReview": "{count, plural, =0 {Needs review} other {Needs review · #}}",
+    "savedTagGone": "The tag in “{name}” was deleted, so it is left out.",
+    "reviewDialog": {
+      "title": "Mark {count} transactions reviewed?",
+      "description": "They leave the review queue. You can unmark one by opening it."
+    },
+    "reviewDone": {
+      "title": "All caught up",
+      "description": "Every transaction has been reviewed.",
+      "elsewhere": "Nothing here needs review. Clear the search and filters to see the other {count}."
+    },
+    "openPending": "Open Pending"
   },
   "budgets": {
     "title": "Budgets",
@@ -1214,36 +1223,33 @@
     "saveAsPlaceholder": "Merchant name",
     "saveAsAria": "New merchant name",
     "unverified": "Unverified",
-    "ambiguousUnknown": "?",
     "other": "Other…",
-    "clearOverride": "Clear override",
-    "cancelAria": "Cancel",
-    "errors": {
-      "pickOrName": "Pick or name a merchant first"
-    },
+    "clearOverride": "Back to the suggested merchant",
     "toasts": {
-      "confirmed": "Confirmed {account} · {label}",
-      "voided": "Voided {merchant}",
-      "transferConfirmed": "Transfer confirmed"
+      "confirmed": "Confirmed {name}",
+      "savedAs": "Confirmed, saved as {name}",
+      "linkedTo": "Confirmed, linked to {name}",
+      "voided": "Voided {name}"
     },
     "confirm": {
       "default": "Confirm",
       "verify": "Confirm & verify",
       "create": "Confirm & create"
     },
-    "resolutionLabel": {
-      "savedAs": "saved as {name}",
-      "confirmed": "confirmed",
-      "linkedTo": "linked to {name}"
-    }
+    "changeMerchant": "Merchant: {name}. Change",
+    "confirmAria": "Confirm {name}",
+    "voidAria": "Void {name}",
+    "void": "Void",
+    "otherLedger": "Confirming or voiding this does the same in {ledger}."
   },
   "pending": {
     "title": "Pending",
-    "items": "items",
-    "intro": "Confirm them to flow into your reports and balances. Or cancel to void.",
+    "intro": "They count in your reports and balances once confirmed.",
     "empty": "All caught up — nothing pending.",
     "confirmDue": "Confirm due ({count})",
-    "confirmedDueToast": "{count, plural, one {# item confirmed} other {# items confirmed}}"
+    "confirmedDueToast": "{count, plural, one {# item confirmed} other {# items confirmed}}",
+    "due": "To confirm ({count})",
+    "upcoming": "Upcoming ({count})"
   },
   "ledgerSwitcher": {
     "switchAria": "Switch ledger",
@@ -1346,11 +1352,13 @@
       "refund": "Refund",
       "transfer": "Transfer",
       "adjustment": "Adjustment"
-    }
+    },
+    "paidFrom": "Paid from {accounts}"
   },
   "monthHeader": {
     "in": "Money in",
-    "out": "Money out"
+    "out": "Money out",
+    "net": "Net"
   },
   "rowLink": {
     "transferTo": "Transfer to {ledger}",
