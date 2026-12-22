@@ -416,7 +416,7 @@ function PickingBar({ picked, total, onPickAll, onDone }: { picked: ActivityRow[
       data-covers-fab
       className="bg-card border-border fixed inset-x-4 bottom-[calc(var(--finch-mobile-tab-bar-height)+0.75rem)] z-30 flex items-center gap-2 rounded-2xl border p-2 pl-4 shadow-lg md:right-6 md:bottom-6 md:left-auto"
     >
-      <div className="flex min-w-0 flex-1 flex-col items-start md:flex-row md:items-center md:gap-3">
+      <div className="mr-auto flex shrink-0 flex-col items-start md:flex-row md:items-center md:gap-3">
         <span className="text-[13px] font-medium whitespace-nowrap tabular-nums" role="status">{t('selectedCount', { count: picked.length })}</span>
         {picked.length < total && (
           <button type="button" onClick={onPickAll} className="focus-ring text-primary cursor-pointer rounded-sm text-[13px] whitespace-nowrap hover:underline">
@@ -425,7 +425,7 @@ function PickingBar({ picked, total, onPickAll, onDone }: { picked: ActivityRow[
         )}
       </div>
       <Select value="" onValueChange={recategorize} disabled={picked.length === 0}>
-        <SelectTrigger size="sm" className="w-[150px]"><SelectValue placeholder={t('recategorizePlaceholder')} /></SelectTrigger>
+        <SelectTrigger size="sm" className="w-[150px] min-w-0 shrink"><SelectValue placeholder={t('recategorizePlaceholder')} /></SelectTrigger>
         <SelectContent>
           {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
         </SelectContent>
