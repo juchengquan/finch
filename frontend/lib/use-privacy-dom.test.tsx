@@ -4,6 +4,7 @@ import { expect, test } from 'bun:test';
 import * as React from 'react';
 import { setupDom } from './dom.fixtures';
 import { MONEY_MASK } from './money-mask';
+import { writeStored } from './stored';
 
 const dom = setupDom();
 
@@ -42,5 +43,7 @@ test('without storage the toggle still works, both ways', async () => {
     // Before the shared clean-up, which clears the storage.
     if (real) Object.defineProperty(window, 'localStorage', real);
     else delete (window as { localStorage?: unknown }).localStorage;
+    // What was held for the page's life would reach the next test file.
+    writeStored('localStorage', 'finch.privacy', null);
   }
 });
