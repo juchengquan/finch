@@ -360,7 +360,8 @@ export const handlers = {
   },
   // One ledger's pending rows — the ones the Pending screen lists. It used to
   // confirm every ledger's at once, so "Confirm all" in one ledger moved money in
-  // ledgers the user wasn't looking at.
+  // ledgers the user wasn't looking at. The one thing it reaches there is the
+  // other half of a transfer between ledgers that it confirms here.
   //
   // `dueAsOf` leaves out rows dated after that day, whose money hasn't moved yet.
   // It compares `date`, not `pending_kind`: that column is a cache, and nothing on
@@ -373,17 +374,23 @@ export const handlers = {
     if (dueAsOf !== null && !isCalendarDate(dueAsOf)) {
       throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as a real YYYY-MM-DD date');
     }
-    const dueSql = dueAsOf === null ? '' : ' AND date <= ?';
-    const dueArgs = dueAsOf === null ? [] : [dueAsOf];
+    const due = `ledger_id = ?${dueAsOf === null ? '' : ' AND date <= ?'}`;
+    const dueArgs = dueAsOf === null ? [ledgerId] : [ledgerId, dueAsOf];
+    // The due rows, and the other halves of the transfers between ledgers among
+    // them (#1044), whatever date those carry: a half is due when the row being
+    // confirmed is.
+    const confirming = `status = 'pending' AND ((${due}) OR interledger_link_id IN (
+        SELECT interledger_link_id FROM entries
+         WHERE status = 'pending' AND ${due} AND interledger_link_id IS NOT NULL))`;
+    const confirmingArgs = [...dueArgs, ...dueArgs];
     const pendingAccts = await exec(
-      `SELECT DISTINCT p.account_id
-         FROM postings p JOIN entries e ON e.id = p.entry_id
-        WHERE e.status = 'pending' AND e.ledger_id = ? AND p.account_id IS NOT NULL${dueSql}`,
-      [ledgerId, ...dueArgs],
+      `SELECT DISTINCT account_id FROM postings
+        WHERE account_id IS NOT NULL AND entry_id IN (SELECT id FROM entries WHERE ${confirming})`,
+      confirmingArgs,
     );
     await exec(
-      `UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE status = 'pending' AND ledger_id = ?${dueSql}`,
-      [nowIso(), ledgerId, ...dueArgs],
+      `UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE ${confirming}`,
+      [nowIso(), ...confirmingArgs],
     );
     for (const r of pendingAccts) await recomputeAccountFromPostings(exec, String(r.account_id));
     return;

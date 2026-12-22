@@ -7,7 +7,7 @@ import type { Tx } from '@/lib/store';
 import { convertToBase } from './rates';
 import { resolveCounterpartyIdByName } from './counterparties';
 import {
-  postEntry, postSimple, rebuildEntry, deleteEntry, resolveEntryRef,
+  postEntry, postSimple, rebuildEntry, deleteEntry, interledgerPair, resolveEntryRef,
   recomputeAccountFromPostings,
   type EntryKind,
 } from '../core/entries';
@@ -891,25 +891,41 @@ export async function deleteTransactionRow(exec: Exec, id: string): Promise<stri
   return touchedAccountIds[0] ?? null;
 }
 
-/** Confirm a pending entry so it counts in reports and moves balances. */
+/** Confirm an entry and, when it is half of a transfer between ledgers, the
+ *  other half too (#1044): confirming one alone takes the money out of one ledger
+ *  without it arriving in the other. Only pending halves change: one already
+ *  confirmed keeps its `confirmed_at`, and a missing one is no error. The accounts
+ *  of both ledgers are recomputed. Mirrored in FinchCore
+ *  `Transactions.confirmWithLinkedHalf`. */
+async function confirmWithLinkedHalf(exec: Exec, entryId: string, confirmedAt: string): Promise<void> {
+  const pair = await interledgerPair(exec, entryId);
+  for (const id of pair.length ? pair : [entryId]) {
+    await exec(
+      "UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
+      [confirmedAt, id],
+    );
+    const acctLegs = await exec(
+      'SELECT DISTINCT account_id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
+      [id],
+    );
+    for (const r of acctLegs) await recomputeAccountFromPostings(exec, String(r.account_id));
+  }
+}
+
+/** Confirm a pending entry so it counts in reports and moves balances. Half of a
+ *  transfer between ledgers confirms with its other half. */
 export async function confirmTransaction(exec: Exec, id: string): Promise<void> {
   const ref = await resolveEntryRef(exec, id);
   if (!ref) return;
-  await exec(
-    "UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
-    [nowIso(), ref.entryId],
-  );
-  const acctLegs = await exec(
-    'SELECT DISTINCT account_id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
-    [ref.entryId],
-  );
-  for (const r of acctLegs) await recomputeAccountFromPostings(exec, String(r.account_id));
+  await confirmWithLinkedHalf(exec, ref.entryId, nowIso());
 }
 
 /**
  * Confirm a pending entry and (optionally) link it to a counterparty.
  * Counterparty resolution priority: explicit counterpartyId >
  * newCounterpartyName (create + link) > leave existing link untouched.
+ * Half of a transfer between ledgers confirms with its other half; the merchant
+ * goes on this entry only.
  */
 export async function confirmPendingWithMerchant(
   exec: Exec,
@@ -942,17 +958,14 @@ export async function confirmPendingWithMerchant(
     description = name;
   }
 
+  const confirmedAt = nowIso();
   // COALESCE: with no merchant chosen, the row keeps the link it already has
   // (the doc comment above). Writing the null used to erase it.
   await exec(
     "UPDATE entries SET status = 'confirmed', confirmed_at = ?, counterparty_id = COALESCE(?, counterparty_id), description = ?, updated_at = datetime('now') WHERE id = ? AND status = 'pending'",
-    [nowIso(), counterpartyId, description, ref.entryId],
+    [confirmedAt, counterpartyId, description, ref.entryId],
   );
 
-  // Recompute balances.
-  const acctLegs = await exec(
-    'SELECT DISTINCT account_id FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
-    [ref.entryId],
-  );
-  for (const r of acctLegs) await recomputeAccountFromPostings(exec, String(r.account_id));
+  // The other half, and the balances of both.
+  await confirmWithLinkedHalf(exec, ref.entryId, confirmedAt);
 }

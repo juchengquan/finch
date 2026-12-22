@@ -619,8 +619,12 @@ const SEED_SQL: string[] = [
   // tolerances (#758). Their system categories are seeded for the same reason
   // as personal's: minted ones would carry random ids.
   // yu1 (a dollar card in the yen ledger) is for the minor-unit storage steps (#926).
-  ...minorUnitLedgerSeed('yen', 'JPY', 'y', [['y1', 'JPY'], ['y2', 'JPY'], ['yu1', 'USD']]),
-  ...minorUnitLedgerSeed('dinar', 'BHD', 'd', [['d1', 'BHD'], ['d2', 'BHD'], ['du1', 'USD'], ['du2', 'USD']]),
+  // The x accounts are for the transfers between the two ledgers (#1044), so the
+  // balances the steps before them pin stay as they were.
+  ...minorUnitLedgerSeed('yen', 'JPY', 'y', [['y1', 'JPY'], ['y2', 'JPY'], ['yu1', 'USD'],
+    ['yx1', 'JPY'], ['yx2', 'JPY'], ['yxu', 'USD']]),
+  ...minorUnitLedgerSeed('dinar', 'BHD', 'd', [['d1', 'BHD'], ['d2', 'BHD'], ['du1', 'USD'], ['du2', 'USD'],
+    ['dx1', 'BHD'], ['dx2', 'BHD'], ['dxu', 'USD']]),
 ];
 
 function minorUnitLedgerSeed(id: string, base: string, p: string, accounts: [string, string][]): string[] {
@@ -631,6 +635,8 @@ function minorUnitLedgerSeed(id: string, base: string, p: string, accounts: [str
     cat(`${p}-sys-open`, 'Opening balance', 'equity', 9000, 'opening'),
     cat(`${p}-sys-adj`, 'Balance adjustment', 'equity', 9001, 'adjustment'),
     cat(`${p}-sys-fx`, 'FX gain/loss', 'equity', 9002, 'fx'),
+    // Where the money of a transfer between ledgers goes (#1044).
+    cat(`${p}-sys-inter`, 'Between ledgers', 'equity', 9003, 'interledger'),
     cat(`${p}-food`, 'Food', 'expense', 0, null),
     cat(`${p}-fun`, 'Fun', 'expense', 1, null),
     ...accounts.map(([aid, ccy], i) =>
@@ -934,6 +940,33 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
   { action: 'createScheduled', args: { id: 's-auto-xfer', ledgerId: 'personal', name: 'Auto sweep', type: 'transfer', amount: 10, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: true, startDate: '2026-01-01' } },
   { action: 'createScheduled', args: { id: 's-manual-xfer', ledgerId: 'personal', name: 'Manual sweep', type: 'transfer', amount: 15, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: false, startDate: '2026-01-01' } },
   { action: 'generateDueScheduled', args: { today: '2026-01-05', time: '09:00' } },
+
+  // --- Transfers between ledgers confirm as a pair (#1044), between the yen and
+  // the dinar ledger, so each half has its own base currency. Each half is
+  // described by the account on the other side ("yen · yx1"), which is how
+  // $postingOf names one half. The first two pairs are dated after June 15, so the
+  // "due" step at the end can't confirm a half these steps should have.
+  // From the receiving side: '$lastAccountPosting' is the half that arrives in dx1.
+  { action: 'createInterledgerTransfer', args: { fromAccountId: 'yx1', toAccountId: 'dx1', fromAmount: 1500, toAmount: 3.805, date: '2026-06-21', status: 'pending' } },
+  { action: 'confirmTransaction', args: { id: '$lastAccountPosting' } },
+  // From the sending side (dx2's half, "yen · yx2"), with a merchant: that half is
+  // renamed and linked, yx2's half is confirmed and keeps its own name.
+  { action: 'createInterledgerTransfer', args: { fromAccountId: 'dx2', toAccountId: 'yx2', fromAmount: 5.25, toAmount: 2070, date: '2026-06-22', status: 'pending' } },
+  { action: 'confirmPendingWithMerchant', args: { id: '$postingOf:yen · yx2', counterpartyId: 'cp1' } },
+  // Every pending row of the dinar ledger: the pair is confirmed on both sides
+  // (two dollar cards, neither in its ledger's base currency), and the yen
+  // ledger's own pending row is not.
+  { action: 'addTransaction', args: { ledgerId: 'yen', accountId: 'yx1', amount: -800, merchant: 'Bento', categoryId: 'y-food', date: '2026-06-20', status: 'pending', skipRules: true } },
+  { action: 'createInterledgerTransfer', args: { fromAccountId: 'yxu', toAccountId: 'dxu', fromAmount: 20, toAmount: 20, date: '2026-06-12', status: 'pending' } },
+  { action: 'confirmAllPending', args: { ledgerId: 'dinar' } },
+  // What is due in the yen ledger by June 15: the first pair is confirmed on both
+  // sides. The pair dated the 20th, Bento, and the dinar ledger's own due row all
+  // stay pending. A day that does not exist is refused.
+  { action: 'addTransaction', args: { ledgerId: 'dinar', accountId: 'dx1', amount: -1.5, merchant: 'Kiosk', categoryId: 'd-food', date: '2026-06-13', status: 'pending', skipRules: true } },
+  { action: 'createInterledgerTransfer', args: { fromAccountId: 'yx1', toAccountId: 'dxu', fromAmount: 3000, toAmount: 19.5, date: '2026-06-13', status: 'pending' } },
+  { action: 'createInterledgerTransfer', args: { fromAccountId: 'dx1', toAccountId: 'yxu', fromAmount: 2.5, toAmount: 6.63, date: '2026-06-20', status: 'pending' } },
+  { action: 'confirmAllPending', args: { ledgerId: 'yen', dueAsOf: '2026-02-30' }, expectError: 'error.invalidArgs' },
+  { action: 'confirmAllPending', args: { ledgerId: 'yen', dueAsOf: '2026-06-15' } },
 ];
 
 /** Resolve `$lastAccountPosting` to the most-recent account-leg posting id (the
