@@ -62,11 +62,12 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
       }
       title={c.name}
       subtitle={(!c.verified || c.elsewhere > 0) && (
-        <>
+        // Beside Verify a phone has little room: the line continues below.
+        <span className="whitespace-normal">
           {!c.verified && <span className="text-warning">{t('unverifiedChip')}</span>}
           {!c.verified && c.elsewhere > 0 && ' · '}
           {c.elsewhere > 0 && t('elsewhere', { count: c.elsewhere })}
-        </>
+        </span>
       )}
       trailing={
         <>

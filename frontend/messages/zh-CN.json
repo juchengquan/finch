@@ -62,6 +62,7 @@
     "collapse": "折叠 {name}",
     "dragHint": "拖动行可排序;拖到行中间可嵌套到该行下。",
     "dragInvalid": "不能把类别放到它自己下面,也不能超过五级嵌套。",
+    "dragUnseenParent": "无法移动到这里：{name} 位于“{kind}”下的 {parent} 中。请用“编辑”更改类别的父级。",
     "types": {
       "expense": "支出",
       "income": "收入"

@@ -70,9 +70,10 @@ function Ledgers() {
                     <span className="size-3 rounded-full" style={{ background: l.color }} />
                   </span>
                 }
-                title={l.name}
-                badge={
-                  <>
+                // Where the marks don't fit beside the name they go under it, not over it.
+                title={
+                  <span className="flex flex-wrap items-center gap-x-1.5">
+                    <span className="max-w-full truncate">{l.name}</span>
                     {l.id === activeId && (
                       <span className="text-primary shrink-0" title={t('current')}>
                         <Check size={16} aria-hidden />
@@ -82,9 +83,13 @@ function Ledgers() {
                     {l.isDefault === 1 && (
                       <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{t('default')}</span>
                     )}
-                  </>
+                  </span>
                 }
-                subtitle={[l.base, tCounts('accountsCount', { count: l.accounts }), tCounts('txnsCount', { count: l.txns })].join(' · ')}
+                subtitle={
+                  <span className="whitespace-normal">
+                    {[l.base, tCounts('accountsCount', { count: l.accounts }), tCounts('txnsCount', { count: l.txns })].join(' · ')}
+                  </span>
+                }
                 figure={<Amount value={netWorth} currency={currency} kind="inherit" />}
               />
             );

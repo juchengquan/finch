@@ -40,13 +40,15 @@ export function SettingsRow({
 }) {
   return (
     <ListRow
+      // The narrowest phones need the room to keep a name's words whole.
+      className="max-[379px]:gap-2"
       leading={Icon && (
         <span aria-hidden className="text-primary flex w-6 shrink-0 justify-center">
           <Icon size={19} strokeWidth={1.9} />
         </span>
       )}
       // Names wrap rather than being cut: the control beside them can be wide.
-      title={<span className="wrap-anywhere whitespace-normal">{label}</span>}
+      title={<span className="wrap-break-word whitespace-normal">{label}</span>}
       subtitle={hint && <span className="whitespace-normal">{hint}</span>}
       trailing={children}
     />

@@ -272,6 +272,37 @@ test('Categories: spending and income apart, and a search looks in both', async 
   expect(sent()).toEqual([]);
 });
 
+test('Categories: a drag never moves one across the spending/income switch unseen', async () => {
+  const { default: CategoriesPage } = await import('@/app/(main)/categories/page');
+  const category = (id: string, type: string, parentId: string | null, sortOrder: number) => ({ id, ledgerId: 'personal', parentId, name: id, type, icon: null, color: null, sortOrder });
+  // Income shows pay, coupon and gift side by side, but coupon is inside food.
+  const categories = [category('food', 'expense', null, 0), category('pay', 'income', null, 1), category('coupon', 'income', 'food', 2), category('gift', 'income', null, 3)];
+  const drop = async (id: string, where: 'before' | 'into' | 'after', targetId: string) => {
+    dom.setStore({ ...filed, categories });
+    dom.calls.length = 0;
+    const el = await dom.render(<CategoriesPage />);
+    await dom.click(button(el, 'Income'));
+    const row = (rowId: string) => el.querySelector(`a[href="/categories/${rowId}"]`)!.closest('[draggable="true"]')!;
+    row(targetId).getBoundingClientRect = () => ({ top: 0, height: 100 }) as DOMRect;
+    const fire = (on: Element, name: string) => act(() => {
+      const event = new window.Event(name, { bubbles: true, cancelable: true });
+      Object.assign(event, { clientY: { before: 5, into: 50, after: 95 }[where], dataTransfer: { clearData() {}, setData() {} } });
+      on.dispatchEvent(event);
+    });
+    await fire(row(id), 'dragstart');
+    await fire(row(targetId), 'drop');
+    return sent().map((c) => (c as unknown as { args: { moves: unknown } }).args.moves);
+  };
+  // Beside coupon is inside food, out of sight; and coupon would leave food unnoticed.
+  expect(await drop('pay', 'after', 'coupon')).toEqual([]);
+  expect(await drop('pay', 'before', 'coupon')).toEqual([]);
+  expect(await drop('coupon', 'after', 'gift')).toEqual([]);
+  expect(await drop('coupon', 'into', 'gift')).toEqual([]);
+  // What the page shows is what happens.
+  expect(await drop('pay', 'into', 'coupon')).toMatchObject([[{ id: 'pay', parentId: 'coupon' }]]);
+  expect(await drop('gift', 'before', 'pay')).toMatchObject([[{ id: 'food', parentId: null }, { id: 'gift', parentId: null }, { id: 'pay', parentId: null }]]);
+});
+
 test('coming back to Categories finds the row that was opened, unfolded and focused', async () => {
   const { default: CategoriesPage } = await import('@/app/(main)/categories/page');
   const { default: CategoryPage } = await import('@/app/(main)/categories/[id]/page');
@@ -348,7 +379,7 @@ test('Rules: names, never ids, also for what was deleted; the switch turns one o
   reads(el.textContent!);
 
   const toggle = () => el.querySelector('[role="switch"]')!;
-  expect(toggle().getAttribute('aria-label')).toBe('Rule Greens is on');
+  expect(toggle().getAttribute('aria-label')).toBe('Use rule Greens');
   await dom.click(toggle());
   expect(sent()).toMatchObject([{ action: 'updateRule', args: { id: 'rule-1', patch: { isActive: false } } }]);
   expect(toggle().getAttribute('aria-checked')).toBe('false');
@@ -434,6 +465,44 @@ test('restoring asks, and asks again when it would lose changes', async () => {
   expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
   await dom.click(button(warning, 'Replace anyway'));
   expect((dom.calls as unknown[]).at(-1)).toEqual({ name: 'one.bak', confirmOverwrite: true });
+});
+
+test('importing asks, and asks again when it would lose changes', async () => {
+  const { default: ImportExportPage } = await import('@/app/(main)/settings/import-export/page');
+  dom.setStore();
+  // What the page sends is a form with the file, which dom.calls doesn't record.
+  const imports: FormData[] = [];
+  const fetched = globalThis.fetch;
+  Object.defineProperty(globalThis, 'fetch', {
+    configurable: true, writable: true,
+    value: async (url: unknown, init?: RequestInit) => {
+      if (init?.body instanceof FormData) imports.push(init.body);
+      return fetched(url as string, init);
+    },
+  });
+  try {
+    const el = await dom.render(<ImportExportPage />);
+    dom.refuse('error.importOverwrite.unknown');
+    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const choose = () => act(() => {
+      Object.defineProperty(input, 'files', { configurable: true, value: [new File(['x'], 'mine.finch')] });
+      input.dispatchEvent(new window.Event('change', { bubbles: true }));
+    });
+    await choose();
+    expect(dialog().textContent).toContain('mine.finch');
+    await dom.click(button(dialog(), 'Cancel'));
+    expect(imports).toHaveLength(0);
+
+    await choose();
+    await dom.click(button(dialog(), 'Import'));
+    expect(imports.map((form) => [(form.get('file') as File).name, form.get('confirmOverwrite')])).toEqual([['mine.finch', null]]);
+    const warning = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
+    expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
+    await dom.click(button(warning, 'Replace anyway'));
+    expect(imports.map((form) => form.get('confirmOverwrite'))).toEqual([null, 'true']);
+  } finally {
+    Object.defineProperty(globalThis, 'fetch', { configurable: true, writable: true, value: fetched });
+  }
 });
 
 test('starting over with sample data asks first', async () => {

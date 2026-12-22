@@ -162,6 +162,13 @@ type ForestNode = { node: CategoryRow; children: ForestNode[] };
 /** Row indent by level: level 5 still leaves a phone-width name column. */
 const indentFor = (depth: number) => (depth - 1) * 20;
 
+/** The parent of a category that is on the other side of the switch from it. The page
+ *  then lists the category at the top level, and can't show where it is. */
+function unseenParent(c: CategoryRow | undefined, byId: Map<string, CategoryRow>): CategoryRow | undefined {
+  const parent = c?.parentId == null ? undefined : byId.get(c.parentId);
+  return parent && kindOfCategory(parent) !== kindOfCategory(c!) ? parent : undefined;
+}
+
 /** The categories a category is inside of. */
 function ancestorsOf(id: string, categories: readonly CategoryRow[]): string[] {
   const out: string[] = [];
@@ -212,10 +219,7 @@ function Categories() {
   const forests = useMemo(() => Object.fromEntries(TYPES.map((kind) => {
     const childrenOf = new Map<string, CategoryRow[]>();
     const ofKind = list.filter((c) => kindOfCategory(c) === kind);
-    const isChild = (c: CategoryRow) => {
-      const parent = c.parentId == null ? undefined : byId.get(c.parentId);
-      return parent != null && kindOfCategory(parent) === kind;
-    };
+    const isChild = (c: CategoryRow) => c.parentId != null && byId.has(c.parentId) && !unseenParent(c, byId);
     for (const c of ofKind) {
       if (c.parentId && isChild(c)) {
         const arr = childrenOf.get(c.parentId);
@@ -293,6 +297,11 @@ function Categories() {
     const destDepth = destParent == null ? 0 : depthOfId(destParent);
     return destDepth + subtreeDepthOfId(sourceId) <= MAX_CATEGORY_DEPTH;
   };
+  // The row that makes a drop do something the page doesn't show, if there is one:
+  // beside a row with an unseen parent is inside that parent, and moving such a row
+  // takes it out of there.
+  const unseenIn = (sourceId: string, position: DropPosition, targetId: string): CategoryRow | undefined =>
+    [sourceId, ...(position === 'into' ? [] : [targetId])].map((id) => byId.get(id)).find((c) => unseenParent(c, byId));
   const dragProps = (id: string) => ({
     draggable: !q,
     onDragStart: (e: React.DragEvent<HTMLElement>) => {
@@ -320,7 +329,11 @@ function Categories() {
       e.preventDefault();
       if (dragging) {
         const position = dropPositionAt(e);
-        if (canDrop(dragging, position, id)) {
+        const unseen = dragging === id ? undefined : unseenIn(dragging, position, id);
+        if (unseen) {
+          const parent = unseenParent(unseen, byId)!;
+          toast.error(t('dragUnseenParent', { name: unseen.name, parent: parent.name, kind: t(`kinds.${kindOfCategory(parent)}`) }));
+        } else if (canDrop(dragging, position, id)) {
           const moves = categoryDropMoves(dragging, position, id, reorderRows);
           if (moves.length) setCategoryOrder(moves);
         } else if (dragging !== id) {

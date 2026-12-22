@@ -61,3 +61,10 @@ test('a tagged transfer is one row with its amount, and counts for nothing in th
   expect(filedTotals(posted)).toEqual({ total: -60, average: -30 });
   expect(filedTotals([])).toEqual({ total: 0, average: null });
 });
+
+test('a tagged transfer to another ledger counts in full: that money left this one', () => {
+  const half = makeTx({ id: 'half', kind: 'interledger', category: null, interledgerLinkId: 'link', tags: ['biz'], amount: -107 });
+  const { posted } = filedTransactions('tag', 'biz', [half, makeTx({ id: 'other-half', kind: 'interledger', interledgerLinkId: 'link', tags: ['biz'], amount: 107, ledgerId: 'travel' })], 'personal');
+  expect(posted.map((t) => t.id)).toEqual(['half']);
+  expect(filedTotals(posted)).toEqual({ total: -107, average: -107 });
+});

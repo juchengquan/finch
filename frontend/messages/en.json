@@ -62,6 +62,7 @@
     "collapse": "Collapse {name}",
     "dragHint": "Drag a row to reorder; drop on its middle to nest it there.",
     "dragInvalid": "Can't drop a category inside itself or past the five-level limit.",
+    "dragUnseenParent": "Can't move that here: {name} is inside {parent}, under {kind}. Use Edit to change a category's parent.",
     "types": {
       "expense": "expense",
       "income": "income"
@@ -330,7 +331,7 @@
     "row": {
       "unnamed": "unnamed",
       "matched": "{count} matched",
-      "activeAria": "Rule {name} is on"
+      "activeAria": "Use rule {name}"
     },
     "relative": {
       "today": "today",
