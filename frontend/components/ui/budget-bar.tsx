@@ -3,7 +3,7 @@ import type { BudgetTone } from '@/lib/budgets/summary';
 
 const TONE: Record<BudgetTone, string> = {
   success: 'bg-success',
-  warning: 'bg-warning',
+  warning: 'bg-(--warning-bar)',
   destructive: 'bg-destructive',
 };
 

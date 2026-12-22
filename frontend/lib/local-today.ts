@@ -5,6 +5,9 @@ export function localToday(): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
 
+/** Now as a local 'YYYY-MM-DD HH:MM', to compare with a date and a time of day. */
+export const localNow = (): string => localDateTime().replace('T', ' ');
+
 /** Now as a local `datetime-local` value (YYYY-MM-DDTHH:mm). */
 export function localDateTime(): string {
   const d = new Date();

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { budgetDaysLeft, budgetFigures, budgetPhase, budgetTone, sharedLimit, summarizeBudgets } from './summary';
+import { budgetDay, budgetDaysLeft, budgetFigures, budgetPhase, endsBefore, budgetTone, sharedLimit, summarizeBudgets } from './summary';
 import { budgetProgress, cycleWindow } from '@/lib/select';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import type { Tx } from '@/lib/store';
@@ -18,7 +18,7 @@ const spend = (category: string, amount: number, over: Partial<Tx> = {}): Tx => 
 });
 const summary = (budgets: BudgetRow[], txns: Tx[] = [], { today = TODAY, currency = 'USD' } = {}) =>
   summarizeBudgets(budgetFigures(budgets, txns, today, [], currency), today, currency);
-const NOTHING_LEFT_OUT = { otherPeriod: 0, otherPeriodOver: 0, notRunning: 0 };
+const NOTHING_LEFT_OUT = { spending: 0, spendingOver: 0, income: 0, notRunning: 0 };
 
 test('summary: monthly, weekly and yearly budgets — only the commonest period is added up, and the rest is counted out', () => {
   const s = summary(
@@ -26,7 +26,7 @@ test('summary: monthly, weekly and yearly budgets — only the commonest period 
     [spend('food', 464.2), spend('rent', 1850), spend('coffee', 25, { date: TODAY }), spend('insurance', 300)],
   );
   expect(s.spending).toEqual({ period: 'monthly', used: 2314.2, base: 2100, remaining: -214.2, pct: 110, overCount: 1 });
-  expect(s.leftOut).toEqual({ otherPeriod: 2, otherPeriodOver: 1, notRunning: 0 });
+  expect(s.leftOut).toEqual({ spending: 2, spendingOver: 1, income: 0, notRunning: 0 });
   expect(s.income).toBeNull();
 });
 
@@ -38,6 +38,7 @@ test('summary: a tie goes to monthly, then to the shorter period, whatever the o
     return a.spending!.period;
   };
   expect(of('daily', 'monthly')).toBe('monthly');
+  expect(of('weekly', 'daily')).toBe('daily');
   expect(of('yearly', 'monthly')).toBe('monthly');
   expect(of('yearly', 'weekly')).toBe('weekly');
   expect(of('quarterly', 'biweekly')).toBe('biweekly');
@@ -47,7 +48,7 @@ test('summary: a tie goes to monthly, then to the shorter period, whatever the o
 
 test('summary: only income goals', () => {
   const s = summary([goal('salary', { saved: 650 }), goal('bonus', { amount: 500 })], [spend('salary', -100), spend('bonus', -20)]);
-  expect(s).toEqual({ spending: null, income: { used: 770, base: 2500, remaining: 1730, pct: 31 }, leftOut: NOTHING_LEFT_OUT });
+  expect(s).toEqual({ spending: null, income: { period: 'once', used: 770, base: 2500, remaining: 1730, pct: 31 }, leftOut: NOTHING_LEFT_OUT });
 });
 
 test('summary: nothing over, and no budgets at all', () => {
@@ -77,7 +78,7 @@ test('summary: a budget that started, or ends, in the middle of its period count
   ]);
   expect(s.spending).toMatchObject({ base: 300 });
   expect(s.income).toBeNull();
-  expect(s.leftOut).toEqual({ otherPeriod: 0, otherPeriodOver: 0, notRunning: 3 });
+  expect(s.leftOut).toEqual({ spending: 0, spendingOver: 0, income: 0, notRunning: 3 });
   expect(['2026-12-22', '2026-12-23', '2027-01-01'].map((day) => budgetPhase({ startDate: '2026-12-23', endDate: '2026-12-31' }, day))).toEqual(['upcoming', 'running', 'ended']);
 });
 
@@ -91,10 +92,13 @@ test('summary: one-time budgets are added up only when none repeats; repeating i
   expect(summary([trip, budget('party', { isRecurring: 0 })]).spending).toMatchObject({ period: 'once', base: 1000 });
   const mixed = summary([trip, budget('party', { isRecurring: 0 }), budget('coffee', { frequency: 'weekly', amount: 20 })]);
   expect(mixed.spending).toMatchObject({ period: 'weekly', base: 20 });
-  expect(mixed.leftOut.otherPeriod).toBe(2);
+  expect(mixed.leftOut.spending).toBe(2);
   const wages = goal('wages', { isRecurring: 1, amount: 4000 });
-  expect(summary([wages]).income).toMatchObject({ base: 4000 });
-  expect(summary([wages, goal('car')])).toMatchObject({ income: { base: 2000 }, leftOut: { otherPeriod: 1 } });
+  expect(summary([wages]).income).toMatchObject({ period: 'monthly', base: 4000 });
+  // Income that is left out is counted as income, also when its period is the spending's.
+  expect(summary([wages, goal('car'), budget('food')])).toMatchObject({
+    spending: { period: 'monthly', base: 100 }, income: { period: 'once', base: 2000 }, leftOut: { ...NOTHING_LEFT_OUT, income: 1 },
+  });
 });
 
 test('the card adds up exactly what the rows print', () => {
@@ -108,7 +112,8 @@ test('the card adds up exactly what the rows print', () => {
 });
 
 test('sharedLimit: only budgets of one kind over one period have a total', () => {
-  const of = (...budgets: BudgetRow[]) => sharedLimit(budgetFigures(budgets, [], TODAY, [], 'USD'), 'USD');
+  const total = (...budgets: BudgetRow[]) => sharedLimit(budgetFigures(budgets, [], TODAY, [], 'USD'), TODAY, 'USD');
+  const of = (...budgets: BudgetRow[]) => total(...budgets)?.limit ?? null;
   expect(of(budget('a'), budget('b', { carryForward: 5 }))).toBe(205);
   expect(of(budget('a'), budget('b', { frequency: 'weekly' }))).toBeNull();
   // Both say 'monthly', but a goal and a one-time budget don't repeat.
@@ -118,10 +123,18 @@ test('sharedLimit: only budgets of one kind over one period have a total', () =>
   expect(of(budget('a'), goal('b', { isRecurring: 1 }))).toBeNull();
   expect(of(goal('a'), goal('b'))).toBe(4000);
   expect(of()).toBeNull();
+  // Only those running today, as on the card, and it says how many aren't.
+  const ended = budget('old', { endDate: '2026-11-30' });
+  const later = budget('new', { startDate: '2027-01-01', frequency: 'weekly', amount: 300 });
+  expect(total(budget('a'), ended, later, budget('b', { amount: 240 }))).toEqual({ limit: 340, notRunning: 2 });
+  expect(summary([budget('a'), ended, later, budget('b', { amount: 240 })]).spending!.base).toBe(340);
+  expect(total(ended, later)).toBeNull();
 });
 
 test('days left counts today: all of the month on its first day, 1 on its last', () => {
-  const left = (today: string, startTime: string | null = null) => budgetDaysLeft(cycleWindow('monthly', '2026-12-01', today, null, 1, startTime), today);
+  // As the app does: the period of a date, and the time of day beside it.
+  const left = (day: string, startTime: string | null = null, time = '12:00') =>
+    budgetDaysLeft(cycleWindow('monthly', '2026-12-01', day, null, 1, startTime), `${day} ${time}`);
   expect(left('2026-12-01')).toBe(31);
   expect(left('2026-12-22')).toBe(10);
   expect(left('2026-12-31')).toBe(1);
@@ -130,10 +143,23 @@ test('days left counts today: all of the month on its first day, 1 on its last',
   // Across the days clocks change.
   expect(budgetDaysLeft({ to: '2026-11-30' }, '2026-10-20')).toBe(42);
   // Turning over at 09:30 on Jan 1: a 31-day cycle never has 32 days left.
-  expect(left('2026-12-01 09:30', '09:30')).toBe(31);
+  const jan1 = cycleWindow('monthly', '2026-12-01', '2027-01-01', null, 1, '09:30');
+  expect(jan1).toMatchObject({ from: '2026-12-01', to: '2027-01-01' });
+  expect(budgetDaysLeft(jan1, '2026-12-01 09:30')).toBe(31);
   expect(left('2026-12-31', '09:30')).toBe(1);
-  expect(left('2027-01-01', '09:30')).toBe(1);
+  // On the day itself there is one left until the time comes, and none from then on.
+  expect(['00:00', '09:29', '09:30', '16:45'].map((time) => left('2027-01-01', '09:30', time))).toEqual([1, 1, 0, 0]);
   expect(left('2026-12-31', '00:00')).toBe(1);
+});
+
+test('an ended budget keeps the figures of its last day; one that ends inside its period is known', () => {
+  const ended = budget('food', { endDate: '2026-11-30' });
+  const txns = [spend('food', 80, { date: '2026-11-10' }), spend('food', 130)];
+  expect(budgetFigures([ended], txns, TODAY, [], 'USD')[0].progress).toMatchObject({ from: '2026-11-01', used: 80, over: false });
+  expect(budgetDay(ended, TODAY)).toBe('2026-11-30');
+  expect([budget('a'), budget('b', { endDate: TODAY }), budget('c', { startDate: '2027-01-01' })].map((b) => budgetDay(b, TODAY))).toEqual([TODAY, TODAY, TODAY]);
+  const december = { to: '2026-12-31' };
+  expect(['2026-12-24', '2026-12-31', '2027-02-01', null].map((endDate) => endsBefore({ endDate }, december))).toEqual([true, false, false, false]);
 });
 
 test('budgetTone: 70 is amber, 90 still is, over is red, and income never warns', () => {

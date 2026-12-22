@@ -35,7 +35,7 @@ import { useClosedGroups } from '@/components/use-closed-groups';
 import { useHydrated } from '@/components/use-hydrated';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
-import { budgetFigures, budgetTone, sharedLimit, summarizeBudgets, type BudgetFigures } from '@/lib/budgets/summary';
+import { budgetFigures, budgetPhase, budgetTone, endsBefore, sharedLimit, summarizeBudgets, type BudgetFigures } from '@/lib/budgets/summary';
 import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
 import { ledgerBudgetList, moveAmongVisible } from '@/lib/order';
 import { useFinanceStore } from '@/lib/store';
@@ -47,9 +47,12 @@ function BudgetRowBody({ budget, progress: p, today }: BudgetFigures & { today: 
   const t = useTranslations('budgets.card');
   const { fmt } = useMoney();
   const words = useBudgetWords();
-  const time = words.time(budget, p, today);
+  const time = words.time(budget, p);
+  // One that isn't running says only when it starts or ended.
+  const running = budgetPhase(budget, today) === 'running';
+  const dates = running && budget.isRecurring === 1 && !endsBefore(budget, p);
   return (
-    <div className="@container/budget py-0.5">
+    <div className="py-0.5">
       <div className="flex items-baseline justify-between gap-3 text-[15px]">
         <span className="flex min-w-0 items-center gap-1.5">
           <span className="truncate">{budget.name}</span>
@@ -68,11 +71,13 @@ function BudgetRowBody({ budget, progress: p, today }: BudgetFigures & { today: 
       <BudgetBar used={p.used} base={p.base} over={p.over} tone={budgetTone(budget.type, p)} className="mt-1.5 h-1" />
       <div className="text-muted-foreground mt-1.5 flex items-baseline justify-between gap-3 text-[13px] tabular-nums">
         <span className={cn('shrink-0', p.over && 'text-destructive')}>{words.left(budget, p)}</span>
-        <span className="min-w-0 truncate">
-          {words.period(budget)}
-          {time && ` · ${time}`}
-          {/* The days it runs over, where there is room; the budget's page always has them. */}
-          {budget.isRecurring === 1 && <span className="hidden @min-[20rem]/budget:inline"> · {slashes(p.from).slice(5)}–{slashes(p.to).slice(5)}</span>}
+        {/* One line high: where the dates don't fit whole they wrap out of sight. The
+            budget's page always has them. */}
+        <span className="flex h-[1lh] min-w-0 flex-1 flex-wrap justify-end overflow-hidden">
+          <span className="max-w-full truncate">
+            {[running && words.period(budget), time].filter(Boolean).join(' · ')}
+          </span>
+          {dates && <span className="whitespace-pre"> · {slashes(p.from).slice(5)}–{slashes(p.to).slice(5)}</span>}
         </span>
       </div>
     </div>
@@ -278,14 +283,19 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
         {groups.map(({ id, items }) => {
           const { name } = ledgerGroups.find((g) => g.id === id)!;
           const rows = figuresOf(items);
-          const limit = sharedLimit(rows, active.base);
+          const total = sharedLimit(rows, today, active.base);
           return (
             <GroupCard
               key={id}
               open={isOpen(id)}
               onOpenChange={(open) => setOpen(id, open)}
               title={name}
-              figure={limit === null ? undefined : fmt(limit)}
+              figure={total && (
+                <span className="flex flex-col text-right">
+                  {fmt(total.limit)}
+                  {total.notRunning > 0 && <span className="text-[13px] leading-4">{t('groupNotRunning', { count: total.notRunning })}</span>}
+                </span>
+              )}
               action={
                 <DropdownMenu>
                   <DropdownMenuTrigger asChild>

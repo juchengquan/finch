@@ -789,8 +789,9 @@
       "spentOf": "{used} spent of {base}",
       "income": "Income goals",
       "savedOf": "{used} saved of {base}",
-      "otherPeriod": "Not counted: {count} with another period",
-      "otherPeriodOver": " ({count} over)",
+      "otherSpending": "Not counted: {count} not {period, select, daily {daily} weekly {weekly} biweekly {biweekly} quarterly {quarterly} yearly {yearly} other {monthly}}",
+      "otherSpendingOver": " ({count} over)",
+      "otherIncome": "Not counted: {count} other income {count, plural, one {budget} other {budgets}}",
       "notRunning": "Not counted: {count} not running today"
     },
     "card": {
@@ -801,6 +802,7 @@
       "reached": "Target reached",
       "daysLeft": "{days, plural, one {# day left} other {# days left}}",
       "starts": "Starts {date}",
+      "ends": "Ends {date}",
       "ended": "Ended {date}",
       "incomeGoal": "Income goal",
       "incomeEvery": "{period} income",
@@ -814,6 +816,7 @@
         "once": "One-time"
       }
     },
+    "groupNotRunning": "{count} not running",
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
       "rename": "Rename",

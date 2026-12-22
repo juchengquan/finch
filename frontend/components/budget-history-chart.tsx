@@ -1,5 +1,6 @@
 'use client';
 
+import type { Ref } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { OVER_STRIPES } from '@/components/ui/budget-bar';
 import { useMoney } from '@/components/use-money';
@@ -7,6 +8,13 @@ import { cycleLabel, type Frequency } from '@/lib/budgets/period';
 import { roundSum } from '@/lib/round';
 import type { BudgetCyclePoint } from '@/lib/select';
 import { cn } from '@/lib/utils';
+
+/** A bar's label in one or two lines. A quarter or a year needs its year, and both
+ *  words don't fit beside each other under six bars on a phone. */
+function barLabel(from: string, frequency: Frequency, locale: string): string[] {
+  if (frequency !== 'quarterly' && frequency !== 'yearly') return [cycleLabel(from, frequency, locale)];
+  return [cycleLabel(from, 'monthly', locale), from.slice(0, 4)];
+}
 
 /**
  * A budget's last periods, one bar each, as wide as its card. All bars share one
@@ -21,6 +29,7 @@ export function BudgetHistoryChart({
   frequency,
   selectedFrom,
   onSelect,
+  currentRef,
 }: {
   /** Oldest first, the current period last (`budgetCycleHistory`). */
   points: BudgetCyclePoint[];
@@ -29,6 +38,8 @@ export function BudgetHistoryChart({
   selectedFrom: string | null;
   /** The picked period's first day; null to go back to the current one. */
   onSelect: (from: string | null) => void;
+  /** The current period's bar. */
+  currentRef?: Ref<HTMLButtonElement>;
 }) {
   const t = useTranslations('budgets.detail.history');
   const locale = useLocale();
@@ -37,7 +48,7 @@ export function BudgetHistoryChart({
   const height = (value: number) => `${(Math.max(0, value) / top) * 100}%`;
 
   return (
-    <div role="group" aria-label={t('title')} className="flex h-44">
+    <div role="group" aria-label={t('title')} className="flex h-48">
       {points.map((p) => {
         const label = cycleLabel(p.from, frequency, locale);
         const selected = selectedFrom === null ? p.isCurrent : p.from === selectedFrom;
@@ -46,6 +57,7 @@ export function BudgetHistoryChart({
         return (
           <button
             key={p.from}
+            ref={p.isCurrent ? currentRef : undefined}
             type="button"
             aria-label={name}
             title={name}
@@ -79,8 +91,8 @@ export function BudgetHistoryChart({
                 </span>
               )}
             </span>
-            <span className={cn('w-full truncate py-1 text-center text-xs', selected ? 'text-foreground font-semibold' : 'text-muted-foreground')}>
-              {label}
+            <span className={cn('w-full py-1 text-center text-xs', selected ? 'text-foreground font-semibold' : 'text-muted-foreground')}>
+              {barLabel(p.from, frequency, locale).map((line) => <span key={line} data-slot="bar-label" className="block truncate">{line}</span>)}
             </span>
           </button>
         );

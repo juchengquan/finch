@@ -13,12 +13,14 @@ import { cn } from '@/lib/utils';
  *  that can be added up; then income goals; then how many budgets it leaves out. */
 export function BudgetSummaryCard({ summary }: { summary: BudgetSummary }) {
   const t = useTranslations('budgets.summary');
+  const tCard = useTranslations('budgets.card');
   const { fmt } = useMoney();
   const { spending, income, leftOut } = summary;
   const over = spending !== null && spending.remaining < 0;
   const notes = [
-    leftOut.otherPeriod > 0 &&
-      t('otherPeriod', { count: leftOut.otherPeriod }) + (leftOut.otherPeriodOver > 0 ? t('otherPeriodOver', { count: leftOut.otherPeriodOver }) : ''),
+    spending !== null && leftOut.spending > 0 &&
+      t('otherSpending', { count: leftOut.spending, period: spending.period }) + (leftOut.spendingOver > 0 ? t('otherSpendingOver', { count: leftOut.spendingOver }) : ''),
+    leftOut.income > 0 && t('otherIncome', { count: leftOut.income }),
     leftOut.notRunning > 0 && t('notRunning', { count: leftOut.notRunning }),
   ].filter((note) => note !== false);
 
@@ -48,7 +50,7 @@ export function BudgetSummaryCard({ summary }: { summary: BudgetSummary }) {
       )}
       {income && (
         <div className="text-muted-foreground flex flex-wrap justify-between gap-x-3 px-4 py-2.5 text-[13px] tabular-nums">
-          <h2>{t('income')}</h2>
+          <h2>{income.period === 'once' ? t('income') : tCard('incomeEvery', { period: tCard(`periods.${income.period}`) })}</h2>
           <p>{t('savedOf', { used: fmt(income.used), base: fmt(income.base) })}</p>
         </div>
       )}

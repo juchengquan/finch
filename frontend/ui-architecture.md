@@ -200,10 +200,12 @@ figures. Don't work any of them out in a component.
 
 - **Figures:** `budgetFigures` (`lib/budgets/summary.ts`) gives each budget with what
   its row prints; `sharedLimit` (a group's total, or null when its budgets don't add
-  up) and `summarizeBudgets` (the card) take those, so they can't disagree. The rules
-  for what the card counts are on `summarizeBudgets`; whatever it leaves out, it says.
-- **Days left** is `budgetDaysLeft`: today counts, as on iOS. A forecast's
-  `daysRemaining` is another figure, without today.
+  up) and `summarizeBudgets` (the card) take those, so they can't disagree. Both count
+  only budgets running today. The rules are on `summarizeBudgets`; whatever is left
+  out, the card and the group say. An ended budget is worked out for its last day
+  (`budgetDay`).
+- **Days left** is `budgetDaysLeft`: today counts, as on iOS, and a turnover time ends
+  it. A forecast's `daysRemaining` is another figure, without today.
 - **Words:** `useBudgetWords()` for what is left or over, the period and the time left.
 - **The bar** is `BudgetBar`, and `BudgetHistoryChart` for past periods. Over a budget,
   both show the limit as a line and stripe what is past it: never cut off at 100%, and

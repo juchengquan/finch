@@ -789,8 +789,9 @@
       "spentOf": "已用 {used} / {base}",
       "income": "收入目标",
       "savedOf": "已存 {used} / {base}",
-      "otherPeriod": "未计入:{count} 个其他周期的",
-      "otherPeriodOver": "({count} 个超支)",
+      "otherSpending": "未计入:{count} 个非{period, select, daily {每日} weekly {每周} biweekly {每两周} quarterly {每季} yearly {每年} other {每月}}预算",
+      "otherSpendingOver": "({count} 个超支)",
+      "otherIncome": "未计入:{count} 个其他收入预算",
       "notRunning": "未计入:{count} 个今天不在有效期内的"
     },
     "card": {
@@ -801,6 +802,7 @@
       "reached": "已达目标",
       "daysLeft": "剩余 {days} 天",
       "starts": "{date} 开始",
+      "ends": "{date} 结束",
       "ended": "{date} 已结束",
       "incomeGoal": "收入目标",
       "incomeEvery": "{period}收入",
@@ -814,6 +816,7 @@
         "once": "一次性"
       }
     },
+    "groupNotRunning": "{count} 个不在有效期内",
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
       "rename": "重命名",

@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -40,7 +40,7 @@ import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
 import { nextPeriod, periodLabel, type Frequency } from '@/lib/budgets/period';
-import { budgetTone } from '@/lib/budgets/summary';
+import { budgetDay, budgetTone } from '@/lib/budgets/summary';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import { budgetCycleHistory, budgetMatchedTransactions, budgetProgress } from '@/lib/select';
 import { roundToMinorUnits } from '@/lib/round';
@@ -109,11 +109,13 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   /** The first day of the past period picked in the chart; null for the current one. */
   const [selectedFrom, setSelectedFrom] = useState<string | null>(null);
+  const currentBar = useRef<HTMLButtonElement>(null);
 
   const isIncome = budget.type === 'income';
   const frequency = budget.frequency as Frequency;
-  const p = budgetProgress(budget, transactions, today, categories, active.base);
-  const history = budgetCycleHistory(budget, transactions, today, categories, 6, active.base);
+  const day = budgetDay(budget, today);
+  const p = budgetProgress(budget, transactions, day, categories, active.base);
+  const history = budgetCycleHistory(budget, transactions, day, categories, 6, active.base);
   const selected = history.find((c) => c.from === selectedFrom && !c.isCurrent) ?? null;
   const matched = budgetMatchedTransactions(budget, transactions, selected ?? p, categories);
   const nameOf = (from: string) => periodLabel(from, frequency, budget.startDate, locale);
@@ -162,10 +164,10 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
           <BudgetBar used={p.used} base={p.base} over={p.over} tone={budgetTone(budget.type, p)} className="my-2.5 h-2" />
           <div className="flex justify-between gap-3">
             <span className={cn(p.over && 'text-destructive')}>{t(isIncome ? 'pctSaved' : 'pctUsed', { pct: p.pct })}</span>
-            <span>{words.time(budget, p, today)}</span>
+            <span>{words.time(budget, p)}</span>
           </div>
           <p className="mt-1">
-            {words.period(budget)} · {windowLabel(p)}
+            {[words.period(budget), windowLabel(p), words.ends(budget, p)].filter(Boolean).join(' · ')}
             {budget.carryForward > 0 && !isIncome && <> · <span className="text-success">{t('carried', { amount: fmt(budget.carryForward) })}</span></>}
           </p>
           {budget.pendingAmount != null && (
@@ -177,7 +179,16 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
                   period: nameOf(nextPeriod(p.from, frequency, budget.startDate)),
                 })}
               </span>
-              <Button variant="ghost" size="sm" aria-label={t('clearPendingAria')} onClick={() => clearPendingAmount(budget.id)}>
+              <Button
+                variant="ghost"
+                size="sm"
+                aria-label={t('clearPendingAria')}
+                onClick={() => {
+                  clearPendingAmount(budget.id);
+                  // The button goes, so the focus moves on: Tab continues from the page's top.
+                  document.querySelector<HTMLElement>('[data-slot="detail-title"]')?.focus();
+                }}
+              >
                 {t('clearPending')}
               </Button>
             </div>
@@ -196,7 +207,7 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
           <section>
             <SectionHeader title={t('history.title')} />
             <Card className="text-muted-foreground text-[13px]">
-              <BudgetHistoryChart points={history} frequency={frequency} selectedFrom={selected?.from ?? null} onSelect={setSelectedFrom} />
+              <BudgetHistoryChart points={history} frequency={frequency} selectedFrom={selected?.from ?? null} onSelect={setSelectedFrom} currentRef={currentBar} />
               <div className="mt-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                 <span className="flex items-center gap-2">
                   <span aria-hidden className="border-foreground/70 w-5 border-t border-dashed" />
@@ -213,7 +224,7 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
             title={selected ? nameOf(selected.from) : isIncome ? t('incomeTitle') : t('transactionsTitle')}
             figure={matched.length}
             action={selected && (
-              <Button variant="link" size="sm" className="h-auto py-0 pr-4 pl-0 text-[13px]" onClick={() => setSelectedFrom(null)}>
+              <Button variant="link" size="sm" className="h-auto py-0 pr-4 pl-0 text-[13px]" onClick={() => { setSelectedFrom(null); currentBar.current?.focus(); }}>
                 {t('history.backToCurrent')}
               </Button>
             )}

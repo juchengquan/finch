@@ -88,6 +88,12 @@ for (const [name, theme] of Object.entries(themes)) {
       expect({ accent, ok: contrastRatio(color(theme, accent), color(theme, 'card')) >= 3 }).toEqual({ accent, ok: true });
     }
   });
+
+  test(`${name}: a budget's bar stands out from its track (3:1)`, () => {
+    for (const bar of ['success', 'warning-bar', 'negative']) {
+      expect({ bar, ok: contrastRatio(color(theme, bar), color(theme, 'secondary')) >= 3 }).toEqual({ bar, ok: true });
+    }
+  });
 }
 
 test('every accent text shade is what the text-* utilities resolve to', () => {

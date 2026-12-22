@@ -2,7 +2,8 @@
 
 import { useLocale, useTranslations } from 'next-intl';
 import { useMoney } from '@/components/use-money';
-import { budgetDaysLeft, budgetPeriod, budgetPhase } from '@/lib/budgets/summary';
+import { useNow } from '@/components/use-today';
+import { budgetDaysLeft, budgetPeriod, budgetPhase, endsBefore } from '@/lib/budgets/summary';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import type { BudgetProgress, CycleWindow } from '@/lib/select';
 
@@ -21,6 +22,7 @@ export function useBudgetWords() {
   const t = useTranslations('budgets.card');
   const locale = useLocale();
   const { fmt } = useMoney();
+  const now = useNow();
   return {
     /** What is left of it, or how far over it is. */
     left: (b: Pick<BudgetRow, 'type'>, p: Pick<BudgetProgress, 'remaining' | 'over'>) =>
@@ -35,12 +37,19 @@ export function useBudgetWords() {
       if (b.type !== 'income') return period;
       return b.isRecurring ? t('incomeEvery', { period }) : t('incomeGoal');
     },
-    /** How long it still runs. Null for one that has no end. */
-    time: (b: BudgetRow, window: CycleWindow, today: string) => {
-      const phase = budgetPhase(b, today);
+    /** How long it still runs: to the end of its period, or its own end when that
+     *  comes first. Null for one that has no end, and once a turnover time is past. */
+    time: (b: BudgetRow, window: CycleWindow) => {
+      if (!now) return null;
+      const phase = budgetPhase(b, now);
       if (phase === 'upcoming') return t('starts', { date: day(b.startDate, locale) });
       if (phase === 'ended') return t('ended', { date: day(b.endDate!, locale) });
-      return b.isRecurring || b.endDate ? t('daysLeft', { days: budgetDaysLeft(window, today) }) : null;
+      if (!b.isRecurring && !b.endDate) return null;
+      const days = budgetDaysLeft(endsBefore(b, window) ? { to: b.endDate! } : window, now);
+      return days > 0 ? t('daysLeft', { days }) : null;
     },
+    /** The last day of a running budget that stops before its period does, else null. */
+    ends: (b: BudgetRow, window: CycleWindow) =>
+      now && budgetPhase(b, now) === 'running' && endsBefore(b, window) ? t('ends', { date: day(b.endDate!, locale) }) : null,
   };
 }

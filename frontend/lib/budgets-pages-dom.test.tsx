@@ -91,15 +91,22 @@ test('Budgets: the card says how many budgets it leaves out, and is not there wi
     ],
   });
   const { list } = await open();
-  expect(card(list)!.textContent).toBe('Monthly budgets1 over$30.00 over$130.00 spent of $100.00Not counted: 2 with another period (1 over)Not counted: 2 not running today');
-  expect(row(list, 'later').textContent).toContain('Monthly · Starts Jan 1, 2027');
-  expect(row(list, 'past').textContent).toContain('Monthly · Ended Nov 30, 2026');
+  expect(card(list)!.textContent).toBe('Monthly budgets1 over$30.00 over$130.00 spent of $100.00Not counted: 2 not monthly (1 over)Not counted: 2 not running today');
+  expect(row(list, 'later').textContent).toEndWith('leftStarts Jan 1, 2027');
+  expect(row(list, 'past').textContent).toEndWith('Ended Nov 30, 2026');
 
   dom.setStore({ transactions: SPENT, budgets: [budget('w', 'Weekly', { frequency: 'weekly', startDate: '2026-12-16', amount: 10 }), budget('a', 'A', { amount: 500 }), budget('b', 'B', { amount: 500 }), goal('car', 'Car')] });
-  expect(card((await open()).list)!.textContent).toBe('Monthly budgets$740.00 left to spend$260.00 spent of $1,000.00Income goals$650.00 saved of $2,000.00Not counted: 1 with another period (1 over)');
+  expect(card((await open()).list)!.textContent).toBe('Monthly budgets$740.00 left to spend$260.00 spent of $1,000.00Income goals$650.00 saved of $2,000.00Not counted: 1 not monthly (1 over)');
 
   dom.setStore({ budgets: [goal('car', 'Car')] });
   expect(card((await open()).list)!.textContent).toBe('Income goals$650.00 saved of $2,000.00');
+
+  // Repeating income: named by its period, and never put under the spending's.
+  const wages = goal('wages', 'Wages', { isRecurring: 1, saved: 0, amount: 4000 });
+  dom.setStore({ budgets: [wages, budget('a', 'A')] });
+  expect(card((await open()).list)!.textContent).toBe('Monthly budgets$100.00 left to spend$0.00 spent of $100.00Monthly income$0.00 saved of $4,000.00');
+  dom.setStore({ budgets: [wages, goal('car', 'Car'), budget('a', 'A')] });
+  expect(card((await open()).list)!.textContent).toBe('Monthly budgets$100.00 left to spend$0.00 spent of $100.00Income goals$650.00 saved of $2,000.00Not counted: 1 other income budget');
 
   dom.setStore({ budgets: [] });
   const empty = (await open()).list;
@@ -118,6 +125,49 @@ test('Budgets: a group’s total only when every budget in it runs over the same
   });
   const { list } = await open();
   expect([...list.querySelectorAll('[data-slot="group-card"] h2 > button')].map((h) => h.textContent)).toEqual(['Same$150.00', 'Mixed', 'Kinds']);
+
+  // Those not running are left out, as on the card, and it says so.
+  dom.setStore({
+    budgetGroups: [group('g', 'G'), group('done', 'Done')],
+    budgets: [
+      budget('a', 'a', { groupId: 'g' }), budget('b', 'b', { groupId: 'g', startDate: '2027-01-01', amount: 300 }),
+      budget('c', 'c', { groupId: 'done', endDate: '2026-11-30' }),
+    ],
+  });
+  const page = await open();
+  expect([...page.list.querySelectorAll('[data-slot="group-card"] h2 > button')].map((h) => h.textContent)).toEqual(['G$100.001 not running', 'Done']);
+  expect(card(page.list)!.textContent).toContain('$0.00 spent of $100.00');
+});
+
+test('Budgets: a turnover time ends the count when it comes; an own end date does when it is earlier', async () => {
+  const store = {
+    transactions: SPENT,
+    budgets: [budget('t', 'Timed', { startDate: '2026-11-22', startTime: '09:30' }), budget('e', 'Ending', { endDate: '2026-12-24' }), budget('o', 'Old', { endDate: '2026-11-30' })],
+  };
+  const read = async (time: string) => {
+    setSystemTime(new Date(`2026-12-22T${time}:00`));
+    dom.setStore(store);
+    const { list, detail } = await open('t');
+    return { list, detail: detail.textContent! };
+  };
+  const before = await read('09:29');
+  expect(row(before.list, 't').textContent).toContain('Monthly · 1 day left');
+  expect(before.detail).toContain('2026/11/22 09:30 – 2026/12/22 09:30');
+  expect(before.detail).toContain('1 day left');
+  const after = await read('09:30');
+  expect(row(after.list, 't').textContent).toEndWith('Monthly · 11/22–12/22');
+  expect(after.detail).not.toContain('1 day left');
+
+  // The row doesn't give the period's last day where the budget stops sooner.
+  expect(row(after.list, 'e').textContent).toEndWith('Monthly · 3 days left');
+  expect(row(after.list, 'o').textContent).toBe('Old$80.00 / $100.00$20.00 leftEnded Nov 30, 2026');
+  dom.setStore(store);
+  expect((await open('e')).detail.textContent).toContain('3 days leftMonthly · 2026/12/01 – 2026/12/31 · Ends Dec 24, 2026');
+  dom.setStore(store);
+  const old = (await open('o')).detail;
+  expect(old.textContent).toContain('$80.00 of $100.00');
+  expect(old.textContent).toContain('Costco');
+  expect(old.querySelector('[aria-pressed="true"]')!.getAttribute('aria-label')).toBe('Nov: $80.00 of $100.00');
 });
 
 test('Budgets: a closed group stays closed, for its ledger only', async () => {
@@ -197,7 +247,7 @@ test('Budgets: a group is renamed and deleted from its ⋯ menu', async () => {
 test('An open budget is marked in the list; with none open the column says what to do', async () => {
   dom.setStore({ budgets: [budget('a', 'Groceries'), budget('b', 'B')], transactions: SPENT });
   const { list, detail } = await open('a');
-  expect([...list.querySelectorAll('[aria-current="page"]')]).toEqual([row(list, 'a')]);
+  expect([...list.querySelectorAll('[aria-current="page"]')].map((a) => a.getAttribute('href'))).toEqual(['/budgets/a']);
   expect(detail.querySelector('header')!.textContent).toBe('Groceries$30.00 over');
   expect((await open()).detail.textContent).toBe(t.selectBudget);
 });
@@ -245,6 +295,19 @@ test('Budget page: the history shows how far over each period went, and a tapped
     expect(pressed()).toEqual(['false', 'false', 'true']);
     expect(detail.textContent).toContain('Target');
   }
+  // The link is gone, so the current bar has the focus.
+  expect(document.activeElement!.getAttribute('aria-label')).toBe('Dec: $130.00 of $200.00');
+});
+
+test('Budget page: a quarter’s bar has its year on a line of its own, in both languages', async () => {
+  const store = { budgets: [budget('a', 'A', { frequency: 'quarterly', startDate: '2026-04-01' })] };
+  const labels = async () => {
+    dom.setStore(store);
+    return [...(await open('a')).detail.querySelectorAll('[data-slot="bar-label"]')].map((l) => l.textContent);
+  };
+  expect(await labels()).toEqual(['Apr', '2026', 'Jul', '2026', 'Oct', '2026']);
+  window.localStorage.setItem('finch.locale', 'zh-CN');
+  expect(await labels()).toEqual(['4月', '2026', '7月', '2026', '10月', '2026']);
 });
 
 test('Budget page: a staged amount says when it starts, and can be cleared there', async () => {
@@ -255,6 +318,7 @@ test('Budget page: a staged amount says when it starts, and can be cleared there
   await dom.click(labelled(detail, t.detail.clearPendingAria));
   expect(dom.calls).toEqual([{ action: 'clearPendingAmount', args: { id: 'a' } }] as never);
   expect(detail.textContent).not.toContain('$650.00');
+  expect(document.activeElement!.getAttribute('data-slot')).toBe('detail-title');
   expect(row(list, 'a').textContent).not.toContain(t.card.pendingAria);
 });
 
