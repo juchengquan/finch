@@ -85,7 +85,8 @@ test('Accounts: a closed group stays closed, for its ledger only', async () => {
   expect(button(list, 'Shared name').getAttribute('aria-expanded')).toBe('false');
   expect(row(list, 'a')).toBeNull();
   expect(row(list, 'b')).not.toBeNull();
-  // Never in the ledger.
+  // On this device, under the ledger's id; never in the ledger.
+  expect(window.localStorage.getItem('finch.accounts.closedGroups.personal')).toBe('["g"]');
   expect(dom.calls).toEqual([]);
 
   window.localStorage.setItem('finch.activeLedger', 'travel');

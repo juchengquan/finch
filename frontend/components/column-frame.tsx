@@ -67,7 +67,8 @@ export function ColumnFrame({ list, listLabel, openId, children }: ColumnFramePr
       <section
         ref={listRef}
         aria-label={listLabel}
-        className={cn(column, 'columns:w-[clamp(21rem,36cqw,26rem)] columns:flex-none columns:border-r relative md:pt-6', openId && 'columns:block hidden')}
+        // No scroll anchoring: it nudged the list by a few pixels each time it was shown again.
+        className={cn(column, '[overflow-anchor:none] columns:w-[clamp(21rem,36cqw,26rem)] columns:flex-none columns:border-r relative md:pt-6', openId && 'columns:block hidden')}
       >
         {list}
       </section>
