@@ -166,6 +166,20 @@ const THIRTEEN_GRIDS: Tx[] = [1, 2, 4, 5, 6, 7, 8, 9, 11, 12, 13, 14, 15].map((d
   ];
 }).flat();
 
+// ── #1052: refunds against spending budgets ──
+const spend = (id: string, amount: number, date: string, over: Partial<Tx> = {}): Tx =>
+  txOf({ id: `${id}-p`, entryId: id, kind: 'expense', merchant: 'Shop', amount: -amount, date, accountLegCount: 1, ...over });
+const refund = (id: string, amount: number, date: string, over: Partial<Tx> = {}): Tx =>
+  txOf({ id: `${id}-p`, entryId: id, kind: 'refund', merchant: 'Shop', amount, date, accountLegCount: 1, ...over });
+const REFUND_CATEGORIES = [
+  { id: 'food', parentId: null }, { id: 'coffee', parentId: 'food' }, { id: 'transport', parentId: null },
+];
+/** May on a 400 budget for food and what is under it. */
+const refundCase = (name: string, txns: Tx[], over: Partial<BudgetRow> = {}): SelectorCase => ({
+  name: `refund-${name}`, selector: 'budgetProgress',
+  input: { budget: budgetOf({ amount: 400, ...over }), txns, today: '2026-05-20', categories: REFUND_CATEGORIES },
+});
+
 export const CASES: SelectorCase[] = [
   // ════════════ #885: interledger halves and grid purchases, every kind reader ════════════
   // How they count is the owner's decision (#904): an interledger half is not
@@ -296,6 +310,60 @@ export const CASES: SelectorCase[] = [
     input: { budget: budgetOf({ amount: 100, categoryIds: ['food'] }),
       txns: [txOf({ id: 't1', category: 'food', amount: -150, date: '2026-05-03' })],
       today: '2026-05-15', categories: [{ id: 'food', parentId: null }] } },
+
+  // ── Refunds lower what a spending budget has used (#1052), in the period of
+  //    the refund's own date and under the budget's own filters. ──
+  refundCase('full', [spend('jacket', 300, '2026-05-03'), refund('back', 300, '2026-05-10')]),
+  refundCase('partial', [spend('jacket', 300, '2026-05-03'), refund('back', 120.5, '2026-05-10')]),
+  // Over the limit until the refund arrives.
+  refundCase('brings-it-under', [spend('jacket', 450, '2026-05-03'), refund('back', 100, '2026-05-10')]),
+  // The purchase was in April: May only sees the money coming back, −10 of 400.
+  // −2.5% is a tie, rounded away from zero to −3 by both engines.
+  refundCase('more-than-spent', [spend('jacket', 300, '2026-04-28'), spend('lunch', 20, '2026-05-02'), refund('back', 30, '2026-05-10')]),
+  refundCase('pending', [spend('jacket', 300, '2026-05-03'), refund('back', 300, '2026-05-10', { pending: true })]),
+  refundCase('in-a-subcategory', [spend('lunch', 50, '2026-05-03'), refund('beans', 15, '2026-05-10', { category: 'coffee' })]),
+  // One refund that matches everything, and one that misses each filter in turn.
+  refundCase('outside-the-filters', [
+    spend('lunch', 100, '2026-05-03', { tags: ['work'], counterpartyId: 'c1' }),
+    refund('hit', 10, '2026-05-10', { tags: ['work'], counterpartyId: 'c1' }),
+    refund('category', 1, '2026-05-10', { category: 'transport', tags: ['work'], counterpartyId: 'c1' }),
+    refund('account', 2, '2026-05-10', { account: 'a2', tags: ['work'], counterpartyId: 'c1' }),
+    refund('tag', 3, '2026-05-10', { tags: ['home'], counterpartyId: 'c1' }),
+    refund('merchant', 4, '2026-05-10', { tags: ['work'], counterpartyId: 'c2' }),
+    refund('earlier', 5, '2026-04-30', { tags: ['work'], counterpartyId: 'c1' }),
+    refund('ledger', 6, '2026-05-10', { tags: ['work'], counterpartyId: 'c1', ledgerId: 'family' }),
+  ], { accountIds: ['a1'], tagIds: ['work'], counterpartyIds: ['c1'] }),
+  // Only the food share of a split refund comes off.
+  refundCase('split', [
+    spend('market', 100, '2026-05-03', { splits: [share('m-f', 'food', -60), share('m-t', 'transport', -40)] }),
+    refund('back', 50, '2026-05-10', { category: 'transport', splits: [share('b-f', 'food', 20), share('b-t', 'transport', 30)] }),
+  ]),
+  // Paid from two accounts and refunded to both: a budget on one of them counts
+  // that account's share of each.
+  refundCase('two-accounts', [
+    spend('sofa-1', 60, '2026-05-03', { entryId: 'sofa', accountLegCount: 2 }),
+    spend('sofa-2', 40, '2026-05-03', { entryId: 'sofa', accountLegCount: 2, account: 'a2' }),
+    refund('back-1', 15, '2026-05-10', { entryId: 'back', accountLegCount: 2 }),
+    refund('back-2', 10, '2026-05-10', { entryId: 'back', accountLegCount: 2, account: 'a2' }),
+  ], { accountIds: ['a1'] }),
+  // ¥3,000 back on a dollar ledger counts as the $19.50 it is worth there.
+  refundCase('foreign-currency', [
+    spend('ramen', 39, '2026-05-03', { currency: 'JPY', nativeAmount: -6000 }),
+    refund('back', 19.5, '2026-05-10', { currency: 'JPY', nativeAmount: 3000 }),
+  ]),
+  // Money in that is not a refund still changes nothing.
+  refundCase('income-is-not-one', [spend('lunch', 50, '2026-05-03'), refund('gift', 20, '2026-05-10', { kind: 'income' })]),
+  // An income budget is not changed: money in still adds.
+  refundCase('income-budget', [refund('pay', 500, '2026-05-01', { kind: 'income' }), refund('back', 20, '2026-05-10')],
+    { type: 'income' as BudgetRow['type'], amount: 1000 }),
+  // Bought in March and returned in April: March keeps the 300 it spent, and
+  // April is 300 less than its own 40.
+  { name: 'refund-in-a-later-period', selector: 'budgetCycleHistory',
+    input: { budget: budgetOf({ amount: 100, startDate: '2026-02-01', carryForward: 25 }),
+      txns: [spend('jacket', 300, '2026-03-28'), spend('lunch', 40, '2026-04-02'), refund('back', 300, '2026-04-03'),
+        // Over the limit but for the refund in the same period.
+        spend('shoes', 130, '2026-05-03'), refund('shoes-back', 30, '2026-05-10')],
+      today: '2026-05-20', categories: REFUND_CATEGORIES } },
 
   // ── selectTransactions(txns, opts) ──
   { name: 'direction-out', selector: 'selectTransactions',
