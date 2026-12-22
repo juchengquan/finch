@@ -106,7 +106,10 @@ export function FormSheet({ open, onLeave, title, variant = 'dialog', size = 'ta
       disablePointerDismissal={!modal}
     >
       <DialogPrimitive.Portal>
-        {modal && <DialogOverlay className={cn(panel && 'md:hidden')} />}
+        {/* On a phone the sheet covers the screen, so the dimming layer is never seen
+            while it is open - only its fade-out flashes the page bright as the sheet
+            slides away. Wide screens keep it. */}
+        {modal && <DialogOverlay className={cn('max-md:hidden', panel && 'md:hidden')} />}
         <DialogPrimitive.Popup
           data-slot="form-sheet"
           ref={popup}
