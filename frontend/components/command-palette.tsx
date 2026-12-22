@@ -145,7 +145,7 @@ function CommandPaletteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+        className="top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl max-md:state-closed:duration-0"
       >
         <DialogTitle className="sr-only">{tPalette('title')}</DialogTitle>
         <DialogDescription className="sr-only">{tPalette('description')}</DialogDescription>
