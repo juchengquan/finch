@@ -226,25 +226,39 @@ export interface MonthSection {
   /** YYYY-MM. */
   month: string;
   txns: Tx[];
-  /** ≥ 0, in the ledger's base currency. */
+  /** ≥ 0 and ≤ 0, in the currency `monthFeed` was asked to total. */
   moneyIn: number;
-  /** ≤ 0, in the ledger's base currency. */
   moneyOut: number;
 }
 
+/** What a row moved its account by, in the account's own currency. A row that
+ *  hasn't been to the server yet falls back to what was typed. */
+export const accountAmountOf = (t: Tx): number => t.accountAmount ?? t.nativeAmount ?? t.amount;
+
+/** What a row counts for in the ledger, in its base currency. */
+export const ledgerAmountOf = (t: Tx): number => t.amount;
+
 /**
- * One account's transactions by month, the first `limit` rows of them. The input
- * is the account's whole list, newest first: a month's totals cover the whole
- * month even when the page ends inside it, so "Show more" never changes a figure
- * already on screen. `remaining` is how many rows are still hidden.
+ * Transactions by month, the first `limit` rows of them. The input is the whole
+ * list, newest first: a month's totals cover the whole month even when the page
+ * ends inside it, so "Show more" never changes a figure already on screen.
+ * `remaining` is how many rows are still hidden.
  *
- * The totals follow the native app (`MonthGrouping`): the ledger-base amounts,
- * split by direction and not by kind, so a refund, an adjustment and this
- * account's leg of a transfer count on the side they moved the money. Pending
- * rows have moved nothing. A list that mixes accounts holds both legs of a
- * transfer and must leave those out first, as `MonthGrouping.counted` does.
+ * `amountOf` says what is totalled, and must match what the rows print: an account
+ * page totals `accountAmountOf`, in the account's currency; a list that mixes
+ * accounts totals `ledgerAmountOf`, in the ledger's base currency.
+ *
+ * As on iOS (`MonthGrouping`) the totals split by direction and not by kind, so a
+ * refund, an adjustment and an account's leg of a transfer count on the side they
+ * moved the money. Pending rows have moved nothing. A list that mixes accounts
+ * holds both legs of a transfer and must leave those out first, as
+ * `MonthGrouping.counted` does.
  */
-export function monthFeed(txns: Tx[], limit = Infinity): { sections: MonthSection[]; remaining: number } {
+export function monthFeed(
+  txns: Tx[],
+  amountOf: (t: Tx) => number,
+  limit = Infinity,
+): { sections: MonthSection[]; remaining: number } {
   const months = new Map<string, MonthSection>();
   txns.forEach((t, i) => {
     const month = t.date.slice(0, 7);
@@ -252,8 +266,9 @@ export function monthFeed(txns: Tx[], limit = Infinity): { sections: MonthSectio
     if (!section) months.set(month, (section = { month, txns: [], moneyIn: 0, moneyOut: 0 }));
     if (i < limit) section.txns.push(t);
     if (t.pending) return;
-    if (t.amount > 0) section.moneyIn = roundSum(section.moneyIn + t.amount);
-    else section.moneyOut = roundSum(section.moneyOut + t.amount);
+    const amount = amountOf(t);
+    if (amount > 0) section.moneyIn = roundSum(section.moneyIn + amount);
+    else section.moneyOut = roundSum(section.moneyOut + amount);
   });
   return {
     sections: [...months.values()].filter((s) => s.txns.length > 0),
@@ -2029,7 +2044,7 @@ export function balanceSeries(txns: Tx[], accountId: string, currentBalance: num
   return runningSeries(
     txns.filter((t) => t.account === accountId && !t.pending),
     currentBalance,
-    (t) => t.accountAmount ?? t.nativeAmount ?? t.amount,
+    accountAmountOf,
   );
 }
 
@@ -2046,7 +2061,7 @@ export function runningBalances(listed: Tx[], currentBalance: number): Map<strin
   for (const t of listed) {
     if (t.pending) continue;
     out.set(t.id, balance);
-    balance = roundSum(balance - (t.accountAmount ?? t.nativeAmount ?? t.amount));
+    balance = roundSum(balance - accountAmountOf(t));
   }
   return out;
 }

@@ -161,7 +161,7 @@ function ForecastPanel({
         items={HORIZONS.map((h) => ({ id: h, label: t('horizonLabel', { days: h }) }))}
         value={horizon}
         onChange={setHorizon}
-        className="self-start text-xs"
+        className="self-start p-0.5 text-xs"
         itemClassName="min-h-7 px-3 py-0.5"
       />
 

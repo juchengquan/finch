@@ -65,8 +65,9 @@ test('Accounts: the reconciled mark is green, amber when it is overdue, and abse
   expect(row(list, 'fresh').textContent).toBe('FreshReconciled$100.00');
   expect(row(list, 'old').textContent).toBe('OldReconcile overdue$100.00');
   expect(row(list, 'never').textContent).toBe('Never$100.00');
-  expect(reconcileAge('2026-11-17', '2026-12-22')).toEqual({ days: 35, stale: false });
-  expect(reconcileAge('2026-11-16', '2026-12-22')).toEqual({ days: 36, stale: true });
+  // 30 days, as on iOS.
+  expect(reconcileAge('2026-11-22', '2026-12-22')).toEqual({ days: 30, stale: false });
+  expect(reconcileAge('2026-11-21', '2026-12-22')).toEqual({ days: 31, stale: true });
 });
 
 test('Accounts: a closed group stays closed, for its ledger only', async () => {
@@ -169,6 +170,77 @@ test('ColumnFrame: the list is the same list while items open, switch and close,
   expect(el.querySelectorAll('a')[1]).toBe(b);
 });
 
+test('ColumnFrame: the open row is brought into view when it changes, arrives late, or the list appears', async () => {
+  const { ColumnFrame } = await import('@/components/column-frame');
+  let set: (next: { openId: string | null; rows: string[] }) => void = () => {};
+  function Section() {
+    const [{ openId, rows }, setState] = React.useState<{ openId: string | null; rows: string[] }>({ openId: 'a', rows: [] });
+    set = setState;
+    return (
+      <ColumnFrame
+        listLabel="Things"
+        openId={openId}
+        list={rows.map((id) => <a key={id} href={`#${id}`} aria-current={openId === id ? 'page' : undefined}>{id}</a>)}
+      >
+        {openId && <button type="button">close</button>}
+      </ColumnFrame>
+    );
+  }
+  // happy-dom has no layout, so say which elements CSS is showing, and when a size changes.
+  let listShown = true;
+  let resized: () => void = () => {};
+  const seen: string[] = [];
+  const proto = window.HTMLElement.prototype;
+  const original = { scroll: proto.scrollIntoView, rects: proto.getClientRects, observer: globalThis.ResizeObserver };
+  proto.scrollIntoView = function (this: HTMLElement) { seen.push(this.textContent!); } as never;
+  proto.getClientRects = function (this: HTMLElement) { return (this.closest('section') && !listShown ? [] : [{}]) as never; };
+  globalThis.ResizeObserver = class { constructor(cb: () => void) { resized = cb; } observe() {} unobserve() {} disconnect() {} } as never;
+  const wait = () => new Promise<void>((resolve) => setTimeout(resolve, 5));
+  const change = async (next: Parameters<typeof set>[0]) => { await act(() => set(next)); await wait(); };
+  try {
+    dom.setStore();
+    const el = await dom.render(<Section />);
+    const list = el.querySelector('section')!;
+    expect(seen).toEqual([]);
+    await change({ openId: 'a', rows: ['a', 'b'] }); // the ledger has loaded
+    expect(seen).toEqual(['a']);
+    await change({ openId: 'a', rows: ['a', 'b', 'c'] }); // nothing about the open item changed
+    expect(seen).toEqual(['a']);
+    await change({ openId: 'b', rows: ['a', 'b', 'c'] });
+    expect(seen).toEqual(['a', 'b']);
+
+    // Under the open item on a narrow window, then beside it on a wide one.
+    listShown = false;
+    resized();
+    listShown = true;
+    resized();
+    expect(seen).toEqual(['a', 'b', 'b']);
+
+    // Closed on a phone: the list appears, at the row that was open.
+    listShown = false;
+    resized();
+    listShown = true;
+    await change({ openId: null, rows: ['a', 'b', 'c'] });
+    expect(seen).toEqual(['a', 'b', 'b', 'b']);
+
+    // Closed beside the list, which was there all along: it stays where it is.
+    await change({ openId: 'c', rows: ['a', 'b', 'c'] });
+    await change({ openId: null, rows: ['a', 'b', 'c'] });
+    expect(seen).toEqual(['a', 'b', 'b', 'b', 'c']);
+
+    // Its group is closed, so it has no row: the list gets the focus, not another row.
+    await change({ openId: 'a', rows: ['a', 'b'] });
+    await change({ openId: 'c', rows: ['a', 'b'] });
+    el.querySelector('button')!.focus();
+    await change({ openId: null, rows: ['a', 'b'] });
+    expect(document.activeElement).toBe(list);
+  } finally {
+    proto.scrollIntoView = original.scroll;
+    proto.getClientRects = original.rects;
+    globalThis.ResizeObserver = original.observer;
+  }
+});
+
 test('Account page: every action is in the ⋯ menu, and none of them is on the page', async () => {
   dom.setStore({ transactions: [makeTx()] });
   const { detail } = await open('chk');
@@ -190,7 +262,7 @@ test('Account page: every action is in the ⋯ menu, and none of them is on the 
   expect(dom.visits).toEqual(['/accounts']);
 });
 
-test('Account page: months carry the ledger’s figures over rows in the account’s currency', async () => {
+test('Account page: a month’s heading adds up the rows under it, in the account’s currency', async () => {
   const on = (id: string, date: string, over: object) => makeTx({ id, date, account: 'eur', currency: 'EUR', ...over });
   dom.setStore({
     accounts: [account('eur', 'Euro', { currency: 'EUR', balance: 960 })],
@@ -203,8 +275,8 @@ test('Account page: months carry the ledger’s figures over rows in the account
   const { detail } = await open('eur');
   const months = [...detail.querySelectorAll('h2')].map((h) => h.parentElement!.textContent).filter((x) => x!.includes('2026'));
   expect(months).toEqual([
-    'December 2026Money in $0.00Money out −$43.20',
-    'November 2026Money in +$1,080.00Money out $0.00',
+    'December 2026Money in €0,00Money out −€40,00',
+    'November 2026Money in +€1.000,00Money out €0,00',
   ]);
   expect(detail.querySelector('header')!.textContent).toContain('€960,00');
   expect([...detail.querySelectorAll('[data-slot="row-amount"]')].map((a) => a.textContent)).toEqual(['−€10,00', '−€40,00', '€1.000,00']);
@@ -263,18 +335,151 @@ test('A link to an account that is gone says so; one to an archived account open
   expect(items).not.toContain(en.accounts.detail.archive);
 });
 
-test('An account brings its ledger with it, and switching ledgers closes it', async () => {
+test('Account page: "To confirm" is what is due, and what is dated later is under "Upcoming"', async () => {
+  dom.setStore({
+    transactions: [
+      makeTx({ id: 'today', merchant: 'Due today', date: '2026-12-22', pending: true, pendingKind: 'upcoming' }),
+      makeTx({ id: 'later', merchant: 'Next month', date: '2027-01-15', pending: true, pendingKind: 'upcoming' }),
+      makeTx({ id: 'done', merchant: 'Posted' }),
+    ] as never,
+  });
+  const { detail } = await open('chk');
+  const headings = [...detail.querySelectorAll('h2')].map((h) => h.textContent);
+  expect(headings).toEqual(['To confirm · 1', 'Upcoming · 1', 'December 2026']);
+  const rowsUnder = (heading: string) =>
+    [...detail.querySelectorAll('h2')].find((h) => h.textContent === heading)!.closest('section')!.querySelectorAll('[data-slot="money-row"]');
+  expect(rowsUnder('To confirm · 1')[0].textContent).toContain('Due today');
+  expect(rowsUnder('Upcoming · 1')[0].textContent).toContain('Next month');
+  // Either can be confirmed from here.
+  await dom.click(detail.querySelector('[aria-label="Confirm Next month"]')!);
+  expect(dom.calls.at(-1)).toMatchObject({ args: { id: 'later' } });
+});
+
+test('Account page: balances are worked out from the whole list, not the page of it on screen', async () => {
+  dom.setStore({
+    accounts: [account('chk', 'Checking', { balance: 1000 })],
+    transactions: Array.from({ length: 60 }, (_, i) => makeTx({ id: `t${i}`, merchant: `Shop ${i}`, amount: -1, nativeAmount: -1 })),
+  });
+  const { detail } = await open('chk');
+  const balances = () => [...detail.querySelectorAll('[data-slot="row-amount-note"]')].map((n) => n.textContent!.replace(en.transactionRow.balanceAfter, '').trim());
+  const first = balances();
+  expect([first.length, first[0], first[49]]).toEqual([50, '$1,000.00', '$1,049.00']);
+  await dom.click(button(detail, 'Show more'));
+  expect(balances().slice(0, 50)).toEqual(first);
+  expect(balances()[59]).toBe('$1,059.00');
+});
+
+const RENT = {
+  id: 's1', ledgerId: 'personal', name: 'Rent', type: 'expense', amount: 15, frequency: 'monthly', dayOfMonth: 5,
+  accountId: 'chk', account: 'Checking', category: 'food', autoPost: 0, nextRun: '', lastRun: '', startDate: '2027-01-05',
+};
+
+test('Account page: holdings and the forecast are there, and step aside while reconciling', async () => {
+  dom.setStore({ accounts: [account('chk', 'Checking', { type: 'investment' })], scheduled: [RENT], holdings: [], transactions: [makeTx()] });
+  const { detail } = await open('chk');
+  expect(detail.textContent).toContain('Next 30 days');
+  expect(detail.textContent).toContain('Holdings · 0');
+  await pressMenuItem(dom, detail, 'Actions for Checking', en.accounts.detail.reconcile);
+  expect(detail.textContent).toContain(en.accounts.detail.reconcileCard.title);
+  expect(detail.textContent).not.toContain('Next 30 days');
+  expect(detail.textContent).not.toContain('Holdings');
+});
+
+/** Type into a field the way React hears it. */
+async function type(field: Element, value: string) {
+  await act(() => {
+    Object.getOwnPropertyDescriptor(window.HTMLInputElement.prototype, 'value')!.set!.call(field, value);
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  });
+}
+
+test('An open reconcile session is still there after another account, and ends only when finished or cancelled', async () => {
+  const t = en.accounts.detail;
+  const store = { transactions: [makeTx({ clearedAt: '2026-12-21' })], accounts: [account('chk', 'Checking', { balance: -58.2 }), account('sav', 'Savings')] };
+  const field = (el: ParentNode, selector: string) => el.querySelector<HTMLInputElement>(selector)!;
+  const merchant = `input[aria-label="${t.reconcileCard.merchant}"]`;
+  const reopen = async (id: string) => { dom.setStore(store); return (await open(id)).detail; };
+
+  let page = await reopen('chk');
+  await pressMenuItem(dom, page, 'Actions for Checking', t.reconcile);
+  await type(field(page, '#recon-balance'), '-70.5');
+  await type(field(page, '#recon-date'), '2026-12-15');
+  await dom.click(button(page, t.reconcileCard.addMissing));
+  await type(field(page, merchant), 'Bank fee');
+
+  page = await reopen('sav');
+  expect(page.textContent).not.toContain(t.reconcileCard.title);
+  const scrolled: Element[] = [];
+  const original = window.HTMLElement.prototype.scrollIntoView;
+  window.HTMLElement.prototype.scrollIntoView = function (this: Element) { scrolled.push(this); } as never;
+  try {
+    page = await reopen('chk');
+  } finally {
+    window.HTMLElement.prototype.scrollIntoView = original;
+  }
+  expect([field(page, '#recon-balance').value, field(page, '#recon-date').value, field(page, merchant).value]).toEqual(['-70.5', '2026-12-15', 'Bank fee']);
+  // It shows itself: the card is brought to the top of the page.
+  expect(scrolled.some((el) => el.textContent!.startsWith(t.reconcileCard.title))).toBe(true);
+
+  await dom.click(page.querySelector(`[aria-label="${t.reconcileCard.cancelAria}"]`)!);
+  expect((await reopen('chk')).textContent).not.toContain(t.reconcileCard.title);
+
+  page = await reopen('chk');
+  await pressMenuItem(dom, page, 'Actions for Checking', t.reconcile);
+  await dom.click(button(page, t.reconcileCard.doneButton));
+  expect(dom.calls.at(-1)).toMatchObject({ action: 'reconcileAccount' });
+  expect((await reopen('chk')).textContent).not.toContain(t.reconcileCard.title);
+});
+
+test('The sidebar marks Accounts while an account is open', async () => {
+  const { default: MainLayout } = await import('@/app/(main)/layout');
+  dom.setStore();
+  const el = await dom.render(<MainLayout>{null}</MainLayout>, { pathname: '/accounts/chk' });
+  expect([...el.querySelectorAll('aside [aria-current="page"]')].map((a) => a.textContent)).toEqual(['Accounts']);
+});
+
+test('Unarchiving names the account, from the list and from its page', async () => {
+  const { toast } = await import('sonner');
+  const store = { accounts: [account('old', 'Old one', { isActive: false, archivedAt: '2026-05-01 10:00:00' })] };
+  const said = () => (toast.getHistory().at(-1) as { title?: string }).title;
+  dom.setStore(store);
+  await dom.click(button((await open('old')).detail, en.accounts.unarchive.button));
+  expect(said()).toBe('Unarchived Old one');
+  toast.success('something else');
+  dom.setStore(store);
+  const { list } = await open();
+  await dom.click(list.querySelector(`[aria-label="${en.accounts.filter.aria}"]`)!);
+  await dom.click(document.querySelector('[role="menuitemcheckbox"]')!);
+  await dom.click(button(list, en.accounts.unarchive.button));
+  expect(said()).toBe('Unarchived Old one');
+});
+
+test('A link to another ledger’s account shows that ledger in this tab only; a picked ledger closes it', async () => {
+  const picked = () => window.localStorage.getItem('finch.activeLedger');
+  window.localStorage.setItem('finch.activeLedger', 'personal');
   dom.setStore({ ...LEDGERS, accounts: [account('home', 'Home'), account('trip', 'Trip', { ledgerId: 'travel', currency: 'EUR' })] });
   const { list, detail } = await open('trip');
-  expect(window.localStorage.getItem('finch.activeLedger')).toBe('travel');
   expect(detail.querySelector('h1')!.textContent).toBe('Trip');
   expect(links(list)).toEqual(['/activity', '/accounts/trip']);
+  // Other tabs read this, and hear of it when it changes.
+  expect(picked()).toBe('personal');
   expect(dom.visits).toEqual([]);
 
-  await act(() => {
-    window.localStorage.setItem('finch.activeLedger', 'personal');
-    window.dispatchEvent(new StorageEvent('storage', { key: 'finch.activeLedger' }));
-  });
+  // The user picks a ledger, here in another tab: the same one that was saved before.
+  await act(() => { window.dispatchEvent(new StorageEvent('storage', { key: 'finch.activeLedger' })); });
   expect(dom.visits).toEqual(['/accounts']);
+  expect(links(list)).toEqual(['/activity', '/accounts/home']);
+});
+
+test('Picking a ledger in the switcher is remembered, and wins over the one a link showed', async () => {
+  const { LedgerSwitcher } = await import('@/components/ledger-switcher');
+  dom.setStore(LEDGERS);
+  window.sessionStorage.setItem('finch.tabLedger', 'travel');
+  const el = await dom.render(<LedgerSwitcher variant="header" />);
+  expect(el.textContent).toContain('Travel');
+  await dom.click(el.querySelector('button')!);
+  await dom.click([...document.querySelectorAll('[role="menuitem"]')].find((i) => i.textContent!.includes('Personal'))!);
+  expect(el.textContent).toContain('Personal');
   expect(window.localStorage.getItem('finch.activeLedger')).toBe('personal');
+  expect(window.sessionStorage.getItem('finch.tabLedger')).toBeNull();
 });

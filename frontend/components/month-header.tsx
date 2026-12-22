@@ -6,9 +6,15 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { monthHeading, type MonthSection } from '@/lib/select';
 
 /** The heading over a month of transactions: its name, then what came in and what
- *  went out. The figures are the ledger's (see `monthFeed`), in the display
- *  currency, whatever currency the rows below are in. */
-export function MonthHeader({ month, moneyIn, moneyOut }: Omit<MonthSection, 'txns'>) {
+ *  went out. Pass `currency` when the totals are in an account's own currency;
+ *  without it they are the ledger's, shown in the display currency (see
+ *  `monthFeed`). Either way it is the currency of the rows below. */
+export function MonthHeader({
+  month,
+  moneyIn,
+  moneyOut,
+  currency,
+}: Omit<MonthSection, 'txns'> & { currency?: string }) {
   const t = useTranslations('monthHeader');
   const locale = useLocale();
   return (
@@ -20,11 +26,11 @@ export function MonthHeader({ month, moneyIn, moneyOut }: Omit<MonthSection, 'tx
         <span className="flex items-center gap-2.5 whitespace-nowrap">
           <span>
             <span className="sr-only">{t('in')} </span>
-            <Amount value={moneyIn} kind={moneyIn ? 'income' : 'inherit'} signed />
+            <Amount value={moneyIn} currency={currency} kind={moneyIn ? 'income' : 'inherit'} signed />
           </span>
           <span>
             <span className="sr-only">{t('out')} </span>
-            <Amount value={moneyOut} kind={moneyOut ? 'expense' : 'inherit'} />
+            <Amount value={moneyOut} currency={currency} kind={moneyOut ? 'expense' : 'inherit'} />
           </span>
         </span>
       }

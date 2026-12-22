@@ -106,6 +106,7 @@ export function setupDom() {
     await new Promise((resolve) => setTimeout(resolve, 10));
     document.body.innerHTML = '';
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.documentElement.removeAttribute('data-sidebar');
     if (savedState) store.setState(savedState, true);
     savedState = null;

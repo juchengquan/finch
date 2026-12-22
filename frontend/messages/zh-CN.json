@@ -1007,6 +1007,7 @@
         "headerReconcile": "待处理 · {count}",
         "subReconcile": "在对账单上吗?确认并清算",
         "headerNormal": "待确认 · {count}",
+        "headerUpcoming": "即将到期 · {count}",
         "subNormal": "尚未计入余额",
         "confirmAndClearLabel": "确认并清算",
         "confirmAndClearAria": "确认并清算 {merchant}",

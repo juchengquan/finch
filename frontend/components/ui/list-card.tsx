@@ -75,7 +75,7 @@ export function ListLinkRow({
       href={href}
       aria-current={current ? 'page' : undefined}
       className={cn(
-        'hover:bg-muted/50 focus-visible:ring-ring/60 flex min-h-[52px] scroll-my-4 items-center gap-3 px-4 py-2.5 text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
+        'hover:bg-muted/50 focus-visible:ring-ring/60 flex min-h-[52px] items-center gap-3 px-4 py-2.5 text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
         current && 'bg-primary/10 hover:bg-primary/10',
         className,
       )}

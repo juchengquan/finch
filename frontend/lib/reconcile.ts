@@ -82,8 +82,9 @@ export function reconcileState(
   };
 }
 
-/** Days after which a reconciled account is due again (RECONCILE_PLAN §7). */
-export const RECONCILE_STALE_AFTER_DAYS = 35;
+/** Days after which a reconciled account is due again: the native app's default
+ *  (`ReconcileReminder.defaultDays`). */
+export const RECONCILE_STALE_AFTER_DAYS = 30;
 
 /** How long ago an account was reconciled, and whether that is too long; null when
  *  it never was. `today` is the user's local YYYY-MM-DD. */

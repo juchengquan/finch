@@ -1007,6 +1007,7 @@
         "headerReconcile": "Pending · {count}",
         "subReconcile": "On your statement? Confirm & clear",
         "headerNormal": "To confirm · {count}",
+        "headerUpcoming": "Upcoming · {count}",
         "subNormal": "Not in your balance yet",
         "confirmAndClearLabel": "Confirm & clear",
         "confirmAndClearAria": "Confirm and clear {merchant}",

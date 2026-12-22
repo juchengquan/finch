@@ -47,7 +47,7 @@ import { useMoney } from '@/components/use-money';
 import { convertAmount } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel } from '@/lib/account-types';
-import { selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
@@ -56,7 +56,10 @@ import { ReconcileSeal, ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
+import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useReconcileSession } from '@/components/use-reconcile-session';
+import { useToday } from '@/components/use-today';
 
 /** Transactions shown at first, and added by each "Show more". */
 const TXN_PAGE = 50;
@@ -65,7 +68,7 @@ export default function AccountDetailPage() {
   const accountId = useParams<{ id: string }>().id;
   const hydrated = useHydrated();
   const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
-  const ledgerReady = useAccountLedger(account);
+  const ledgerReady = useFollowLedger(account, '/accounts');
 
   // Until the first server load the store is empty or the seed: a deep link would
   // paint Not Found, or the seed's figures.
@@ -77,26 +80,9 @@ export default function AccountDetailPage() {
     );
   }
   if (!account) return <AccountNotFound id={accountId} />;
-  // Another account starts clean: first page of rows, no reconcile session.
+  // Another account starts clean, from its first page of rows. What was typed while
+  // reconciling is kept per account (useReconcileSession).
   return <AccountDetail key={account.id} account={account} />;
-}
-
-/** The open account and the active ledger go together, because every figure is
- *  converted from the active ledger's currency. Opening an account of another
- *  ledger (a link, Back) switches to that ledger; switching ledgers while an
- *  account is open closes it. True once the two agree. */
-function useAccountLedger(account: AccountRow | undefined): boolean {
-  const { activeId, setActiveId } = useLedger();
-  const router = useRouter();
-  const { id, ledgerId } = account ?? {};
-  const agreed = useRef<string | null>(null);
-  useEffect(() => {
-    if (!id || !ledgerId) return;
-    if (ledgerId === activeId) agreed.current = id;
-    else if (agreed.current === id) router.replace('/accounts');
-    else setActiveId(ledgerId);
-  }, [id, ledgerId, activeId, setActiveId, router]);
-  return ledgerId === activeId;
 }
 
 function AccountNotFound({ id }: { id: string }) {
@@ -138,10 +124,15 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
 
-  // The posted list is confirmed-only; unconfirmed (pending) rows surface in a
-  // separate "To confirm" section and don't affect the balance until confirmed.
+  // The posted list is confirmed-only; unconfirmed (pending) rows surface in
+  // sections of their own and don't affect the balance until confirmed: "To
+  // confirm" for what is due, "Upcoming" for what is dated later.
   const txs = selectTransactions(allTxns, { ledgerId, accountId, status: 'confirmed' });
-  const toConfirm = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
+  const today = useToday();
+  const pending = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
+  const pendingSections = (['due', 'upcoming'] as const)
+    .map((kind) => ({ kind, rows: pending.filter((tx) => pendingKindOf(tx, today) === kind) }))
+    .filter(({ rows }) => rows.length > 0);
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
@@ -165,25 +156,24 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const [openingAmount, setOpeningAmount] = useState('');
   const [openingDate, setOpeningDate] = useState('');
   const [draft, setDraft] = useState({ name: '', type: 'savings' });
-  // Reconcile-to-statement session state. Only one account-detail page is in
-  // reconcile mode at a time; entering mode swaps the paged transaction
-  // list for a full ticking surface (see RECONCILE_PLAN §5.2).
-  const [reconcileMode, setReconcileMode] = useState(false);
+  // Reconcile-to-statement session. While one is open the page is in reconcile
+  // mode: the paged transaction list is swapped for a full ticking surface (see
+  // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
+  const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(accountId);
+  const reconcileMode = session !== null;
   const reconcileRef = useRef<HTMLDivElement>(null);
   // It is started from the ⋯ menu, which is there however far down the rows are.
   useEffect(() => {
     if (reconcileMode) reconcileRef.current?.scrollIntoView({ block: 'start' });
   }, [reconcileMode]);
-  const { sections, remaining } = monthFeed(txs, reconcileMode ? undefined : limit);
-  const [statementBalance, setStatementBalance] = useState('');
-  const [statementDate, setStatementDate] = useState(() => localToday());
+  // In the account's currency, like the rows: the heading adds them up.
+  const { sections, remaining } = monthFeed(txs, accountAmountOf, reconcileMode ? undefined : limit);
+  const statementBalance = session?.statementBalance ?? '';
+  const statementDate = session?.statementDate ?? '';
   // Quick-add-missing-transaction state (RECONCILE_PLAN §10.2): an inline form
   // inside reconcile mode that creates the row and auto-clears it so the
   // difference closes immediately. Income vs expense follows the sign toggle.
-  const [addOpen, setAddOpen] = useState(false);
-  const [addMerchant, setAddMerchant] = useState('');
-  const [addAmount, setAddAmount] = useState('');
-  const [addExpense, setAddExpense] = useState(true);
+  const { addOpen = false, addMerchant = '', addAmount = '', addExpense = true } = session ?? {};
   const setCleared = useFinanceStore((s) => s.setCleared);
   const reconcileAccount = useFinanceStore((s) => s.reconcileAccount);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
@@ -235,11 +225,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
     // Default the statement balance to whatever the account thinks today (the
     // common case: a recently-arrived statement matches reality and the user
     // just confirms by ticking rows). The user overwrites it if it doesn't.
-    setStatementBalance(String(balance));
-    setStatementDate(localToday());
-    setReconcileMode(true);
+    startSession(String(balance), localToday());
   };
-  const exitReconcile = () => setReconcileMode(false);
   const targetNumber = Number.parseFloat(statementBalance);
   const recState = Number.isFinite(targetNumber)
     ? reconcileState(account, allTxns, targetNumber)
@@ -289,9 +276,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       ledgerId,
     }, { cleared: true });
     toast.success(t('reconcileCard.addedClearedToast'), { description: `${addMerchant.trim()} · ${native(Math.abs(value), currency)}` });
-    setAddMerchant('');
-    setAddAmount('');
-    setAddOpen(false);
+    updateSession({ addMerchant: '', addAmount: '', addOpen: false });
   };
 
   // "It posted" shortcut on a pending row: confirm + clear in one tap (§10.2(2)).
@@ -401,7 +386,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
                   type="number"
                   inputMode="decimal"
                   value={statementBalance}
-                  onChange={(e) => setStatementBalance(e.target.value)}
+                  onChange={(e) => updateSession({ statementBalance: e.target.value })}
                   className="h-8 text-right text-[13px]"
                 />
               </Field>
@@ -411,7 +396,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
                   id="recon-date"
                   type="date"
                   value={statementDate}
-                  onChange={(e) => setStatementDate(e.target.value)}
+                  onChange={(e) => updateSession({ statementDate: e.target.value })}
                   className="h-8 text-[13px]"
                 />
               </Field>
@@ -473,7 +458,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
                           { id: 'income', label: t('reconcileCard.income') },
                         ]}
                         value={addExpense ? 'expense' : 'income'}
-                        onChange={(id) => setAddExpense(id === 'expense')}
+                        onChange={(id) => updateSession({ addExpense: id === 'expense' })}
                         className="p-0.5 text-xs"
                         itemClassName="px-2.5 py-1"
                       />
@@ -482,7 +467,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
                       aria-label={t('reconcileCard.merchant')}
                       placeholder={t('reconcileCard.merchant')}
                       value={addMerchant}
-                      onChange={(e) => setAddMerchant(e.target.value)}
+                      onChange={(e) => updateSession({ addMerchant: e.target.value })}
                       className="h-8 text-[13px]"
                     />
                     <div className="flex gap-2">
@@ -492,16 +477,16 @@ function AccountDetail({ account }: { account: AccountRow }) {
                         inputMode="decimal"
                         placeholder={t('reconcileCard.amountPlaceholder', { currency })}
                         value={addAmount}
-                        onChange={(e) => setAddAmount(e.target.value)}
+                        onChange={(e) => updateSession({ addAmount: e.target.value })}
                         onKeyDown={(e) => { if (e.key === 'Enter') addMissing(); }}
                         className="h-8 text-right text-[13px]"
                       />
                       <Button size="sm" onClick={addMissing}>{t('reconcileCard.addButton')}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setAddOpen(false)}>{t('reconcileCard.addCancel')}</Button>
+                      <Button size="sm" variant="ghost" onClick={() => updateSession({ addOpen: false })}>{t('reconcileCard.addCancel')}</Button>
                     </div>
                   </div>
                 ) : (
-                  <Button size="sm" variant="outline" className="w-full" onClick={() => setAddOpen(true)}>
+                  <Button size="sm" variant="outline" className="w-full" onClick={() => updateSession({ addOpen: true })}>
                     <Plus size={13} /> {t('reconcileCard.addMissing')}
                   </Button>
                 )}
@@ -529,16 +514,18 @@ function AccountDetail({ account }: { account: AccountRow }) {
         {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
             clears together (§10.2(2)). Pending rows can't be cleared while
             pending, so this is the bridge. */}
-        {toConfirm.length > 0 && (
-          <section>
+        {pendingSections.map(({ kind, rows }) => (
+          <section key={kind}>
             <SectionHeader
-              title={reconcileMode
-                ? t('pending.headerReconcile', { count: toConfirm.length })
-                : t('pending.headerNormal', { count: toConfirm.length })}
+              title={kind === 'upcoming'
+                ? t('pending.headerUpcoming', { count: rows.length })
+                : reconcileMode
+                  ? t('pending.headerReconcile', { count: rows.length })
+                  : t('pending.headerNormal', { count: rows.length })}
               figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
             />
             <ListCard>
-              {toConfirm.map((tx) => (
+              {rows.map((tx) => (
                 <TransactionRow
                   key={tx.id}
                   tx={tx}
@@ -572,11 +559,11 @@ function AccountDetail({ account }: { account: AccountRow }) {
               ))}
             </ListCard>
           </section>
-        )}
+        ))}
 
         {sections.map(({ month, moneyIn, moneyOut, txns }) => (
           <section key={month}>
-            <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} />
+            <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
             <ListCard>
               {txns.map((tx) => (
                 <TransactionRow

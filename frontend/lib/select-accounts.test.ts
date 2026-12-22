@@ -4,7 +4,7 @@
 
 import { describe, expect, test } from 'bun:test';
 import { makeTx } from './dom.fixtures';
-import { monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/lib/select';
+import { accountAmountOf, ledgerAmountOf, monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { Tx } from '@/lib/store';
 
@@ -54,9 +54,9 @@ describe('running balances of a foreign-currency account', () => {
   });
 
   test('showing more rows changes neither a balance nor a month total', () => {
-    const full = monthFeed(posted);
+    const full = monthFeed(posted, accountAmountOf);
     for (let limit = 1; limit <= posted.length; limit++) {
-      const page = monthFeed(posted, limit);
+      const page = monthFeed(posted, accountAmountOf, limit);
       const shown = page.sections.flatMap((s) => s.txns);
       expect(shown.map((t) => t.id)).toEqual(posted.slice(0, limit).map((t) => t.id));
       expect(page.remaining).toBe(posted.length - limit);
@@ -68,34 +68,44 @@ describe('running balances of a foreign-currency account', () => {
 });
 
 describe('month totals', () => {
-  const { sections, remaining } = monthFeed(posted);
-
-  test('are the ledger’s figures, split by direction whatever the kind, as on iOS', () => {
+  test('of an account add up the rows under them, in its own currency, whatever the kind', () => {
+    const { sections, remaining } = monthFeed(posted, accountAmountOf);
     expect(sections.map((s) => [s.month, s.moneyIn, s.moneyOut])).toEqual([
-      ['2026-12', 1080, -51.24],
-      ['2026-11', 2.7, -216],
-      ['2026-10', 21.6, 0],
+      ['2026-12', 1000, -47.4],
+      ['2026-11', 2.5, -200],
+      ['2026-10', 20, 0],
     ]);
     expect(remaining).toBe(0);
   });
 
-  test('in and out together are what the months moved the account', () => {
-    // In an account held in the ledger's currency the two are one figure.
-    const usd = posted.map((t) => ({ ...t, currency: 'USD', amount: t.accountAmount!, nativeAmount: t.accountAmount! }));
-    const net = monthFeed(usd).sections.reduce((s, m) => s + m.moneyIn + m.moneyOut, 0);
-    expect(Math.round((OPENING + net) * 100) / 100).toBe(BALANCE);
+  test('of an account are what takes it from one month’s balance to the next', () => {
+    const balances = runningBalances(posted, BALANCE);
+    let after = BALANCE;
+    for (const { txns, moneyIn, moneyOut } of monthFeed(posted, accountAmountOf).sections) {
+      expect(balances.get(txns[0].id)).toBe(after);
+      after = Math.round((after - moneyIn - moneyOut) * 100) / 100;
+    }
+    expect(after).toBe(OPENING);
+  });
+
+  test('of a list that mixes accounts are the ledger’s figures, as on iOS', () => {
+    expect(monthFeed(posted, ledgerAmountOf).sections.map((s) => [s.month, s.moneyIn, s.moneyOut])).toEqual([
+      ['2026-12', 1080, -51.24],
+      ['2026-11', 2.7, -216],
+      ['2026-10', 21.6, 0],
+    ]);
   });
 
   test('leave a pending row out', () => {
-    const [december] = monthFeed(history).sections;
+    const [december] = monthFeed(history, accountAmountOf).sections;
     expect(december.txns.map((t) => t.id)).toEqual(['wait', 'shop', 'yen', 'pay']);
-    expect(december.moneyOut).toBe(-51.24);
+    expect(december.moneyOut).toBe(-47.4);
   });
 
   test('do not collect float dust, and nothing gives no months', () => {
-    const cents = Array.from({ length: 3 }, (_, i) => makeTx({ id: `c${i}`, amount: -0.1 }));
-    expect(monthFeed(cents).sections[0].moneyOut).toBe(-0.3);
-    expect(monthFeed([])).toEqual({ sections: [], remaining: 0 });
+    const cents = Array.from({ length: 3 }, (_, i) => makeTx({ id: `c${i}`, amount: -0.1, nativeAmount: -0.1 }));
+    expect(monthFeed(cents, accountAmountOf).sections[0].moneyOut).toBe(-0.3);
+    expect(monthFeed([], accountAmountOf)).toEqual({ sections: [], remaining: 0 });
   });
 });
 
