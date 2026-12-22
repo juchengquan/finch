@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import {
@@ -16,20 +16,23 @@ import {
   Fork,
   Heart,
   Home,
-  Plus,
   Swap,
   Sync,
   Tag,
   Wallet,
 } from '@/components/icons';
-import { MobilePage, PageBody } from '@/components/mobile-page';
-import { HeaderButton } from '@/components/ui/header-button';
-import { SearchField } from '@/components/ui/search-field';
-import { ListCard } from '@/components/ui/list-card';
-import { CATEGORY_ICON } from '@/components/category-glyph';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { ListPage } from '@/components/list-page';
+import { ListCard, ListLinkRow } from '@/components/ui/list-card';
+import { SectionHeader } from '@/components/ui/section-header';
+import { PillGroup } from '@/components/ui/pill-group';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { CategoryGlyph } from '@/components/category-glyph';
+import { TransactionCount } from '@/components/transaction-count';
+import { useHydrated } from '@/components/use-hydrated';
+import { openedRowId, useReturnToRow } from '@/components/use-return-to-row';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
@@ -52,6 +55,7 @@ import { useLedger } from '@/components/ledger-provider';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
+import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
 import { CATEGORY_PALETTE, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import {
@@ -64,6 +68,9 @@ import { cn } from '@/lib/utils';
 import { categoryDropMoves, type DropPosition, type ReorderRow } from '@/lib/category-reorder';
 
 const TYPES = ['expense', 'income'] as const;
+type Kind = (typeof TYPES)[number];
+/** Which side of the spending/income switch a category is on. */
+const kindOfCategory = (c: { type: string }): Kind => (c.type === 'income' ? 'income' : 'expense');
 const ICON_CHOICES = ['fork', 'home', 'car', 'bag', 'film', 'heart', 'sync', 'tag', 'coins', 'wallet', 'chart', 'doc'] as const;
 // ICON_CHOICES values are short-names; resolve them to the typed lucide
 // component so both the IconPicker buttons and the per-row icons stay
@@ -152,19 +159,36 @@ const EMPTY_DRAFT: CatDraft = {
 /** One row of the category forest and everything nested under it. */
 type ForestNode = { node: CategoryRow; children: ForestNode[] };
 
-/** How many descendants sit under a node, at any depth. */
-function countDescendants(n: ForestNode): number {
-  return n.children.reduce((sum, c) => sum + 1 + countDescendants(c), 0);
+/** Row indent by level: level 5 still leaves a phone-width name column. */
+const indentFor = (depth: number) => (depth - 1) * 20;
+
+/** The parent of a category that is on the other side of the switch from it. The page
+ *  then lists the category at the top level, and can't show where it is. */
+function unseenParent(c: CategoryRow | undefined, byId: Map<string, CategoryRow>): CategoryRow | undefined {
+  const parent = c?.parentId == null ? undefined : byId.get(c.parentId);
+  return parent && kindOfCategory(parent) !== kindOfCategory(c!) ? parent : undefined;
 }
 
-/** Row indent by level. The first three levels keep their original 32px
- *  steps; deeper levels use 24px so level 5 still leaves a phone-width
- *  name column. */
-const indentFor = (depth: number) =>
-  depth <= 3 ? 16 + (depth - 1) * 32 : 80 + (depth - 3) * 24;
+/** The categories a category is inside of. */
+function ancestorsOf(id: string, categories: readonly CategoryRow[]): string[] {
+  const out: string[] = [];
+  for (let c = categories.find((x) => x.id === id); c?.parentId && !out.includes(c.parentId);) {
+    out.push(c.parentId);
+    c = categories.find((x) => x.id === c!.parentId);
+  }
+  return out;
+}
 
 export default function CategoriesPage() {
+  const t = useTranslations('categories');
+  // The list starts at the category last opened, which it can only find once loaded.
+  if (!useHydrated()) return <ListPage title={t('title')}><PageSkeleton rows={6} /></ListPage>;
+  return <Categories />;
+}
+
+function Categories() {
   const { active, activeId, ledgers } = useLedger();
+  useReturnToRow('/categories');
   const t = useTranslations('categories');
   const tCommon = useTranslations('common');
   const tCopy = useTranslations('copy');
@@ -187,12 +211,17 @@ export default function CategoriesPage() {
     [categories, activeId],
   );
   const byId = useMemo(() => new Map(list.map((c) => [c.id, c])), [list]);
-  // Category forest, arbitrarily deep (up to MAX_CATEGORY_DEPTH). Orphan rows
-  // (parent missing) are promoted to top-level so the forest is exhaustive.
-  const forest = useMemo(() => {
+  const transactions = useFinanceStore((s) => s.transactions);
+  const counts = useMemo(() => filedCounts('category', transactions, activeId), [transactions, activeId]);
+  // Category forests, one per kind, arbitrarily deep (up to MAX_CATEGORY_DEPTH).
+  // Orphan rows (parent missing, or of the other kind) are promoted to top-level so
+  // every category is in one.
+  const forests = useMemo(() => Object.fromEntries(TYPES.map((kind) => {
     const childrenOf = new Map<string, CategoryRow[]>();
-    for (const c of list) {
-      if (c.parentId && byId.has(c.parentId)) {
+    const ofKind = list.filter((c) => kindOfCategory(c) === kind);
+    const isChild = (c: CategoryRow) => c.parentId != null && byId.has(c.parentId) && !unseenParent(c, byId);
+    for (const c of ofKind) {
+      if (c.parentId && isChild(c)) {
         const arr = childrenOf.get(c.parentId);
         if (arr) arr.push(c);
         else childrenOf.set(c.parentId, [c]);
@@ -204,10 +233,8 @@ export default function CategoriesPage() {
       const next = new Set(ancestors).add(c.id);
       return { node: c, children: (childrenOf.get(c.id) ?? []).map((k) => build(k, next)) };
     };
-    return list
-      .filter((c) => c.parentId == null || !byId.has(c.parentId))
-      .map((c) => build(c, new Set()));
-  }, [list, byId]);
+    return [kind, ofKind.filter((c) => !isChild(c)).map((c) => build(c, new Set()))];
+  })) as Record<Kind, ForestNode[]>, [list, byId]);
   // Depth of a category id in the current ledger (top-level = 1).
   const depthOfId = (id: string): number => {
     let cur: string | null = id;
@@ -270,10 +297,17 @@ export default function CategoriesPage() {
     const destDepth = destParent == null ? 0 : depthOfId(destParent);
     return destDepth + subtreeDepthOfId(sourceId) <= MAX_CATEGORY_DEPTH;
   };
+  // The row that makes a drop do something the page doesn't show, if there is one:
+  // beside a row with an unseen parent is inside that parent, and moving such a row
+  // takes it out of there.
+  const unseenIn = (sourceId: string, position: DropPosition, targetId: string): CategoryRow | undefined =>
+    [sourceId, ...(position === 'into' ? [] : [targetId])].map((id) => byId.get(id)).find((c) => unseenParent(c, byId));
   const dragProps = (id: string) => ({
     draggable: !q,
     onDragStart: (e: React.DragEvent<HTMLElement>) => {
       setDragging(id);
+      // The row is a link: without this its address would travel along.
+      e.dataTransfer.clearData();
       e.dataTransfer.effectAllowed = 'move';
       e.dataTransfer.setData('text/plain', id);
     },
@@ -295,7 +329,11 @@ export default function CategoriesPage() {
       e.preventDefault();
       if (dragging) {
         const position = dropPositionAt(e);
-        if (canDrop(dragging, position, id)) {
+        const unseen = dragging === id ? undefined : unseenIn(dragging, position, id);
+        if (unseen) {
+          const parent = unseenParent(unseen, byId)!;
+          toast.error(t('dragUnseenParent', { name: unseen.name, parent: parent.name, kind: t(`kinds.${kindOfCategory(parent)}`) }));
+        } else if (canDrop(dragging, position, id)) {
           const moves = categoryDropMoves(dragging, position, id, reorderRows);
           if (moves.length) setCategoryOrder(moves);
         } else if (dragging !== id) {
@@ -337,8 +375,8 @@ export default function CategoriesPage() {
   const q = query.trim().toLowerCase();
   // Filter the forest. A query keeps a node whose own name matches (with its
   // subtree), or narrows it down to just the matching descendants otherwise.
-  const filteredForest = useMemo(() => {
-    if (!q) return forest;
+  const filteredForests = useMemo(() => {
+    if (!q) return forests;
     const filter = (n: ForestNode): ForestNode | null => {
       if (n.node.name.toLowerCase().includes(q)) return n;
       const children = n.children
@@ -346,12 +384,20 @@ export default function CategoriesPage() {
         .filter((c): c is ForestNode => c != null);
       return children.length ? { node: n.node, children } : null;
     };
-    return forest.map(filter).filter((n): n is ForestNode => n != null);
-  }, [forest, q]);
+    const matching = (forest: ForestNode[]) => forest.map(filter).filter((n): n is ForestNode => n != null);
+    return { expense: matching(forests.expense), income: matching(forests.income) };
+  }, [forests, q]);
 
+  // Coming back from a category's page: its side of the switch, with everything it is
+  // inside of unfolded.
+  const [openedId] = useState(() => openedRowId('/categories'));
+  const [kind, setKind] = useState<Kind>(() => {
+    const opened = categories.find((c) => c.id === openedId);
+    return opened ? kindOfCategory(opened) : 'expense';
+  });
   // Main categories are collapsed by default; their ids are added when the
   // chevron is clicked, revealing the subcategory rows beneath.
-  const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [expanded, setExpanded] = useState<Set<string>>(() => new Set(openedId ? ancestorsOf(openedId, categories) : []));
   const toggleExpanded = (id: string) =>
     setExpanded((prev) => {
       const next = new Set(prev);
@@ -364,7 +410,7 @@ export default function CategoriesPage() {
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const openCreateTop = () => {
-    setDraft(EMPTY_DRAFT);
+    setDraft({ ...EMPTY_DRAFT, type: kind });
     setDialogOpen(true);
   };
   // New child at any level — pre-fills the parent + inherits its type so the
@@ -414,7 +460,10 @@ export default function CategoriesPage() {
         ledgerId: activeId,
       });
       toast.success(t('dialog.createdToast'), { description: n });
+      // Where it is now, inside a parent or not.
+      if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
     }
+    setKind(kindOfCategory(draft));
     setDialogOpen(false);
   };
 
@@ -517,7 +566,7 @@ export default function CategoriesPage() {
   // One row per category, styled and indented by its level, with its expanded
   // descendants rendered under it. Levels past 2 share the compact leaf style;
   // only the indent keeps growing, so levels 4 and 5 stay readable.
-  const renderNode = (n: ForestNode, depth: number, inheritedIcon: string | null): React.ReactNode[] => {
+  const renderNode = (n: ForestNode, depth: number, inheritedIcon: string | null): ReactNode[] => {
     const c = n.node;
     const hasChildren = n.children.length > 0;
     // While searching, a node with any matching descendant is forced open so
@@ -529,11 +578,9 @@ export default function CategoriesPage() {
     const open = expanded.has(c.id) || forcedOpen;
     const canHaveMore = depth < MAX_CATEGORY_DEPTH;
     const iconName = c.icon ?? inheritedIcon ?? 'tag';
-    const Glyph = CATEGORY_ICON[iconName] ?? Tag;
     const isTop = depth === 1;
     const isSecond = depth === 2;
     const isDeep = depth >= 4;
-    const descendantCount = countDescendants(n);
     const deleteToast = isTop
       ? t('delete.categoryToast')
       : isSecond
@@ -564,67 +611,50 @@ export default function CategoriesPage() {
     const row = (
       <div
         key={c.id}
-        style={{ paddingLeft: indentFor(depth) }}
-        className={cn(
-          'flex items-center transition-colors hover:bg-muted/50',
-          isTop ? 'gap-3 py-2.5 pr-3' : isSecond ? 'gap-2.5 py-2 pr-3' : 'gap-2 py-1.5 pr-3',
-          !q && 'cursor-grab',
-          dropClass(c.id),
-        )}
+        className={cn('flex', !q && 'cursor-grab', dropClass(c.id))}
         {...dragProps(c.id)}
       >
-        <div
-          className={cn(
-            'flex flex-shrink-0 items-center justify-center text-white',
-            isTop ? 'size-8 rounded-lg' : isSecond ? 'size-6 rounded-md' : 'size-5 rounded-md',
-          )}
-          style={{ background: colorOf(c) }}
-        >
-          <Glyph size={isTop ? 16 : isSecond ? 12 : 10} />
-        </div>
-        {isTop ? (
-          <div className="min-w-0 flex-1">
-            <div className="truncate text-[15px]">{c.name}</div>
-            <div className="text-muted-foreground text-[13px] first-letter:uppercase">
-              {t(`types.${c.type as 'expense' | 'income' | 'transfer'}`)}
-              {descendantCount > 0 && t('subSummary', { count: descendantCount })}
-            </div>
-          </div>
-        ) : (
-          <div className={cn('min-w-0 flex-1 truncate', isSecond ? 'text-sm' : 'text-[13px]')}>{c.name}</div>
-        )}
-        {hasChildren && (
-          <button
-            type="button"
-            onClick={() => toggleExpanded(c.id)}
-            className="text-muted-foreground hover:text-foreground -mr-1 rounded-md p-1"
-            aria-label={open ? t('collapse', { name: c.name }) : t('expand', { name: c.name })}
-            aria-expanded={open}
-          >
-            {open ? <ChevD size={isTop ? 14 : 12} /> : <Chev size={isTop ? 14 : 12} />}
-          </button>
-        )}
-        {canHaveMore && (
-          <button
-            type="button"
-            onClick={() => openCreateUnder(c)}
-            className="text-muted-foreground hover:text-foreground rounded-md p-1"
-            aria-label={isTop ? t('newSubAria', { name: c.name }) : isDeep ? t('newNestedAria', { name: c.name }) : t('newSubSubAria', { name: c.name })}
-            title={isTop ? t('newSubTitle') : isDeep ? t('newNestedTitle') : t('newSubSubTitle')}
-          >
-            <Plus size={isTop ? 14 : 12} />
-          </button>
-        )}
-        <RowActions
-          onEdit={() => openEdit(c)}
-          onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
-          mergeLabel={t('merge.action')}
-          onDelete={() => {
-            deleteCategory(c.id);
-            toast.success(deleteToast, { description: deleteDescription });
-          }}
-          confirmTitle={t('delete.confirmTitle', { name: c.name })}
-          confirmDescription={confirmDescription}
+        <ListLinkRow
+          href={`/categories/${c.id}`}
+          className="min-w-0 flex-1"
+          leading={
+            <span style={{ marginLeft: indentFor(depth) }}>
+              <CategoryGlyph icon={iconName} color={colorOf(c)} />
+            </span>
+          }
+          title={c.name}
+          figure={<TransactionCount count={counts.get(c.id) ?? 0} />}
+          trailing={
+            <>
+              {hasChildren ? (
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  onClick={() => toggleExpanded(c.id)}
+                  className="text-muted-foreground rounded-full"
+                  aria-label={open ? t('collapse', { name: c.name }) : t('expand', { name: c.name })}
+                  aria-expanded={open}
+                >
+                  {open ? <ChevD size={16} /> : <Chev size={16} />}
+                </Button>
+              ) : <span aria-hidden className="w-9" />}
+              <RowActions
+                triggerLabel={t('actionsAria', { name: c.name })}
+                className="text-muted-foreground -mr-2 size-9 rounded-full"
+                onEdit={() => openEdit(c)}
+                onAdd={canHaveMore ? () => openCreateUnder(c) : undefined}
+                addLabel={t('newSub')}
+                onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
+                mergeLabel={t('merge.action')}
+                onDelete={() => {
+                  deleteCategory(c.id);
+                  toast.success(deleteToast, { description: deleteDescription });
+                }}
+                confirmTitle={t('delete.confirmTitle', { name: c.name })}
+                confirmDescription={confirmDescription}
+              />
+            </>
+          }
         />
       </div>
     );
@@ -632,57 +662,53 @@ export default function CategoriesPage() {
     return [row, ...n.children.flatMap((child) => renderNode(child, depth + 1, iconName))];
   };
 
+  // A search looks on both sides of the switch, which steps aside meanwhile.
+  const shown = (q ? TYPES : [kind]).filter((k) => filteredForests[k].length > 0);
+
   return (
-    <MobilePage header={<ScreenHeader title={t('title')} back backHref="/settings" />}>
-      <PageBody>
-        {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
-        <div className="mb-3.5 flex items-center gap-2">
-          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
-          <HeaderButton
-            onClick={() => setCopyOpen(true)}
-            aria-label={tCopy('actionCategories')}
-            title={tCopy('actionCategories')}
-          >
-            <Download size={16} strokeWidth={2} />
-          </HeaderButton>
-          <HeaderButton
-            onClick={() => setMerging({ sourceIds: [], multi: true })}
-            aria-label={t('merge.action')}
-            title={t('merge.action')}
-          >
-            <Swap size={16} strokeWidth={2} />
-          </HeaderButton>
-          <HeaderButton
-            variant="default"
-            onClick={openCreateTop}
-            aria-label={t('newAria')}
-            title={t('newAria')}
-          >
-            <Plus size={16} strokeWidth={2} />
-          </HeaderButton>
-        </div>
+    <ListPage
+      title={t('title')}
+      search={{ value: query, onChange: setQuery, label: t('searchAria'), placeholder: t('searchPlaceholder') }}
+      add={{ label: t('newAria'), onPress: openCreateTop }}
+      menu={
+        <>
+          <DropdownMenuItem onClick={() => setMerging({ sourceIds: [], multi: true })}><Swap size={14} />{t('merge.menu')}</DropdownMenuItem>
+          <DropdownMenuItem onClick={() => setCopyOpen(true)}><Download size={14} />{tCopy('actionCategories')}</DropdownMenuItem>
+        </>
+      }
+    >
+      {!q && (
+        <PillGroup
+          aria-label={t('kindAria')}
+          items={TYPES.map((k) => ({ id: k, label: t(`kinds.${k}`) }))}
+          value={kind}
+          onChange={setKind}
+          stretch
+          className="mb-4 flex p-1 md:w-80"
+          itemClassName="h-8 px-4 text-[13px] font-medium"
+        />
+      )}
 
-        {list.length > 1 && !q && (
-          <div className="text-muted-foreground mb-3 hidden text-xs md:block">{t('dragHint')}</div>
-        )}
-
-        {forest.length === 0 ? (
-          <EmptyState
-            icon="tag"
-            title={t('empty.title')}
-            description={t('empty.description')}
-          />
-        ) : filteredForest.length === 0 ? (
+      {shown.length === 0 ? (
+        q ? (
           <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
         ) : (
-        // Desktop: cap to the viewport (below the 64px top bar + 24px shell
-        // padding + 52px search row) so the list scrolls internally instead
-        // of the page. Mobile keeps natural page scrolling.
-        <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-          {filteredForest.flatMap((root) => renderNode(root, 1, null))}
-        </ListCard>
-        )}
-      </PageBody>
+          <EmptyState icon="tag" title={t(`empty.${kind}`)} description={t('empty.description')} />
+        )
+      ) : (
+        <div className="flex flex-col gap-5">
+          {shown.map((k) => (
+            <section key={k}>
+              {q && <SectionHeader title={t(`kinds.${k}`)} />}
+              <ListCard>{filteredForests[k].flatMap((root) => renderNode(root, 1, null))}</ListCard>
+            </section>
+          ))}
+        </div>
+      )}
+
+      {list.length > 1 && !q && (
+        <p className="text-muted-foreground mt-2 hidden px-4 text-[13px] md:block">{t('dragHint')}</p>
+      )}
 
       {dialog}
 
@@ -737,6 +763,6 @@ export default function CategoriesPage() {
           }}
         />
       )}
-    </MobilePage>
+    </ListPage>
   );
 }

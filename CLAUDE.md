@@ -109,7 +109,7 @@ base currency** — never print raw amounts.
   currency (e.g. FX rows) — no conversion.
 - Active ledger: `useLedger()` (`components/ledger-provider.tsx`); display currency:
   `useCurrency()` (`components/currency-provider.tsx`) — **per-ledger** (DB-backed
-  `displayCurrencyByLedger`, defaults to that ledger's base until set in Settings › Ledger).
+  `displayCurrencyByLedger`, defaults to that ledger's base until set in Settings › Ledgers).
 
 **Theming:** shadcn CSS variables in `app/globals.css` (flock's neutral surfaces, Geist and
 corners, with finch's own accents), toggled by `next-themes`. `text-<accent>` classes resolve

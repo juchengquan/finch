@@ -3,13 +3,10 @@
 import { useState } from 'react';
 import Link from 'next/link';
 import { Check } from 'lucide-react';
-import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ChevD, Cog, Plus, Swap } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { useCurrency } from '@/components/use-currency';
-import { useFinanceStore } from '@/lib/store';
-import { CURRENCIES as CURRENCY_RECORD } from '@/lib/data';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -18,28 +15,9 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { NewLedgerDialog } from '@/components/new-ledger-dialog';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Field, Label } from '@/components/ui/label';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { cn } from '@/lib/utils';
-
-const CURRENCY_CODES = Object.keys(CURRENCY_RECORD).sort();
-const DEFAULT_COLOR = '#c96442';
 
 export function LedgerSwitcher({
   variant = 'sidebar',
@@ -109,7 +87,7 @@ export function LedgerSwitcher({
             </button>
           </DropdownMenuTrigger>
           <Link
-            href="/settings/ledger"
+            href={`/settings/ledgers/${activeId}`}
             aria-label={t('settingsAria')}
             title={t('settingsAria')}
             className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sidebar-collapsed:hidden flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"
@@ -161,134 +139,13 @@ export function LedgerSwitcher({
         </DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
-    <NewLedgerDialog open={createOpen} onOpenChange={setCreateOpen} />
+    <NewLedgerDialog
+      open={createOpen}
+      onOpenChange={setCreateOpen}
+      // Made from the switcher, it is the one to work in next.
+      onCreated={setActiveId}
+      createdNote={t('newDialog.createdDescription')}
+    />
     </>
-  );
-}
-
-function NewLedgerDialog({
-  open,
-  onOpenChange,
-}: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-}) {
-  const createLedger = useFinanceStore((s) => s.createLedger);
-  const { setActiveId } = useLedger();
-  const t = useTranslations('ledgerSwitcher.newDialog');
-  const tCommon = useTranslations('common');
-  const [name, setName] = useState('');
-  const [base, setBase] = useState('USD');
-  const [color, setColor] = useState(DEFAULT_COLOR);
-  const [tagline, setTagline] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const reset = () => {
-    setName('');
-    setBase('USD');
-    setColor(DEFAULT_COLOR);
-    setTagline('');
-    setBusy(false);
-  };
-
-  const submit = () => {
-    const trimmed = name.trim();
-    if (!trimmed) {
-      toast.error(t('nameRequired'));
-      return;
-    }
-    setBusy(true);
-    try {
-      const id = createLedger({
-        name: trimmed,
-        base,
-        color,
-        tagline: tagline.trim() || null,
-      });
-      // Land the user in the new (empty) book immediately.
-      setActiveId(id);
-      toast.success(t('createdToast', { name: trimmed }), { description: t('createdDescription') });
-      reset();
-      onOpenChange(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('createFailure'));
-      setBusy(false);
-    }
-  };
-
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={(o) => {
-        if (!o) reset();
-        onOpenChange(o);
-      }}
-    >
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t('description')}</DialogDescription>
-        </DialogHeader>
-        <div className="grid gap-3 py-2">
-          <Field className="grid gap-1.5">
-            <Label htmlFor="new-ledger-name">{t('name')}</Label>
-            <Input
-              id="new-ledger-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder={t('namePlaceholder')}
-              autoFocus
-              maxLength={40}
-            />
-          </Field>
-          <div className="grid grid-cols-2 gap-3">
-            <Field className="grid gap-1.5">
-              <Label htmlFor="new-ledger-base">{t('base')}</Label>
-              <Select value={base} onValueChange={setBase}>
-                <SelectTrigger id="new-ledger-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CURRENCY_CODES.map((c) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
-            <Field className="grid gap-1.5">
-              <Label htmlFor="new-ledger-color">{t('color')}</Label>
-              <div className="flex items-center gap-2">
-                <input
-                  id="new-ledger-color"
-                  type="color"
-                  value={color}
-                  onChange={(e) => setColor(e.target.value)}
-                  className="border-border h-9 w-12 cursor-pointer rounded-md border bg-transparent"
-                />
-                <span className="text-muted-foreground text-[11px]">{color}</span>
-              </div>
-            </Field>
-          </div>
-          <Field className="grid gap-1.5">
-            <Label htmlFor="new-ledger-tagline">{t('tagline')}</Label>
-            <Input
-              id="new-ledger-tagline"
-              value={tagline}
-              onChange={(e) => setTagline(e.target.value)}
-              placeholder={t('taglinePlaceholder')}
-              maxLength={80}
-            />
-          </Field>
-        </div>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
-            {tCommon('cancel')}
-          </Button>
-          <Button onClick={submit} disabled={busy || !name.trim()}>
-            {busy ? t('creating') : t('create')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
   );
 }

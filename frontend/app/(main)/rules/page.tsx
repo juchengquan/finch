@@ -3,18 +3,19 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Chev, Check, Edit, Plus, Sync, Trash, X } from '@/components/icons';
-import { MobilePage, PageBody } from '@/components/mobile-page';
-import { ListCard } from '@/components/ui/list-card';
+import { Check, Edit, Plus, Sync, Trash, X } from '@/components/icons';
+import { ListPage } from '@/components/list-page';
+import { ListCard, ListLinkRow } from '@/components/ui/list-card';
+import { PageSkeleton } from '@/components/ui/skeleton';
+import { Switch } from '@/components/ui/switch';
+import { useHydrated } from '@/components/use-hydrated';
 import { TransactionRow } from '@/components/transaction-row';
-import { ScreenHeader } from '@/components/ui/screen-header';
-import { HeaderButton } from '@/components/ui/header-button';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
-import { describeActions, describeCondition } from '@/lib/rules/describe';
+import { describeAction, describeActions, describeCondition } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { applyRules } from '@/lib/rules/engine';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
@@ -42,6 +43,7 @@ export default function RulesPage() {
   const tCommon = useTranslations('common');
   const relativeDays = useRelativeDays();
   const describeDict = useDescribeDict();
+  const hydrated = useHydrated();
   const rules = useFinanceStore((s) => s.rules);
   const txns = useFinanceStore((s) => s.transactions);
   const updateRule = useFinanceStore((s) => s.updateRule);
@@ -66,14 +68,14 @@ export default function RulesPage() {
 
   const onToggle = (r: Rule) => {
     updateRule(r.id, { isActive: !r.isActive });
-    const name = r.name ?? r.id;
+    const name = r.name ?? t('row.unnamed');
     toast.success(r.isActive ? t('toasts.disabled', { name }) : t('toasts.enabled', { name }));
     setOpenRule(null);
   };
 
   const onDelete = (r: Rule) => {
     deleteRule(r.id);
-    toast.success(t('toasts.deleted', { name: r.name ?? r.id }));
+    toast.success(t('toasts.deleted', { name: r.name ?? t('row.unnamed') }));
     setConfirmDelete(null);
     setOpenRule(null);
   };
@@ -105,85 +107,46 @@ export default function RulesPage() {
     for (const id of ids) matchCountByRule.set(id, (matchCountByRule.get(id) ?? 0) + 1);
   }
 
-  return (
-    <MobilePage
-      header={
-        <ScreenHeader
-          title={t('title')}
-          back
-          backHref="/settings"
-          trailing={
-            <HeaderButton variant="default" aria-label={t('newAria')} onClick={openNewBuilder}><Plus size={18} /></HeaderButton>
-          }
-        />
-      }
-    >
-      <PageBody>
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <div className="text-muted-foreground text-sm">
-            {t.rich('intro', {
-              ledger: () => <span className="text-foreground font-medium">{active.name}</span>,
-            })}
-          </div>
-          <Button onClick={openNewBuilder} size="sm" className="hidden shrink-0 md:flex">
-                <Plus size={14} />
-            {t('newRule')}
-          </Button>
-        </div>
+  if (!hydrated) return <ListPage title={t('title')}><PageSkeleton rows={3} /></ListPage>;
 
-        {ledgerRules.length === 0 ? (
-          <EmptyState
-            icon="sparkle"
-            title={t('empty.title')}
-            description={t('empty.description')}
-            action={
-              <Button onClick={openNewBuilder}>
-            <Plus size={14} />
-                {t('newRule')}
-              </Button>
-            }
-          />
-        ) : (
-          <ListCard>
-            {ledgerRules.map((r) => {
-              const matchCount = matchCountByRule.get(r.id) ?? 0;
-              const lastApplied = relativeDays(r.lastAppliedAt);
-              return (
-                <button
-                  key={r.id}
-                  type="button"
-                  onClick={() => setOpenRule(r)}
-                  className="hover:bg-muted/50 focus-visible:ring-ring/60 flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset"
-                  aria-label={t('row.openAria', { name: r.name ?? r.id })}
-                >
-                  <span aria-hidden className="flex w-6 shrink-0 justify-center">
-                    <span className={cn('size-2 rounded-full', r.isActive ? 'bg-success' : 'bg-muted-foreground/40')} />
-                  </span>
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-baseline gap-2">
-                      <span className={cn('truncate text-[15px]', !r.name && 'text-muted-foreground')}>
-                        {r.name ?? t('row.unnamed')}
-                      </span>
-                      {!r.isActive && <span className="text-muted-foreground shrink-0 text-xs">{t('row.disabled')}</span>}
-                    </div>
-                    <div className="text-muted-foreground mt-0.5 truncate text-[13px]">
-                      {describeCondition(r.condition, describeDict)}
-                    </div>
-                    <div className="text-muted-foreground truncate text-[13px]">
-                      → {describeActions(r.actions, describeDict)}
-                    </div>
-                  </div>
-                  <div className="text-muted-foreground shrink-0 text-right text-xs tabular-nums">
-                    {matchCount > 0 && <div>{t('row.matched', { count: matchCount })}</div>}
-                    {lastApplied && <div className="mt-0.5">{lastApplied}</div>}
-                  </div>
-                  <Chev size={16} className="text-muted-foreground shrink-0" />
-                </button>
-              );
-            })}
-          </ListCard>
-        )}
-      </PageBody>
+  return (
+    <ListPage
+      title={t('title')}
+      add={{ label: t('newRule'), onPress: openNewBuilder }}
+      intro={t.rich('intro', {
+        ledger: () => <span className="text-foreground font-medium">{active.name}</span>,
+      })}
+    >
+      {ledgerRules.length === 0 ? (
+        <EmptyState
+          icon="sparkle"
+          title={t('empty.title')}
+          description={t('empty.description')}
+          action={<Button onClick={openNewBuilder}><Plus size={14} />{t('newRule')}</Button>}
+        />
+      ) : (
+        <ListCard>
+          {ledgerRules.map((r) => {
+            const name = r.name ?? t('row.unnamed');
+            const matchCount = matchCountByRule.get(r.id) ?? 0;
+            const facts = [matchCount > 0 && t('row.matched', { count: matchCount }), relativeDays(r.lastAppliedAt)].filter(Boolean);
+            return (
+              <ListLinkRow
+                key={r.id}
+                onPress={() => setOpenRule(r)}
+                trailing={
+                  <Switch checked={r.isActive} onCheckedChange={(isActive) => updateRule(r.id, { isActive })} aria-label={t('row.activeAria', { name })} />
+                }
+              >
+                <span className={cn('block truncate text-[15px]', !(r.name && r.isActive) && 'text-muted-foreground')}>{name}</span>
+                <span className="text-muted-foreground mt-0.5 line-clamp-2 text-[13px]">{describeCondition(r.condition, describeDict)}</span>
+                <span className="text-muted-foreground line-clamp-2 text-[13px]">→ {describeActions(r.actions, describeDict)}</span>
+                {facts.length > 0 && <span className="text-muted-foreground block text-[13px]">{facts.join(' · ')}</span>}
+              </ListLinkRow>
+            );
+          })}
+        </ListCard>
+      )}
 
       <RuleDetailSheet
         rule={openRule}
@@ -258,7 +221,7 @@ export default function RulesPage() {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </MobilePage>
+    </ListPage>
   );
 }
 
@@ -338,7 +301,7 @@ function RuleDetailSheet({
                 ) : (
                   rule.actions.map((a, i) => (
                     <li key={i} className="bg-secondary rounded px-2 py-1 text-[13px]">
-                      {i + 1}. {JSON.stringify(a)}
+                      {i + 1}. {describeAction(a, describeDict)}
                     </li>
                   ))
                 )}

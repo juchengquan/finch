@@ -60,7 +60,7 @@ Sole entry point for lucide icons. ~50 re-exports (`ChevronUp as ChevU`, `ArrowD
 
 ### `frontend/app/<page>.tsx` — the pages
 
-The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages are mostly `'use client'`; the 3 server-component placeholders `goals`, `reports`, `settings` are deliberate redirects to `/budgets`, `/insights`, `/settings/account` (not unfinished features).
+The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages are mostly `'use client'`; the server-component placeholders `goals`, `reports`, `settings/account` and `settings/ledger` are deliberate redirects to `/budgets`, `/insights`, `/settings` and `/settings/ledgers` (not unfinished features).
 
 ## File conventions
 
@@ -123,7 +123,7 @@ anything. Don't write card classes, row borders or section labels by hand.
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe`; `current` on the open one in a column list; `hoverActions` for quick icon buttons that a ⋯ menu in `trailing` offers too |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
 | A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts (Activity) totals `ledgerAmountOf`, passes no currency, and must first leave out transfers it holds both sides of (see `monthFeed`) |
-| Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape); `SettingsRow` in `SettingsSection` for settings |
+| Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape, `trailing` for the row's own controls, `onPress` when it opens a dialog); `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
 | A card of anything else | `Card` |
 | Another card or row shell | `CARD_CLASS` (`lib/shape.ts`) and the `list-rows` utility, which draws the dividers between direct children |
@@ -237,6 +237,31 @@ any of them out in a component.
   second press for a moment, because the row has moved to its next date by then. Use
   `DateActions` and `ScheduledMenu` rather than calling them from a new button.
 - **Words** (days, months, frequencies, "next …"): `useScheduledWords()`.
+
+## Settings and its lists
+
+- **`components/settings-pages.ts` lists every page of Settings.** The list on
+  `/settings`, ⌘K and the desktop breadcrumb read it: add a page there, its name as
+  `nav.<id>`, and it is in all three.
+- **`ListPage`** (`components/list-page.tsx`) is a page inside Settings that is a list:
+  title, `search`, `add` (the +) and `menu` (the ⋯, for everything else, by name). It
+  puts them at the top right on a phone and beside the search box on a wide screen.
+- **What a category, tag or merchant holds** comes from `lib/filed.ts`: `filedCounts` for
+  the figure on its row, `filedTransactions` for the page the row opens
+  (`components/filed-page.tsx`). They share one rule, so the two always agree. Both are
+  about the active ledger; a row is a whole purchase, and under a category it shows that
+  category's part of it.
+- **A page of one thing** outside a `ColumnFrame` has a `ScreenHeader` with `back`; the
+  breadcrumb leads back on desktop (its name: `itemName` in `DesktopShell.tsx`).
+  `useItemGone` closes it when the thing is deleted. `useOpenedFrom` there and
+  `useReturnToRow` in its list put you back on the row you came from.
+- **Another ledger's figures:** `useLedgerFigures` and `useMoney().convert`, printed with
+  `Amount currency=…`. `Amount` without a currency is always about the active ledger.
+- **Replacing the ledger file** (restore, import) goes through `useReplaceLedger`, which
+  asks a second time when changes would be lost. While finch can't open the ledger only
+  `LEDGER_FILE_PAGES` can be used, below a banner.
+- **Rules** store ids; `describeCondition` and `describeAction` with `useDescribeDict()`
+  say names, and "(deleted category)" for what is gone. Never print a rule's JSON.
 
 ## Charts
 

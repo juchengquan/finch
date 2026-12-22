@@ -3,12 +3,13 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Swap } from '@/components/icons';
-import { MobilePage, PageBody } from '@/components/mobile-page';
-import { HeaderButton } from '@/components/ui/header-button';
-import { SearchField } from '@/components/ui/search-field';
-import { ListCard, ListRow } from '@/components/ui/list-card';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { Check, Swap } from '@/components/icons';
+import { useLedger } from '@/components/ledger-provider';
+import { ListPage } from '@/components/list-page';
+import { TransactionCount } from '@/components/transaction-count';
+import { useReturnToRow } from '@/components/use-return-to-row';
+import { DropdownMenuItem } from '@/components/ui/dropdown-menu';
+import { ListCard, ListLinkRow } from '@/components/ui/list-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
@@ -16,6 +17,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
 import { LEDGER } from '@/lib/data';
+import { filedCounts } from '@/lib/filed';
 import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
 import { counterpartyTxCounts } from '@/lib/select';
@@ -28,8 +30,10 @@ interface MerchantData {
   name: string;
   verified: boolean;
   color: string;
-  /** Confirmed purchases across every ledger. */
+  /** Confirmed purchases in the active ledger: what the row opens. */
   txCount: number;
+  /** And in the others, which share the merchant. */
+  elsewhere: number;
 }
 
 // The table doesn't store a color — fall back to the static seed by id,
@@ -45,35 +49,47 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
   const t = useTranslations('merchants');
 
   return (
-    <ListRow
+    <ListLinkRow
+      href={`/merchants/${c.id}`}
       leading={
-        <div
+        <span
           aria-hidden
-          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
+          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
           style={{ background: c.color }}
         >
           {c.name.slice(0, 2).toUpperCase()}
-        </div>
+        </span>
       }
       title={c.name}
-      subtitle={!c.verified && <span className="text-warning">{t('unverifiedChip')}</span>}
+      subtitle={(!c.verified || c.elsewhere > 0) && (
+        // Beside Verify a phone has little room: the line continues below.
+        <span className="whitespace-normal">
+          {!c.verified && <span className="text-warning">{t('unverifiedChip')}</span>}
+          {!c.verified && c.elsewhere > 0 && ' · '}
+          {c.elsewhere > 0 && t('elsewhere', { count: c.elsewhere })}
+        </span>
+      )}
       trailing={
-        <div className="flex shrink-0 items-center gap-2">
+        <>
           {!c.verified && (
             <Button
               size="sm"
               variant="outline"
+              aria-label={t('verifyAria', { name: c.name })}
               onClick={() => {
                 verifyCounterparty(c.id);
                 toast.success(t('verifiedToast', { name: c.name }));
               }}
             >
               <Check size={12} />
-              <span className="max-[379px]:sr-only">{t('verifyButton')}</span>
+              <span className="max-[379px]:hidden">{t('verifyButton')}</span>
             </Button>
           )}
-          <span className="text-muted-foreground min-w-6 text-right text-[13px] tabular-nums">{c.txCount}×</span>
+          {/* After Verify, so the numbers line up. */}
+          <span className="text-muted-foreground min-w-7 text-right text-[15px] tabular-nums"><TransactionCount count={c.txCount} /></span>
           <RowActions
+            triggerLabel={t('actionsAria', { name: c.name })}
+            className="text-muted-foreground -mr-2 size-9 rounded-full"
             onEdit={onEdit}
             onMerge={onMerge}
             mergeLabel={t('merge.action')}
@@ -81,13 +97,19 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
             confirmTitle={t('deleteConfirm.title', { name: c.name })}
             confirmDescription={t('deleteConfirm.description')}
           />
-        </div>
+        </>
       }
     />
   );
 }
 
 export default function MerchantsPage() {
+  const t = useTranslations('merchants');
+  if (!useHydrated()) return <ListPage title={t('title')}><PageSkeleton rows={6} /></ListPage>;
+  return <MerchantsList />;
+}
+
+function MerchantsList() {
   const counterparties = useFinanceStore((s) => s.counterparties);
   const allTxns = useFinanceStore((s) => s.transactions);
   const createCounterparty = useFinanceStore((s) => s.createCounterparty);
@@ -98,19 +120,16 @@ export default function MerchantsPage() {
   const [query, setQuery] = useState('');
   const t = useTranslations('merchants');
   const tCommon = useTranslations('common');
-  const hydrated = useHydrated();
+  const { activeId } = useLedger();
+  useReturnToRow('/merchants');
 
-  // Drive the list off the projected counterparties; fall back to the static
-  // seed only until the store hydrates so the first paint isn't empty. After
-  // that an empty list is the truth (every merchant deleted) and shows the
-  // empty state, not demo rows.
-  const projected = counterparties; // merchants are global (no per-ledger filter)
-  const txCounts = useMemo(() => counterpartyTxCounts(allTxns, counterparties), [allTxns, counterparties]);
-  const rows: MerchantData[] = projected.length
-    ? projected.map((c) => ({ id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount: txCounts.get(c.id) ?? 0 }))
-    : hydrated
-      ? []
-      : LEDGER.counterparties.map((c) => ({ id: c.id, name: c.name, verified: c.verified === 1, color: oklchToHex(0.65, 0.2, c.hue), txCount: 0 }));
+  // Merchants are shared by every ledger: no per-ledger filter.
+  const counts = useMemo(() => filedCounts('merchant', allTxns, activeId, counterparties), [allTxns, activeId, counterparties]);
+  const allCounts = useMemo(() => counterpartyTxCounts(allTxns, counterparties), [allTxns, counterparties]);
+  const rows: MerchantData[] = counterparties.map((c) => {
+    const txCount = counts.get(c.id) ?? 0;
+    return { id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount, elsewhere: (allCounts.get(c.id) ?? 0) - txCount };
+  });
 
   const q = query.toLowerCase();
   const list = rows.filter((c) => !q || c.name.toLowerCase().includes(q));
@@ -142,53 +161,29 @@ export default function MerchantsPage() {
   const mergeItems = rows.map((c) => ({ id: c.id, label: c.name }));
 
   return (
-    <MobilePage
-      header={<ScreenHeader title={t('title')} back backHref="/settings" />}
+    <ListPage
+      title={t('title')}
+      search={{ value: query, onChange: setQuery, label: t('searchAria'), placeholder: t('searchPlaceholder') }}
+      add={{ label: t('newAria'), onPress: () => setCreateOpen(true) }}
+      menu={<DropdownMenuItem onClick={() => setMerging({ sourceIds: [], multi: true })}><Swap size={14} />{t('merge.menu')}</DropdownMenuItem>}
     >
-      <PageBody>
-        {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
-        <div className="mb-3.5 flex items-center gap-2">
-          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
-          <HeaderButton
-            onClick={() => setMerging({ sourceIds: [], multi: true })}
-            aria-label={t('merge.action')}
-            title={t('merge.action')}
-          >
-            <Swap size={16} strokeWidth={2} />
-          </HeaderButton>
-          <HeaderButton
-            variant="default"
-            onClick={() => setCreateOpen(true)}
-            aria-label={t('newAria')}
-            title={t('newAria')}
-          >
-            <Plus size={16} strokeWidth={2} />
-          </HeaderButton>
+      {list.length > 0 ? (
+        <ListCard>
+          {list.map((c) => (
+            <MerchantRow
+              key={c.id}
+              c={c}
+              onEdit={() => setEditing({ id: c.id, name: c.name })}
+              onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
+              onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
+            />
+          ))}
+        </ListCard>
+      ) : (
+        <div className="text-muted-foreground py-8 text-center text-sm">
+          {rows.length === 0 ? t('empty') : t('noMatches')}
         </div>
-
-        {!hydrated && <PageSkeleton rows={4} />}
-        {/* Desktop: cap to the viewport (below the 64px top bar + 24px shell
-            padding + 52px search row) so the list scrolls internally instead
-            of the page. Mobile keeps natural page scrolling. */}
-        {hydrated && list.length > 0 && (
-          <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-            {list.map((c) => (
-              <MerchantRow
-                key={c.id}
-                c={c}
-                onEdit={() => setEditing({ id: c.id, name: c.name })}
-                onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
-                onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
-              />
-            ))}
-          </ListCard>
-        )}
-        {hydrated && list.length === 0 && (
-          <div className="text-muted-foreground py-8 text-center text-sm">
-            {rows.length === 0 ? t('empty') : t('noMatches')}
-          </div>
-        )}
-      </PageBody>
+      )}
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>
@@ -258,6 +253,6 @@ export default function MerchantsPage() {
           }}
         />
       )}
-    </MobilePage>
+    </ListPage>
   );
 }

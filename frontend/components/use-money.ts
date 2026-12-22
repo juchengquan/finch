@@ -53,6 +53,8 @@ export function useMoney() {
     // Ledger-base → display, as a number: for a chart, whose axis steps must be round
     // in the currency they are printed in.
     toDisplay: convert,
+    // Between any two currencies, for figures of a ledger that isn't the active one.
+    convert: convertCur,
     fmtFrom: (amount: number, from: string, opts?: { signed?: boolean }) =>
       privacy ? MONEY_MASK : fmtNative(convertCur(amount, from, display), display, opts),
     shortFrom: (amount: number, from: string) =>

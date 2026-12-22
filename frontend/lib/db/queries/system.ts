@@ -1,4 +1,4 @@
-// Read queries for the exchange-rates surface (Settings › Ledger › Exchange rates).
+// Read queries for the exchange-rates surface (Settings › Currencies & rates).
 
 import type { Exec } from '../core/repo';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';

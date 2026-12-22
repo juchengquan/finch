@@ -64,9 +64,9 @@ test("the held ledger's message is open question 12 (c), worded as the owner cho
     'An older version of finch opened this ledger. finch has checked it and found no problems.',
   );
   expect(at(en, 'ledgerNotice.olderVersionProblems')).toBe(
-    'An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Account.',
+    'An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › About.',
   );
-  for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld', 'settings.account.backup.audit.broughtBackTable']) {
+  for (const key of ['ledgerNotice.olderVersionClean', 'ledgerNotice.olderVersionProblems', 'ledgerNotice.upgradeAnyway', 'error.upgradeAnyway.notHeld', 'settings.about.audit.broughtBackTable']) {
     expect(typeof at(zh, key)).toBe('string');
   }
 });
@@ -86,8 +86,8 @@ test('the overwrite warning: the same sentences on the server and in en.json, zh
     expect(String(at(en, code))).not.toMatch(/delete/i);
   }
   for (const key of ['title', 'confirm', 'busy']) {
-    expect(typeof at(en, `settings.account.backup.overwrite.${key}`)).toBe('string');
-    expect(typeof at(zh, `settings.account.backup.overwrite.${key}`)).toBe('string');
+    expect(typeof at(en, `settings.replace.${key}`)).toBe('string');
+    expect(typeof at(zh, `settings.replace.${key}`)).toBe('string');
   }
   const e = new ImportOverwriteError(3);
   expect({ status: e.status, code: e.code, params: e.params }).toEqual({ status: 409, code: OVERWRITE_CHANGES_CODE, params: { count: 3 } });
@@ -97,7 +97,7 @@ test('the overwrite warning: the same sentences on the server and in en.json, zh
 test('the notice and the kept-copy label exist in both languages', async () => {
   for (const locale of ['en', 'zh-CN']) {
     const m = await messages(locale);
-    for (const key of ['ledgerNotice.hint', 'ledgerNotice.action', 'settings.account.backup.restore.kept']) {
+    for (const key of ['ledgerNotice.hint', 'ledgerNotice.action', 'settings.backups.restore.kept']) {
       expect(typeof at(m, key)).toBe('string');
     }
   }

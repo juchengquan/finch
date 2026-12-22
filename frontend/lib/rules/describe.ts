@@ -4,7 +4,8 @@
 //
 // Strings are templated against a small dictionary so the page can swap in
 // translated labels via `useTranslations`. Tests still get the legacy
-// English defaults from `DEFAULT_DICT` when no dict is passed.
+// English defaults from `DEFAULT_DICT` when no dict is passed. So do the names:
+// a rule stores ids, and the dictionary says what they are called.
 
 import type { Action, Condition, Leaf, SplitTemplate } from '@/lib/rules/types';
 
@@ -58,9 +59,19 @@ const DEFAULT_DICT = {
     noActions: '(no action)',
     separator: ' · ',
   },
+  /** What the things a rule names by id are called. One that is gone says so. */
+  names: {
+    account: (id: string) => id,
+    category: (id: string) => id,
+    counterparty: (id: string) => id,
+    tag: (id: string) => id,
+    kind: (kind: string) => kind,
+  },
 };
 
 export type DescribeDict = typeof DEFAULT_DICT;
+
+const listOf = (ids: readonly string[], name: (id: string) => string) => `{${ids.map(name).join(', ')}}`;
 
 function describeAmount(op: string, value: number | [number, number], dict: DescribeDict): string {
   if (op === 'between' && Array.isArray(value)) return `${dict.ops.between} $${value[0]} ${dict.conditions.and.trim()} $${value[1]}`;
@@ -86,15 +97,15 @@ function describeLeaf(leaf: Leaf, dict: DescribeDict): string {
     case 'amount':
       return `${f} ${describeAmount(leaf.op, leaf.value, dict)}`;
     case 'account_id':
-      if (leaf.op === 'is') return `${f} = ${leaf.value}`;
-      return `${f} in {${leaf.value.join(', ')}}`;
+      if (leaf.op === 'is') return `${f} = ${dict.names.account(leaf.value)}`;
+      return `${f} in ${listOf(leaf.value, dict.names.account)}`;
     case 'category_id':
       if (leaf.op === 'is_null') return `${f} ${dict.ops.isEmpty}`;
-      if (leaf.op === 'is') return `${f} = ${leaf.value}`;
-      return `${f} in {${leaf.value.join(', ')}}`;
+      if (leaf.op === 'is') return `${f} = ${dict.names.category(leaf.value)}`;
+      return `${f} in ${listOf(leaf.value, dict.names.category)}`;
     case 'counterparty_id':
       if (leaf.op === 'is_null') return `${f} ${dict.ops.isEmpty}`;
-      return `${f} = ${leaf.value}`;
+      return `${f} = ${dict.names.counterparty(leaf.value)}`;
     case 'currency':
       return `${f} = ${leaf.value}`;
     case 'date_dow':
@@ -104,12 +115,12 @@ function describeLeaf(leaf: Leaf, dict: DescribeDict): string {
       if (leaf.op === 'gte') return `${f} ≥ ${leaf.value}`;
       return `${f} ≤ ${leaf.value}`;
     case 'kind':
-      if (leaf.op === 'is') return `${f} = ${leaf.value}`;
-      return `${f} in {${leaf.value.join(', ')}}`;
+      if (leaf.op === 'is') return `${f} = ${dict.names.kind(leaf.value)}`;
+      return `${f} in ${listOf(leaf.value, dict.names.kind)}`;
     case 'tag_id':
-      if (leaf.op === 'has') return `${dict.ops.hasTag} ${leaf.value}`;
-      if (leaf.op === 'has_any') return `${dict.ops.hasAnyTag} {${leaf.value.join(', ')}}`;
-      return `${dict.ops.hasAllTags} {${leaf.value.join(', ')}}`;
+      if (leaf.op === 'has') return `${dict.ops.hasTag} ${dict.names.tag(leaf.value)}`;
+      if (leaf.op === 'has_any') return `${dict.ops.hasAnyTag} ${listOf(leaf.value, dict.names.tag)}`;
+      return `${dict.ops.hasAllTags} ${listOf(leaf.value, dict.names.tag)}`;
     case 'note':
       return `${dict.ops.noteContains} "${leaf.value}"`;
   }
@@ -138,26 +149,26 @@ function paren(cond: Condition, text: string): string {
 
 function describeSplits(splits: SplitTemplate[], dict: DescribeDict): string {
   return splits
-    .map((s) => `${Math.round(s.fraction * 100)}% → ${s.categoryId ?? dict.actions.uncategorized}`)
+    .map((s) => `${Math.round(s.fraction * 100)}% → ${s.categoryId == null ? dict.actions.uncategorized : dict.names.category(s.categoryId)}`)
     .join(dict.actions.separator);
 }
 
 export function describeAction(a: Action, dict: DescribeDict = DEFAULT_DICT): string {
   switch (a.type) {
     case 'set_category':
-      return a.categoryId == null ? dict.actions.clearCategory : `${dict.actions.setCategory} ${a.categoryId}`;
+      return a.categoryId == null ? dict.actions.clearCategory : `${dict.actions.setCategory} ${dict.names.category(a.categoryId)}`;
     case 'set_counterparty':
-      return a.counterpartyId == null ? dict.actions.clearCounterparty : `${dict.actions.setCounterparty} ${a.counterpartyId}`;
+      return a.counterpartyId == null ? dict.actions.clearCounterparty : `${dict.actions.setCounterparty} ${dict.names.counterparty(a.counterpartyId)}`;
     case 'set_merchant':
       return `${dict.actions.renameMerchant} "${a.merchant}"`;
     case 'set_note':
       return `${dict.actions.setNote} "${a.note}"`;
     case 'set_kind':
-      return `${dict.actions.setKind} ${a.kind}`;
+      return `${dict.actions.setKind} ${dict.names.kind(a.kind)}`;
     case 'add_tag':
-      return `${dict.actions.addTag} ${a.tagId}`;
+      return `${dict.actions.addTag} ${dict.names.tag(a.tagId)}`;
     case 'remove_tag':
-      return `${dict.actions.removeTag} ${a.tagId}`;
+      return `${dict.actions.removeTag} ${dict.names.tag(a.tagId)}`;
     case 'mark_reviewed':
       return dict.actions.markReviewed;
     case 'split':

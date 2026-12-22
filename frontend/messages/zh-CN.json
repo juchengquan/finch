@@ -54,24 +54,18 @@
     "newAria": "新建类别",
     "noMatches": "无匹配",
     "empty": {
-      "title": "暂无类别",
+      "expense": "暂无支出类别",
+      "income": "暂无收入类别",
       "description": "点击 + 添加一个 —— 它们会接入预算与报表。"
     },
-    "subSummary": " · {count} 个子项",
     "expand": "展开 {name}",
     "collapse": "折叠 {name}",
-    "newSubAria": "在 {name} 下新建子类",
-    "newSubSubAria": "在 {name} 下新建三级类别",
-    "newNestedAria": "在 {name} 下新建子类",
-    "newSubTitle": "新建子类",
-    "newSubSubTitle": "新建三级类别",
-    "newNestedTitle": "新建子类",
     "dragHint": "拖动行可排序;拖到行中间可嵌套到该行下。",
     "dragInvalid": "不能把类别放到它自己下面,也不能超过五级嵌套。",
+    "dragUnseenParent": "无法移动到这里：{name} 位于“{kind}”下的 {parent} 中。请用“编辑”更改类别的父级。",
     "types": {
       "expense": "支出",
-      "income": "收入",
-      "transfer": "转账"
+      "income": "收入"
     },
     "delete": {
       "categoryToast": "类别已删除",
@@ -116,8 +110,16 @@
       "target": "合并到",
       "noTargets": "没有其他同类型可合并的类别",
       "confirm": "合并",
-      "success": "类别已合并"
-    }
+      "success": "类别已合并",
+      "menu": "合并类别…"
+    },
+    "kindAria": "类别类型",
+    "kinds": {
+      "expense": "支出",
+      "income": "收入"
+    },
+    "newSub": "新建子类",
+    "actionsAria": "{name} 的操作"
   },
   "ruleDescribe": {
     "weekdays": {
@@ -176,6 +178,12 @@
       "uncategorized": "未分类",
       "noActions": "(无动作)",
       "separator": " · "
+    },
+    "deleted": {
+      "account": "(已删除的账户)",
+      "category": "(已删除的类别)",
+      "counterparty": "(已删除的商户)",
+      "tag": "(已删除的标签)"
     }
   },
   "ruleBuilder": {
@@ -314,7 +322,6 @@
   },
   "rules": {
     "title": "规则",
-    "newAria": "新建规则",
     "newRule": "新建规则",
     "intro": "规则会在 <ledger></ledger> 的每笔新交易上自动运行。匹配的规则可以设置类别、添加标签、重命名商户或拆分该笔。",
     "empty": {
@@ -323,9 +330,8 @@
     },
     "row": {
       "unnamed": "未命名",
-      "disabled": "已禁用",
       "matched": "已匹配 {count} 笔",
-      "openAria": "打开规则 {name}"
+      "activeAria": "启用规则 {name}"
     },
     "relative": {
       "today": "今天",
@@ -1212,9 +1218,13 @@
       "target": "合并到",
       "noTargets": "没有其他可合并的商户",
       "confirm": "合并",
-      "success": "商户已合并"
+      "success": "商户已合并",
+      "menu": "合并商户…"
     },
-    "empty": "暂无商户"
+    "empty": "暂无商户",
+    "actionsAria": "{name} 的操作",
+    "verifyAria": "核验 {name}",
+    "elsewhere": "其他账本中有 {count} 笔"
   },
   "tags": {
     "title": "标签",
@@ -1251,8 +1261,10 @@
       "target": "合并到",
       "noTargets": "没有其他可合并的标签",
       "confirm": "合并",
-      "success": "标签已合并"
-    }
+      "success": "标签已合并",
+      "menu": "合并标签…"
+    },
+    "actionsAria": "{name} 的操作"
   },
   "pendingRow": {
     "merchantLabel": "商户:",
@@ -1717,27 +1729,47 @@
     "retryReceipts": "重试票据"
   },
   "settings": {
-    "ledger": {
-      "thisLedgerSection": "此账本",
+    "title": "设置",
+    "hideAmounts": "隐藏金额",
+    "sections": {
+      "general": "通用",
+      "ledger": "账本",
+      "shared": "所有账本共用",
+      "data": "数据"
+    },
+    "appearance": {
+      "theme": "主题",
+      "language": "语言",
+      "english": "English",
+      "chinese": "中文(简体)"
+    },
+    "ledgers": {
+      "current": "当前账本",
+      "notCurrent": "不是当前账本",
+      "switchButton": "切换到此账本",
+      "default": "默认",
+      "isDefault": "默认账本",
+      "notDefault": "不是默认账本",
+      "defaultHint": "新设备或浏览器打开时显示的账本。",
+      "makeDefaultButton": "设为默认",
+      "defaultedToast": "{name} 已设为默认账本。",
+      "reorder": "调整顺序",
+      "orderHint": "账本在切换器中的显示顺序。",
+      "notFound": "未找到账本",
+      "backToLedgers": "返回账本列表",
+      "netWorth": "净资产",
+      "monthIncome": "本月收入",
+      "monthSpent": "本月支出",
+      "aboutSection": "此账本",
+      "nameAppearance": "名称与外观",
+      "categoriesRow": "类别",
+      "currenciesSection": "货币",
       "baseCurrency": "基础货币",
       "baseCurrencyHint": "此账本的报告货币。更改后会按每笔交易自身日期的汇率,重新计算该账本下全部 {count} 笔交易的锁定折算金额。",
       "baseCurrencyToast": "基础货币已改为 {currency}",
       "baseCurrencyToastDescription": "已重新折算 {count} 笔交易。",
       "displayCurrency": "显示货币",
-      "categoriesRow": "类别",
-      "categoriesCount": "{count} 个类别",
-      "nameAppearance": "名称与外观",
-      "editButton": "编辑",
-      "defaultLedgerRow": "默认账本",
-      "makeDefaultButton": "设为默认",
-      "defaultedToast": "{name} 已设为默认账本。",
-      "exchangeRatesSection": "汇率",
-      "ledgerOrderSection": "账本顺序",
-      "ledgerOrderHint": "账本在切换器中的显示顺序。",
-      "moveUpAria": "上移 {name}",
-      "moveDownAria": "下移 {name}",
-      "trackedCurrenciesSection": "跟踪的货币",
-      "trackedCurrenciesHint": "在选择器中提供并用于获取汇率的货币。USD 是枢纽货币,始终可用。",
+      "displayCurrencyHint": "金额以此货币显示，存储的数据不变。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",
@@ -1764,133 +1796,114 @@
         "deletedToast": "已删除「{name}」"
       }
     },
-    "account": {
-      "title": "设置",
-      "appearance": "外观",
-      "theme": "主题",
-      "language": {
-        "row": "语言",
-        "english": "English",
-        "chinese": "中文(简体)"
+    "backups": {
+      "now": {
+        "label": "立即备份",
+        "button": "创建快照",
+        "busy": "正在备份…",
+        "success": "备份已创建",
+        "failure": "备份失败"
       },
-      "privacy": {
-        "row": "隐私模式",
-        "aria": "隐藏金额"
+      "frequency": {
+        "row": "备份频率",
+        "off": "关闭(仅手动)",
+        "everyChange": "每次更改后",
+        "hourly": "最多每小时",
+        "daily": "最多每天",
+        "weekly": "最多每周"
       },
-      "data": {
-        "section": "数据",
-        "sampleRow": "示例数据",
-        "resetButton": "重置",
-        "resetSuccess": "示例数据已恢复",
-        "resetDialog": {
+      "retention": {
+        "row": "保留备份数",
+        "files": "{count} 个文件"
+      },
+      "restore": {
+        "section": "从备份恢复",
+        "hint": "恢复会用备份替换你的账本。替换前会先保存一次当前状态的快照。",
+        "none": "暂无备份",
+        "kept": "保留的副本",
+        "button": "恢复…",
+        "aria": "恢复 {date} 的备份",
+        "dialogTitle": "恢复此备份?",
+        "dialogDescription": "恢复 {name}({date} · {size})将替换当前数据库。当前数据库将先自动备份一次,以便撤销。",
+        "confirm": "恢复",
+        "busy": "正在恢复…",
+        "success": "备份已恢复",
+        "failure": "恢复失败"
+      }
+    },
+    "importExport": {
+      "exportSection": "导出",
+      "importSection": "导入",
+      "exportFailed": "无法导出。",
+      "db": {
+        "label": "导出副本",
+        "hint": "包含全部数据和票据，可在任何设备的 finch 中打开。",
+        "button": "下载 .finch"
+      },
+      "csv": {
+        "label": "导出交易",
+        "hint": "所有账本，可用于电子表格。",
+        "button": "下载 .csv"
+      },
+      "pdf": {
+        "label": "导出 PDF 报告",
+        "button": "下载 .pdf",
+        "dialogTitle": "导出 PDF 报告",
+        "dialogDescription": "为 {ledger} 生成汇总与交易列表(使用账本的基础货币)。",
+        "from": "开始日期",
+        "to": "结束日期",
+        "confirm": "下载",
+        "busy": "正在生成…",
+        "invalidRange": "开始日期必须不晚于结束日期。",
+        "failed": "无法导出报告。"
+      },
+      "import": {
+        "label": "导入数据库",
+        "button": "选择文件…",
+        "hint": "你的数据保存在服务器上的 SQLite 文件中,每次更改都会同步。导入会替换它 — 替换前会自动保存一次当前状态的快照。",
+        "dialogTitle": "导入数据库?",
+        "dialogDescription": "将用 {name} 的内容替换当前数据库。当前数据库将先自动备份一次,以便撤销。",
+        "fileSize": "文件大小:{size}。导入前会校验文件(SQLite 头、结构版本、外键、校验和),然后才替换当前数据库。",
+        "confirm": "导入",
+        "busy": "导入中…",
+        "success": "数据库已导入",
+        "failure": "导入失败"
+      }
+    },
+    "replace": {
+      "title": "仍要替换你的账本吗？",
+      "confirm": "仍然替换",
+      "busy": "正在替换…",
+      "previousKept": "原数据已备份至 {file}"
+    },
+    "about": {
+      "version": "版本",
+      "database": "数据库",
+      "file": "数据库文件(服务器)",
+      "schema": "结构版本",
+      "updated": "最近更改",
+      "rows": "内容",
+      "rowsSummary": "{txns} 条交易 · {accounts} 个账户 · {categories} 个类别",
+      "audit": {
+        "label": "完整性检查",
+        "loading": "检查中…",
+        "clean": "未发现问题",
+        "problems": "{count} 个问题",
+        "more": "另有 {count} 个",
+        "broughtBackTable": "旧版本 finch 留下的数据"
+      },
+      "reset": {
+        "section": "示例数据",
+        "row": "用示例数据重新开始",
+        "hint": "更改保存在此设备上。重置将恢复原始示例数据。",
+        "button": "重置…",
+        "success": "示例数据已恢复",
+        "dialog": {
           "title": "重置所有数据？",
           "description": "这会擦除此设备上的所有账本及其全部数据，然后恢复原始示例数据。此操作无法撤销。",
           "confirm": "擦除并重置"
-        },
-        "hint": "更改保存在此设备上。重置将恢复原始示例数据。"
-      },
-      "metadata": {
-        "title": "数据库",
-        "app": "应用:",
-        "schema": "结构:",
-        "updated": "更新时间:",
-        "rows": "行数:",
-        "rowsSummary": "{txns} 条交易 · {accounts} 个账户 · {categories} 个类别"
-      },
-      "backup": {
-        "section": "备份与恢复",
-        "dbInfo": {
-          "label": "数据库文件(服务器)",
-          "loading": "…"
-        },
-        "audit": {
-          "label": "审计",
-          "loading": "检查中…",
-          "clean": "未发现问题",
-          "problems": "{count} 个问题",
-          "more": "另有 {count} 个",
-          "broughtBackTable": "旧版本 finch 留下的数据"
-        },
-        "exportDb": {
-          "label": "导出副本",
-          "button": "下载 .finch"
-        },
-        "exportCsv": {
-          "label": "导出交易",
-          "button": "下载 .csv"
-        },
-        "exportPdf": {
-          "label": "导出 PDF 报告",
-          "button": "下载 .pdf",
-          "dialogTitle": "导出 PDF 报告",
-          "dialogDescription": "为 {ledger} 生成汇总与交易列表(使用账本的基础货币)。",
-          "from": "开始日期",
-          "to": "结束日期",
-          "confirm": "下载",
-          "busy": "正在生成…",
-          "invalidRange": "开始日期必须不晚于结束日期。",
-          "failed": "无法导出报告。"
-        },
-        "importDb": {
-          "label": "导入数据库",
-          "button": "选择文件…",
-          "dialogTitle": "导入数据库?",
-          "dialogDescription": "你的数据保存在服务器上的 SQLite 文件中,每次更改都会同步。导入会替换它。当前数据库将先备份一次,以便撤销。",
-          "confirm": "导入",
-          "busy": "导入中…",
-          "cancel": "取消"
-        },
-        "frequency": {
-          "row": "备份频率",
-          "off": "关闭(仅手动)",
-          "everyChange": "每次更改后",
-          "hourly": "最多每小时",
-          "daily": "最多每天",
-          "weekly": "最多每周"
-        },
-        "retention": {
-          "row": "保留备份数",
-          "files": "{count} 个文件"
-        },
-        "backupNow": {
-          "label": "立即备份",
-          "button": "创建快照",
-          "busy": "正在备份…",
-          "success": "备份已创建",
-          "noop": "未创建备份(自动备份已关闭)"
-        },
-        "restore": {
-          "row": "从备份恢复",
-          "noBackups": "暂无备份",
-          "pickPlaceholder": "选择备份",
-          "dialogTitle": "恢复此备份?",
-          "dialogDescription": "用此备份的内容替换当前数据库。当前数据库将先备份一次,以便撤销。",
-          "dialogDescriptionDetail": "恢复 {name}({date} · {size})将替换当前数据库。当前数据库将先自动备份一次,以便撤销。",
-          "confirm": "恢复",
-          "busy": "正在恢复…",
-          "success": "备份已恢复",
-          "successDescription": "原数据已备份至 {file}",
-          "failure": "恢复失败",
-          "kept": "保留的副本"
-        },
-        "importDialog": {
-          "description": "将用 {name} 的内容替换当前数据库。当前数据库将先自动备份一次,以便撤销。",
-          "fileSize": "文件大小:{size}。导入前会校验文件(SQLite 头、结构版本、外键、校验和),然后才替换当前数据库。",
-          "importSuccess": "数据库已导入",
-          "importSuccessDescription": "原数据已备份至 {file}",
-          "importFailure": "导入失败"
-        },
-        "backupNowToast": {
-          "failure": "备份失败"
-        },
-        "hint": "你的数据保存在服务器上的 SQLite 文件中,每次更改都会同步。导入会替换它 — 替换前会自动保存一次当前状态的快照。",
-        "overwrite": {
-          "title": "仍要替换你的账本吗？",
-          "confirm": "仍然替换",
-          "busy": "正在替换…"
         }
-      },
-      "manage": "管理"
+      }
     }
   },
   "ui": {
@@ -1930,7 +1943,12 @@
     "tags": "标签",
     "rules": "规则",
     "transfers": "转账",
-    "exchangeRates": "汇率",
+    "appearance": "外观与语言",
+    "ledgers": "账本",
+    "currencies": "货币与汇率",
+    "backups": "备份",
+    "importExport": "导入与导出",
+    "about": "关于",
     "ledgerGroup": "账本"
   },
   "merchantPicker": {
@@ -1945,16 +1963,12 @@
     "nameError": "请输入商户名称"
   },
   "exchangeRates": {
-    "summary": "{count} 种货币",
-    "updated": "更新于 {date}",
-    "deleteLatestAria": "删除最新 {currency} 汇率",
     "removedToast": "{currency} 汇率已删除",
     "deleteConfirm": {
       "title": "删除 {currency} 汇率?",
       "description": "{date} 的 {currency} 汇率将被删除。"
     },
     "addRate": "添加汇率",
-    "manualFallback": "手动",
     "rateError": "请输入大于 0 的汇率",
     "setToast": "{currency} → USD 已设置",
     "setDescription": "{date} 的 {rate}",
@@ -1965,11 +1979,15 @@
       "date": "日期",
       "rateLabel": "汇率(1 {currency} = ? USD)",
       "source": "来源"
-    }
-  },
-  "settingsTabs": {
-    "account": "账户",
-    "ledger": "账本"
+    },
+    "intro": "已开启的货币会出现在选择器中，并获取汇率。打开一种货币可查看历史汇率。",
+    "hub": "所有汇率均以其为基准",
+    "trackAria": "使用 {currency}",
+    "noRate": "无汇率",
+    "noRates": "暂无汇率",
+    "noSource": "未记录来源",
+    "deleteAria": "删除 {date} 的 {currency} 汇率",
+    "dateError": "请输入日期"
   },
   "themeToggle": {
     "aria": "切换主题"
@@ -2004,11 +2022,37 @@
     }
   },
   "ledgerNotice": {
-    "hint": "你仍可以在“设置 › 账户”中导出它的副本、从备份恢复或导入文件。替换之前，finch 会先保留此账本的一份副本。",
-    "action": "打开“设置 › 账户”",
+    "hint": "你仍可以导出它的副本、导入文件或从备份恢复。替换之前，finch 会先保留此账本的一份副本。",
+    "action": "打开“{page}”",
     "upgradeAnyway": "仍然升级",
     "olderVersionClean": "旧版本的 finch 打开过这个账本。finch 已检查过，没有发现问题。",
-    "olderVersionProblems": "旧版本的 finch 打开过这个账本。finch 发现了 {count} 个问题：请到“设置 › 账户”查看。"
+    "olderVersionProblems": "旧版本的 finch 打开过这个账本。finch 发现了 {count} 个问题：请到“设置 › 关于”查看。"
+  },
+  "filed": {
+    "count": "{count} 笔交易",
+    "transactions": "交易",
+    "total": "合计",
+    "average": "平均",
+    "elsewhere": "其他账本中还有 {count} 笔，切换账本即可查看。",
+    "due": "待确认",
+    "upcoming": "即将发生",
+    "showMore": "显示更多（剩余 {total} 笔）",
+    "empty": {
+      "category": "此类别本身暂无交易",
+      "tag": "暂无带此标签的交易",
+      "merchant": "此账本中暂无该商户的交易"
+    },
+    "notFound": {
+      "category": "未找到类别",
+      "tag": "未找到标签",
+      "merchant": "未找到商户",
+      "why": "它可能已被删除，或已合并到其他项中。",
+      "back": {
+        "category": "返回类别",
+        "tag": "返回标签",
+        "merchant": "返回商户"
+      }
+    }
   },
   "error": {
     "syncFailed": "无法保存此更改",

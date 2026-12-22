@@ -54,24 +54,18 @@
     "newAria": "New category",
     "noMatches": "No matches",
     "empty": {
-      "title": "No categories yet",
+      "expense": "No spending categories yet",
+      "income": "No income categories yet",
       "description": "Tap + to add one — they slot into the budget rings and reports."
     },
-    "subSummary": " · {count} sub",
     "expand": "Expand {name}",
     "collapse": "Collapse {name}",
-    "newSubAria": "New subcategory under {name}",
-    "newSubSubAria": "New sub-subcategory under {name}",
-    "newNestedAria": "New subcategory under {name}",
-    "newSubTitle": "New subcategory",
-    "newSubSubTitle": "New sub-subcategory",
-    "newNestedTitle": "New subcategory",
     "dragHint": "Drag a row to reorder; drop on its middle to nest it there.",
     "dragInvalid": "Can't drop a category inside itself or past the five-level limit.",
+    "dragUnseenParent": "Can't move that here: {name} is inside {parent}, under {kind}. Use Edit to change a category's parent.",
     "types": {
       "expense": "expense",
-      "income": "income",
-      "transfer": "transfer"
+      "income": "income"
     },
     "delete": {
       "categoryToast": "Category deleted",
@@ -116,8 +110,16 @@
       "target": "Into",
       "noTargets": "No other category of the same type is eligible",
       "confirm": "Merge",
-      "success": "Categories merged"
-    }
+      "success": "Categories merged",
+      "menu": "Merge categories…"
+    },
+    "kindAria": "Kind of category",
+    "kinds": {
+      "expense": "Spending",
+      "income": "Income"
+    },
+    "newSub": "New subcategory",
+    "actionsAria": "Actions for {name}"
   },
   "ruleDescribe": {
     "weekdays": {
@@ -176,6 +178,12 @@
       "uncategorized": "uncategorized",
       "noActions": "(no action)",
       "separator": " · "
+    },
+    "deleted": {
+      "account": "(deleted account)",
+      "category": "(deleted category)",
+      "counterparty": "(deleted merchant)",
+      "tag": "(deleted tag)"
     }
   },
   "ruleBuilder": {
@@ -314,7 +322,6 @@
   },
   "rules": {
     "title": "Rules",
-    "newAria": "New rule",
     "newRule": "New rule",
     "intro": "Rules run automatically on every new transaction in <ledger></ledger>. A matching rule can set the category, add a tag, rename the merchant, or split the row.",
     "empty": {
@@ -323,9 +330,8 @@
     },
     "row": {
       "unnamed": "unnamed",
-      "disabled": "disabled",
       "matched": "{count} matched",
-      "openAria": "Open rule {name}"
+      "activeAria": "Use rule {name}"
     },
     "relative": {
       "today": "today",
@@ -1212,9 +1218,13 @@
       "target": "Into",
       "noTargets": "No other merchant is eligible",
       "confirm": "Merge",
-      "success": "Merchants merged"
+      "success": "Merchants merged",
+      "menu": "Merge merchants…"
     },
-    "empty": "No merchants yet"
+    "empty": "No merchants yet",
+    "actionsAria": "Actions for {name}",
+    "verifyAria": "Verify {name}",
+    "elsewhere": "{count} in other ledgers"
   },
   "tags": {
     "title": "Tags",
@@ -1251,8 +1261,10 @@
       "target": "Into",
       "noTargets": "No other tag is eligible",
       "confirm": "Merge",
-      "success": "Tags merged"
-    }
+      "success": "Tags merged",
+      "menu": "Merge tags…"
+    },
+    "actionsAria": "Actions for {name}"
   },
   "pendingRow": {
     "merchantLabel": "Merchant:",
@@ -1717,27 +1729,47 @@
     "retryReceipts": "Retry receipts"
   },
   "settings": {
-    "ledger": {
-      "thisLedgerSection": "This ledger",
+    "title": "Settings",
+    "hideAmounts": "Hide amounts",
+    "sections": {
+      "general": "General",
+      "ledger": "Ledger",
+      "shared": "Shared by all ledgers",
+      "data": "Data"
+    },
+    "appearance": {
+      "theme": "Theme",
+      "language": "Language",
+      "english": "English",
+      "chinese": "中文(简体)"
+    },
+    "ledgers": {
+      "current": "Current ledger",
+      "notCurrent": "Not the current ledger",
+      "switchButton": "Switch to it",
+      "default": "Default",
+      "isDefault": "Default ledger",
+      "notDefault": "Not the default ledger",
+      "defaultHint": "The one a new device or browser opens.",
+      "makeDefaultButton": "Make default",
+      "defaultedToast": "{name} is now the default ledger.",
+      "reorder": "Change the order",
+      "orderHint": "The order ledgers appear in the switcher.",
+      "notFound": "Ledger not found",
+      "backToLedgers": "Back to ledgers",
+      "netWorth": "Net worth",
+      "monthIncome": "Income this month",
+      "monthSpent": "Spent this month",
+      "aboutSection": "This ledger",
+      "nameAppearance": "Name & appearance",
+      "categoriesRow": "Categories",
+      "currenciesSection": "Currencies",
       "baseCurrency": "Base currency",
       "baseCurrencyHint": "Reporting currency for this ledger. Changing it rewrites every locked conversion in {count, plural, one {# transaction} other {# transactions}} using the rate on each transaction's own date.",
       "baseCurrencyToast": "Base currency changed to {currency}",
       "baseCurrencyToastDescription": "{count, plural, one {# transaction} other {# transactions}} reconverted.",
       "displayCurrency": "Display currency",
-      "categoriesRow": "Categories",
-      "categoriesCount": "{count, plural, one {# category} other {# categories}}",
-      "nameAppearance": "Name & appearance",
-      "editButton": "Edit",
-      "defaultLedgerRow": "Default ledger",
-      "makeDefaultButton": "Make default",
-      "defaultedToast": "{name} is now the default ledger.",
-      "exchangeRatesSection": "Exchange rates",
-      "ledgerOrderSection": "Ledger order",
-      "ledgerOrderHint": "The order ledgers appear in the switcher.",
-      "moveUpAria": "Move {name} up",
-      "moveDownAria": "Move {name} down",
-      "trackedCurrenciesSection": "Tracked currencies",
-      "trackedCurrenciesHint": "Currencies offered in pickers and used to fetch exchange rates. USD is the hub and is always available.",
+      "displayCurrencyHint": "What its amounts are shown in. Nothing stored changes.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",
@@ -1764,133 +1796,114 @@
         "deletedToast": "Deleted \"{name}\""
       }
     },
-    "account": {
-      "title": "Settings",
-      "appearance": "Appearance",
-      "theme": "Theme",
-      "language": {
-        "row": "Language",
-        "english": "English",
-        "chinese": "中文(简体)"
+    "backups": {
+      "now": {
+        "label": "Back up now",
+        "button": "Snapshot",
+        "busy": "Snapshotting…",
+        "success": "Backup created",
+        "failure": "Backup failed"
       },
-      "privacy": {
-        "row": "Privacy mode",
-        "aria": "Hide amounts"
+      "frequency": {
+        "row": "Backup frequency",
+        "off": "Off (manual only)",
+        "everyChange": "After every change",
+        "hourly": "At most hourly",
+        "daily": "At most daily",
+        "weekly": "At most weekly"
       },
-      "data": {
-        "section": "Data",
-        "sampleRow": "Sample data",
-        "resetButton": "Reset",
-        "resetSuccess": "Sample data restored",
-        "resetDialog": {
+      "retention": {
+        "row": "Backups kept",
+        "files": "{count} files"
+      },
+      "restore": {
+        "section": "Restore from a backup",
+        "hint": "Restoring replaces your ledgers with the backup. A snapshot of how they are now is saved first.",
+        "none": "No backups yet",
+        "kept": "kept copy",
+        "button": "Restore…",
+        "aria": "Restore the backup of {date}",
+        "dialogTitle": "Restore this backup?",
+        "dialogDescription": "Restoring {name} ({date} · {size}) will replace your current database. A snapshot of the current state will be saved automatically before the swap.",
+        "confirm": "Restore",
+        "busy": "Restoring…",
+        "success": "Backup restored",
+        "failure": "Restore failed"
+      }
+    },
+    "importExport": {
+      "exportSection": "Export",
+      "importSection": "Import",
+      "exportFailed": "Could not export.",
+      "db": {
+        "label": "Export a copy",
+        "hint": "Everything, with receipts. Opens in finch on any device.",
+        "button": "Download .finch"
+      },
+      "csv": {
+        "label": "Export transactions",
+        "hint": "All ledgers, for a spreadsheet.",
+        "button": "Download .csv"
+      },
+      "pdf": {
+        "label": "Export PDF report",
+        "button": "Download .pdf",
+        "dialogTitle": "Export a PDF report",
+        "dialogDescription": "A summary and transaction list for {ledger}, in the ledger's base currency.",
+        "from": "From",
+        "to": "To",
+        "confirm": "Download",
+        "busy": "Preparing…",
+        "invalidRange": "The start date must be on or before the end date.",
+        "failed": "Could not export the report."
+      },
+      "import": {
+        "label": "Import database",
+        "button": "Choose file…",
+        "hint": "Your data lives in a SQLite file on the server and syncs on every change. Importing replaces the live file — a snapshot of the current state is saved automatically before the swap.",
+        "dialogTitle": "Import database?",
+        "dialogDescription": "This will replace your current database with the contents of {name}. A backup of your current data will be saved automatically before the swap.",
+        "fileSize": "File size: {size}. The file is validated (SQLite header, schema version, foreign keys, checksum) before it replaces your live database.",
+        "confirm": "Import",
+        "busy": "Importing…",
+        "success": "Database imported",
+        "failure": "Import failed"
+      }
+    },
+    "replace": {
+      "title": "Replace your ledger anyway?",
+      "confirm": "Replace anyway",
+      "busy": "Replacing…",
+      "previousKept": "Previous data backed up to {file}"
+    },
+    "about": {
+      "version": "Version",
+      "database": "Database",
+      "file": "Database file (server)",
+      "schema": "Format",
+      "updated": "Last changed",
+      "rows": "Contents",
+      "rowsSummary": "{txns, plural, one {# transaction} other {# transactions}} · {accounts, plural, one {# account} other {# accounts}} · {categories, plural, one {# category} other {# categories}}",
+      "audit": {
+        "label": "Integrity check",
+        "loading": "Checking…",
+        "clean": "No problems found",
+        "problems": "{count, plural, one {# problem} other {# problems}}",
+        "more": "+ {count} more",
+        "broughtBackTable": "Data an older finch left behind"
+      },
+      "reset": {
+        "section": "Sample data",
+        "row": "Start over with sample data",
+        "hint": "Your changes are saved on this device. Reset restores the original sample data.",
+        "button": "Reset…",
+        "success": "Sample data restored",
+        "dialog": {
           "title": "Reset everything?",
           "description": "This erases all ledgers and all their data on this device, then restores the original sample data. This can't be undone.",
           "confirm": "Erase and reset"
-        },
-        "hint": "Your changes are saved on this device. Reset restores the original sample data."
-      },
-      "metadata": {
-        "title": "Database",
-        "app": "App:",
-        "schema": "Schema:",
-        "updated": "Updated:",
-        "rows": "Rows:",
-        "rowsSummary": "{txns} txns · {accounts} accounts · {categories} categories"
-      },
-      "backup": {
-        "section": "Backup & restore",
-        "dbInfo": {
-          "label": "Database file (server)",
-          "loading": "…"
-        },
-        "audit": {
-          "label": "Audit",
-          "loading": "Checking…",
-          "clean": "No problems found",
-          "problems": "{count, plural, one {# problem} other {# problems}}",
-          "more": "+ {count} more",
-          "broughtBackTable": "Data an older finch left behind"
-        },
-        "exportDb": {
-          "label": "Export a copy",
-          "button": "Download .finch"
-        },
-        "exportCsv": {
-          "label": "Export transactions",
-          "button": "Download .csv"
-        },
-        "exportPdf": {
-          "label": "Export PDF report",
-          "button": "Download .pdf",
-          "dialogTitle": "Export a PDF report",
-          "dialogDescription": "A summary and transaction list for {ledger}, in the ledger's base currency.",
-          "from": "From",
-          "to": "To",
-          "confirm": "Download",
-          "busy": "Preparing…",
-          "invalidRange": "The start date must be on or before the end date.",
-          "failed": "Could not export the report."
-        },
-        "importDb": {
-          "label": "Import database",
-          "button": "Choose file…",
-          "dialogTitle": "Import database?",
-          "dialogDescription": "Your data lives in a SQLite file on the server and syncs on every change. Importing replaces it. A snapshot of the current DB is saved first so you can undo this.",
-          "confirm": "Import",
-          "busy": "Importing…",
-          "cancel": "Cancel"
-        },
-        "frequency": {
-          "row": "Backup frequency",
-          "off": "Off (manual only)",
-          "everyChange": "After every change",
-          "hourly": "At most hourly",
-          "daily": "At most daily",
-          "weekly": "At most weekly"
-        },
-        "retention": {
-          "row": "Backups kept",
-          "files": "{count} files"
-        },
-        "backupNow": {
-          "label": "Back up now",
-          "button": "Snapshot",
-          "busy": "Snapshotting…",
-          "success": "Backup created",
-          "noop": "No backup created (auto-backup is off)"
-        },
-        "restore": {
-          "row": "Restore from backup",
-          "noBackups": "No backups yet",
-          "pickPlaceholder": "Pick backup",
-          "dialogTitle": "Restore this backup?",
-          "dialogDescription": "Replaces the current database with the contents of this backup. A snapshot of the live DB is created first so you can undo this.",
-          "dialogDescriptionDetail": "Restoring {name} ({date} · {size}) will replace your current database. A snapshot of the current state will be saved automatically before the swap.",
-          "confirm": "Restore",
-          "busy": "Restoring…",
-          "success": "Backup restored",
-          "successDescription": "Previous data backed up to {file}",
-          "failure": "Restore failed",
-          "kept": "kept copy"
-        },
-        "importDialog": {
-          "description": "This will replace your current database with the contents of {name}. A backup of your current data will be saved automatically before the swap.",
-          "fileSize": "File size: {size}. The file is validated (SQLite header, schema version, foreign keys, checksum) before it replaces your live database.",
-          "importSuccess": "Database imported",
-          "importSuccessDescription": "Previous data backed up to {file}",
-          "importFailure": "Import failed"
-        },
-        "backupNowToast": {
-          "failure": "Backup failed"
-        },
-        "hint": "Your data lives in a SQLite file on the server and syncs on every change. Importing replaces the live file — a snapshot of the current state is saved automatically before the swap.",
-        "overwrite": {
-          "title": "Replace your ledger anyway?",
-          "confirm": "Replace anyway",
-          "busy": "Replacing…"
         }
-      },
-      "manage": "Manage"
+      }
     }
   },
   "ui": {
@@ -1930,7 +1943,12 @@
     "tags": "Tags",
     "rules": "Rules",
     "transfers": "Transfers",
-    "exchangeRates": "Exchange rates",
+    "appearance": "Appearance & language",
+    "ledgers": "Ledgers",
+    "currencies": "Currencies & rates",
+    "backups": "Backups",
+    "importExport": "Import & export",
+    "about": "About",
     "ledgerGroup": "Ledger"
   },
   "merchantPicker": {
@@ -1945,16 +1963,12 @@
     "nameError": "Enter a merchant name"
   },
   "exchangeRates": {
-    "summary": "{count, plural, one {# currency} other {# currencies}}",
-    "updated": "Updated {date}",
-    "deleteLatestAria": "Delete latest {currency} rate",
     "removedToast": "{currency} rate removed",
     "deleteConfirm": {
       "title": "Delete the {currency} rate?",
       "description": "The {currency} rate for {date} is removed."
     },
     "addRate": "Add rate",
-    "manualFallback": "manual",
     "rateError": "Enter a rate greater than 0",
     "setToast": "{currency} → USD set",
     "setDescription": "{rate} on {date}",
@@ -1965,11 +1979,15 @@
       "date": "Date",
       "rateLabel": "Rate (1 {currency} = ? USD)",
       "source": "Source"
-    }
-  },
-  "settingsTabs": {
-    "account": "Account",
-    "ledger": "Ledger"
+    },
+    "intro": "Currencies that are on are offered in pickers and have their rates fetched. Open one for its past rates.",
+    "hub": "every rate is against it",
+    "trackAria": "Use {currency}",
+    "noRate": "No rate",
+    "noRates": "No rates yet",
+    "noSource": "Source not recorded",
+    "deleteAria": "Delete the {currency} rate for {date}",
+    "dateError": "Enter a date"
   },
   "themeToggle": {
     "aria": "Toggle theme"
@@ -2004,11 +2022,37 @@
     }
   },
   "ledgerNotice": {
-    "hint": "You can still export a copy of it, restore a backup or import a file in Settings › Account. finch keeps a copy of this ledger before replacing it.",
-    "action": "Open Settings › Account",
+    "hint": "You can still export a copy of it, import a file or restore a backup. finch keeps a copy of this ledger before replacing it.",
+    "action": "Open {page}",
     "upgradeAnyway": "Upgrade anyway",
     "olderVersionClean": "An older version of finch opened this ledger. finch has checked it and found no problems.",
-    "olderVersionProblems": "An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › Account."
+    "olderVersionProblems": "An older version of finch opened this ledger. finch found {count, plural, one {# problem} other {# problems}}: see Settings › About."
+  },
+  "filed": {
+    "count": "{count, plural, one {# transaction} other {# transactions}}",
+    "transactions": "Transactions",
+    "total": "Total",
+    "average": "Average",
+    "elsewhere": "{count} more in other ledgers. Switch ledger to see them.",
+    "due": "To confirm",
+    "upcoming": "Upcoming",
+    "showMore": "Show more ({total} left)",
+    "empty": {
+      "category": "Nothing filed under this category itself yet",
+      "tag": "No transactions with this tag yet",
+      "merchant": "No transactions with this merchant in this ledger"
+    },
+    "notFound": {
+      "category": "Category not found",
+      "tag": "Tag not found",
+      "merchant": "Merchant not found",
+      "why": "It may have been deleted, or merged into another.",
+      "back": {
+        "category": "Back to categories",
+        "tag": "Back to tags",
+        "merchant": "Back to merchants"
+      }
+    }
   },
   "error": {
     "syncFailed": "Couldn't save that change",

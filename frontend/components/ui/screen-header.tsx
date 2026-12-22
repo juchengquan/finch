@@ -72,7 +72,7 @@ export function ScreenHeader({ title, back = false, backHref, trailing }: Screen
     <div className="md:hidden">
       <header
         className={cn(
-          'fixed inset-x-0 top-0 z-40 border-b transition-colors',
+          'fixed inset-x-0 top-[var(--finch-notice-height,0px)] z-40 border-b transition-colors',
           scrolled ? 'bg-background/95 border-border backdrop-blur-md' : 'bg-background border-transparent',
         )}
         style={{
