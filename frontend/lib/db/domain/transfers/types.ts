@@ -53,6 +53,8 @@ export interface InterledgerTransferInput {
   time?: string;
   note?: string | null;
   status?: 'pending' | 'confirmed';
+  /** The outgoing half's entry id, as `AddInput.id`. */
+  id?: string;
 }
 
 export interface InterledgerTransferPatch {

@@ -240,7 +240,7 @@ test('picking a non-candidate merchant through Other shows it and confirms with 
   expect(el.textContent).not.toContain('Starbucks Jewel');
   await click(buttonByText(el, en.pendingRow.other));
   await flush(60);
-  const options = [...document.body.querySelectorAll('button')] as HTMLButtonElement[];
+  const options = [...document.body.querySelectorAll<HTMLElement>('[role="option"]')];
   const other = options.find((b) => b.textContent?.includes('Starbucks Jewel'));
   expect(other).toBeTruthy();
   await click(other!);

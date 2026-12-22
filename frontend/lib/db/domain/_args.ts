@@ -8,7 +8,7 @@
 // lib/db/mutations.ts. The mapping is a one-to-one mirror of those cases; any
 // drift surfaces as a tsc error when the dispatcher is added in PR 4.
 
-import type { AddInput, TransactionPatch } from './transactions/types';
+import type { AddInput, TransactionEdit, TransactionPatch } from './transactions/types';
 import type { AccountPatch, NewAccount } from './accounts/types';
 import type { AccountGroupPatch, NewAccountGroup } from './accountGroups/types';
 import type {
@@ -30,7 +30,7 @@ import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch 
 import type { Action, Condition } from '@/lib/rules/types';
 
 export type Args = {
-  // --- transactions (12) ---
+  // --- transactions (13) ---
   addTransaction: AddInput;
   adjustAccountBalance: {
     accountId: string;
@@ -41,6 +41,8 @@ export type Args = {
     source?: 'reconcile' | 'manual';
   };
   updateTransaction: { id: string; patch: TransactionPatch };
+  /** One save of the transaction view: all of it, or nothing (#1038). */
+  editTransaction: TransactionEdit;
   setCleared: { id: string; cleared: boolean };
   setReviewed: { id: string; reviewed: boolean };
   markAllReviewed: { ledgerId?: string; accountId?: string };
@@ -217,6 +219,8 @@ export type Args = {
     note?: string | null;
     sourceTemplateId?: string;
     occurrenceDate?: string;
+    /** As `AddInput.id`. */
+    id?: string;
   };
   updateTransfer: { id: string; patch: TransferPatch };
   deleteTransfer: { id: string };

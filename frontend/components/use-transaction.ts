@@ -1,0 +1,47 @@
+'use client';
+
+import { useMemo } from 'react';
+import { attachmentsForTx } from '@/lib/select';
+import { useFinanceStore, type Tx } from '@/lib/store';
+import type { Attachment } from '@/lib/db/domain/attachments/types';
+import { txSnapshot, type TxSnapshot } from '@/lib/transaction-snapshot';
+
+export interface LiveTransaction {
+  tx: Tx;
+  entryId: string;
+  /** The incoming leg of a transfer (`tx` is then the outgoing one), or the other
+   *  half of a transfer between ledgers. */
+  other?: Tx;
+  /** Every account leg of the entry: more than one on a purchase paid from several
+   *  accounts, and on a transfer. */
+  legs: Tx[];
+  snapshot: TxSnapshot;
+  receipts: Attachment[];
+}
+
+type State = Pick<ReturnType<typeof useFinanceStore.getState>, 'transactions' | 'attachments'>;
+
+/** A transaction as the store has it now, by its row's id or its entry's. */
+export function findTransaction({ transactions, attachments }: State, id: string): LiveTransaction | null {
+  const row = transactions.find((t) => t.id === id) ?? transactions.find((t) => t.entryId === id);
+  if (!row) return null;
+  const entryId = row.entryId ?? row.id;
+  const legs = row.entryId ? transactions.filter((t) => t.entryId === row.entryId) : [row];
+  let tx = row;
+  let other: Tx | undefined;
+  if (row.kind === 'transfer') {
+    tx = legs.find((t) => t.amount < 0) ?? row;
+    other = legs.find((t) => t.id !== tx.id);
+  } else if (row.interledgerLinkId) {
+    other = transactions.find((t) => t.interledgerLinkId === row.interledgerLinkId && t.entryId !== row.entryId);
+  }
+  // A receipt is filed under one of the entry's rows, not always the one that is open.
+  const receipts = [...new Map(legs.flatMap((leg) => attachmentsForTx(attachments, leg)).map((a) => [a.id, a])).values()];
+  return { tx, entryId, other, legs, snapshot: txSnapshot(tx, other), receipts };
+}
+
+export function useTransaction(id: string): LiveTransaction | null {
+  const transactions = useFinanceStore((s) => s.transactions);
+  const attachments = useFinanceStore((s) => s.attachments);
+  return useMemo(() => findTransaction({ transactions, attachments }, id), [transactions, attachments, id]);
+}

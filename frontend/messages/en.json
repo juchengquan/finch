@@ -396,66 +396,7 @@
       "deletedToast": "Transfer deleted",
       "deleteTitle": "Delete this transfer?",
       "deleteDescription": "Removes both legs ({from} → {to}) and restores the account balances.",
-      "deleteOrphanDescription": "Removes this entry from {account}. Its other half is already gone.",
       "betweenLedgers": "Between ledgers"
-    },
-    "newDialog": {
-      "title": "New transfer",
-      "description": "Move money between two accounts in {ledger}.",
-      "from": "From",
-      "to": "To",
-      "sentFallback": "SENT",
-      "receivedPlaceholder": "received (optional — leave blank for mid-rate)",
-      "dateAria": "Date",
-      "timeAria": "Time",
-      "submit": "Transfer",
-      "errors": {
-        "amount": "Enter an amount",
-        "sameAccount": "Pick two different accounts",
-        "received": "Enter a valid received amount"
-      },
-      "createdToast": "Transfer created",
-      "crossLedgerDescription": "Move money between two ledgers. Each side is booked in its own ledger.",
-      "noteOptional": "Note (optional)"
-    },
-    "detail": {
-      "title": "Transfer",
-      "notFound": "Transfer not found",
-      "received": "→ {amount} received",
-      "rateLocked": "Rate locked @ {rate} · {when}",
-      "posted": "Posted · {when}",
-      "fromLine": "From · {ledger}",
-      "toLine": "To · {ledger}",
-      "halfLine": "Entry · {ledger}",
-      "rateField": "{rate} {from}→{to}",
-      "sameCurrency": "1 (same currency)",
-      "amountBaseLocked": "{amount} (locked)",
-      "fields": {
-        "baseAmount": "Base amount",
-        "exchangeRate": "Exchange rate",
-        "fromCurrency": "From currency",
-        "toCurrency": "To currency",
-        "time": "Time",
-        "note": "Note"
-      },
-      "explainer": "The exchange rate is locked at import time. Both transactions share the same base amount so reports across ledgers stay consistent.",
-      "interledgerExplainer": "A transfer between ledgers is two complete entries, one per ledger, each balanced against that ledger's interledger equity category and tied by one link id. Editing or deleting either half changes both."
-    },
-    "editDialog": {
-      "title": "Edit transfer",
-      "description": "Adjust the amount, date or note. Balances are recomputed.",
-      "sent": "Sent · {currency}",
-      "received": "Received · {currency}",
-      "effectiveRate": "Effective rate: {rate} {to} per {from}",
-      "date": "Date",
-      "time": "Time",
-      "noteOptional": "Note (optional)",
-      "errors": {
-        "sent": "Enter a sent amount",
-        "received": "Enter a received amount"
-      },
-      "updatedToast": "Transfer updated",
-      "interledgerDescription": "Adjust either amount, the date or the note. Both halves change together."
     },
     "newButton": "New transfer"
   },
@@ -1417,45 +1358,6 @@
     "betweenLedgers": "Between ledgers",
     "splitPurchase": "Part of one purchase"
   },
-  "txnSheet": {
-    "title": "Transaction details",
-    "description": "View and edit the selected transaction."
-  },
-  "editTxnSheet": {
-    "title": "Edit",
-    "description": "Edit the selected transaction."
-  },
-  "editTxnForm": {
-    "notFound": "Transaction not found",
-    "amount": "Amount",
-    "amountAria": "Amount",
-    "currency": "Currency",
-    "currencyHint": "Follows the selected account",
-    "rateMissing": "No exchange rate for {from} → {to}. Enter the amount in {to}.",
-    "merchant": "Merchant",
-    "merchantAria": "Select merchant",
-    "merchantPlaceholder": "Pick a merchant",
-    "category": "Category",
-    "account": "Account",
-    "date": "Date",
-    "dateAria": "Date",
-    "time": "Time",
-    "timeAria": "Time",
-    "status": "Status",
-    "statusAria": "Status",
-    "statusPosted": "Posted",
-    "statusPending": "Pending",
-    "note": "Note",
-    "noteAria": "Note",
-    "notePlaceholder": "Optional",
-    "save": "Save changes",
-    "errors": {
-      "amount": "Enter an amount",
-      "account": "Pick an account",
-      "date": "Pick a date"
-    },
-    "updatedToast": "Transaction updated"
-  },
   "holdings": {
     "headerCount": "Holdings · {count}",
     "addButton": "Add",
@@ -1522,11 +1424,7 @@
     "openAria": "Open {name}",
     "openFallback": "attachment",
     "attachReceiptAria": "Attach receipt",
-    "uploading": "Uploading…",
     "attach": "Attach",
-    "attachedToast": "Receipt attached",
-    "uploadError": "Upload failed",
-    "someFailed": "{failed} of {total} receipts could not be attached: {names}",
     "removePendingAria": "Remove {name}",
     "fileFallback": "receipt",
     "viewer": {
@@ -1537,9 +1435,6 @@
       "nOfTotal": " · {n} of {total}",
       "downloadAria": "Download",
       "deleteAria": "Delete",
-      "deletePrompt": "Delete this receipt?",
-      "deleteAction": "Delete",
-      "deletedToast": "Receipt deleted",
       "prevAria": "Previous",
       "prev": "Prev",
       "nextAria": "Next",
@@ -1549,108 +1444,190 @@
       "empty": "{name} is empty",
       "type": "{name} is not an image or PDF",
       "size": "{name} is too large"
+    },
+    "none": "None",
+    "willBeRemoved": "{count, plural, one {A receipt} other {# receipts}} will be deleted when you save.",
+    "undoRemove": "Undo"
+  },
+  "form": {
+    "save": "Save",
+    "saving": "Saving…",
+    "close": "Close",
+    "unsaved": {
+      "title": "Discard your changes?",
+      "description": "What you changed here hasn't been saved.",
+      "keep": "Keep editing",
+      "discard": "Discard changes",
+      "unsure": "finch didn't answer, so this may be saved already. Look for it before you enter it again."
     }
   },
-  "txnDetail": {
-    "notFound": "Transaction not found",
-    "heroLabels": {
-      "refundFrom": "Refund from",
-      "received": "You received from",
-      "spent": "You spent at"
+  "picker": {
+    "noMatches": "No matches for \"{query}\"",
+    "empty": "Nothing to pick from yet",
+    "more": "{count} more. Type to find them.",
+    "archived": "Archived",
+    "noGroup": "No group",
+    "account": {
+      "label": "Account",
+      "placeholder": "Pick an account",
+      "search": "Search accounts"
     },
-    "actions": {
-      "split": "Split",
-      "splitCount": "Split ({count})",
-      "refund": "Refund",
-      "toRefund": "To refund",
-      "edit": "Edit",
-      "editAria": "Edit transaction",
-      "delete": "Delete"
+    "category": {
+      "label": "Category",
+      "search": "Search categories",
+      "expense": "Spending",
+      "income": "Income"
     },
-    "fx": {
-      "originalLabel": "Original · {currency}",
-      "baseLabel": "Base · {currency} (locked)",
-      "rateLocked": "Rate locked @ {rate} · {from}→{to} · {date}"
-    },
-    "ruleSuggestion": {
-      "prompt": "Always categorize <merchant></merchant> as <category></category>?",
-      "createRule": "Create rule",
-      "dismissAria": "Dismiss"
-    },
-    "rows": {
-      "category": "Category",
-      "splitSummary": "Split across {count} categories",
-      "uncategorized": "Uncategorized",
-      "account": "Account",
-      "refundOf": "Refund of",
-      "originalRemoved": "original removed",
-      "status": "Status",
-      "pending": "Pending",
-      "posted": "Posted",
-      "note": "Note",
-      "review": "Review",
-      "reviewed": "Reviewed",
-      "needsReview": "Needs review",
-      "reviewedToast": "Marked reviewed",
-      "needsReviewToast": "Marked needs-review",
-      "categoryUpdatedToast": "Category updated"
-    },
-    "splits": {
-      "title": "Splits",
-      "uncategorized": "Uncategorized",
-      "editorTitle": "Edit splits",
-      "editorDescription": "Allocate {amount} across categories. Splits must sum to the transaction amount.",
-      "categoryAria": "Category",
-      "amountAria": "Amount",
-      "removeAria": "Remove split",
-      "addSplit": "Add split",
-      "balanceToTotal": "Balance to total",
-      "target": "Target {amount}",
-      "short": "Short {amount}",
-      "over": "Over {amount}",
-      "balanced": "Balanced",
-      "clearSplits": "Clear splits",
-      "savedToast": "Splits saved",
-      "saveError": "Could not save splits",
-      "clearedToast": "Splits cleared"
-    },
-    "refundSection": {
-      "title": "Refunds",
-      "fullyRefunded": "Fully refunded",
-      "refundedLabel": "Refunded",
-      "refundedSummary": "{refunded} of {total}"
-    },
-    "refundDialog": {
-      "title": "Refund this purchase",
-      "description": "Records money coming back from {merchant}. It nets against the original's category, not income.",
-      "amountLabel": "Amount",
-      "amountWithCurrency": "Amount · {currency}",
-      "overWarning": "More than the original {amount} — allowed, but unusual.",
-      "category": "Category",
-      "toAccount": "To account",
-      "submit": "Record refund",
-      "amountError": "Enter a refund amount",
-      "recordedToast": "Refund recorded",
-      "refundMerchant": "Refund · {merchant}"
-    },
-    "convertDialog": {
-      "title": "Convert to refund",
-      "description": "Reclassifies this {amount} from income to a refund. Pick the purchase it offsets — it will net against that purchase's category instead of counting as income.",
-      "searchAria": "Search purchases",
-      "searchPlaceholder": "Search a purchase by merchant…",
-      "noMatches": "No matching purchases",
-      "overWarning": "More than the original {amount} — allowed, but unusual.",
-      "submit": "Convert to refund",
-      "pickError": "Pick the purchase this refunds",
-      "convertedToast": "Converted to refund",
-      "convertedDescription": "Linked to {merchant}"
+    "merchant": {
+      "label": "Merchant",
+      "placeholder": "Pick a merchant"
     },
     "tags": {
-      "title": "Tags",
-      "addPlaceholder": "+ tag",
-      "allApplied": "All tags applied",
-      "newPlaceholder": "New tag…",
-      "create": "Create"
+      "label": "Tags",
+      "placeholder": "None",
+      "search": "Search tags",
+      "create": "Create tag \"{name}\"",
+      "empty": "No tags yet. Type to create one."
+    }
+  },
+  "txn": {
+    "title": "Transaction",
+    "notFound": "Transaction not found",
+    "deletedElsewhere": "This transaction was deleted somewhere else, so there is nothing left to save to.",
+    "kinds": {
+      "expense": "Expense",
+      "income": "Income",
+      "refund": "Refund",
+      "transfer": "Transfer",
+      "interledger": "Between ledgers",
+      "adjustment": "Adjustment"
+    },
+    "fields": {
+      "kind": "Type",
+      "account": "Account",
+      "amount": "Amount",
+      "when": "Date",
+      "date": "Date",
+      "time": "Time",
+      "category": "Category",
+      "note": "Note",
+      "notePlaceholder": "Optional",
+      "status": "Status",
+      "reviewed": "Reviewed",
+      "from": "From",
+      "to": "To",
+      "sent": "Sent",
+      "received": "Received",
+      "adjustUp": "Amount added",
+      "adjustDown": "Amount taken off"
+    },
+    "status": {
+      "confirmed": "Posted",
+      "pending": "Pending"
+    },
+    "accounts": "{count} accounts",
+    "severalAccounts": "Delete this purchase and add it again to change how it was paid.",
+    "hiddenAmount": "Hidden. Press to show.",
+    "rateMissing": "No exchange rate for {from} → {to}. Enter the amount in {to}.",
+    "fx": {
+      "locked": "{amount} · rate {rate} {from}→{to}, locked {date}",
+      "onSave": "Converted to {currency} at the rate for {date} when you save.",
+      "effective": "Effective rate: {rate} {to} per {from}"
+    },
+    "betweenHint": "One transfer in two ledgers. What you change or delete here changes on both sides.",
+    "orphanHint": "The other half of this transfer is gone, so its amount, date and note can't be changed.",
+    "split": {
+      "title": "Split",
+      "summary": "Split across {count} categories",
+      "pickCategory": "Pick a category",
+      "categoryAria": "Category of part {n}: {name}",
+      "amountAria": "Amount of part {n}",
+      "removeAria": "Remove part {n}",
+      "short": "{amount} left to assign",
+      "over": "{amount} too much",
+      "fillLast": "Fit the last part",
+      "incomplete": "Every part needs a category and an amount",
+      "balanced": "Adds up",
+      "add": "Add a part",
+      "remove": "Remove split"
+    },
+    "parts": {
+      "title": "This purchase"
+    },
+    "refunds": {
+      "title": "Refunds",
+      "full": "Fully refunded",
+      "partial": "Refunded",
+      "summary": "<refunded></refunded> of <total></total>"
+    },
+    "refundOf": {
+      "label": "Refund of",
+      "placeholder": "Pick the purchase",
+      "search": "Search purchases",
+      "none": "No purchases to pick from",
+      "over": "More than the original {amount}. Allowed, but unusual.",
+      "unlinked": "Not linked to a purchase"
+    },
+    "actions": {
+      "split": "Split across categories",
+      "refund": "Record a refund",
+      "delete": "Delete transaction"
+    },
+    "refundForm": {
+      "title": "Record a refund",
+      "amount": "Amount",
+      "account": "To account",
+      "category": "Category",
+      "hint": "Money coming back from {merchant}. It nets against the purchase's category and doesn't count as income.",
+      "over": "More than the original {amount} — allowed, but unusual.",
+      "amountError": "Enter a refund amount",
+      "merchant": "Refund · {merchant}",
+      "saved": "Refund recorded",
+      "noAnswer": "finch didn't answer, so this may have been saved. Press ✓ to find out. It won't be booked twice."
+    },
+    "saved": "Transaction updated",
+    "errors": {
+      "amount": "Enter an amount",
+      "otherAmount": "Enter both amounts",
+      "account": "Pick an account",
+      "date": "Pick a date",
+      "time": "Enter a time",
+      "splits": "The parts of the split need a category and an amount each, and have to add up",
+      "refundOf": "Pick the purchase this refunds"
+    },
+    "failure": {
+      "edit": "Nothing was saved. {reason}",
+      "noAnswer": "finch didn't answer, so this may not be saved. Check that it is running and press ✓ again.",
+      "receipts": "{count, plural, one {A receipt wasn't} other {# receipts weren't}} added: {names}. Press ✓ to try again.",
+      "receiptsAfterSave": "Your other changes are saved. {count, plural, one {A receipt wasn't} other {# receipts weren't}} added: {names}. Press ✓ to try again."
+    },
+    "conflict": {
+      "message": "{field} was changed somewhere else while you were editing. It is now: {value}",
+      "keepMine": "Keep mine",
+      "takeTheirs": "Use the new value",
+      "none": "none",
+      "yes": "yes",
+      "no": "no",
+      "fields": {
+        "kind": "The type",
+        "merchant": "The merchant",
+        "account": "The account",
+        "amount": "The amount",
+        "currency": "The currency",
+        "otherAmount": "The other amount",
+        "date": "The date",
+        "time": "The time",
+        "note": "The note",
+        "status": "The status",
+        "category": "The category",
+        "splits": "The split",
+        "refundOf": "The refunded purchase",
+        "reviewed": "Reviewed"
+      }
+    },
+    "ruleOffer": {
+      "prompt": "Always file {merchant} under {category}?",
+      "create": "Create rule"
     },
     "deleteDialog": {
       "title": "Delete transaction?",
@@ -1664,37 +1641,26 @@
     }
   },
   "add": {
-    "sheetTitle": "Add",
-    "sheetDescription": "Record an expense, income, or transfer.",
+    "title": "Add",
     "typeAria": "Transaction type",
     "types": {
-      "expense": "expense",
-      "income": "income",
-      "transfer": "transfer"
+      "expense": "Expense",
+      "income": "Income",
+      "transfer": "Transfer"
     },
     "recent": "Recent",
     "repeatAria": "Repeat {merchant} {amount}",
     "fields": {
       "amount": "Amount",
-      "amountAria": "Amount",
       "sent": "Sent",
-      "currency": "Currency",
-      "currencyHint": "Follows the selected account",
-      "merchant": "Merchant",
-      "merchantPlaceholder": "Pick a merchant",
-      "merchantAria": "Select merchant",
-      "category": "Category",
-      "account": "Account",
+      "received": "Received",
       "from": "From",
       "to": "To",
-      "recv": "Recv {currency}",
-      "recvAria": "Received amount",
-      "recvPlaceholder": "amount in {currency}",
       "effectiveRate": "Effective rate: {rate} {to} per {from}",
+      "expectedRate": "At {rate} {to} per {from}. Change it to what arrived.",
+      "noRate": "There is no exchange rate for this. Enter what arrived in {currency}.",
       "date": "Date",
-      "dateAria": "Date",
       "note": "Note",
-      "noteAria": "Note",
       "notePlaceholder": "Optional"
     },
     "suggestion": {
@@ -1707,17 +1673,16 @@
       "income": "Save income",
       "transfer": "Save transfer"
     },
-    "saving": "Saving…",
     "errors": {
       "amount": "Enter an amount",
+      "account": "Pick an account",
       "accounts": "Pick both accounts",
       "sameAccount": "Pick two different accounts",
-      "recvAmount": "Enter the amount received in {currency}"
+      "received": "Enter the amount received in {currency}"
     },
     "fallback": {
       "income": "Income",
-      "untitled": "Untitled",
-      "account": "account"
+      "untitled": "Untitled"
     },
     "toasts": {
       "transferCreated": "Transfer created",
@@ -1726,7 +1691,11 @@
       "expenseAdded": "Expense added",
       "txnDescription": "{merchant} · {amount}"
     },
-    "retryReceipts": "Retry receipts"
+    "retryReceipts": "Retry receipts",
+    "betweenHint": "Between two ledgers. Each side is booked in its own ledger.",
+    "failed": "Not saved. {reason}",
+    "receiptsFailed": "Saved, but {count, plural, one {a receipt wasn't} other {# receipts weren't}} added: {names}. Press ✓ to try again.",
+    "noAnswer": "finch didn't answer, so this may have been saved. Press ✓ to find out. It won't be booked twice."
   },
   "settings": {
     "title": "Settings",
@@ -1953,14 +1922,11 @@
   },
   "merchantPicker": {
     "title": "Merchant",
-    "description": "Pick an existing merchant or create a new one.",
     "searchPlaceholder": "Search merchants…",
     "emptyHint": "No merchants yet. Type to create one.",
-    "noMatches": "No matches for \"{query}\"",
     "unverifiedChip": "Unverified",
-    "createNew": "Create new merchant \"{name}\"",
-    "verifiedToast": "Verified {name}",
-    "nameError": "Enter a merchant name"
+    "createNew": "Create merchant \"{name}\"",
+    "verifiedToast": "Verified {name}"
   },
   "exchangeRates": {
     "removedToast": "{currency} rate removed",
@@ -2223,6 +2189,15 @@
     "unknownAction": "Unknown action: {action}",
     "attachment": {
       "invalidKind": "Invalid attachment kind: {kind}"
+    },
+    "noAnswer": "finch didn't answer. Check that it is running and try again.",
+    "transaction": {
+      "changedElsewhere": "This transaction was changed somewhere else in the meantime. Check it and press ✓ again.",
+      "savedBefore": "An earlier try did save this, with other values. Close this form and edit that transaction."
+    },
+    "refund": {
+      "purchaseGone": "The purchase this refunds is not there any more",
+      "ofItself": "A transaction can't be the refund of itself"
     }
   }
 }

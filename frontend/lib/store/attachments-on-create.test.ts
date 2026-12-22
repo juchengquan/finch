@@ -163,6 +163,43 @@ test('uploadAttachments finishes receipts against an existing entry', async () =
   expect(calls).toEqual([{ kind: 'upload', transactionId: 'server-entry', name: 'a.jpg' }]);
 });
 
+test('a receipt whose answer got lost is recognised by its id, which a retry keeps', async () => {
+  const served = globalThis.fetch;
+  const ids: string[] = [];
+  let reachable = true;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (String(input).endsWith('/api/state')) {
+      if (!reachable) throw new TypeError('Failed to fetch');
+      // The first one arrived.
+      const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+      return new Response(JSON.stringify({ transactions: [], attachments: [{ ...attachmentFor('server-t', file), id: ids[0] }] }));
+    }
+    ids.push(String((init?.body as FormData).get('id')));
+    await served(input, init);
+    throw new TypeError('Failed to fetch');
+  }) as typeof fetch;
+  // The same name twice: it is not the name that tells.
+  const [a, b] = [1, 2].map(() => new File(['a'], 'a.jpg', { type: 'image/jpeg' }));
+  const res = await useFinanceStore.getState().uploadAttachments('server-entry', [a, b]);
+  expect(res.uploaded).toBe(1);
+  expect(res.failed.map((f) => f.file)).toEqual([b]);
+  reachable = false;
+  await useFinanceStore.getState().uploadAttachments('server-entry', [b]);
+  expect(ids[0]).not.toBe(ids[1]);
+  expect(ids[2]).toBe(ids[1]);
+});
+
+test('refused because an earlier try saved other values, it is not taken for added', async () => {
+  // The entry with this id is in the ledger, so finding it there proves nothing.
+  globalThis.fetch = (async (input: RequestInfo | URL) => (String(input).endsWith('/api/state')
+    ? new Response(JSON.stringify({ transactions: [{ ...serverTx, entryId: 'mine' }], attachments: [] }))
+    : new Response(JSON.stringify({ error: { code: 'error.transaction.savedBefore', params: {}, message: 'Saved before' } }), { status: 400 })
+  )) as typeof fetch;
+  const res = await useFinanceStore.getState().addTransactionWithAttachments(draft, [], 'mine');
+  expect(res).toMatchObject({ created: false, unknown: false });
+  expect((res.error as Error).message).toBe('Saved before');
+});
+
 test('a rejected create uploads nothing', async () => {
   createError = new Error('This looks like a duplicate');
   const logged = console.error;
@@ -174,15 +211,14 @@ test('a rejected create uploads nothing', async () => {
     expect(res.created).toBe(false);
     expect(res.uploaded).toBe(0);
     expect(calls.filter((c) => c.kind === 'upload')).toHaveLength(0);
-    // The optimistic row is still there; StoreHydration's reload is what drops
-    // it (the sheet keeps the inputs meanwhile).
-    expect(useFinanceStore.getState().transactions.some((t) => t.id === res.id)).toBe(true);
+    // Not booked, so not on screen either (reading the state again failed here).
+    expect(useFinanceStore.getState().transactions.some((t) => t.id === res.id)).toBe(false);
   } finally {
     console.error = logged;
   }
 });
 
 test('adopting an upload keeps the store actions (no wholesale state replacement)', async () => {
-  await useFinanceStore.getState().uploadAttachment('server-t', new File(['a'], 'a.jpg', { type: 'image/jpeg' }));
+  await useFinanceStore.getState().uploadAttachments('server-t', [new File(['a'], 'a.jpg', { type: 'image/jpeg' })]);
   expect(typeof useFinanceStore.getState().addTransaction).toBe('function');
 });

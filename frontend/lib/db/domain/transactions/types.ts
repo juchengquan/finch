@@ -4,6 +4,9 @@
 // without pulling in the DB driver.
 
 import type { Tx } from '@/lib/store';
+import type { TxSnapshot } from '@/lib/transaction-snapshot';
+import type { TransferPatch } from '../transfers/types';
+import type { PickedMerchant } from '../_shared/picked-merchant';
 
 export type Direction = 'all' | 'in' | 'out';
 
@@ -23,7 +26,11 @@ export interface ListOptions {
   offset?: number;
 }
 
-export interface AddInput {
+export interface AddInput extends PickedMerchant {
+  /** The new entry's id, minted by the caller (`newId('e')`). Sending the same id
+   *  again returns the entry it already made, so a retry after a lost answer
+   *  never books it twice. */
+  id?: string;
   ledgerId: string;
   /** Mark the new row's account leg(s) cleared — reconcile's "add a missing
    *  transaction": it is on the statement, which is why it is being added. */
@@ -124,11 +131,36 @@ export interface TransactionPatch {
   category?: Tx['category'];
   amount?: Tx['amount'];
   date?: Tx['date'];
-  time?: Tx['time'];
-  note?: Tx['note'];
+  time?: Tx['time'] | null;
+  note?: Tx['note'] | null;
   kind?: Tx['kind'];
-  refundedTransactionId?: Tx['refundedTransactionId'];
+  refundedTransactionId?: Tx['refundedTransactionId'] | null;
   account?: string;
   currency?: string;
   status?: 'pending' | 'confirmed';
+}
+
+/**
+ * One save of the transaction view. Every part is optional and means a change:
+ * what the user did not touch is not sent.
+ */
+export interface TransactionEdit extends PickedMerchant {
+  /** The entry, or one of its postings. */
+  id: string;
+  /** The values the user was looking at. The save is refused, whole, when any of
+   *  them is different by now. */
+  expect?: Partial<TxSnapshot>;
+  /** An `amount` is signed and in the transaction's own currency, or in the new
+   *  account's when the account changes too. On a transfer only `status` counts. */
+  patch?: TransactionPatch;
+  /** A transfer's amounts, date, time and note, also between ledgers. An amount
+   *  that is left out stays as it is. */
+  transfer?: TransferPatch;
+  /** The new split, or [] to take the split off. */
+  splits?: { categoryId: string | null; amount: number; description: string | null }[];
+  newTags?: { id: string; name: string }[];
+  addTagIds?: string[];
+  removeTagIds?: string[];
+  reviewed?: boolean;
+  removeAttachmentIds?: string[];
 }

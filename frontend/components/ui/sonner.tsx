@@ -9,7 +9,6 @@ import { useIsDesktop } from '@/components/use-is-desktop';
 import {
   MOBILE_SCREEN_HEADER_HEIGHT_PX,
   MOBILE_TITLE_HEIGHT_VAR,
-  MOBILE_TOAST_SHEET_HEADER_CLEARANCE,
 } from '@/components/shell-metrics';
 
 function Toaster({ ...props }: ToasterProps) {
@@ -28,11 +27,9 @@ function Toaster({ ...props }: ToasterProps) {
   // On mobile the toaster sits top-centre and narrow (max 20rem) so it never
   // spans the viewport. Its top offset is the fixed ScreenHeader height +
   // env(safe-area-inset-top) + the page's large title while that is on screen +
-  // 0.75rem (owner decision Q33, option A), with a max() floor that also clears
-  // the centered Add Expense sheet's title/Close on tall phones, over a page
-  // whose title has scrolled away. It stays clear of the header's buttons, the
-  // notch/Dynamic Island, and the sheet header/Save button. A bottom toast
-  // would cover the sheet's Save button and swallow taps. Sonner's own <=600px
+  // 0.75rem (owner decision Q33, option A). A form fills the phone's screen and
+  // its bar is as tall, so the toast stays clear of ✕ and ✓ too, as of the
+  // header's buttons and the notch/Dynamic Island. Sonner's own <=600px
   // rules stretch the toaster full-width and centre it via left/right, so the
   // mobile geometry is applied inline (inline styles win over those rules);
   // --width also sizes each toast. The top expression rides in a custom
@@ -41,7 +38,7 @@ function Toaster({ ...props }: ToasterProps) {
   // toast-width rule (`calc(100% - var(--mobile-offset-left) * 2)`) fill the
   // narrow toaster.
   const mobileWidth = 'min(20rem, calc(100vw - 2rem))';
-  const mobileTop = `max(calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(${MOBILE_TITLE_HEIGHT_VAR}, 0px) + 0.75rem), ${MOBILE_TOAST_SHEET_HEADER_CLEARANCE})`;
+  const mobileTop = `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(${MOBILE_TITLE_HEIGHT_VAR}, 0px) + 0.75rem)`;
   const mobileStyle: React.CSSProperties = {
     '--width': mobileWidth,
     '--finch-mobile-toast-top': mobileTop,

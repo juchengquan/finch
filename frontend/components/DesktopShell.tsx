@@ -306,7 +306,7 @@ export function DesktopTopBar({
           <SearchButton />
           {showAdd && (
             <Button
-              onClick={openAddExpense}
+              onClick={() => openAddExpense()}
               size="icon"
               aria-label={tShell('addExpense')}
               title={tShell('addExpense')}

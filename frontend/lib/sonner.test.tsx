@@ -180,7 +180,7 @@ test('Toaster mounts on mobile with a top-centre narrow toast below the header +
   const rawStyle = toaster!.getAttribute('style') ?? '';
   expect(rawStyle).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(--finch-mobile-title-height, 0px) + 0.75rem)`);
   expect(rawStyle).toContain('env(safe-area-inset-top)');
-  expect(rawStyle).toContain('--finch-mobile-toast-top: max(');
+  expect(rawStyle).toContain('--finch-mobile-toast-top: calc(');
 });
 
 test('Toaster keeps the default bottom-right position on desktop', async () => {

@@ -1462,7 +1462,7 @@ test('editing the amount of a split keeps its categories and their proportions',
 });
 
 test('scaleSplitLegs keeps proportions and puts the cent remainder on the largest leg', async () => {
-  const { scaleSplitLegs } = await import('@/lib/db/queries/transactions');
+  const { scaleSplitLegs } = await import('@/lib/split-allocation');
   expect(scaleSplitLegs([60, 40], 120, 'USD')).toEqual([72, 48]);
   const thirds = scaleSplitLegs([1, 1, 1], 10, 'USD');
   expect(thirds.reduce((a, b) => a + b, 0)).toBeCloseTo(10, 10);

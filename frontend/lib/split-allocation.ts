@@ -10,6 +10,7 @@
 // drifting or losing a yen.
 
 import { halfMinorUnit, minorUnits } from '@/lib/currency';
+import { roundToMinorUnits } from '@/lib/round';
 
 export function allocateByLargestRemainder(
   weights: readonly number[],
@@ -46,4 +47,40 @@ export function splitSumOutOfTolerance(
   rowCount: number,
 ): boolean {
   return Math.abs(total - allocated) > halfMinorUnit(currency) * rowCount;
+}
+
+/** Scale split leg amounts so they sum to `target`, keeping their proportions.
+ *  `target` and each leg are rounded to `currency`'s precision (the ledger
+ *  base's; #926); the rounding remainder goes to the largest leg, so the sum is
+ *  exact. With no proportions to keep (the legs sum to 0), the first leg takes
+ *  the whole amount. Mirrored in FinchCore `Transactions.scaleSplitLegs`. */
+export function scaleSplitLegs(legs: number[], target: number, currency: string): number[] {
+  const round = (n: number) => roundToMinorUnits(n, currency);
+  target = round(target);
+  const sum = legs.reduce((a, b) => a + b, 0);
+  if (!legs.length) return [];
+  // Not a tolerance: the legs are stored amounts, and any non-zero sum gives
+  // usable proportions. Only a sum of zero has none.
+  if (Math.abs(sum) < 0.005) return legs.map((_, i) => (i === 0 ? target : 0));
+  const out = legs.map((v) => round((v * target) / sum));
+  let largest = 0;
+  for (let i = 1; i < out.length; i++) if (Math.abs(out[i]) > Math.abs(out[largest])) largest = i;
+  out[largest] = round(out[largest] + target - out.reduce((a, b) => a + b, 0));
+  return out;
+}
+
+/** Whether the split editor's rows can be saved, by the server's own rule: at
+ *  least two rows, each with an amount and a category, adding up to the total
+ *  within half a minor unit per row (#758). `diff` is what is still missing. */
+export function splitEditorState(
+  rows: { amount: string; categoryId: string }[],
+  targetAbs: number,
+  currency: string,
+): { diff: number; invalidRow: boolean; tooFew: boolean; sumOff: boolean; canSave: boolean } {
+  const parsedSum = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
+  const diff = roundToMinorUnits(targetAbs - parsedSum, currency);
+  const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0) || !r.categoryId);
+  const tooFew = rows.length < 2;
+  const sumOff = splitSumOutOfTolerance(targetAbs, parsedSum, currency, rows.length);
+  return { diff, invalidRow, tooFew, sumOff, canSave: !tooFew && !invalidRow && !sumOff };
 }

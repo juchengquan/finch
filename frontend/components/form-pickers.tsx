@@ -1,0 +1,316 @@
+'use client';
+
+import { useMemo, useState, type ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
+import { AccountTypeGlyph } from '@/components/account-type-glyph';
+import { CategoryGlyph } from '@/components/category-glyph';
+import { Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { useLookups } from '@/components/use-lookups';
+import { FormPickRow, RowNote } from '@/components/ui/form-row';
+import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
+import { categoryOptions } from '@/lib/category-options';
+import { newId } from '@/lib/store/_shared/ids';
+import { useFinanceStore } from '@/lib/store';
+import type { MerchantPick } from '@/lib/transaction-edit';
+
+// The searchable pickers of the forms, each with the row that opens it. They only
+// say what was picked. Nothing is written until the form is saved.
+
+const chip = 'shrink-0 rounded-full border px-1.5 text-[11px] leading-[18px]';
+
+/** Accounts the way the Accounts page groups them. `all` lists every ledger's, this
+ *  one's first, under the ledger's name. An archived account is there only when it is
+ *  the one in use. */
+export function useAccountOptions(ledgerId: string, { current, all = false }: { current?: string; all?: boolean } = {}): PickerOption[] {
+  const t = useTranslations('picker');
+  const accounts = useFinanceStore((s) => s.accounts);
+  const groups = useFinanceStore((s) => s.accountGroups);
+  const ledgers = useFinanceStore((s) => s.ledgers);
+  return useMemo(() => {
+    const usable = accounts.filter((a) => a.isActive !== false || a.id === current);
+    const option = (a: (typeof accounts)[number], group: string): PickerOption => ({
+      id: a.id,
+      label: a.name,
+      detail: a.currency,
+      showDetail: true,
+      leading: <AccountTypeGlyph type={a.type} />,
+      badge: a.isActive === false && <span className={`${chip} text-muted-foreground`}>{t('archived')}</span>,
+      group,
+    });
+    const inLedger = (id: string, group?: string) => {
+      const own = usable.filter((a) => a.ledgerId === id);
+      if (group !== undefined) return own.map((a) => option(a, group));
+      const named = groups.filter((g) => g.ledgerId === id);
+      return [
+        ...own.filter((a) => !named.some((g) => g.id === a.groupId)).map((a) => option(a, t('noGroup'))),
+        ...named.flatMap((g) => own.filter((a) => a.groupId === g.id).map((a) => option(a, g.name))),
+      ];
+    };
+    if (!all) return inLedger(ledgerId);
+    return [...ledgers].sort((a, b) => Number(b.id === ledgerId) - Number(a.id === ledgerId)).flatMap((l) => inLedger(l.id, l.name));
+  }, [accounts, groups, ledgers, ledgerId, current, all, t]);
+}
+
+export function AccountRow({ label, icon = Wallet, ledgerId, value, onChange, allLedgers, note, disabled }: {
+  label?: string;
+  icon?: LucideIcon;
+  ledgerId: string;
+  value: string;
+  onChange: (id: string) => void;
+  /** Offer every ledger's accounts (a transfer can cross ledgers). */
+  allLedgers?: boolean;
+  note?: ReactNode;
+  disabled?: boolean;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  const accounts = useFinanceStore((s) => s.accounts);
+  const ledgers = useFinanceStore((s) => s.ledgers);
+  const options = useAccountOptions(ledgerId, { current: value, all: allLedgers });
+  const picked = accounts.find((a) => a.id === value);
+  const elsewhere = picked && picked.ledgerId !== ledgerId ? ledgers.find((l) => l.id === picked.ledgerId)?.name : undefined;
+  return (
+    <>
+      <FormPickRow
+        icon={icon}
+        tone="account"
+        label={label ?? t('account.label')}
+        value={picked && (elsewhere ? `${picked.name} · ${elsewhere}` : picked.name)}
+        placeholder={t('account.placeholder')}
+        note={note ?? (picked?.isActive === false ? <RowNote>{t('archived')}</RowNote> : undefined)}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+      />
+      <SearchPicker
+        open={open}
+        onOpenChange={setOpen}
+        title={label ?? t('account.label')}
+        searchLabel={t('account.search')}
+        options={options}
+        selected={value}
+        onPick={onChange}
+      />
+    </>
+  );
+}
+
+/** What the picker calls "no category"; no category has this id. */
+const NONE = '';
+
+export function CategoryPicker({ open, onOpenChange, ledgerId, income, value, onChange, allowNone }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  ledgerId: string;
+  /** List income categories first. */
+  income: boolean;
+  value: string | null;
+  onChange: (id: string | null) => void;
+  allowNone?: boolean;
+}) {
+  const t = useTranslations('picker');
+  const tCommon = useTranslations('common');
+  const categories = useFinanceStore((s) => s.categories);
+  const options = useMemo<PickerOption[]>(() => {
+    const list = categoryOptions(categories, ledgerId, income);
+    const both = list.some((c) => c.income) && list.some((c) => !c.income);
+    // A subcategory's own type can be another than its parent's; it stays under it.
+    const headings = list.map((_, i) => t(list.slice(0, i + 1).findLast((c) => c.depth === 0)?.income ? 'category.income' : 'category.expense'));
+    return [
+      ...(allowNone ? [{ id: NONE, label: tCommon('uncategorized'), leading: <CategoryGlyph /> }] : []),
+      ...list.map((c, i) => ({
+        id: c.id,
+        label: c.name,
+        detail: c.depth > 0 ? c.path : undefined,
+        depth: c.depth,
+        leading: <CategoryGlyph icon={c.icon} color={c.color} />,
+        group: both ? headings[i] : undefined,
+      })),
+    ];
+  }, [categories, ledgerId, income, allowNone, t, tCommon]);
+  return (
+    <SearchPicker
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('category.label')}
+      searchLabel={t('category.search')}
+      options={options}
+      selected={value ?? NONE}
+      onPick={(id) => onChange(id === NONE ? null : id)}
+    />
+  );
+}
+
+/** A category's name with its parents, as a row says it. */
+export function useCategoryPath(): (id: string | null | undefined) => string | null {
+  const categories = useFinanceStore((s) => s.categories);
+  return useMemo(() => {
+    const byId = new Map(categories.map((c) => [c.id, c]));
+    return (id) => {
+      const names: string[] = [];
+      for (let c = id == null ? undefined : byId.get(id); c && names.length < 10; c = c.parentId ? byId.get(c.parentId) : undefined) names.unshift(c.name);
+      return names.length ? names.join(' › ') : null;
+    };
+  }, [categories]);
+}
+
+export function CategoryRow({ ledgerId, income, value, onChange, note, allowNone }: {
+  ledgerId: string;
+  income: boolean;
+  value: string | null;
+  onChange: (id: string | null) => void;
+  note?: ReactNode;
+  allowNone?: boolean;
+}) {
+  const t = useTranslations('picker');
+  const tCommon = useTranslations('common');
+  const pathOf = useCategoryPath();
+  const category = useLookups().catById(value);
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FormPickRow
+        icon={value !== null && category.icon ? <CategoryGlyph icon={category.icon} color={category.color} size={19} /> : Grid}
+        tone="category"
+        label={t('category.label')}
+        value={pathOf(value)}
+        placeholder={tCommon('uncategorized')}
+        note={note}
+        onClick={() => setOpen(true)}
+      />
+      <CategoryPicker {...{ open, onOpenChange: setOpen, ledgerId, income, value, onChange, allowNone }} />
+    </>
+  );
+}
+
+export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialQuery?: string;
+  /** The merchant that was picked, or a name to add. */
+  onPick: (pick: { id: string; name: string; verified: boolean } | { name: string }) => void;
+}) {
+  const t = useTranslations('merchantPicker');
+  const merchants = useFinanceStore((s) => s.counterparties);
+  const options = useMemo<PickerOption[]>(
+    () => [...merchants]
+      .sort((a, b) => Number(b.verified) - Number(a.verified) || a.name.localeCompare(b.name))
+      .map((m) => ({
+        id: m.id,
+        label: m.name,
+        leading: (
+          <span
+            aria-hidden
+            className="flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
+            style={{ background: `oklch(0.55 0.13 ${hashHue(m.id)})` }}
+          >
+            {m.name.slice(0, 2).toUpperCase()}
+          </span>
+        ),
+        badge: !m.verified && <span className={`${chip} border-warning/40 text-warning`}>{t('unverifiedChip')}</span>,
+      })),
+    [merchants, t],
+  );
+  return (
+    <SearchPicker
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('title')}
+      searchLabel={t('searchPlaceholder')}
+      options={options}
+      selected={merchants.find((m) => m.name === initialQuery)?.id ?? null}
+      onPick={(id) => onPick(merchants.find((m) => m.id === id)!)}
+      create={{ label: (name) => t('createNew', { name }), onCreate: (name) => onPick({ name }) }}
+      initialQuery={merchants.some((m) => m.name === initialQuery) ? '' : initialQuery}
+      emptyText={t('emptyHint')}
+    />
+  );
+}
+
+/** Stable hue from an id, as the Merchants page, so a merchant keeps its colour. */
+function hashHue(s: string): number {
+  return [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
+}
+
+export function MerchantRow({ value, onChange, note }: {
+  value: string;
+  onChange: (pick: MerchantPick) => void;
+  note?: ReactNode;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <FormPickRow
+        icon={Store}
+        tone="merchant"
+        label={t('merchant.label')}
+        value={value}
+        placeholder={t('merchant.placeholder')}
+        note={note}
+        onClick={() => setOpen(true)}
+      />
+      <MerchantPicker
+        open={open}
+        onOpenChange={setOpen}
+        initialQuery={value}
+        onPick={(m) => onChange('id' in m ? { name: m.name, verifyId: m.verified ? undefined : m.id } : { name: m.name, create: true })}
+      />
+    </>
+  );
+}
+
+/** The tags as chips, and a picker that ticks them on and off or adds a new one. */
+export function TagRow({ ledgerId, value, added, onToggle, onCreate }: {
+  ledgerId: string;
+  value: readonly string[];
+  /** Tags typed in this form that don't exist yet. */
+  added: readonly { id: string; name: string }[];
+  onToggle: (id: string) => void;
+  onCreate: (tag: { id: string; name: string }) => void;
+}) {
+  const t = useTranslations('picker');
+  const [open, setOpen] = useState(false);
+  const tags = useFinanceStore((s) => s.tags);
+  const all = useMemo(
+    () => [...added.map((a) => ({ ...a, color: null })), ...tags.filter((tag) => tag.ledgerId === ledgerId)],
+    [tags, added, ledgerId],
+  );
+  const dot = (color: string | null) => (
+    <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ background: color ?? 'var(--muted-foreground)' }} />
+  );
+  return (
+    <>
+      <FormPickRow
+        icon={Tag}
+        tone="tags"
+        label={t('tags.label')}
+        value={value.length > 0 && (
+          <span className="flex flex-wrap gap-1.5 py-0.5">
+            {value.map((id) => {
+              const tag = all.find((x) => x.id === id);
+              return (
+                <span key={id} className="bg-secondary text-secondary-foreground flex min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-6">
+                  {dot(tag?.color ?? null)}
+                  <span className="truncate">{tag?.name ?? id}</span>
+                </span>
+              );
+            })}
+          </span>
+        )}
+        placeholder={t('tags.placeholder')}
+        onClick={() => setOpen(true)}
+      />
+      <SearchPicker
+        open={open}
+        onOpenChange={setOpen}
+        title={t('tags.label')}
+        searchLabel={t('tags.search')}
+        options={all.map((tag) => ({ id: tag.id, label: tag.name, leading: <span className="flex w-6 justify-center">{dot(tag.color)}</span> }))}
+        selected={value}
+        onPick={onToggle}
+        create={{ label: (name) => t('tags.create', { name }), onCreate: (name) => onCreate({ id: newId('tag'), name }) }}
+        emptyText={t('tags.empty')}
+      />
+    </>
+  );
+}

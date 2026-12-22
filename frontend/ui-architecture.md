@@ -26,9 +26,11 @@ shadcn wrappers and our own primitives. All kebab-case. What a page is built fro
 | `search-field.tsx` | `SearchField` |
 | `page-header.tsx` | `PageHeader` |
 | `pill-group.tsx` | `PillGroup` |
+| `form-row.tsx` | `FormCard`, `FormRow` and the rows built on it (see "Forms") |
+| `search-picker.tsx` | `SearchPicker` |
 | `amount.tsx` | `Amount` (see below) |
 | `budget-bar.tsx` | `BudgetBar` (see "Budgets") |
-| `refund-badge.tsx`, `apr-vs-may.tsx`, `cat-bar.tsx`, `skeleton.tsx` | as named |
+| `refund-badge.tsx`, `apr-vs-may.tsx`, `skeleton.tsx` | as named |
 
 ##### Exception: `amount.tsx` is a formatting primitive
 
@@ -49,7 +51,7 @@ Pure primitives — no business logic, no data fetching, no zustand reads. Compo
 - `PageShell.tsx`, `DesktopShell.tsx`, `MobileShell.tsx` (the shell; allow-listed names)
 - `transaction-row.tsx` (the one transaction row) and `category-glyph.tsx` (its icon)
 - `command-palette.tsx` (the ⌘K palette)
-- `add-expense-form.tsx` / `edit-transaction-form.tsx` (the form bodies inside their respective dialogs)
+- `transaction-view.tsx` (a transaction, opened by `transaction-dialog.tsx`) and `add-expense-form.tsx` (adding one)
 - `rule-builder-dialog.tsx` / `merchant-picker-dialog.tsx` / etc. (renamed from `*-sheet.tsx` per PR 3)
 
 Each composes primitives from `components/ui/`, reads state from `lib/store/`, and renders. Pages are mostly `'use client'`.
@@ -134,6 +136,97 @@ anything. Don't write card classes, row borders or section labels by hand.
   to a shade that reads on every surface (`--*-ink` in `globals.css`), while
   `bg-*` keeps the accent. `lib/theme-contrast.test.ts` checks both themes.
 - **Words on a row** are pure rules in `lib/transaction-row.ts`.
+
+## Forms
+
+Every form looks and closes the same: ✕ and ✓ in a bar that stays in view, cards of
+icon rows under it, a small label on each row. The parts:
+
+```tsx
+const { leave, prompt, onWork } = useLeaveGuard({ open, onLeave: close });
+
+<FormSheet open={open} onLeave={leave} title={t('title')}>
+  {open && <BudgetForm leave={leave} onDone={close} onWork={onWork} />}
+  {prompt}
+</FormSheet>
+
+function BudgetForm({ leave, onDone, onWork }) {
+  useFormWork(onWork, dirty, saving);            // what leaving would interrupt
+  const save = useOnce(async () => { …; onDone(); });  // never twice at a time
+  return (
+    <>
+      <FormBar title={t('title')} onClose={leave} onSave={save} saving={saving} />
+      <div className={FORM_BODY} inert={saving}>
+        {error && <FormAlert>{error}</FormAlert>}
+        <FormCard>
+          <FormTextRow icon={Banknote} tone="amount" label={t('limit')} value={…} onChange={…} data-autofocus />
+          <AccountRow ledgerId={activeId} value={…} onChange={…} />
+        </FormCard>
+      </div>
+    </>
+  );
+}
+```
+
+| Need | Use |
+|---|---|
+| The frame | `FormSheet`: a phone's whole screen; from tablet width up a dialog in the middle (`size="fit"` for a few fixed rows), or `variant="panel"` |
+| A text, amount or date field | `FormTextRow`; `error` puts the message under it |
+| A field that opens a picker | `AccountRow`, `CategoryRow`, `MerchantRow`, `TagRow` (`components/form-pickers.tsx`), or your own `FormPickRow` with a `SearchPicker` |
+| A switch or a segmented control | `FormControlRow` |
+| A value that can't be changed | `FormRow` |
+| Something to do (split, delete) | `FormActionRow` |
+| What went wrong with a save | `FormAlert`, with `useErrorText` for the reason |
+
+- **Nothing is written before ✓**, by the pickers neither: a new merchant or tag is
+  part of what the form saves.
+- **`leave` is the one way out**: ✕, Escape, the dimmed page, Back and closing the tab
+  all go through it, and it asks when there is something to lose. Report `dirty` as
+  "differs from what it started with", not "was touched". After a save call the
+  form's `onDone`, not `leave`.
+- **Back** takes one step: while a form is open there is an extra history entry
+  (`lib/back-guard.ts`). To go to another page from an open form, close it with
+  `leave({ then: () => router.push(…) })`; pushing straight away would race with
+  taking that entry off.
+- **A save** waits for the server and keeps the form open when it fails. Use a store
+  action built on `trySync`, which makes no toast and reads the ledger again after a
+  failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
+  finishes the first try instead of booking a second one.
+- **No answer** (`result.unknown`) means it may be saved. Say that, not "not saved";
+  pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
+  send exactly the same again, as `add-expense-form.tsx` does.
+- Focus goes to the form itself, so a phone's keyboard stays down; mark a field
+  `data-autofocus` where the form is for typing it.
+
+### The transaction view
+
+`openTransaction(id)` (`useTransactionDialog`) opens any transaction, from anywhere, by
+its row's id or its entry's. There is one view for every kind and no separate editing;
+`/tx/<id>` and `/transfers/<id>` show the same view as a page.
+
+- **Where it stands:** from 768px up it is a panel, 432px wide, at the right edge and
+  as tall as the window. It lies **over** the page and never moves it: no column
+  changes width, no list scrolls. Beside an account's detail column at 1280px it covers
+  the right two thirds of that column, which leaves the names in view and the amounts
+  not; the accounts list stays whole. A panel that took its room from the page
+  would leave the frame less than its 920px and make the list disappear under the
+  pointer. On a phone the view fills the screen.
+- **The page beside it stays in use.** Pressing another row shows that one instead;
+  any other press does what it always does and closes the panel. With unsaved changes
+  the press is held back until the person has answered, then carried out
+  (`components/use-page-presses.ts`). The open transaction's row is marked
+  (`useOpenEntry`; `TransactionRow` does it by itself). Only the page counts, the element with
+  `data-slot="page-shell"`. Code that navigates by itself wraps it in
+  `leaveTransaction(() => router.push(…))`, as ⌘K does; that also asks for a
+  transaction that is the page itself.
+- **The draft** (`lib/transaction-edit.ts`) holds only what was edited. Everything else
+  is read from the store, so a change made in another tab shows up by itself. When the
+  same field changed on both sides the view asks which one stays.
+- **Saving** is one server action, `editTransaction`: all of it or nothing. It sends
+  only changed fields, and with them the values they were changed from (`expect`); the
+  server refuses the save when one of those is different by now. Receipts follow, one
+  upload each, under an id of its own; the ones that fail stay in the view and ✓ tries
+  just those again.
 
 ## Columns: a list and what is opened from it
 

@@ -1,8 +1,5 @@
 // frontend/lib/store/tags/actions.ts — tag action creators.
 // Extracted from lib/store.ts:901-960 (createTag, updateTag, deleteTag).
-//
-// `setTransactionTags` is in `transactions/actions.ts` — it operates on
-// the transactions slice even though it semantically assigns tags.
 
 import { newId } from '../_shared/ids';
 import { syncMutation, type SyncResult } from '../hydrate';

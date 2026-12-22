@@ -17,6 +17,7 @@ import type { PageShellProps } from './shell-types';
 export function PageShell({ children, ...chrome }: PageShellProps) {
   return (
     <div
+      data-slot="page-shell"
       className="bg-background text-foreground flex h-[100dvh] overflow-hidden pt-[var(--finch-notice-height,0px)] font-sans"
       style={
         {

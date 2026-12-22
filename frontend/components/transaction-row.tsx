@@ -6,7 +6,7 @@ import { AnomalyBadge } from '@/components/anomaly-badge';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { Check, Clock, Copy, Split, Swap } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
-import { useTransactionDialog } from '@/components/transaction-dialog';
+import { useOpenEntry, useTransactionDialog } from '@/components/transaction-dialog';
 import { Amount } from '@/components/ui/amount';
 import { KindStripe, MoneyRow, RowDetails } from '@/components/ui/money-row';
 import { RefundBadge } from '@/components/ui/refund-badge';
@@ -225,6 +225,7 @@ export function TransactionRow({
 }: TransactionRowProps) {
   const facts = useTransactionFacts(tx);
   const { openTransaction } = useTransactionDialog();
+  const current = useOpenEntry() === (tx.entryId ?? tx.id);
   const { active } = useLedger();
   const { t, kind, category } = facts;
   const { merchant, when, note } = facts.parts(showDate);
@@ -272,6 +273,7 @@ export function TransactionRow({
       trailing={trailing}
       onPress={readOnly ? undefined : selection ? selection.onToggle : onPress ?? (() => openTransaction(tx.id))}
       pressed={selection ? selection.on : undefined}
+      current={current}
       highlighted={selection?.on}
     />
   );
@@ -305,6 +307,7 @@ export function TransactionTableRow({
 }) {
   const facts = useTransactionFacts(tx);
   const { openTransaction } = useTransactionDialog();
+  const current = useOpenEntry() === (tx.entryId ?? tx.id);
   const { t, kind, category } = facts;
   const activate = () => (selection ? selection.onToggle() : openTransaction(tx.id));
   // A description the engine wrote ("Transfer to Savings", in English) says less
@@ -322,13 +325,14 @@ export function TransactionTableRow({
     // the row there, a pointer anywhere on the row does the same.
     <tr
       onClick={activate}
-      className={cn('border-border hover:bg-muted/50 cursor-pointer border-t transition-colors', selection?.on && 'bg-primary/5', className)}
+      className={cn('border-border hover:bg-muted/50 cursor-pointer border-t transition-colors', selection?.on && 'bg-primary/5', current && 'bg-primary/10 hover:bg-primary/10', className)}
     >
       <td className="text-muted-foreground p-0 text-[13px] tabular-nums lg:whitespace-nowrap">
         <button
           type="button"
           onClick={(e) => { e.stopPropagation(); activate(); }}
           aria-pressed={selection ? selection.on : undefined}
+          aria-current={current || undefined}
           aria-label={selection ? t('selectAria', { name }) : t('openAria', { name })}
           className="focus-visible:ring-ring/60 w-full cursor-pointer py-3 pr-2 pl-4 text-left lg:pr-4 outline-none focus-visible:ring-2 focus-visible:ring-inset"
         >

@@ -7,7 +7,7 @@
 // is preferred over lib/store.ts).
 //
 // Why this file also re-exports the data-type interfaces:
-// Tx, TxSplit, TxSplitInput, ScheduledTemplate, ScheduledSplit, and
+// Tx, TxSplit, ScheduledTemplate, ScheduledSplit, and
 // TransferInput are used by ~30 external files (lib/select.ts,
 // lib/rules/engine.ts, components/pending-row.tsx, etc.). They
 // used to be declared in lib/store.ts. PR 2 Task 5 moved them to
@@ -88,7 +88,7 @@ export const useFinanceStore = create<FullState>()((set, get) => ({
 
 export { syncMutation } from './hydrate';
 
-export type { Tx, TxSplit, TxSplitInput } from './transactions/state';
+export type { Tx, TxSplit } from './transactions/state';
 export type { ScheduledTemplate, ScheduledSplit } from './scheduled/state';
 export type { TransferInput } from './transfers/state';
 export type { NewBudgetInput } from './budgets/actions';

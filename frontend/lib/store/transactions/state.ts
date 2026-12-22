@@ -6,7 +6,7 @@
 // don't own a state slice (they're two transaction rows sharing a
 // `transferGroupId`).
 //
-// Also owns the data-type definitions (Tx, TxSplit, TxSplitInput) that
+// Also owns the data-type definitions (Tx, TxSplit) that
 // were previously declared in lib/store.ts:11-68. They live here (the
 // transactions domain's state file) because every consumer of these types
 // is the transactions domain or its consumers. Re-exported from
@@ -103,12 +103,6 @@ export interface TxSplit {
   amount: number;       // signed, in the tx's native currency
   amountBase: number;   // signed, in the ledger's base currency
   description: string | null;
-}
-
-export interface TxSplitInput {
-  categoryId: string | null;
-  amount: number;
-  description?: string | null;
 }
 
 export const transactionsInitial = {

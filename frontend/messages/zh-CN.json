@@ -396,66 +396,7 @@
       "deletedToast": "转账已删除",
       "deleteTitle": "删除此转账?",
       "deleteDescription": "将删除两侧({from} → {to})并恢复账户余额。",
-      "deleteOrphanDescription": "将删除 {account} 中的这条分录。它的另一侧已不存在。",
       "betweenLedgers": "跨账本"
-    },
-    "newDialog": {
-      "title": "新建转账",
-      "description": "在 {ledger} 的两个账户之间调拨。",
-      "from": "从",
-      "to": "到",
-      "sentFallback": "发出",
-      "receivedPlaceholder": "收到(可选 —— 留空使用中间汇率)",
-      "dateAria": "日期",
-      "timeAria": "时间",
-      "submit": "转账",
-      "errors": {
-        "amount": "请输入金额",
-        "sameAccount": "请选择两个不同的账户",
-        "received": "请输入有效的收到金额"
-      },
-      "createdToast": "转账已创建",
-      "crossLedgerDescription": "在两个账本之间调拨。每一侧都记在自己的账本里。",
-      "noteOptional": "备注(可选)"
-    },
-    "detail": {
-      "title": "转账",
-      "notFound": "未找到该转账",
-      "received": "→ 收到 {amount}",
-      "rateLocked": "汇率锁定 @ {rate} · {when}",
-      "posted": "已入账 · {when}",
-      "fromLine": "从 · {ledger} 账本",
-      "toLine": "到 · {ledger} 账本",
-      "halfLine": "分录 · {ledger} 账本",
-      "rateField": "{rate} {from}→{to}",
-      "sameCurrency": "1(同币种)",
-      "amountBaseLocked": "{amount}(已锁定)",
-      "fields": {
-        "baseAmount": "本位币金额",
-        "exchangeRate": "汇率",
-        "fromCurrency": "转出币种",
-        "toCurrency": "转入币种",
-        "time": "时间",
-        "note": "备注"
-      },
-      "explainer": "汇率在导入时即锁定。两笔交易共用同一本位币金额,使跨账本报表保持一致。",
-      "interledgerExplainer": "跨账本转账是两条完整的分录,每个账本一条,各自以本账本的跨账本权益类别平账,并由同一个关联 id 绑定。修改或删除任意一侧都会同时改动两侧。"
-    },
-    "editDialog": {
-      "title": "编辑转账",
-      "description": "调整金额、日期或备注。余额会重新计算。",
-      "sent": "发出 · {currency}",
-      "received": "收到 · {currency}",
-      "effectiveRate": "实际汇率:每 1 {from} = {rate} {to}",
-      "date": "日期",
-      "time": "时间",
-      "noteOptional": "备注(可选)",
-      "errors": {
-        "sent": "请输入发出金额",
-        "received": "请输入收到金额"
-      },
-      "updatedToast": "转账已更新",
-      "interledgerDescription": "调整金额、日期或备注。两侧会一起更新。"
     },
     "newButton": "新建转账"
   },
@@ -1417,45 +1358,6 @@
     "betweenLedgers": "跨账本",
     "splitPurchase": "属于同一笔消费"
   },
-  "txnSheet": {
-    "title": "交易详情",
-    "description": "查看并编辑所选交易。"
-  },
-  "editTxnSheet": {
-    "title": "编辑",
-    "description": "编辑所选交易。"
-  },
-  "editTxnForm": {
-    "notFound": "未找到该交易",
-    "amount": "金额",
-    "amountAria": "金额",
-    "currency": "货币",
-    "currencyHint": "跟随所选账户",
-    "rateMissing": "还没有 {from} → {to} 的汇率。请输入 {to} 金额。",
-    "merchant": "商户",
-    "merchantAria": "选择商户",
-    "merchantPlaceholder": "选择商户",
-    "category": "类别",
-    "account": "账户",
-    "date": "日期",
-    "dateAria": "日期",
-    "time": "时间",
-    "timeAria": "时间",
-    "status": "状态",
-    "statusAria": "状态",
-    "statusPosted": "已入账",
-    "statusPending": "待处理",
-    "note": "备注",
-    "noteAria": "备注",
-    "notePlaceholder": "可选",
-    "save": "保存修改",
-    "errors": {
-      "amount": "请输入金额",
-      "account": "请选择账户",
-      "date": "请选择日期"
-    },
-    "updatedToast": "交易已更新"
-  },
   "holdings": {
     "headerCount": "持仓 · {count}",
     "addButton": "添加",
@@ -1522,11 +1424,7 @@
     "openAria": "打开 {name}",
     "openFallback": "附件",
     "attachReceiptAria": "附加票据",
-    "uploading": "上传中…",
     "attach": "附加",
-    "attachedToast": "票据已附加",
-    "uploadError": "上传失败",
-    "someFailed": "{total} 张票据中有 {failed} 张未能附加:{names}",
     "removePendingAria": "移除 {name}",
     "fileFallback": "票据",
     "viewer": {
@@ -1537,9 +1435,6 @@
       "nOfTotal": " · 第 {n} / {total} 张",
       "downloadAria": "下载",
       "deleteAria": "删除",
-      "deletePrompt": "删除该票据?",
-      "deleteAction": "删除",
-      "deletedToast": "票据已删除",
       "prevAria": "上一张",
       "prev": "上一张",
       "nextAria": "下一张",
@@ -1549,108 +1444,190 @@
       "empty": "{name} 是空文件",
       "type": "{name} 不是图片或 PDF",
       "size": "{name} 太大"
+    },
+    "none": "无",
+    "willBeRemoved": "保存时将删除 {count} 张票据。",
+    "undoRemove": "撤销"
+  },
+  "form": {
+    "save": "保存",
+    "saving": "保存中…",
+    "close": "关闭",
+    "unsaved": {
+      "title": "放弃更改?",
+      "description": "你在这里的更改还没有保存。",
+      "keep": "继续编辑",
+      "discard": "放弃更改",
+      "unsure": "finch 没有响应,这可能已经保存。重新输入之前请先查看。"
     }
   },
-  "txnDetail": {
-    "notFound": "未找到该交易",
-    "heroLabels": {
-      "refundFrom": "退款来自",
-      "received": "你收到来自",
-      "spent": "你支出于"
+  "picker": {
+    "noMatches": "无匹配「{query}」",
+    "empty": "暂无可选项",
+    "more": "还有 {count} 项,输入以查找。",
+    "archived": "已归档",
+    "noGroup": "未分组",
+    "account": {
+      "label": "账户",
+      "placeholder": "选择账户",
+      "search": "搜索账户"
     },
-    "actions": {
-      "split": "拆分",
-      "splitCount": "拆分({count})",
-      "refund": "退款",
-      "toRefund": "转为退款",
-      "edit": "编辑",
-      "editAria": "编辑交易",
-      "delete": "删除"
+    "category": {
+      "label": "类别",
+      "search": "搜索类别",
+      "expense": "支出",
+      "income": "收入"
     },
-    "fx": {
-      "originalLabel": "原币 · {currency}",
-      "baseLabel": "基础 · {currency}(已锁定)",
-      "rateLocked": "汇率锁定 @ {rate} · {from}→{to} · {date}"
-    },
-    "ruleSuggestion": {
-      "prompt": "始终将 <merchant></merchant> 归类为 <category></category>?",
-      "createRule": "创建规则",
-      "dismissAria": "关闭"
-    },
-    "rows": {
-      "category": "类别",
-      "splitSummary": "拆分到 {count} 个类别",
-      "uncategorized": "未分类",
-      "account": "账户",
-      "refundOf": "退款对应",
-      "originalRemoved": "原交易已删除",
-      "status": "状态",
-      "pending": "待处理",
-      "posted": "已入账",
-      "note": "备注",
-      "review": "复核",
-      "reviewed": "已复核",
-      "needsReview": "待复核",
-      "reviewedToast": "已标为已复核",
-      "needsReviewToast": "已标为待复核",
-      "categoryUpdatedToast": "类别已更新"
-    },
-    "splits": {
-      "title": "拆分",
-      "uncategorized": "未分类",
-      "editorTitle": "编辑拆分",
-      "editorDescription": "将 {amount} 在各类别间分配。拆分总和必须等于交易金额。",
-      "categoryAria": "类别",
-      "amountAria": "金额",
-      "removeAria": "移除该拆分",
-      "addSplit": "添加拆分",
-      "balanceToTotal": "对齐总额",
-      "target": "目标 {amount}",
-      "short": "差 {amount}",
-      "over": "多 {amount}",
-      "balanced": "已平衡",
-      "clearSplits": "清除拆分",
-      "savedToast": "拆分已保存",
-      "saveError": "无法保存拆分",
-      "clearedToast": "拆分已清除"
-    },
-    "refundSection": {
-      "title": "退款",
-      "fullyRefunded": "已全额退款",
-      "refundedLabel": "已退款",
-      "refundedSummary": "{refunded} / {total}"
-    },
-    "refundDialog": {
-      "title": "为该购买登记退款",
-      "description": "记录从 {merchant} 返还的金额。会对冲原交易的类别,而不是计入收入。",
-      "amountLabel": "金额",
-      "amountWithCurrency": "金额 · {currency}",
-      "overWarning": "超过了原金额 {amount} —— 允许,但属异常。",
-      "category": "类别",
-      "toAccount": "目标账户",
-      "submit": "登记退款",
-      "amountError": "请输入退款金额",
-      "recordedToast": "退款已登记",
-      "refundMerchant": "退款 · {merchant}"
-    },
-    "convertDialog": {
-      "title": "转为退款",
-      "description": "将该笔 {amount} 由收入改为退款。请选择它所对冲的购买 —— 它将记入该购买的类别,而非收入。",
-      "searchAria": "搜索购买",
-      "searchPlaceholder": "按商户搜索购买…",
-      "noMatches": "无匹配购买",
-      "overWarning": "超过了原金额 {amount} —— 允许,但属异常。",
-      "submit": "转为退款",
-      "pickError": "请选择该笔对应的购买",
-      "convertedToast": "已转为退款",
-      "convertedDescription": "已关联到 {merchant}"
+    "merchant": {
+      "label": "商户",
+      "placeholder": "选择商户"
     },
     "tags": {
-      "title": "标签",
-      "addPlaceholder": "+ 标签",
-      "allApplied": "全部标签已应用",
-      "newPlaceholder": "新建标签…",
-      "create": "创建"
+      "label": "标签",
+      "placeholder": "无",
+      "search": "搜索标签",
+      "create": "新建标签「{name}」",
+      "empty": "暂无标签。输入即可创建。"
+    }
+  },
+  "txn": {
+    "title": "交易",
+    "notFound": "未找到该交易",
+    "deletedElsewhere": "这笔交易已在别处被删除,无法再保存。",
+    "kinds": {
+      "expense": "支出",
+      "income": "收入",
+      "refund": "退款",
+      "transfer": "转账",
+      "interledger": "跨账本",
+      "adjustment": "调整"
+    },
+    "fields": {
+      "kind": "类型",
+      "account": "账户",
+      "amount": "金额",
+      "when": "日期",
+      "date": "日期",
+      "time": "时间",
+      "category": "类别",
+      "note": "备注",
+      "notePlaceholder": "可选",
+      "status": "状态",
+      "reviewed": "已复核",
+      "from": "从",
+      "to": "到",
+      "sent": "发出",
+      "received": "收到",
+      "adjustUp": "增加金额",
+      "adjustDown": "减少金额"
+    },
+    "status": {
+      "confirmed": "已入账",
+      "pending": "待处理"
+    },
+    "accounts": "{count} 个账户",
+    "severalAccounts": "如需更改支付方式,请删除后重新添加。",
+    "hiddenAmount": "已隐藏,点按显示。",
+    "rateMissing": "还没有 {from} → {to} 的汇率。请输入 {to} 金额。",
+    "fx": {
+      "locked": "{amount} · 汇率 {rate} {from}→{to},{date} 锁定",
+      "onSave": "保存时按 {date} 的汇率折算为 {currency}。",
+      "effective": "实际汇率:每 1 {from} = {rate} {to}"
+    },
+    "betweenHint": "这是跨两个账本的一笔转账。在这里修改或删除,两侧会一起改变。",
+    "orphanHint": "这笔转账的另一侧已不存在,因此金额、日期和备注无法更改。",
+    "split": {
+      "title": "拆分",
+      "summary": "拆分到 {count} 个类别",
+      "pickCategory": "选择类别",
+      "categoryAria": "第 {n} 部分的类别:{name}",
+      "amountAria": "第 {n} 部分的金额",
+      "removeAria": "移除第 {n} 部分",
+      "short": "还差 {amount}",
+      "over": "多出 {amount}",
+      "fillLast": "由最后一部分补齐",
+      "incomplete": "每一部分都需要类别和金额",
+      "balanced": "已平衡",
+      "add": "添加一部分",
+      "remove": "取消拆分"
+    },
+    "parts": {
+      "title": "这笔消费"
+    },
+    "refunds": {
+      "title": "退款",
+      "full": "已全额退款",
+      "partial": "已退款",
+      "summary": "<refunded></refunded> / <total></total>"
+    },
+    "refundOf": {
+      "label": "退款对应",
+      "placeholder": "选择原消费",
+      "search": "搜索消费",
+      "none": "没有可选的消费",
+      "over": "超过了原金额 {amount}。允许,但不常见。",
+      "unlinked": "未关联到消费"
+    },
+    "actions": {
+      "split": "拆分到多个类别",
+      "refund": "登记退款",
+      "delete": "删除交易"
+    },
+    "refundForm": {
+      "title": "登记退款",
+      "amount": "金额",
+      "account": "目标账户",
+      "category": "类别",
+      "hint": "从 {merchant} 退回的钱。它会对冲原消费的类别,不计入收入。",
+      "over": "超过了原金额 {amount} —— 允许,但属异常。",
+      "amountError": "请输入退款金额",
+      "merchant": "退款 · {merchant}",
+      "saved": "退款已登记",
+      "noAnswer": "finch 没有响应,这笔可能已经保存。点按 ✓ 确认,不会重复入账。"
+    },
+    "saved": "交易已更新",
+    "errors": {
+      "amount": "请输入金额",
+      "otherAmount": "请输入两侧金额",
+      "account": "请选择账户",
+      "date": "请选择日期",
+      "time": "请输入时间",
+      "splits": "拆分的每一部分都需要类别和金额,且总和必须相等",
+      "refundOf": "请选择该笔退款对应的消费"
+    },
+    "failure": {
+      "edit": "没有保存任何内容。{reason}",
+      "noAnswer": "finch 没有响应,更改可能尚未保存。请确认它正在运行,然后再次点按 ✓。",
+      "receipts": "{count} 张票据未能添加:{names}。点按 ✓ 重试。",
+      "receiptsAfterSave": "其他更改已保存。{count} 张票据未能添加:{names}。点按 ✓ 重试。"
+    },
+    "conflict": {
+      "message": "你编辑时,{field}已在别处更改。现在是:{value}",
+      "keepMine": "保留我的",
+      "takeTheirs": "使用新值",
+      "none": "无",
+      "yes": "是",
+      "no": "否",
+      "fields": {
+        "kind": "类型",
+        "merchant": "商户",
+        "account": "账户",
+        "amount": "金额",
+        "currency": "货币",
+        "otherAmount": "另一侧金额",
+        "date": "日期",
+        "time": "时间",
+        "note": "备注",
+        "status": "状态",
+        "category": "类别",
+        "splits": "拆分",
+        "refundOf": "退款对应的消费",
+        "reviewed": "复核状态"
+      }
+    },
+    "ruleOffer": {
+      "prompt": "始终将 {merchant} 归类为 {category}?",
+      "create": "创建规则"
     },
     "deleteDialog": {
       "title": "删除该交易?",
@@ -1664,8 +1641,7 @@
     }
   },
   "add": {
-    "sheetTitle": "添加",
-    "sheetDescription": "记录一笔支出、收入或转账。",
+    "title": "添加",
     "typeAria": "交易类型",
     "types": {
       "expense": "支出",
@@ -1676,25 +1652,15 @@
     "repeatAria": "重复 {merchant} {amount}",
     "fields": {
       "amount": "金额",
-      "amountAria": "金额",
       "sent": "发出",
-      "currency": "货币",
-      "currencyHint": "跟随所选账户",
-      "merchant": "商户",
-      "merchantPlaceholder": "选择商户",
-      "merchantAria": "选择商户",
-      "category": "类别",
-      "account": "账户",
+      "received": "收到",
       "from": "从",
       "to": "到",
-      "recv": "收到 {currency}",
-      "recvAria": "收到金额",
-      "recvPlaceholder": "{currency} 金额",
       "effectiveRate": "实际汇率:每 1 {from} = {rate} {to}",
+      "expectedRate": "按每 1 {from} = {rate} {to} 计算。请改为实际到账金额。",
+      "noRate": "没有可用汇率。请输入实际到账的 {currency} 金额。",
       "date": "日期",
-      "dateAria": "日期",
       "note": "备注",
-      "noteAria": "备注",
       "notePlaceholder": "可选"
     },
     "suggestion": {
@@ -1707,17 +1673,16 @@
       "income": "保存收入",
       "transfer": "保存转账"
     },
-    "saving": "保存中…",
     "errors": {
       "amount": "请输入金额",
+      "account": "请选择账户",
       "accounts": "请选择两个账户",
       "sameAccount": "请选择两个不同的账户",
-      "recvAmount": "请输入 {currency} 的收到金额"
+      "received": "请输入 {currency} 的收到金额"
     },
     "fallback": {
       "income": "收入",
-      "untitled": "未命名",
-      "account": "账户"
+      "untitled": "未命名"
     },
     "toasts": {
       "transferCreated": "转账已创建",
@@ -1726,7 +1691,11 @@
       "expenseAdded": "支出已添加",
       "txnDescription": "{merchant} · {amount}"
     },
-    "retryReceipts": "重试票据"
+    "retryReceipts": "重试票据",
+    "betweenHint": "在两个账本之间调拨。每一侧都记在自己的账本里。",
+    "failed": "未保存。{reason}",
+    "receiptsFailed": "已保存,但有 {count} 张票据未能添加:{names}。点按 ✓ 重试。",
+    "noAnswer": "finch 没有响应,这笔可能已经保存。点按 ✓ 确认,不会重复入账。"
   },
   "settings": {
     "title": "设置",
@@ -1953,14 +1922,11 @@
   },
   "merchantPicker": {
     "title": "商户",
-    "description": "选择已有商户或创建新商户。",
     "searchPlaceholder": "搜索商户…",
     "emptyHint": "暂无商户。输入即可创建。",
-    "noMatches": "无匹配「{query}」",
     "unverifiedChip": "未核验",
     "createNew": "新建商户「{name}」",
-    "verifiedToast": "已核验 {name}",
-    "nameError": "请输入商户名称"
+    "verifiedToast": "已核验 {name}"
   },
   "exchangeRates": {
     "removedToast": "{currency} 汇率已删除",
@@ -2223,6 +2189,15 @@
     "unknownAction": "未知操作: {action}",
     "attachment": {
       "invalidKind": "无效的附件类型：{kind}"
+    },
+    "noAnswer": "finch 没有响应。请确认它正在运行,然后重试。",
+    "transaction": {
+      "changedElsewhere": "这笔交易在此期间已在别处更改。请核对后再次点按 ✓。",
+      "savedBefore": "之前的一次尝试已经保存,但内容不同。请关闭此表单并编辑那笔交易。"
+    },
+    "refund": {
+      "purchaseGone": "该退款对应的消费已不存在",
+      "ofItself": "一笔交易不能是自己的退款"
     }
   }
 }

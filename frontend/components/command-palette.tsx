@@ -159,7 +159,7 @@ function PaletteBody({ close }: { close: () => void }) {
   const { fmt } = useMoney();
   const router = useRouter();
   const { activeId } = useLedger();
-  const { openTransaction } = useTransactionDialog();
+  const { openTransaction, leaveTransaction } = useTransactionDialog();
   const { openAddExpense } = useAddExpense();
   const { toggle: togglePrivacy } = usePrivacy();
   const transactions = useFinanceStore((s) => s.transactions);
@@ -170,6 +170,8 @@ function PaletteBody({ close }: { close: () => void }) {
   const tNav = useTranslations('nav');
   const tGroups = useTranslations('palette.groups');
   const tPalette = useTranslations('palette');
+  // An open transaction closes first, or asks about its unsaved changes.
+  const go = useCallback((href: string) => leaveTransaction(() => router.push(href)), [leaveTransaction, router]);
   const [query, setQuery] = useState('');
   const [highlight, setHighlight] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
@@ -195,7 +197,7 @@ function PaletteBody({ close }: { close: () => void }) {
         run: () => {
           if (p.action === 'add-expense') openAddExpense();
           else if (p.action === 'toggle-privacy') togglePrivacy();
-          else if (p.href) router.push(p.href);
+          else if (p.href) go(p.href);
           close();
         },
       });
@@ -232,7 +234,7 @@ function PaletteBody({ close }: { close: () => void }) {
           label: c.name,
           icon: 'tag',
           run: () => {
-            router.push(`/merchants/${c.id}`);
+            go(`/merchants/${c.id}`);
             close();
           },
         });
@@ -251,7 +253,7 @@ function PaletteBody({ close }: { close: () => void }) {
           icon: c.icon ?? 'tag',
           iconColor: c.color ?? undefined,
           run: () => {
-            router.push(`/categories/${c.id}`);
+            go(`/categories/${c.id}`);
             close();
           },
         });
@@ -269,7 +271,7 @@ function PaletteBody({ close }: { close: () => void }) {
           label: a.name,
           icon: 'wallet',
           run: () => {
-            router.push(`/accounts/${a.id}`);
+            go(`/accounts/${a.id}`);
             close();
           },
         });
@@ -287,7 +289,7 @@ function PaletteBody({ close }: { close: () => void }) {
           label: t.name,
           icon: 'tag',
           run: () => {
-            router.push(`/tags/${t.id}`);
+            go(`/tags/${t.id}`);
             close();
           },
         });
@@ -295,7 +297,7 @@ function PaletteBody({ close }: { close: () => void }) {
     }
 
     return out;
-  }, [query, transactions, counterparties, categories, accounts, tags, activeId, router, openTransaction, openAddExpense, togglePrivacy, close, tNav, tGroups, fmt]);
+  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, openAddExpense, togglePrivacy, close, tNav, tGroups, fmt]);
 
   // Group results in source order so the headings appear in the natural order
   // each kind was appended above. A Map preserves insertion order.

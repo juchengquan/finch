@@ -2,7 +2,9 @@ import { NextResponse } from 'next/server';
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
+import type { Exec } from '@/lib/db/core/repo';
 import { withDb, withWrite } from '@/lib/db/core/server';
+import { projectState } from '@/lib/db/state';
 import { countingUserChange } from '@/lib/db/core/timeline';
 import {
   insertAttachment,
@@ -18,6 +20,8 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 // Body: multipart/form-data with parts:
 //   - `transactionId` (text)
 //   - `file`          (binary)
+//   - `id`            (text, optional: the receipt's id, chosen by the caller, so
+//                      that sending it again answers for the first try)
 // Response: { state: ProjectedState } on success; { error } on failure.
 // Returns 200 with the fresh projected state (same shape as /api/mutate) so
 // the client can adopt the new attachments slice without a second request.
@@ -41,6 +45,16 @@ class HttpError extends Error {
   }
 }
 
+/** Whether this receipt is there already, from an earlier try. Refuses an id that is
+ *  another transaction's receipt. */
+async function isAttached(exec: Exec, id: string, transactionId: string): Promise<boolean> {
+  const [row] = await exec('SELECT entry_id FROM entry_attachments WHERE id = ?', [id]);
+  if (!row) return false;
+  const target = await resolveAttachmentTarget(exec, transactionId);
+  if (target?.entryId !== String(row.entry_id)) throw new HttpError(400, 'This receipt belongs to another transaction');
+  return true;
+}
+
 export async function POST(req: Request) {
   try {
     let form: FormData;
@@ -58,6 +72,11 @@ export async function POST(req: Request) {
     if (typeof transactionId !== 'string' || !transactionId) {
       throw new HttpError(400, 'Missing transactionId');
     }
+    const givenId = form.get('id');
+    // It names the file on disk, so it has to be one of ours (`newId('att')`).
+    if (givenId !== null && (typeof givenId !== 'string' || !/^att-[a-z0-9]{1,16}-[a-f0-9]{12}$/.test(givenId))) {
+      throw new HttpError(400, 'Invalid receipt id');
+    }
     if (!(file instanceof File)) {
       throw new HttpError(400, 'Missing file');
     }
@@ -69,6 +88,14 @@ export async function POST(req: Request) {
         413,
         `File exceeds the ${(maxBytes() / 1024 / 1024).toFixed(0)} MB limit`,
       );
+    }
+
+    if (givenId !== null) {
+      const earlier = await withDb(async ({ exec }) => {
+        if (!(await isAttached(exec, givenId, transactionId))) return null;
+        return projectState(exec);
+      });
+      if (earlier) return NextResponse.json(earlier);
     }
 
     // Validation ladder #2: magic-byte sniff. Defends against renamed
@@ -100,7 +127,7 @@ export async function POST(req: Request) {
 
     // Compose paths + integrity hash, then write the file with no transaction
     // or DB lock held (atomic tmp → rename).
-    const id = randomUUID();
+    const id = givenId ?? randomUUID();
     const sha256 = createHash('sha256').update(processed.bytes).digest('hex');
     // path.posix.join keeps the rel_path forward-slashed for cross-platform
     // pack interop (PACK_FORMAT_PLAN); the on-disk path uses the OS sep
@@ -111,7 +138,8 @@ export async function POST(req: Request) {
       // Defense-in-depth — should never trip with a server-built rel_path.
       throw new HttpError(500, 'Path resolution failed');
     }
-    const tmpPath = `${absPath}.tmp`;
+    // Its own name: two tries with one id can be here at once.
+    const tmpPath = `${absPath}.${randomUUID()}.tmp`;
     await mkdir(path.dirname(absPath), { recursive: true });
     await writeFile(tmpPath, processed.bytes);
     try {
@@ -127,6 +155,8 @@ export async function POST(req: Request) {
     let state;
     try {
       state = await withWrite((exec) => countingUserChange(exec, async () => {
+        // Two tries at once: the other one was first, with the same bytes.
+        if (givenId !== null && (await isAttached(exec, givenId, transactionId))) return;
         const check = await resolveAttachmentTarget(exec, transactionId);
         if (!check) throw new HttpError(404, 'Transaction not found');
         const existingCount = await countAttachmentsForTransaction(exec, transactionId);

@@ -7,26 +7,18 @@
 // shape on insert; the client just optimistically drops both legs on
 // delete (sharing the group id).
 
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
+import { addOnce } from '../transactions/actions';
 import type { SetState, GetState } from '../_shared/types';
 import type { TransferInput } from './state';
 
 export const transferActions = (set: SetState, get: GetState) => ({
   // Transfers are created on the server (multi-row / relational); the server
   // response refreshes the store. (Scheduled "post" is called directly from
-  // the scheduled page so it can surface account-match errors.)
-  createTransfer: (input: TransferInput): void => {
-    syncMutation('createTransfer', { ...input });
-  },
-
-  updateTransfer: (
-    id: string,
-    patch: { fromAmount?: number; toAmount?: number; date?: string; time?: string | null; note?: string | null },
-  ): void => {
-    // Both legs are rewritten + balances recomputed server-side; adopt the
-    // server's re-projection rather than re-deriving the legs client-side.
-    syncMutation('updateTransfer', { id, patch });
-  },
+  // the scheduled page so it can surface account-match errors.) `entryId` is
+  // chosen by the form, so sending the same transfer again never books it twice.
+  createTransfer: (input: TransferInput, entryId?: string): Promise<SyncResult> =>
+    addOnce('createTransfer', { ...input }, entryId, get),
 
   deleteTransfer: (id: string): void => {
     // A transfer is two transactions sharing a group id; drop both optimistically.
@@ -37,16 +29,8 @@ export const transferActions = (set: SetState, get: GetState) => ({
   // Cross-ledger transfers: two complete entries, one per ledger, tied by a
   // shared link id. The server writes both halves and re-projects; the store
   // adopts its answer like every other relational write.
-  createInterledgerTransfer: (input: TransferInput): void => {
-    syncMutation('createInterledgerTransfer', { ...input });
-  },
-
-  updateInterledgerTransfer: (
-    id: string,
-    patch: { fromAmount?: number; toAmount?: number; date?: string; time?: string; note?: string },
-  ): void => {
-    syncMutation('updateInterledgerTransfer', { id, patch });
-  },
+  createInterledgerTransfer: (input: TransferInput, entryId?: string): Promise<SyncResult> =>
+    addOnce('createInterledgerTransfer', { ...input }, entryId, get),
 
   deleteInterledgerTransfer: (id: string): void => {
     syncMutation('deleteInterledgerTransfer', { id });

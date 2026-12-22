@@ -32,7 +32,7 @@ const SITES: Site[] = [
   { ns: 'budgets', key: 'detail.usedOf', fns: ['used'], strs: { base: '$600.00' } },
   { ns: 'accounts', key: 'empty.title', fns: ['ledger'] },
   { ns: 'rules', key: 'intro', fns: ['ledger'] },
-  { ns: 'txnDetail', key: 'ruleSuggestion.prompt', fns: ['merchant', 'category'] },
+  { ns: 'txn.refunds', key: 'summary', fns: ['refunded', 'total'] },
   // Already correct before this fix — included so the test guards every
   // tag-bearing message.
   { ns: 'accountForecast', key: 'addTemplate', fns: ['link'] },

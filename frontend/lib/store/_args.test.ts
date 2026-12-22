@@ -51,9 +51,9 @@ test('useFinanceStore exposes all expected action names', () => {
     'deleteTag',
     'deleteTransaction',
     'deleteTransfer',
+    'editTransaction',
     'markAllReviewed',
     'reconcileAccount',
-    'removeAttachment',
     'removeBudget',
     'removeScheduledSplit',
     'reset',
@@ -68,10 +68,7 @@ test('useFinanceStore exposes all expected action names', () => {
     'setHoldingPrice',
     'setLedgerOrder',
     'setOpeningBalance',
-    'setReviewed',
     'setTrackedCurrencies',
-    'setTransactionSplits',
-    'setTransactionTags',
     'unarchiveAccount',
     'unverifyCounterparty',
     'updateAccount',
@@ -82,15 +79,11 @@ test('useFinanceStore exposes all expected action names', () => {
     'updateCategory',
     'updateCounterparty',
     'updateHolding',
-    'updateInterledgerTransfer',
     'updateLedger',
     'updateRule',
     'updateScheduled',
     'updateScheduledSplit',
     'updateTag',
-    'updateTransaction',
-    'updateTransfer',
-    'uploadAttachment',
     'uploadAttachments',
     'verifyCounterparty',
   ];
@@ -98,5 +91,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(83);
+  expect(expected.length).toBe(76);
 });

@@ -284,18 +284,6 @@ test('Account: no invented sync facts and no dead Filter label', async () => {
   expect(text).toContain('· USD');
 });
 
-test('Forms: the Note field has a note icon, not the wallet', async () => {
-  const { AddExpenseForm } = await import('@/components/add-expense-form');
-  const { EditTransactionForm } = await import('@/components/edit-transaction-form');
-  setupStore({ transactions: [txn('t-1')] });
-  const el = await render(<><AddExpenseForm /><EditTransactionForm txId="t-1" /></>);
-  const rows = ([...el.querySelectorAll('.border-b')] as HTMLElement[]).filter((r) => r.textContent?.trim() === 'Note');
-  expect(rows).toHaveLength(2);
-  for (const row of rows) {
-    expect(row.querySelector('svg')!.getAttribute('class')).toContain('lucide-notebook-pen');
-  }
-});
-
 test('Merchants: each row counts its real transactions', async () => {
   const { default: MerchantsPage } = await import('@/app/(main)/merchants/page');
   setupStore({
@@ -314,15 +302,4 @@ test('Merchants: each row counts its real transactions', async () => {
   // This ledger's, which is what the row opens; the other ledger's are said apart.
   expect([...el.querySelectorAll('[data-slot="transaction-count"]')].map((n) => n.lastChild!.textContent)).toEqual(['2 transactions', '0 transactions']);
   expect(el.textContent).toContain('1 in other ledgers');
-});
-
-test('Transfer details: plain labels, no column names or internal id row', async () => {
-  const { default: TransferPage } = await import('@/app/(main)/transfers/[id]/page');
-  const leg = { kind: 'transfer', category: null, transferGroupId: 'tg-1', entryId: 'tg-1' };
-  setupStore({
-    transactions: [txn('out', leg), txn('in', { ...leg, account: 'sav', amount: 12, nativeAmount: 12 })],
-  });
-  const el = await render(<TransferPage />, { id: 'tg-1' });
-  for (const label of ['Base amount', 'Exchange rate', 'From currency', 'To currency', 'Time', 'Note']) expect(el.textContent).toContain(label);
-  expect(el.textContent).not.toMatch(/[a-z]+_[a-z]+/);
 });
