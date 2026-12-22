@@ -55,8 +55,18 @@ export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPicke
       {/* The dialog puts the focus in the search box, its first field, and back where it
           was. `autoFocus` on the box would move it before the dialog has noted where. */}
       {/* One height, so the box doesn't jump as the search narrows. */}
-      <DialogContent aria-describedby={undefined} className="flex h-[min(34rem,80dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogTitle className="px-4 pt-4 pr-12 pb-3 text-base">{title}</DialogTitle>
+      {/* A phone gets the whole screen, as on iOS: a short floating card leaves the
+          list too little room, and iOS only scrolls the page behind a locked body.
+          Wide screens keep the compact card. */}
+      <DialogContent
+        aria-describedby={undefined}
+        className={cn(
+          'flex flex-col gap-0 overflow-hidden p-0',
+          'max-md:inset-0 max-md:top-0 max-md:left-0 max-md:h-dvh max-md:w-screen max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0',
+          'md:h-[min(34rem,80dvh)] md:max-w-md',
+        )}
+      >
+        <DialogTitle className="px-4 pt-[calc(1rem+env(safe-area-inset-top))] pr-12 pb-3 text-base md:pt-4">{title}</DialogTitle>
         {open && <PickerBody {...body} close={() => onOpenChange(false)} />}
       </DialogContent>
     </Dialog>
