@@ -135,8 +135,20 @@ async function spentInRange(
 /** Whether `rollBudgetsIfDue` works on this budget: it repeats, has started and has
  *  not ended. Any other keeps the carry-over it has: nothing would work it out again
  *  after a reset (#1053). */
-const rolls = (b: BudgetRow, today: string): boolean =>
+const rolls = (b: Pick<BudgetRow, 'is_recurring' | 'start_date' | 'end_date'>, today: string): boolean =>
   b.is_recurring === 1 && b.start_date <= today && !(b.end_date && b.end_date < today);
+
+/** The latest period of a running budget to have closed by `today`: the marker of one
+ *  that is up to date. Null while its first is open, and for a budget that isn't running. */
+export function lastClosedPeriod(
+  b: Pick<BudgetRow, 'is_recurring' | 'start_date' | 'end_date' | 'frequency'>,
+  today: string,
+): string | null {
+  if (!rolls(b, today)) return null;
+  const current = periodOf(today, b.frequency, b.start_date);
+  if (current === periodOf(b.start_date, b.frequency, b.start_date)) return null;
+  return prevPeriod(current, b.frequency, b.start_date);
+}
 
 /** The carry-over once `period` has closed, when `carry` came into it: what is left
  *  of a spending budget that carries over, up to its limit; otherwise `carry`. */
@@ -166,13 +178,8 @@ export async function rollBudgetsIfDue(exec: Exec, today: string): Promise<{ rol
   const budgets = await loadBudgets(exec);
   let rolled = 0;
   for (const b of budgets) {
-    if (!rolls(b, today)) continue;
-
-    const firstPeriod = periodOf(b.start_date, b.frequency, b.start_date);
-    const currentPeriod = periodOf(today, b.frequency, b.start_date);
-    // Still in the first period — nothing has closed yet.
-    if (currentPeriod === firstPeriod) continue;
-    const target = prevPeriod(currentPeriod, b.frequency, b.start_date);
+    const target = lastClosedPeriod(b, today);
+    if (target == null) continue;
 
     let lastRolled = b.last_rolled_period;
     let base: string | undefined;

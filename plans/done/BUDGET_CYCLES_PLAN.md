@@ -96,9 +96,11 @@ Put the four behaviours from the original plan back on top of the new
 named-budget model:
 
 1. **Cycle change is immediate, amount carries over** — same dollar
-   number, new unit. `last_rolled_period` resets to NULL.
-   `pending_amount` discarded. `carry_forward` + `rollover_limit`
-   preserved (cycle-agnostic absolute amounts).
+   number, new unit. `pending_amount` discarded, `rollover_limit`
+   preserved. `carry_forward` resets to 0 and `last_rolled_period` to the new
+   cycle's last closed period, so carrying over starts with the period in
+   progress (#1053; it used to keep `carry_forward` and reset the marker to
+   NULL, which counted the old amount twice).
 2. **Amount change is staged** in a new `pending_amount` column. The
    current period's `budgetProgress.base` keeps using the existing
    `amount`. The rollover loop commits `pending_amount → amount` as
@@ -227,8 +229,9 @@ case 'updateBudgetCycle': {
   //   frequency      = patch.frequency ?? row.frequency
   //   start_date     = patch.startDate ?? row.start_date
   //   pending_amount = NULL              (discard)
-  //   last_rolled_period = NULL          (new cycle's clock starts fresh)
-  // carry_forward + rollover_limit preserved.
+  //   carry_forward  = 0                 (it belonged to the old cycle, #1053)
+  //   last_rolled_period = the new cycle's last closed period, or NULL
+  // rollover_limit preserved.
 }
 ```
 
@@ -406,7 +409,7 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 
 `lib/db/budgets-entity.test.ts` (extend):
 - `updateBudgetCycle` applies immediately, clears `pending_amount`,
-  resets `last_rolled_period`, preserves `carry_forward`.
+  resets `carry_forward`, marks the closed periods as rolled.
 - `updateBudget` with amount-only patch stages to `pending_amount`.
 - `updateBudget` with amount + filters patches amount immediately.
 

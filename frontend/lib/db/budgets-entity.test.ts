@@ -125,7 +125,7 @@ test('updateBudget on a one-shot (is_recurring=0) budget applies amount immediat
   expect(row.pending_amount).toBeNull();
 });
 
-test('updateBudgetCycle writes amount + cycle + clears pending + resets last_rolled', async () => {
+test('updateBudgetCycle writes amount + cycle + clears pending + carries nothing over', async () => {
   const exec = await seeded();
   await applyMutation(exec, 'createBudget', {
     id: 'bgt-cyc', ledgerId: 'personal', name: 'Food', type: 'expense', amount: 700,
@@ -144,8 +144,9 @@ test('updateBudgetCycle writes amount + cycle + clears pending + resets last_rol
   expect(String(row.frequency)).toBe('weekly');
   expect(String(row.start_date)).toBe('2026-05-04');
   expect(row.pending_amount).toBeNull();
-  expect(row.last_rolled_period).toBeNull();
-  expect(Number(row.carry_forward)).toBe(80); // preserved
+  // A closed week of the new cycle, so none of them is rolled again.
+  expect(String(row.last_rolled_period) > '2026-05-04').toBe(true);
+  expect(Number(row.carry_forward)).toBe(0);
 });
 
 test('updateBudgetCycle without amount keeps the existing amount', async () => {

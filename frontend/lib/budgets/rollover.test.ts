@@ -7,6 +7,7 @@ import { applyMutation } from '../db/mutate';
 import { projectState } from '../db/state';
 import { budgetProgress } from '@/lib/select';
 import { budgetFigures } from './summary';
+import { updateBudgetCycle } from '@/lib/db/domain/budgets/queries';
 import type { Exec } from '../db/core/repo';
 
 /** Delete all entries (and their postings via CASCADE) that have a category
@@ -576,4 +577,35 @@ test('recalculating leaves an amount staged for the next period staged', async (
 
   await rollBudgetsIfDue(exec, '2026-06-15');
   expect(await readBudget(exec, 'b')).toMatchObject({ amount: 500, pendingAmount: null, carryForward: 200 });
+});
+
+test('saving a budget cycle again starts it with nothing carried over', async () => {
+  const exec = await twoAccounts();
+  await spend(exec, -50);
+  await spend(exec, -30, { date: '2026-05-10' });
+  await rolledBudget(exec);
+  expect(await carried(exec)).toBe(50);
+
+  await updateBudgetCycle(exec, 'b', { frequency: 'monthly', startDate: '2026-04-01' }, '2026-05-15');
+  // Not 100 (April again on top of the 50), and not 50 (April again).
+  expect(await carriedInMay(exec)).toBe(0);
+  // May is the first period to carry anything.
+  await rollBudgetsIfDue(exec, '2026-06-15');
+  expect(await readBudget(exec, 'b')).toMatchObject({ carryForward: 70, lastRolledPeriod: '2026-05-01' });
+});
+
+test('a new cycle starts with nothing carried over, whether or not the budget runs', async () => {
+  for (const [patch, lastRolledPeriod] of [
+    [{ frequency: 'weekly', startDate: '2026-04-06' }, '2026-05-04'],
+    [{ frequency: 'monthly', startDate: '2026-05-01' }, null], // still in its first period
+    [{ frequency: 'monthly', startDate: '2026-06-01' }, null], // not started
+    [{ frequency: 'monthly', startDate: '2026-03-01', endDate: '2026-04-30' }, null], // ended
+  ] as const) {
+    const exec = await twoAccounts();
+    await spend(exec, -50);
+    await rolledBudget(exec);
+    await updateBudgetCycle(exec, 'b', patch, '2026-05-15');
+    await rollBudgetsIfDue(exec, '2026-05-15');
+    expect(await readBudget(exec, 'b')).toMatchObject({ carryForward: 0, lastRolledPeriod });
+  }
 });
