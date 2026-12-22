@@ -10,7 +10,7 @@ import { Sync } from '@/components/icons';
 export function RefundBadge() {
   const t = useTranslations('badges');
   return (
-    <span className="bg-success/10 text-success inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none">
+    <span className="bg-success/10 text-success inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-[11px] leading-[18px]">
       <Sync size={9} />
       {t('refund')}
     </span>

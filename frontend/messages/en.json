@@ -380,7 +380,6 @@
   "transfers": {
     "title": "Transfers",
     "newAria": "New transfer",
-    "transfers": "transfers",
     "intro": "Cross-account moves. Each creates a linked pair of transactions.",
     "empty": {
       "title": "No transfers yet",
@@ -416,11 +415,11 @@
       "title": "Transfer",
       "notFound": "Transfer not found",
       "received": "→ {amount} received",
-      "rateLocked": "RATE LOCKED @ {rate} · {when}",
-      "posted": "POSTED · {when}",
-      "fromLine": "FROM · {ledger} LEDGER",
-      "toLine": "TO · {ledger} LEDGER",
-      "halfLine": "ENTRY · {ledger} LEDGER",
+      "rateLocked": "Rate locked @ {rate} · {when}",
+      "posted": "Posted · {when}",
+      "fromLine": "From · {ledger}",
+      "toLine": "To · {ledger}",
+      "halfLine": "Entry · {ledger}",
       "rateField": "{rate} {from}→{to}",
       "sameCurrency": "1 (same currency)",
       "amountBaseLocked": "{amount} (locked)",
@@ -697,6 +696,7 @@
     "title": "Activity",
     "searchAria": "Search transactions",
     "searchPlaceholder": "Search transactions",
+    "pendingLink": "Review all pending",
     "filters": {
       "all": "All",
       "out": "Out",
@@ -715,8 +715,7 @@
       "selectAll": "Select all {total}",
       "recategorizePlaceholder": "Recategorize…",
       "regionAria": "Bulk recategorize",
-      "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}",
-      "toggleRowAria": "Select {merchant}"
+      "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
     "reviewToggleShort": "Review",
     "reviewToggleAria": "Show only transactions that need review",
@@ -737,26 +736,13 @@
       "filteredDescription": "Nothing matches the current filters. Clear them to see all rows.",
       "freshDescription": "Add an expense to get started — it'll show up here."
     },
-    "row": {
-      "needsReview": "Needs review",
-      "pending": "pending",
-      "uncategorized": "Uncategorized",
-      "kind": {
-        "transfer": "Transfer",
-        "adjustment": "Adjustment"
-      },
-      "openAria": "Open {merchant}",
-      "toggleRowAria": "Select {merchant}"
-    },
     "table": {
       "date": "Date",
       "merchant": "Merchant",
       "category": "Category",
       "account": "Account",
       "status": "Status",
-      "amount": "Amount",
-      "pending": "Pending",
-      "posted": "Posted"
+      "amount": "Amount"
     },
     "saveDialog": {
       "title": "Save search",
@@ -926,6 +912,7 @@
   "accounts": {
     "title": "Accounts",
     "allAccounts": "All accounts",
+    "allTransactions": "All Transactions",
     "recentActivity": "Recent activity",
     "addAria": "Add",
     "newButton": "New",
@@ -950,7 +937,7 @@
         "type": "Type",
         "currency": "Currency"
       },
-      "detailsHeaderShort": "ACCOUNT DETAILS",
+      "detailsHeaderShort": "Account details",
       "detailsDialog": {
         "title": "Account details",
         "description": "Metadata for this account.",
@@ -1029,7 +1016,6 @@
         "subReconcile": "On your statement? Confirm & clear",
         "headerNormal": "To confirm · {count}",
         "subNormal": "Not in your balance yet",
-        "incomeFallback": "Income",
         "confirmAndClearLabel": "Confirm & clear",
         "confirmAndClearAria": "Confirm and clear {merchant}",
         "confirmAria": "Confirm {merchant}",
@@ -1096,7 +1082,7 @@
     "searchPlaceholder": "Search merchants…",
     "newAria": "New merchant",
     "noMatches": "No matches",
-    "unverifiedChip": "UNVERIFIED",
+    "unverifiedChip": "Unverified",
     "verifyButton": "Verify",
     "verifiedToast": "{name} verified",
     "createDialog": {
@@ -1169,13 +1155,12 @@
     }
   },
   "pendingRow": {
-    "fxChip": "· FX",
     "merchantLabel": "Merchant:",
     "pickMerchant": "Pick a merchant:",
     "saveAs": "Save as:",
     "saveAsPlaceholder": "Merchant name",
     "saveAsAria": "New merchant name",
-    "unverified": "UNVERIFIED",
+    "unverified": "Unverified",
     "ambiguousUnknown": "?",
     "other": "Other…",
     "clearOverride": "Clear override",
@@ -1209,6 +1194,7 @@
   },
   "ledgerSwitcher": {
     "switchAria": "Switch ledger",
+    "switchToAria": "Switch ledger, now {name}",
     "settingsAria": "Ledger settings",
     "header": "Ledgers",
     "accountsCount": "{count, plural, one {# account} other {# accounts}}",
@@ -1248,7 +1234,7 @@
     "lowPoint": "Low point",
     "noEvents": "No scheduled events in the next {days} days.",
     "addTemplate": "Add a <link>scheduled template</link> to forecast future debits and credits.",
-    "upcoming": "UPCOMING · {count}",
+    "upcoming": "Upcoming · {count}",
     "moreInHorizon": "+{count} more in the next {days}d",
     "activityAria": "Scheduled activity to include",
     "include": "Include",
@@ -1276,6 +1262,30 @@
     "upcoming": "Upcoming",
     "done": "Done",
     "skipped": "Skipped"
+  },
+  "transactionRow": {
+    "to": "To {account}",
+    "from": "From {account}",
+    "transfer": "Transfer",
+    "adjustment": "Adjustment",
+    "uncategorized": "Uncategorized",
+    "today": "Today",
+    "yesterday": "Yesterday",
+    "needsReview": "Needs review",
+    "pending": "Pending",
+    "split": "Split into {count} categories",
+    "balanceAfter": "Balance after",
+    "openAria": "Open {name}",
+    "selectAria": "Select {name}",
+    "statusPending": "Pending",
+    "statusPosted": "Posted",
+    "kind": {
+      "expense": "Spending",
+      "income": "Income",
+      "refund": "Refund",
+      "transfer": "Transfer",
+      "adjustment": "Adjustment"
+    }
   },
   "rowLink": {
     "transferTo": "Transfer to {ledger}",
@@ -1434,9 +1444,9 @@
       "delete": "Delete"
     },
     "fx": {
-      "originalLabel": "ORIGINAL · {currency}",
-      "baseLabel": "BASE · {currency} (LOCKED)",
-      "rateLocked": "RATE LOCKED @ {rate} · {from}→{to} · {date}"
+      "originalLabel": "Original · {currency}",
+      "baseLabel": "Base · {currency} (locked)",
+      "rateLocked": "Rate locked @ {rate} · {from}→{to} · {date}"
     },
     "ruleSuggestion": {
       "prompt": "Always categorize <merchant></merchant> as <category></category>?",
@@ -1538,7 +1548,7 @@
       "income": "income",
       "transfer": "transfer"
     },
-    "recent": "RECENT",
+    "recent": "Recent",
     "repeatAria": "Repeat {merchant} {amount}",
     "fields": {
       "amount": "Amount",
@@ -1596,8 +1606,6 @@
   },
   "settings": {
     "ledger": {
-      "activeSection": "Active ledger",
-      "switchHint": "Switch ledgers from the sidebar.",
       "thisLedgerSection": "This ledger",
       "baseCurrency": "Base currency",
       "baseCurrencyHint": "Reporting currency for this ledger. Changing it rewrites every locked conversion in {count, plural, one {# transaction} other {# transactions}} using the rate on each transaction's own date.",
@@ -1656,10 +1664,6 @@
       "privacy": {
         "row": "Privacy mode",
         "aria": "Hide amounts"
-      },
-      "bottomBar": {
-        "section": "Bottom bar",
-        "hint": "Choose and reorder the four sections in your bottom navigation. The center Add button is always shown."
       },
       "data": {
         "section": "Data",
@@ -1773,7 +1777,8 @@
           "confirm": "Replace anyway",
           "busy": "Replacing…"
         }
-      }
+      },
+      "manage": "Manage"
     }
   },
   "ui": {
@@ -1822,14 +1827,14 @@
     "searchPlaceholder": "Search merchants…",
     "emptyHint": "No merchants yet. Type to create one.",
     "noMatches": "No matches for \"{query}\"",
-    "unverifiedChip": "UNVERIFIED",
+    "unverifiedChip": "Unverified",
     "createNew": "Create new merchant \"{name}\"",
     "verifiedToast": "Verified {name}",
     "nameError": "Enter a merchant name"
   },
   "exchangeRates": {
     "summary": "{count, plural, one {# currency} other {# currencies}}",
-    "updatedSuffix": " · updated {date}",
+    "updated": "Updated {date}",
     "deleteLatestAria": "Delete latest {currency} rate",
     "removedToast": "{currency} rate removed",
     "deleteConfirm": {
@@ -1849,11 +1854,6 @@
       "rateLabel": "Rate (1 {currency} = ? USD)",
       "source": "Source"
     }
-  },
-  "mobileTabsEditor": {
-    "moveUpAria": "Move {section} up",
-    "moveDownAria": "Move {section} down",
-    "sectionFallback": "section"
   },
   "settingsTabs": {
     "account": "Account",

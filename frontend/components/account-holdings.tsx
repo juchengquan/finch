@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Card } from '@/components/ui/list-card';
 import { Edit, Plus, Sync, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -63,16 +64,16 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const [deleteTarget, setDeleteTarget] = useState<Holding | null>(null);
 
   return (
-    <div className="bg-card border-border overflow-hidden rounded-lg border">
-      <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
-        <div className="text-sm font-semibold">{t('headerCount', { count: rows.length })}</div>
+    <Card className="overflow-hidden p-0">
+      <div className="border-border flex items-center justify-between border-b py-2 pr-2 pl-4">
+        <div className="text-[15px] font-semibold">{t('headerCount', { count: rows.length })}</div>
         <Button variant="ghost" size="sm" onClick={() => setAddOpen(true)}>
           <Plus size={13} />{t('addButton')}
         </Button>
       </div>
 
       {rows.length === 0 ? (
-        <div className="px-[18px] py-8 text-center">
+        <div className="px-4 py-8 text-center">
           <div className="text-muted-foreground text-sm">{t('emptyTitle')}</div>
           <div className="text-muted-foreground/70 mt-1 text-xs">
             {t('emptySub')}
@@ -84,13 +85,13 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
             const value = holdingValue(h);
             const gain = holdingGainLoss(h);
             return (
-              <div key={h.id} className={cn('flex items-center gap-3 px-[18px] py-3', i && 'border-border border-t-[0.5px]')}>
+              <div key={h.id} className={cn('flex items-center gap-3 px-4 py-3', i && 'border-border border-t')}>
                 <div className="min-w-0 flex-1">
                   <div className="flex items-center gap-2">
-                    <span className="text-[13px] font-semibold">{h.symbol}</span>
-                    {h.name && <span className="text-muted-foreground truncate text-[11px]">{h.name}</span>}
+                    <span className="text-[15px]">{h.symbol}</span>
+                    {h.name && <span className="text-muted-foreground truncate text-[13px]">{h.name}</span>}
                   </div>
-                  <div className="text-muted-foreground mt-0.5 text-[11px] tabular-nums">
+                  <div className="text-muted-foreground mt-0.5 text-[13px] tabular-nums">
                     {t('sharesLine', {
                       shares: h.shares.toLocaleString(undefined, { maximumFractionDigits: 4 }),
                       cost: native(h.costBasis, h.currency),
@@ -102,12 +103,12 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
                 </div>
                 <div className="text-right">
                   {value == null ? (
-                    <div className="text-muted-foreground text-[12px]">{t('noQuote')}</div>
+                    <div className="text-muted-foreground text-[13px]">{t('noQuote')}</div>
                   ) : (
                     <>
-                      <div className="font-mono text-[13px] font-semibold tabular-nums">{native(value, h.currency)}</div>
+                      <div className="text-[15px] font-medium tabular-nums">{native(value, h.currency)}</div>
                       {gain != null && (
-                        <div className={cn('mt-0.5 text-[11px] tabular-nums', gain >= 0 ? 'text-success' : 'text-destructive')}>
+                        <div className={cn('mt-0.5 text-[13px] tabular-nums', gain >= 0 ? 'text-success' : 'text-destructive')}>
                           {gain >= 0 ? '+' : ''}{native(gain, h.currency)}
                         </div>
                       )}
@@ -129,12 +130,12 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
             );
           })}
 
-          <div className="border-border bg-secondary/40 border-t px-[18px] py-3">
-            <div className="flex items-center justify-between text-[12px]">
+          <div className="border-border bg-secondary/40 border-t px-4 py-3">
+            <div className="flex items-center justify-between text-[13px]">
               <span className="text-muted-foreground">{t('holdingsValue')}</span>
-              <span className="font-mono font-semibold tabular-nums">{native(totalValue, accountCurrency)}</span>
+              <span className="font-semibold tabular-nums">{native(totalValue, accountCurrency)}</span>
             </div>
-            <div className="text-muted-foreground mt-1 flex items-center justify-between text-[11px]">
+            <div className="text-muted-foreground mt-1 flex items-center justify-between text-[13px]">
               <span>{t('approxPrefix', { amount: fmtFrom(totalValue, accountCurrency) })}</span>
               <span className={cn('tabular-nums', totalGain >= 0 ? 'text-success' : 'text-destructive')}>
                 {t('unrealized', { amount: `${totalGain >= 0 ? '+' : ''}${native(totalGain, accountCurrency)}` })}
@@ -200,7 +201,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
+    </Card>
   );
 }
 

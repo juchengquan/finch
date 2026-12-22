@@ -117,40 +117,17 @@ function sumByCategory(shares: TxSplit[]): TxSplit[] {
 export const kindOf = (t: Tx): NonNullable<Tx['kind']> =>
   t.kind ?? (t.transferGroupId ? 'transfer' : t.amount > 0 ? 'income' : 'expense');
 
-/** The parts of a Tx the row-label helpers read. Kept narrow so tests and
- *  callers don't have to construct a whole transaction. */
-export type RowLabelTx = Pick<Tx, 'kind' | 'transferGroupId' | 'amount' | 'category'>;
-
 /**
  * The word a feed row shows where a category would go when it has none.
  * A transfer is not uncategorised but a movement between the user's own
  * accounts, and an adjustment is a correction; both deserve their own name.
  * Null for every other kind: an expense, income or refund has a merchant (or
- * a real category) that identifies it, and "Uncategorized" is the caller's
- * fallback.
+ * a real category) that identifies it. lib/transaction-row.ts builds the title.
  */
 export function rowKindWord(kind: string | null | undefined): 'transfer' | 'adjustment' | null {
   if (kind === 'transfer' || kind === 'interledger') return 'transfer';
   if (kind === 'adjustment') return 'adjustment';
   return null;
-}
-
-/**
- * The category-slot text a feed row prints. A row with a category shows its
- * name; a transfer or adjustment with none shows the kind's word (localised by
- * the caller) instead of "Uncategorized"; anything else falls back to
- * `categoryName` (the lookup's "Uncategorized"). The kind comes from `kindOf`,
- * so a legacy row with only a transferGroupId still reads Transfer.
- */
-export function rowCategoryLabel(
-  tx: RowLabelTx,
-  categoryName: string,
-  kindWords: { transfer: string; adjustment: string },
-): string {
-  if (tx.category) return categoryName;
-  const kind = kindOf(tx as Tx);
-  const word = rowKindWord(kind);
-  return word ? kindWords[word] : categoryName;
 }
 
 /** The minute part of a stored time (HH:MM(:SS)), or '' when unset. */
@@ -2009,6 +1986,24 @@ export function balanceSeries(txns: Tx[], accountId: string, currentBalance: num
     currentBalance,
     (t) => t.accountAmount ?? t.nativeAmount ?? t.amount,
   );
+}
+
+/**
+ * What an account's balance was after each of its transactions, by transaction
+ * id, in the account's own currency. `listed` is the account's WHOLE list as it
+ * is shown, newest first (`selectTransactions`), not one page of it: the newest
+ * confirmed row carries the current balance and each older one is worked out from
+ * the row above it. A pending row has moved nothing yet, so it has no entry.
+ */
+export function runningBalances(listed: Tx[], currentBalance: number): Map<string, number> {
+  const out = new Map<string, number>();
+  let balance = currentBalance;
+  for (const t of listed) {
+    if (t.pending) continue;
+    out.set(t.id, balance);
+    balance = roundSum(balance - (t.accountAmount ?? t.nativeAmount ?? t.amount));
+  }
+  return out;
 }
 
 /** Net-worth-over-time series for a ledger (ends at the current total). `toBase`

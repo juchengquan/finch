@@ -3,8 +3,11 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Search, Swap } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { Check, Plus, Swap } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { HeaderButton } from '@/components/ui/header-button';
+import { SearchField } from '@/components/ui/search-field';
+import { ListCard, ListRow } from '@/components/ui/list-card';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -16,7 +19,6 @@ import { LEDGER } from '@/lib/data';
 import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
 import { counterpartyTxCounts } from '@/lib/select';
-import { cn } from '@/lib/utils';
 import { useHydrated } from '@/components/use-hydrated';
 import { PageSkeleton } from '@/components/ui/skeleton';
 
@@ -38,56 +40,50 @@ const colorFor = (id: string, name: string): string => {
   return oklchToHex(0.65, 0.2, hue);
 };
 
-function MerchantRow({ c, border, onEdit, onMerge, onDelete }: { c: MerchantData; border: boolean; onEdit: () => void; onMerge: () => void; onDelete: () => void }) {
+function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit: () => void; onMerge: () => void; onDelete: () => void }) {
   const verifyCounterparty = useFinanceStore((s) => s.verifyCounterparty);
   const t = useTranslations('merchants');
 
   return (
-    <div className={cn('flex items-start gap-3 py-3.5', border && 'border-border border-t')}>
-      <div
-        className="flex h-10 w-10 flex-shrink-0 items-center justify-center rounded-lg font-mono text-[10px] font-semibold text-white"
-        style={{ background: c.color }}
-      >
-        {c.name.slice(0, 2).toUpperCase()}
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="flex items-baseline justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <div className="text-sm font-medium">{c.name}</div>
-            {!c.verified && (
-              <span className="border-warning/40 text-warning rounded border px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px]">
-                {t('unverifiedChip')}
-              </span>
-            )}
-          </div>
-          <div className="flex items-center gap-1">
-            <div className="text-muted-foreground font-mono text-[11px]">{c.txCount}×</div>
-            <RowActions
-              onEdit={onEdit}
-              onMerge={onMerge}
-              mergeLabel={t('merge.action')}
-              onDelete={onDelete}
-              confirmTitle={t('deleteConfirm.title', { name: c.name })}
-              confirmDescription={t('deleteConfirm.description')}
-            />
-          </div>
+    <ListRow
+      leading={
+        <div
+          aria-hidden
+          className="flex size-9 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
+          style={{ background: c.color }}
+        >
+          {c.name.slice(0, 2).toUpperCase()}
         </div>
-        {!c.verified && (
-          <Button
-            size="sm"
-            variant="outline"
-            className="mt-2 h-7"
-            onClick={() => {
-              verifyCounterparty(c.id);
-              toast.success(t('verifiedToast', { name: c.name }));
-            }}
-          >
-            <Check size={12} />
-            {t('verifyButton')}
-          </Button>
-        )}
-      </div>
-    </div>
+      }
+      title={c.name}
+      subtitle={!c.verified && <span className="text-warning">{t('unverifiedChip')}</span>}
+      trailing={
+        <div className="flex shrink-0 items-center gap-2">
+          {!c.verified && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                verifyCounterparty(c.id);
+                toast.success(t('verifiedToast', { name: c.name }));
+              }}
+            >
+              <Check size={12} />
+              <span className="max-[379px]:sr-only">{t('verifyButton')}</span>
+            </Button>
+          )}
+          <span className="text-muted-foreground min-w-6 text-right text-[13px] tabular-nums">{c.txCount}×</span>
+          <RowActions
+            onEdit={onEdit}
+            onMerge={onMerge}
+            mergeLabel={t('merge.action')}
+            onDelete={onDelete}
+            confirmTitle={t('deleteConfirm.title', { name: c.name })}
+            confirmDescription={t('deleteConfirm.description')}
+          />
+        </div>
+      }
+    />
   );
 }
 
@@ -147,63 +143,52 @@ export default function MerchantsPage() {
 
   return (
     <MobilePage
-      header={<ScreenHeader title={t('title')} />}
+      header={<ScreenHeader title={t('title')} back backHref="/settings" />}
     >
-      <div className="px-5 pb-[120px] md:pb-5">
+      <PageBody>
         {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
-            <Search size={14} className="text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={t('searchAria')} placeholder={t('searchPlaceholder')}
-              className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
-            />
-          </div>
-          <Button
+          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
+          <HeaderButton
             onClick={() => setMerging({ sourceIds: [], multi: true })}
-            size="icon"
-            variant="outline"
-            className="rounded-full"
             aria-label={t('merge.action')}
             title={t('merge.action')}
           >
             <Swap size={16} strokeWidth={2} />
-          </Button>
-          <Button
+          </HeaderButton>
+          <HeaderButton
+            variant="default"
             onClick={() => setCreateOpen(true)}
-            size="icon"
-            className="rounded-full"
             aria-label={t('newAria')}
             title={t('newAria')}
           >
             <Plus size={16} strokeWidth={2} />
-          </Button>
+          </HeaderButton>
         </div>
 
-        {/* Desktop: cap to the viewport (below the 77px top bar + 24px shell
+        {!hydrated && <PageSkeleton rows={4} />}
+        {/* Desktop: cap to the viewport (below the 64px top bar + 24px shell
             padding + 52px search row) so the list scrolls internally instead
             of the page. Mobile keeps natural page scrolling. */}
-        <div className="flex flex-col md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
-          {!hydrated && <PageSkeleton rows={4} />}
-          {hydrated && list.map((c, i) => (
-            <MerchantRow
-              key={c.id}
-              c={c}
-              border={i > 0}
-              onEdit={() => setEditing({ id: c.id, name: c.name })}
-              onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
-              onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
-            />
-          ))}
-          {hydrated && list.length === 0 && (
-            <div className="text-muted-foreground py-8 text-center text-sm">
-              {rows.length === 0 ? t('empty') : t('noMatches')}
-            </div>
-          )}
-        </div>
-      </div>
+        {hydrated && list.length > 0 && (
+          <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
+            {list.map((c) => (
+              <MerchantRow
+                key={c.id}
+                c={c}
+                onEdit={() => setEditing({ id: c.id, name: c.name })}
+                onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
+                onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
+              />
+            ))}
+          </ListCard>
+        )}
+        {hydrated && list.length === 0 && (
+          <div className="text-muted-foreground py-8 text-center text-sm">
+            {rows.length === 0 ? t('empty') : t('noMatches')}
+          </div>
+        )}
+      </PageBody>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>

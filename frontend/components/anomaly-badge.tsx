@@ -16,7 +16,7 @@ export function AnomalyBadge({ zScore, mean, currency }: { zScore: number; mean:
   const x = Math.round((zScore + Number.EPSILON) * 10) / 10;
   return (
     <span
-      className="bg-warning/10 text-warning inline-flex shrink-0 items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-medium leading-none"
+      className="bg-warning/10 text-warning inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-[11px] leading-[18px]"
       title={t('unusualTitle', { multiplier: x.toFixed(1), mean: currency ? native(mean, currency) : fmt(mean) })}
     >
       <Bell size={9} />

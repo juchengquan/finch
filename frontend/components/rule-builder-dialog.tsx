@@ -146,7 +146,7 @@ export function RuleBuilderDialog({
     <Dialog open={open} onOpenChange={(o) => !o && onClose()}>
       <DialogContent className="flex max-h-[88vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-lg">
         <DialogHeader className="border-border shrink-0 border-b px-5 py-4">
-          <DialogTitle className="font-sans text-xl italic">
+          <DialogTitle>
             {rule ? t('editTitle') : t('newTitle')}
           </DialogTitle>
           <DialogDescription className="sr-only">
@@ -211,7 +211,7 @@ export function RuleBuilderDialog({
               tags={ledgerTags}
             />
             {countLeaves(draft.condition) === 0 && (
-              <p className="text-muted-foreground text-[11px] italic">{t('errors.noConditions')}</p>
+              <p className="text-muted-foreground text-[11px]">{t('errors.noConditions')}</p>
             )}
             {hasEmptyGroup(draft.condition) && (
               <p className="text-warning text-[11px]">{t('warnings.emptyGroup')}</p>
@@ -255,33 +255,33 @@ export function RuleBuilderDialog({
 
           {/* Test panel */}
           <section className="bg-secondary space-y-2 rounded-xl p-3">
-            <div className="text-muted-foreground font-mono text-[10px] uppercase tracking-wide">
+            <div className="text-muted-foreground text-xs">
               {t('test.header', { total: preview.total })}
             </div>
             <div className="text-foreground text-[13px]">
               {t('test.matches', { count: preview.matchCount })}
             </div>
             {preview.samples.length > 0 ? (
-              <ul className="text-muted-foreground space-y-0.5 font-mono text-[10px]">
+              <ul className="text-muted-foreground space-y-0.5 text-xs">
                 {preview.samples.map((sample) => (
                   <li key={sample.id} className="truncate">
                     {sample.date} · {sample.merchant} · {sampleAmount(sample)}
                   </li>
                 ))}
                 {preview.matchCount > preview.samples.length && (
-                  <li className="text-muted-foreground italic">
+                  <li className="text-muted-foreground">
                     {t('test.moreCount', { count: preview.matchCount - preview.samples.length })}
                   </li>
                 )}
               </ul>
             ) : (
-              <div className="text-muted-foreground text-[11px] italic">{t('test.noMatchesYet')}</div>
+              <div className="text-muted-foreground text-[11px]">{t('test.noMatchesYet')}</div>
             )}
             <div className="border-border mt-2 border-t pt-2">
-              <div className="text-muted-foreground font-mono text-[10px] uppercase tracking-wide">
+              <div className="text-muted-foreground text-xs">
                 {t('test.summary')}
               </div>
-              <div className="text-foreground mt-1 font-mono text-[11px]">
+              <div className="text-foreground mt-1 text-[11px]">
                 {describeCondition(condition, describeDict)} → {describeActions(draft.actions, describeDict)}
               </div>
             </div>

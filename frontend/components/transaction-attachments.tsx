@@ -69,7 +69,7 @@ export function PendingAttachments({ files, onChange, disabled }: PendingAttachm
   return (
     <div className="border-border border-b px-5 py-3.5">
       <div className="flex items-center justify-between gap-2">
-        <span className="text-muted-foreground text-[11px] tracking-[0.4px] uppercase">{t('receipts')}</span>
+        <span className="text-muted-foreground text-[13px]">{t('receipts')}</span>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
@@ -170,7 +170,7 @@ export function AttachmentsRow({ transactionId, entryId }: AttachmentsRowProps) 
   );
 
   return (
-    <div className="border-border flex items-center justify-between border-t-[0.5px] py-3 text-[13px]">
+    <div className="border-border flex items-center justify-between border-t py-3 text-[13px]">
       <span className="text-muted-foreground">{t('receipts')}</span>
       <div className="flex items-center gap-2">
         {items.length > 0 && (
@@ -182,7 +182,7 @@ export function AttachmentsRow({ transactionId, entryId }: AttachmentsRowProps) 
                 onClick={() => setOpenId(a.id)}
                 aria-label={t('openAria', { name: a.originalFilename || t('openFallback') })}
                 className={cn(
-                  'border-border focus-ring relative size-12 shrink-0 overflow-hidden rounded-[10px] border outline-none',
+                  'border-border focus-ring relative size-12 shrink-0 overflow-hidden rounded-lg border outline-none',
                   a.kind === 'pdf' && 'bg-muted text-muted-foreground flex items-center justify-center',
                 )}
               >

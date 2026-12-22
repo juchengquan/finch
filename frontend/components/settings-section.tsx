@@ -1,0 +1,54 @@
+import type { ReactNode } from 'react';
+import type { LucideIcon } from '@/components/icons';
+import { ListCard, ListRow } from '@/components/ui/list-card';
+import { SectionHeader } from '@/components/ui/section-header';
+import { cn } from '@/lib/utils';
+
+/** A titled card of settings rows, with an optional explanation under it. */
+export function SettingsSection({
+  title,
+  hint,
+  className,
+  children,
+}: {
+  title: ReactNode;
+  hint?: ReactNode;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className={cn('mb-6', className)}>
+      <SectionHeader title={title} />
+      <ListCard>{children}</ListCard>
+      {hint && <p className="text-muted-foreground mt-2 px-4 text-[13px] leading-snug">{hint}</p>}
+    </section>
+  );
+}
+
+/** One setting: icon, name, and its control at the end of the row. `hint`
+ *  explains that one setting; the section's own hint is for all of them. */
+export function SettingsRow({
+  icon: Icon,
+  label,
+  hint,
+  children,
+}: {
+  icon?: LucideIcon;
+  label: ReactNode;
+  hint?: ReactNode;
+  children?: ReactNode;
+}) {
+  return (
+    <ListRow
+      leading={Icon && (
+        <span aria-hidden className="text-muted-foreground flex w-6 shrink-0 justify-center">
+          <Icon size={18} strokeWidth={1.9} />
+        </span>
+      )}
+      // Names wrap rather than being cut: the control beside them can be wide.
+      title={<span className="whitespace-normal">{label}</span>}
+      subtitle={hint && <span className="whitespace-normal">{hint}</span>}
+      trailing={children}
+    />
+  );
+}

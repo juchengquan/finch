@@ -1,11 +1,11 @@
 // frontend/lib/store/_app/actions.ts — app-level (cross-cutting) action
-// creators. Extracted from lib/store.ts:360-389 (setMobileTabIds,
-// setDisplayCurrency, setBackupFrequency, setBackupRetention,
-// changeLedgerBase) + lib/store.ts:1154-1160 (reset).
+// creators. Extracted from lib/store.ts:360-389 (setDisplayCurrency,
+// setBackupFrequency, setBackupRetention, changeLedgerBase) +
+// lib/store.ts:1154-1160 (reset).
 //
 // These are not domain-bound actions — they touch the cross-cutting
-// `mobileTabIds` / `displayCurrencyByLedger` / `backupConfig` slices
-// plus the ledgers slice (for `changeLedgerBase` and `reset`).
+// `displayCurrencyByLedger` / `backupConfig` slices plus the ledgers
+// slice (for `changeLedgerBase` and `reset`).
 // `reset` also re-seeds the transactions / scheduled slices from the
 // initial seed JSON.
 
@@ -22,11 +22,6 @@ const SEED_TX = transactionsData as Tx[];
 const SEED_SCHEDULED = scheduledData as ScheduledTemplate[];
 
 export const appActions = (set: SetState, get: GetState) => ({
-  setMobileTabIds: (ids: string[]) => {
-    set({ mobileTabIds: ids });
-    syncMutation('setMobileTabIds', { ids });
-  },
-
   setDisplayCurrency: (ledgerId: string, currency: string) => {
     set((s) => ({ displayCurrencyByLedger: { ...s.displayCurrencyByLedger, [ledgerId]: currency } }));
     syncMutation('setDisplayCurrency', { ledgerId, currency });

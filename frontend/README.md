@@ -40,7 +40,7 @@ bun dev                    # http://localhost:3000
 ```
 app/
 ├── (main)/          # Consumer app — accounts, budgets, scheduled, insights, goals…
-│   ├── layout.tsx   # Sidebar tabs + mobile bottom bar via PageShell
+│   ├── layout.tsx   # Sidebar tabs + phone tab bar via PageShell
 │   └── scheduled/   # Unified calendar + list for recurring bills, income, reminders
 components/
 ├── PageShell.tsx     # Single responsive shell (sidebar≥768px / bottom tab on mobile)

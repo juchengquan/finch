@@ -5,12 +5,13 @@ import { useRouter } from 'next/navigation';
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Chev, ChevD, ChevU, Check, Coins, Pencil, Tag, Trash, Wallet } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { Chev, ChevD, ChevU, Check, Coins, Grid, Pencil, Trash, Wallet } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { SectionHeader } from '@/components/ui/section-header';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
+import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { SettingsTabs } from '@/components/settings-tabs';
-import { LedgerSwitcher } from '@/components/ledger-switcher';
 import { ExchangeRates } from '@/components/exchange-rates';
 import { Button } from '@/components/ui/button';
 import {
@@ -37,31 +38,6 @@ import {
   SelectTrigger,
   SelectValue,
 } from '@/components/ui/select';
-
-// Row.icon is a string short-name; resolve to the typed lucide component so
-// the row template can stay declarative. Only the icons used in the ledger
-// settings rows appear here; extend as new rows are added.
-const ROW_ICON: Record<string, typeof Wallet> = {
-  coins: Coins,
-  wallet: Wallet,
-  tag: Tag,
-  pencil: Pencil,
-  check: Check,
-  trash: Trash,
-};
-
-function Row({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
-  const Glyph = ROW_ICON[icon] ?? Wallet;
-  return (
-    <div className="border-border flex items-center gap-3.5 border-b py-3.5">
-      <div className="bg-secondary text-secondary-foreground flex size-[30px] shrink-0 items-center justify-center rounded-full">
-        <Glyph size={14} />
-      </div>
-      <div className="flex-1 text-sm">{label}</div>
-      {children}
-    </div>
-  );
-}
 
 export default function LedgerSettingsPage() {
   const router = useRouter();
@@ -121,24 +97,12 @@ export default function LedgerSettingsPage() {
     <MobilePage>
       <ScreenHeader title={tAccount('title')} trailing={<SearchButton />} />
 
-      <div className="px-5 pb-28">
+      <PageBody>
         <SettingsTabs />
 
-        <div className="text-muted-foreground pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('activeSection')}
-        </div>
-        <div className="md:hidden">
-          <LedgerSwitcher />
-        </div>
-        <div className="text-muted-foreground hidden pt-1 text-xs md:block">
-          {tLedger('switchHint')}
-        </div>
-
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('ledgerOrderSection')}
-        </div>
+        <SettingsSection title={tLedger('ledgerOrderSection')} hint={tLedger('ledgerOrderHint')}>
         {ledgers.map((l, i) => (
-          <Row key={l.id} icon="wallet" label={l.name}>
+          <SettingsRow key={l.id} icon={Wallet} label={l.name}>
             <div className="flex shrink-0 items-center gap-1">
               <Button
                 variant="outline"
@@ -169,14 +133,12 @@ export default function LedgerSettingsPage() {
                 <ChevD size={14} />
               </Button>
             </div>
-          </Row>
+          </SettingsRow>
         ))}
-        <div className="text-muted-foreground pt-2 text-xs">{tLedger('ledgerOrderHint')}</div>
+        </SettingsSection>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('thisLedgerSection')}
-        </div>
-        <Row icon="coins" label={tLedger('baseCurrency')}>
+        <SettingsSection title={`${tLedger('thisLedgerSection')} · ${active.name}`}>
+        <SettingsRow icon={Coins} label={tLedger('baseCurrency')} hint={tLedger('baseCurrencyHint', { count: txnCount })}>
           <Select
             value={active.base}
             onValueChange={(v) => {
@@ -194,12 +156,8 @@ export default function LedgerSettingsPage() {
               ))}
             </SelectContent>
           </Select>
-        </Row>
-        <div className="text-muted-foreground pt-2 text-xs">
-          {tLedger('baseCurrencyHint', { count: txnCount })}
-        </div>
-
-        <Row icon="wallet" label={tLedger('displayCurrency')}>
+        </SettingsRow>
+        <SettingsRow icon={Wallet} label={tLedger('displayCurrency')}>
           <Select value={currency} onValueChange={(v) => setCurrency(v as Currency)}>
             <SelectTrigger size="sm" className="w-24">
               <SelectValue />
@@ -212,31 +170,30 @@ export default function LedgerSettingsPage() {
               ))}
             </SelectContent>
           </Select>
-        </Row>
-        <Row icon="tag" label={tLedger('categoriesRow')}>
-          <Link href="/categories" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[12px]">
+        </SettingsRow>
+        <SettingsRow icon={Grid} label={tLedger('categoriesRow')}>
+          <Link href="/categories" className="text-muted-foreground hover:text-foreground inline-flex items-center gap-1 text-[13px]">
             {tLedger('categoriesCount', { count: categoryCount })}
             <Chev size={11} />
           </Link>
-        </Row>
-        <Row icon="pencil" label={tLedger('nameAppearance')}>
+        </SettingsRow>
+        <SettingsRow icon={Pencil} label={tLedger('nameAppearance')}>
           <Button variant="outline" size="sm" onClick={() => setEditOpen(true)}>
             {tLedger('editButton')}
           </Button>
-        </Row>
+        </SettingsRow>
         {active.isDefault !== 1 && (
-          <Row icon="check" label={tLedger('defaultLedgerRow')}>
+          <SettingsRow icon={Check} label={tLedger('defaultLedgerRow')}>
             <Button variant="outline" size="sm" onClick={onMakeDefault}>
               {tLedger('makeDefaultButton')}
             </Button>
-          </Row>
+          </SettingsRow>
         )}
+        </SettingsSection>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('trackedCurrenciesSection')}
-        </div>
+        <SettingsSection title={tLedger('trackedCurrenciesSection')} hint={tLedger('trackedCurrenciesHint')}>
         {TRACKABLE_CURRENCY_CODES.map((code) => (
-          <Row key={code} icon="coins" label={code}>
+          <SettingsRow key={code} icon={Coins} label={code}>
             <Switch
               checked={tracked.includes(code)}
               aria-label={code}
@@ -244,19 +201,15 @@ export default function LedgerSettingsPage() {
                 setTrackedCurrencies(on ? [...tracked, code] : tracked.filter((c) => c !== code))
               }
             />
-          </Row>
+          </SettingsRow>
         ))}
-        <div className="text-muted-foreground pt-2 text-xs">{tLedger('trackedCurrenciesHint')}</div>
+        </SettingsSection>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('exchangeRatesSection')}
-        </div>
-        <ExchangeRates />
+        <SectionHeader title={tLedger('exchangeRatesSection')} />
+        <div className="mb-6"><ExchangeRates /></div>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tLedger('dangerZoneSection')}
-        </div>
-        <Row icon="trash" label={tLedger('deleteRow')}>
+        <SettingsSection title={tLedger('dangerZoneSection')} hint={isLastLedger ? tLedger('lastLedgerHint') : undefined}>
+        <SettingsRow icon={Trash} label={tLedger('deleteRow')}>
           <Button
             variant="outline"
             size="sm"
@@ -266,13 +219,9 @@ export default function LedgerSettingsPage() {
           >
             {tLedger('deleteButton')}
           </Button>
-        </Row>
-        {isLastLedger && (
-          <div className="text-muted-foreground pt-1 text-xs">
-            {tLedger('lastLedgerHint')}
-          </div>
-        )}
-      </div>
+        </SettingsRow>
+        </SettingsSection>
+      </PageBody>
 
       <Dialog open={!!pendingBase} onOpenChange={(o) => !o && setPendingBase(null)}>
         <DialogContent>
@@ -429,7 +378,7 @@ function EditLedgerForm({
               onChange={(e) => setColor(e.target.value)}
               className="border-border h-9 w-12 cursor-pointer rounded-md border bg-transparent"
             />
-            <span className="text-muted-foreground font-mono text-[11px]">{color}</span>
+            <span className="text-muted-foreground text-[13px]">{color}</span>
           </div>
         </Field>
         <Field className="grid gap-1.5">

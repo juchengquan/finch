@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, rowCategoryLabel, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, scheduledSummary, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, timeLabel, whenLabel, dayHeading, activitySections, activityFeed, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
 import type { Holding } from '@/lib/db/domain/holdings/types';
 import type { ForecastActivityFilter } from '@/lib/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
@@ -1754,22 +1754,6 @@ test('whenLabel prints the date, and the minute of the time when set', () => {
   expect(whenLabel('2026-12-08')).toBe('2026/12/08');
   expect(whenLabel('2026-12-08', '14:32')).toBe('2026/12/08 · 14:32');
   expect(whenLabel('2026-12-08', '14:32:07')).toBe('2026/12/08 · 14:32');
-});
-
-test('rowCategoryLabel: kind word for transfers/adjustments, category otherwise', () => {
-  const words = { transfer: 'Transfer', adjustment: 'Adjustment' };
-  // Transfer without a category says Transfer, not Uncategorized — including a
-  // legacy row that only carries a transferGroupId.
-  expect(rowCategoryLabel({ kind: 'transfer', amount: -80, category: null }, 'Uncategorized', words)).toBe('Transfer');
-  expect(rowCategoryLabel({ kind: 'interledger', amount: 80, category: null }, 'Uncategorized', words)).toBe('Transfer');
-  expect(rowCategoryLabel({ transferGroupId: 'tg1', amount: -80, category: null }, 'Uncategorized', words)).toBe('Transfer');
-  // Adjustment without a category says Adjustment.
-  expect(rowCategoryLabel({ kind: 'adjustment', amount: 3, category: null }, 'Uncategorized', words)).toBe('Adjustment');
-  // An expense (or income/refund) without a category keeps the lookup's fallback.
-  expect(rowCategoryLabel({ kind: 'expense', amount: -10, category: null }, 'Uncategorized', words)).toBe('Uncategorized');
-  // A real category always wins, even on a transfer (cross-currency legs can have one).
-  expect(rowCategoryLabel({ kind: 'transfer', amount: -10, category: 'fees' }, 'Fees', words)).toBe('Fees');
-  expect(rowCategoryLabel({ kind: 'expense', amount: -10, category: 'food' }, 'Groceries', words)).toBe('Groceries');
 });
 
 test('timeLabel shows only HH:MM from a stored time, empty when unset', () => {

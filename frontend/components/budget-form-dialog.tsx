@@ -358,7 +358,7 @@ function BudgetFormBody({ onOpenChange, budget, defaultType = 'expense' }: Budge
             }}
             semantics="buttons"
             className="flex p-1"
-            itemClassName="flex-1 px-4 py-1.5 text-[13px] font-medium"
+            itemClassName="flex-1 px-4 py-1.5 text-[13px] font-medium capitalize"
           />
 
           <Field className="flex flex-col gap-1.5">

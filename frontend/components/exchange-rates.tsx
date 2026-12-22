@@ -3,7 +3,9 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Chev, ChevD, Coins, Plus, Trash } from '@/components/icons';
+import { Plus, Trash } from '@/components/icons';
+import { GroupCard } from '@/components/ui/group-card';
+import { ListRow } from '@/components/ui/list-card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
@@ -95,61 +97,54 @@ export function ExchangeRates() {
     <div>
       {/* Collapsed summary — the rate list is reference data most sessions
           never touch, so it stays one line until expanded. */}
-      <button
-        type="button"
-        onClick={() => setExpanded((e) => !e)}
-        aria-expanded={expanded}
-        className="border-border flex w-full items-center gap-3.5 border-b py-3.5 text-left"
+      <GroupCard
+        title={t('summary', { count: byCurrency.length })}
+        figure={lastUpdated ? <span className="text-[13px]">{t('updated', { date: lastUpdated })}</span> : undefined}
+        open={expanded}
+        onOpenChange={setExpanded}
       >
-        <div className="bg-secondary text-secondary-foreground flex size-[30px] shrink-0 items-center justify-center rounded-full">
-          <Coins size={14} />
-        </div>
-        <div className="flex-1 text-sm">
-          {t('summary', { count: byCurrency.length })}
-          {lastUpdated && <span className="text-muted-foreground">{t('updatedSuffix', { date: lastUpdated })}</span>}
-        </div>
-        {expanded ? <ChevD size={13} className="text-muted-foreground" /> : <Chev size={13} className="text-muted-foreground" />}
-      </button>
-
-      {expanded && (
-        <>
-          <div className="bg-card border-border mt-3 overflow-hidden rounded-xl border">
-            {byCurrency.map((row, i) => (
-              <div key={row.cur} className={cn('flex items-center gap-3 px-3.5 py-2.5', i && 'border-border border-t')}>
-                <div className="w-10 font-mono text-sm font-semibold">{row.cur}</div>
-                <div className="text-muted-foreground flex-1 font-mono text-[11px]">{row.latest.date}</div>
+        {byCurrency.map((row) => (
+          <ListRow
+            key={row.cur}
+            title={row.cur}
+            subtitle={row.latest.date}
+            trailing={
+              <>
                 <span
                   className={cn(
-                    'rounded px-1.5 py-0.5 font-mono text-[9px] uppercase',
+                    'rounded-full px-2 py-0.5 text-[11px]',
                     SOURCE_STYLE[row.latest.source ?? ''] ?? 'bg-secondary text-muted-foreground',
                   )}
                 >
                   {row.latest.source ?? t('manualFallback')}
                 </span>
-                <div className="w-24 text-right font-mono text-[13px] tabular-nums">{row.latest.rate.toFixed(5)}</div>
+                <div className="w-20 text-right text-[15px] tabular-nums">{row.latest.rate.toFixed(5)}</div>
                 {editable && (
-                  <button
-                    type="button"
+                  <Button
+                    variant="ghost"
+                    size="icon"
                     aria-label={t('deleteLatestAria', { currency: row.cur })}
                     onClick={() => {
                       setDeleting({ currency: row.cur, date: row.latest.date });
                       setConfirmOpen(true);
                     }}
-                    className="text-muted-foreground hover:text-destructive ml-1"
+                    className="text-muted-foreground hover:text-destructive -mr-2 rounded-full"
                   >
-                    <Trash size={13} />
-                  </button>
+                    <Trash size={15} />
+                  </Button>
                 )}
-              </div>
-            ))}
-          </div>
-          <div className="mt-2.5 flex items-center justify-end px-1">
-            <Button variant="outline" size="sm" onClick={openAdd} disabled={addableCurrencies.length === 0}>
-              <Plus size={12} />
-              {t('addRate')}
-            </Button>
-          </div>
-        </>
+              </>
+            }
+          />
+        ))}
+      </GroupCard>
+      {expanded && (
+        <div className="mt-2.5 flex items-center justify-end">
+          <Button variant="outline" size="sm" onClick={openAdd} disabled={addableCurrencies.length === 0}>
+            <Plus size={12} />
+            {t('addRate')}
+          </Button>
+        </div>
       )}
 
       <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>

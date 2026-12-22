@@ -2,15 +2,15 @@
 
 import { useState } from 'react';
 import { useParams } from 'next/navigation';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAppLocale } from '@/components/i18n-provider';
-import { CatBar } from '@/components/ui/cat-bar';
 import { BarChart, Money, Ring } from '@/components/primitives';
-import { Chev, Clock, Edit, X } from '@/components/icons';
-import { RefundBadge } from '@/components/ui/refund-badge';
-import { MobilePage } from '@/components/mobile-page';
+import { Clock, Edit, X } from '@/components/icons';
+import { Card, ListCard } from '@/components/ui/list-card';
+import { SectionHeader } from '@/components/ui/section-header';
+import { TransactionRow } from '@/components/transaction-row';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
@@ -19,8 +19,6 @@ import { budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { periodLabel, nextPeriod, cycleLabel, type Frequency } from '@/lib/budgets/period';
 import type { BudgetRow } from '@/lib/db/domain/budgets/queries';
-import { useTransactionDialog } from '@/components/transaction-dialog';
-import { useRowLinkLabel } from '@/components/use-row-link';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -42,15 +40,11 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const { fmt } = useMoney();
   const { active } = useLedger();
   const t = useTranslations('budgets.detail');
-  const tNav = useTranslations('nav');
   const tCommon = useTranslations('common');
   const { locale } = useAppLocale();
   const allTxns = useFinanceStore((s) => s.transactions);
   const allCategories = useFinanceStore((s) => s.categories);
   const removeBudget = useFinanceStore((s) => s.removeBudget);
-  const { openTransaction } = useTransactionDialog();
-  // Half of a transfer between ledgers, or part of a split purchase (#905, #908).
-  const rowLinkLabel = useRowLinkLabel();
   const [editOpen, setEditOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   // A tapped past-cycle bar on the history chart; null = the current cycle.
@@ -82,7 +76,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
   const matched = budgetMatchedTransactions(budget, ledgerTxns, activeWindow, allCategories);
 
   const chip = (label: string) => (
-    <span key={label} className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-[11px]">
+    <span key={label} className="bg-secondary text-secondary-foreground rounded-full px-2 py-0.5 text-xs">
       {label}
     </span>
   );
@@ -97,14 +91,8 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
 
   return (
     <MobilePage header={<ScreenHeader title={budget.name} back backHref="/budgets" />}>
-      <div className="px-5 pb-[120px]">
-        <div className="text-muted-foreground mb-5 flex items-center gap-2 text-xs md:hidden">
-          <Link href="/budgets" className="text-muted-foreground">{tNav('budgets')}</Link>
-          <Chev size={11} />
-          <span className="text-foreground">{budget.name}</span>
-        </div>
-
-        <div className="mb-6 flex items-center gap-5">
+      <PageBody>
+        <Card className="mb-4 flex items-center gap-5">
           <Ring
             value={p.used}
             max={p.base}
@@ -114,13 +102,13 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
             track="var(--secondary)"
           >
             <div className="text-center">
-              <div className="font-sans text-2xl leading-none">{p.pct}%</div>
-              <div className="text-muted-foreground text-[9px] tracking-wider">{isIncome ? t('saved') : t('used')}</div>
+              <div className="text-2xl leading-none font-semibold">{p.pct}%</div>
+              <div className="text-muted-foreground mt-1 text-xs leading-none">{isIncome ? t('saved') : t('used')}</div>
             </div>
           </Ring>
           <div className="min-w-0">
-            <div className="font-sans text-3xl">
-              <Money value={p.used} mono={false} />
+            <div className="text-3xl font-semibold tracking-tight">
+              <Money value={p.used} />
             </div>
             <div className="text-muted-foreground mt-1 text-xs">
               {t('of')} <Money value={p.base} /> · <span className="capitalize">{budget.frequency}</span>
@@ -130,11 +118,11 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
                 </span>
               )}
             </div>
-            <div className="text-muted-foreground mt-0.5 text-[11px]">
+            <div className="text-muted-foreground mt-0.5 text-xs">
               {periodLabel(p.from, budget.frequency as Frequency, budget.startDate, locale)} · {p.from.replace(/-/g, '/')}–{p.to.replace(/-/g, '/')}
             </div>
             {budget.pendingAmount != null && (
-              <div className="text-warning bg-warning/10 mt-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[11px]">
+              <div className="text-warning bg-warning/10 mt-1.5 inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-xs">
                 <Clock size={11} />
                 {t('pendingFromNext', {
                   amount: fmt(budget.pendingAmount),
@@ -149,7 +137,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
             )}
             <div
               className={cn(
-                'mt-2 inline-flex items-center rounded-[10px] px-2.5 py-1 text-[11px] font-medium',
+                'mt-2 inline-flex items-center rounded-full px-2.5 py-1 text-xs font-medium',
                 p.over ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
               )}
             >
@@ -168,7 +156,7 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
               </Button>
             </div>
           </div>
-        </div>
+        </Card>
 
         {(budget.categoryIds.length > 0 || budget.accountIds.length > 0) && (
           <div className="mb-5 flex flex-wrap gap-1.5">
@@ -178,9 +166,9 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
         )}
 
         {history.length >= 2 && (
-          <div className="mb-6">
-            <div className="mb-2 px-1 font-sans text-lg italic">{t('history.title')}</div>
-            <div className="bg-card border-border rounded-xl border p-3">
+          <section className="mb-5">
+            <SectionHeader title={t('history.title')} />
+            <Card>
               <BarChart
                 values={history.map((c) => (c.base > 0 ? Math.min(1, c.used / c.base) : 0))}
                 labels={history.map((c) => cycleLabel(c.from, budget.frequency as Frequency, locale))}
@@ -205,70 +193,39 @@ function NamedBudgetDetail({ budget }: { budget: BudgetRow }) {
                 height={110}
                 className="h-32 w-full max-w-xs"
               />
-              <div className="text-muted-foreground mt-1.5 text-[10px]">
+              <div className="text-muted-foreground mt-1.5 text-xs">
                 {t('history.caption', { count: history.length, amount: fmt(budget.amount) })}
               </div>
               {!selectedCycle && (
-                <div className="text-muted-foreground mt-0.5 text-[10px]">{t('history.hint')}</div>
+                <div className="text-muted-foreground mt-0.5 text-xs">{t('history.hint')}</div>
               )}
-            </div>
-          </div>
+            </Card>
+          </section>
         )}
 
-        <div className="mb-2 flex items-baseline justify-between px-1">
-          <div className="font-sans text-lg italic">
-            {selectedCycle ? t('history.selectedTitle') : isIncome ? t('incomeTitle') : t('transactionsTitle')}
-          </div>
-          <div className="flex items-baseline gap-2">
-            {selectedCycle && (
-              <button
-                type="button"
-                onClick={() => setSelectedCycleFrom(null)}
-                className="text-muted-foreground hover:text-foreground text-[10px] tracking-wider uppercase"
-              >
-                {t('history.backToCurrent')}
-              </button>
-            )}
-            <span className="text-muted-foreground font-mono text-[10px] tracking-wider">{matched.length}</span>
-          </div>
-        </div>
+        <SectionHeader
+          title={selectedCycle ? t('history.selectedTitle') : isIncome ? t('incomeTitle') : t('transactionsTitle')}
+          figure={matched.length}
+          action={selectedCycle && (
+            <Button variant="link" size="sm" className="h-auto py-0 pr-4 pl-0 text-[13px]" onClick={() => setSelectedCycleFrom(null)}>
+              {t('history.backToCurrent')}
+            </Button>
+          )}
+        />
         {selectedCycle && (
-          <div className="text-muted-foreground mb-2 px-1 text-[11px]">
+          <div className="text-muted-foreground mb-2 px-4 text-xs">
             {selectedCycle.from.replace(/-/g, '/')}–{selectedCycle.to.replace(/-/g, '/')} · {fmt(selectedCycle.used)} / {fmt(selectedCycle.base)}
           </div>
         )}
-        <div className="bg-card border-border overflow-hidden rounded-xl border">
+        <ListCard>
           {matched.length === 0 && (
             <div className="text-muted-foreground p-4 text-center text-sm">
               {t('noneInCycle')}
             </div>
           )}
-          {matched.map((tx, i) => {
-            const linkLabel = rowLinkLabel(tx);
-            return (
-              <button
-                key={tx.id}
-                type="button"
-                onClick={() => openTransaction(tx.id)}
-                className={cn('hover:bg-secondary/40 flex w-full items-center gap-3 p-3.5 text-left', i && 'border-border border-t')}
-              >
-                <CatBar color={catById(tx.category).color} />
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center gap-1.5">
-                    <span className="truncate text-sm font-medium">{tx.merchant}</span>
-                    {tx.kind === 'refund' && <RefundBadge />}
-                  </div>
-                  <div className="text-muted-foreground mt-0.5 text-[11px]">
-                    {tx.date.replace(/-/g, '/')}{tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {acctById(tx.account).name}
-                  </div>
-                  {linkLabel && <div className="text-muted-foreground mt-0.5 truncate text-[11px]">{linkLabel}</div>}
-                </div>
-                <Money value={tx.amount} className="text-sm font-medium" />
-              </button>
-            );
-          })}
-        </div>
-      </div>
+          {matched.map((tx) => <TransactionRow key={tx.id} tx={tx} showAccount="wide" />)}
+        </ListCard>
+      </PageBody>
 
       <BudgetFormDialog open={editOpen} onOpenChange={setEditOpen} budget={budget} />
 

@@ -3,8 +3,10 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Card, ListCard } from '@/components/ui/list-card';
+import { Button } from '@/components/ui/button';
 import { Money, BarChart, AreaChart, CalendarHeatmap, Sankey } from '@/components/primitives';
-import { MobilePage } from '@/components/mobile-page';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { PageHeader } from '@/components/ui/page-header';
 import { PillGroup } from '@/components/ui/pill-group';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -25,6 +27,8 @@ import { WhatIfCard } from '@/components/what-if-card';
 import { NetWorthExplainedCard } from '@/components/net-worth-explained-card';
 import { NetWorthByTypeCard } from '@/components/net-worth-by-type-card';
 import { useLedger } from '@/components/ledger-provider';
+import { useLookups } from '@/components/use-lookups';
+import { DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import { useHydrated } from '@/components/use-hydrated';
 import { useToday } from '@/components/use-today';
 import { useMoney } from '@/components/use-money';
@@ -86,6 +90,7 @@ export default function InsightsPage() {
   const scheduled = useFinanceStore((s) => s.scheduled);
   const exchangeRates = useFinanceStore((s) => s.exchangeRates);
   const storeCategories = useFinanceStore((s) => s.categories);
+  const { catById } = useLookups();
   const today = useToday();
   const hydrated = useHydrated();
 
@@ -95,12 +100,13 @@ export default function InsightsPage() {
   const ledgerExpenseCats = useMemo(() => {
     const own = storeCategories
       .filter((c) => c.ledgerId === activeId && c.type === 'expense')
-      .map((c) => ({ id: c.id, name: c.name, color: c.color ?? '#9ca3af' }));
+      // The shown colour: a subcategory usually has none of its own.
+      .map((c) => ({ id: c.id, name: c.name, color: catById(c.id).color ?? DEFAULT_CATEGORY_HEX }));
     if (storeCategories.length) return own;
     return (MOCK.categories as { id: string; name: string; color?: string; ledger?: string }[])
       .filter((c) => (c.ledger ?? 'personal') === activeId)
-      .map((c) => ({ id: c.id, name: c.name, color: c.color ?? '#9ca3af' }));
-  }, [storeCategories, activeId]);
+      .map((c) => ({ id: c.id, name: c.name, color: c.color ?? DEFAULT_CATEGORY_HEX }));
+  }, [storeCategories, activeId, catById]);
 
   // --- Breakdown view (formerly the Reports page): a month picker + the
   // per-category spend list for the chosen month. The picker is restricted to
@@ -207,21 +213,13 @@ export default function InsightsPage() {
     <MobilePage
       header={<ScreenHeader title={t('title')} trailing={<SearchButton />} />}
     >
-      <PageHeader
-        label={momPct == null ? t('headers.yourSpending') : momPct <= 0 ? t('headers.lessThanLast') : t('headers.moreThanLast')}
-        value={
-          <span className="font-sans text-[60px] leading-none -tracking-[2px]">
-            {momPct == null ? fmt(curSpend) : `${momPct <= 0 ? '↓' : '↑'} ${Math.abs(momPct)}%`}
-          </span>
-        }
-        sublabel={
-          <span className="text-secondary-foreground font-sans text-base italic">
-            {momPct == null ? t('headers.thisMonth') : t('headers.thanLastMonth')}
-          </span>
-        }
-      />
+      <PageBody>
+        <PageHeader
+          label={momPct == null ? t('headers.yourSpending') : momPct <= 0 ? t('headers.lessThanLast') : t('headers.moreThanLast')}
+          value={momPct == null ? fmt(curSpend) : `${momPct <= 0 ? '↓' : '↑'} ${Math.abs(momPct)}%`}
+          sublabel={momPct == null ? t('headers.thisMonth') : t('headers.thanLastMonth')}
+        />
 
-      <div className="px-5 pb-[140px]">
         {/* Trends / Breakdown view toggle (Insights + the former Reports page). */}
         <PillGroup
           aria-label={t('viewToggleAria')}
@@ -238,16 +236,16 @@ export default function InsightsPage() {
           // Desktop: a summary rail (picker + total + export) beside the
           // category list. Mobile: the two stack in the same source order.
           <div className="md:grid md:grid-cols-[1fr_1.7fr] md:items-start md:gap-8">
-            <div className="md:bg-card md:border-border md:rounded-xl md:border md:p-4">
+            <Card className="mb-4 md:mb-0">
               <div className="mb-2 flex items-center justify-between">
-                <div className="text-muted-foreground text-[10px] tracking-wider uppercase">{t('breakdown.monthLabel')}</div>
+                <div className="text-muted-foreground text-[13px]">{t('breakdown.monthLabel')}</div>
                 {breakdownMonths.length > 0 ? (
                   <Select
                     value={breakdownMonth}
                     onValueChange={setPickedMonth}
                     items={Object.fromEntries(breakdownMonths.map((m) => [m, formatMonth(m)]))}
                   >
-                    <SelectTrigger className="border-border bg-card h-7 w-auto min-w-[110px] gap-1.5 rounded-full px-3 text-xs font-medium">
+                    <SelectTrigger className="h-8 w-auto min-w-[110px] gap-1.5 rounded-full px-3 text-xs font-medium">
                       <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
@@ -260,46 +258,39 @@ export default function InsightsPage() {
                   <span className="text-muted-foreground text-xs">—</span>
                 )}
               </div>
-              <div className="mb-4">
-                <PageHeader
-                  label={t('breakdown.spent')}
-                  value={<Money value={breakdownTotal} mono={false} />}
-                  sublabel={t('breakdown.categoriesCount', { count: breakdownCats.length })}
-                />
-              </div>
-              <button
-                type="button"
-                onClick={exportCsv}
-                disabled={!breakdownMonth}
-                className="bg-secondary text-secondary-foreground flex h-11 w-full items-center justify-center gap-2 rounded-xl text-sm font-medium disabled:opacity-50"
-              >
+              <PageHeader
+                label={t('breakdown.spent')}
+                value={<Money value={breakdownTotal} />}
+                sublabel={t('breakdown.categoriesCount', { count: breakdownCats.length })}
+              />
+              <Button variant="secondary" className="w-full" onClick={exportCsv} disabled={!breakdownMonth}>
                 {breakdownMonth ? t('breakdown.exportMonth', { month: formatMonth(breakdownMonth) }) : t('breakdown.exportGeneric')}
-              </button>
-            </div>
+              </Button>
+            </Card>
             {breakdownTotal === 0 ? (
               <div className="text-muted-foreground border-border mt-4 rounded-xl border border-dashed py-10 text-center text-sm md:mt-0">
                 {t('breakdown.noSpending', { scope: formatMonth(breakdownMonth) || t('breakdown.scopeFallback') })}
               </div>
             ) : (
-              <div className="md:bg-card md:border-border md:rounded-xl md:border md:px-4">
+              <ListCard>
                 {breakdownCats.filter((c) => c.spent > 0).map((c) => {
                   const pct = breakdownTotal ? Math.round((c.spent / breakdownTotal) * 100) : 0;
                   return (
-                    <div key={c.id} className="border-border flex items-center gap-3 border-t py-3 first:border-t-0">
+                    <div key={c.id} className="flex items-center gap-3 px-4 py-3">
                       <span className="size-2.5 shrink-0 rounded-full" style={{ background: c.color }} />
                       <div className="flex-1 truncate text-sm">{c.name}</div>
-                      <div className="text-muted-foreground w-9 text-right font-mono text-xs">{pct}%</div>
+                      <div className="text-muted-foreground w-9 text-right text-[13px] tabular-nums">{pct}%</div>
                       <Money value={c.spent} className="w-20 text-right text-sm" />
                     </div>
                   );
                 })}
-              </div>
+              </ListCard>
             )}
           </div>
         ) : (
         <>
         <WeeklyDigestCard digest={digest} />
-        <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+        <Card className="mb-4">
           {/* Phones: the four metrics sit in a deliberate 2×2 grid across the
               card with the range toggle beneath; from `sm` up the grid opens to
               one row with the toggle beside it. Keeps every label readable and
@@ -321,7 +312,7 @@ export default function InsightsPage() {
                   type="button"
                   onClick={() => setRange(r.id)}
                   className={cn(
-                    'rounded-full px-2 py-1 font-mono text-[10px] tracking-wide whitespace-nowrap transition-colors',
+                    'rounded-full px-2 py-1 text-xs font-medium whitespace-nowrap transition-colors',
                     range === r.id ? 'bg-foreground text-background' : 'text-muted-foreground',
                   )}
                 >
@@ -399,10 +390,10 @@ export default function InsightsPage() {
               </div>
             </>
           )}
-        </div>
+        </Card>
 
         {forecast && forecast.daysRemaining > 0 && (
-          <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+          <Card className="mb-4">
             <div className="mb-2 flex items-baseline justify-between">
               <div className="text-sm font-semibold">{t('forecast.title')}</div>
               <span className="text-muted-foreground text-[11px]">
@@ -410,7 +401,7 @@ export default function InsightsPage() {
               </span>
             </div>
             <div className="mb-3 flex items-baseline gap-3">
-              <span className="font-sans text-3xl -tracking-[0.5px]">{fmt(forecast.projected)}</span>
+              <span className="text-3xl font-semibold tracking-tight">{fmt(forecast.projected)}</span>
               <span className="text-muted-foreground text-xs">{t('forecast.projected')}</span>
               {forecastVsPrev != null && (
                 <span
@@ -447,7 +438,7 @@ export default function InsightsPage() {
                 })}
               </div>
             )}
-          </div>
+          </Card>
         )}
 
         <WhatIfCard baseline={whatIf} categories={ledgerCategories} />
@@ -456,7 +447,7 @@ export default function InsightsPage() {
         <NetWorthByTypeCard />
 
         {flow && flow.income > 0 && flow.categories.length > 0 && (
-          <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+          <Card className="mb-4">
             <div className="mb-2 flex items-baseline justify-between">
               <div className="text-sm font-semibold">{t('incomeFlow.title', { month: fullMonth(month) })}</div>
               <span className="text-muted-foreground text-[11px]">{t('incomeFlow.incomeIn', { amount: fmt(flow.income) })}</span>
@@ -493,11 +484,11 @@ export default function InsightsPage() {
                 </span>
               )}
             </div>
-          </div>
+          </Card>
         )}
 
         {heatmap.some((d) => d.value > 0) && (
-          <div className="bg-card border-border mb-4 rounded-xl border p-3.5">
+          <Card className="mb-4">
             <div className="mb-2 flex items-baseline justify-between">
               <div className="text-sm font-semibold">{t('heatmap.title')}</div>
               <span className="text-muted-foreground text-[11px]">{t('heatmap.last12Weeks')}</span>
@@ -505,7 +496,7 @@ export default function InsightsPage() {
             <div className="overflow-x-auto">
               <CalendarHeatmap values={heatmap} format={fmt} />
             </div>
-          </div>
+          </Card>
         )}
 
         {insights.length > 0 ? (
@@ -521,17 +512,17 @@ export default function InsightsPage() {
         )}
 
         {categoryDeltas.length > 0 && (
-          <div className="mt-[22px]">
+          <Card className="mt-4">
             <div className="mb-2.5 flex items-baseline justify-between">
-              <div className="font-sans text-lg italic">{t('deltas.title', { prev: fullMonth(prevMonth(month)), cur: fullMonth(month) })}</div>
+              <div className="text-[15px] font-semibold">{t('deltas.title', { prev: fullMonth(prevMonth(month)), cur: fullMonth(month) })}</div>
               <span className="text-muted-foreground text-[11px]">{t('deltas.topChanges')}</span>
             </div>
             <AprVsMay data={categoryDeltas} />
-          </div>
+          </Card>
         )}
         </>
         )}
-      </div>
+      </PageBody>
     </MobilePage>
   );
 }

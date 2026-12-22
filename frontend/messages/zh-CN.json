@@ -380,7 +380,6 @@
   "transfers": {
     "title": "转账",
     "newAria": "新建转账",
-    "transfers": "笔转账",
     "intro": "跨账户调拨。每笔转账会生成一对关联的交易。",
     "empty": {
       "title": "暂无转账",
@@ -697,6 +696,7 @@
     "title": "动态",
     "searchAria": "搜索交易",
     "searchPlaceholder": "搜索交易",
+    "pendingLink": "查看全部待处理",
     "filters": {
       "all": "全部",
       "out": "支出",
@@ -715,8 +715,7 @@
       "selectAll": "全选 {total}",
       "recategorizePlaceholder": "改类别…",
       "regionAria": "批量改类别",
-      "appliedToast": "已将 {count} 笔交易的类别改为 {category}",
-      "toggleRowAria": "选择 {merchant}"
+      "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
     "reviewToggleShort": "复核",
     "reviewToggleAria": "仅显示需要复核的交易",
@@ -737,26 +736,13 @@
       "filteredDescription": "没有匹配当前筛选的项目。清除筛选可查看全部。",
       "freshDescription": "添加一笔支出开始记账 —— 它会出现在这里。"
     },
-    "row": {
-      "needsReview": "待复核",
-      "pending": "待处理",
-      "uncategorized": "未分类",
-      "kind": {
-        "transfer": "转账",
-        "adjustment": "调整"
-      },
-      "openAria": "打开 {merchant}",
-      "toggleRowAria": "选择 {merchant}"
-    },
     "table": {
       "date": "日期",
       "merchant": "商户",
       "category": "类别",
       "account": "账户",
       "status": "状态",
-      "amount": "金额",
-      "pending": "待处理",
-      "posted": "已入账"
+      "amount": "金额"
     },
     "saveDialog": {
       "title": "保存搜索",
@@ -926,6 +912,7 @@
   "accounts": {
     "title": "账户",
     "allAccounts": "全部账户",
+    "allTransactions": "全部交易",
     "recentActivity": "最近动态",
     "addAria": "添加",
     "newButton": "新建",
@@ -1029,7 +1016,6 @@
         "subReconcile": "在对账单上吗?确认并清算",
         "headerNormal": "待确认 · {count}",
         "subNormal": "尚未计入余额",
-        "incomeFallback": "收入",
         "confirmAndClearLabel": "确认并清算",
         "confirmAndClearAria": "确认并清算 {merchant}",
         "confirmAria": "确认 {merchant}",
@@ -1169,7 +1155,6 @@
     }
   },
   "pendingRow": {
-    "fxChip": "· 外汇",
     "merchantLabel": "商户:",
     "pickMerchant": "选择商户:",
     "saveAs": "保存为:",
@@ -1209,6 +1194,7 @@
   },
   "ledgerSwitcher": {
     "switchAria": "切换账本",
+    "switchToAria": "切换账本，当前为{name}",
     "settingsAria": "账本设置",
     "header": "账本",
     "accountsCount": "{count} 个账户",
@@ -1276,6 +1262,30 @@
     "upcoming": "即将到期",
     "done": "已完成",
     "skipped": "已跳过"
+  },
+  "transactionRow": {
+    "to": "转至 {account}",
+    "from": "来自 {account}",
+    "transfer": "转账",
+    "adjustment": "调整",
+    "uncategorized": "未分类",
+    "today": "今天",
+    "yesterday": "昨天",
+    "needsReview": "待复核",
+    "pending": "待处理",
+    "split": "拆分为 {count} 个类别",
+    "balanceAfter": "交易后余额",
+    "openAria": "打开 {name}",
+    "selectAria": "选择 {name}",
+    "statusPending": "待处理",
+    "statusPosted": "已入账",
+    "kind": {
+      "expense": "支出",
+      "income": "收入",
+      "refund": "退款",
+      "transfer": "转账",
+      "adjustment": "调整"
+    }
   },
   "rowLink": {
     "transferTo": "转账至「{ledger}」",
@@ -1596,8 +1606,6 @@
   },
   "settings": {
     "ledger": {
-      "activeSection": "当前账本",
-      "switchHint": "在侧栏切换账本。",
       "thisLedgerSection": "此账本",
       "baseCurrency": "基础货币",
       "baseCurrencyHint": "此账本的报告货币。更改后会按每笔交易自身日期的汇率,重新计算该账本下全部 {count} 笔交易的锁定折算金额。",
@@ -1656,10 +1664,6 @@
       "privacy": {
         "row": "隐私模式",
         "aria": "隐藏金额"
-      },
-      "bottomBar": {
-        "section": "底部导航",
-        "hint": "选择并排列底部导航的四个分区。中间的添加按钮始终显示。"
       },
       "data": {
         "section": "数据",
@@ -1773,7 +1777,8 @@
           "confirm": "仍然替换",
           "busy": "正在替换…"
         }
-      }
+      },
+      "manage": "管理"
     }
   },
   "ui": {
@@ -1829,7 +1834,7 @@
   },
   "exchangeRates": {
     "summary": "{count} 种货币",
-    "updatedSuffix": " · 更新于 {date}",
+    "updated": "更新于 {date}",
     "deleteLatestAria": "删除最新 {currency} 汇率",
     "removedToast": "{currency} 汇率已删除",
     "deleteConfirm": {
@@ -1849,11 +1854,6 @@
       "rateLabel": "汇率(1 {currency} = ? USD)",
       "source": "来源"
     }
-  },
-  "mobileTabsEditor": {
-    "moveUpAria": "上移 {section}",
-    "moveDownAria": "下移 {section}",
-    "sectionFallback": "分区"
   },
   "settingsTabs": {
     "account": "账户",

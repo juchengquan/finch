@@ -7,6 +7,7 @@
 
 import { useTranslations } from 'next-intl';
 import { ArrowD, ArrowU, Calendar, Check, Doc, Fork, Sparkle, Tag } from '@/components/icons';
+import { Card } from './list-card';
 import { cn } from '@/lib/utils';
 import type { Insight } from '@/lib/insights';
 
@@ -35,14 +36,14 @@ export function InsightCard({ insight }: InsightCardProps) {
   const t = useTranslations('insightCards');
   const Icon = ICON[insight.icon] ?? Doc;
   return (
-    <div className="bg-card border-border mb-2.5 flex gap-3 rounded-xl border p-4">
+    <Card className="mb-3 flex gap-3 md:mb-0">
       <div className={cn('flex size-8 shrink-0 items-center justify-center rounded-full', TONE[insight.tone])}>
         <Icon size={16} />
       </div>
       <div className="flex-1">
-        <div className="mb-1 font-sans text-lg -tracking-[0.2px]">{t(insight.title.key, insight.title.params)}</div>
-        <div className="text-secondary-foreground text-xs leading-relaxed">{t(insight.body.key, insight.body.params)}</div>
+        <div className="mb-0.5 text-[15px] font-semibold">{t(insight.title.key, insight.title.params)}</div>
+        <div className="text-muted-foreground text-[13px] leading-relaxed">{t(insight.body.key, insight.body.params)}</div>
       </div>
-    </div>
+    </Card>
   );
 }

@@ -3,10 +3,12 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Chev, Check, Search, Sparkle, X } from '@/components/icons';
+import { Chev, Check, Search, X } from '@/components/icons';
+import { TransactionRow } from '@/components/transaction-row';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/list-card';
 import { useLookups } from '@/components/use-lookups';
 import { useFinanceStore } from '@/lib/store';
-import { useMoney } from '@/components/use-money';
 import { useMerchantPicker, type MerchantResolution } from '@/components/merchant-picker-dialog';
 import { matchCounterparty, type CatalogEntry, type Match, type MatchCandidate } from '@/lib/matcher/counterparty';
 import { cn } from '@/lib/utils';
@@ -52,7 +54,6 @@ export function groupPendingItems(txns: Tx[]): PendingListItem[] {
  *  rewrite. */
 export function PendingTransferRow({ legs }: { legs: Tx[] }) {
   const { acctById } = useLookups();
-  const { fmt } = useMoney();
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
   const t = useTranslations('pendingRow');
@@ -61,7 +62,6 @@ export function PendingTransferRow({ legs }: { legs: Tx[] }) {
   const fromName = acctById(out.account).name || out.account;
   const toName = inn ? (acctById(inn.account).name || inn.account) : '';
   const title = toName ? `${fromName} → ${toName}` : fromName;
-  const date = out.date.replace(/-/g, '/');
 
   const handleConfirm = () => {
     confirmPending(out.id);
@@ -73,51 +73,25 @@ export function PendingTransferRow({ legs }: { legs: Tx[] }) {
   };
 
   return (
-    <div className="border-border bg-card mb-2.5 rounded-lg border p-4">
-      <div className="flex items-start gap-3">
-        <div
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-semibold text-white"
-          style={{ background: `oklch(0.65 0.2 ${hashHue(fromName)})` }}
-        >
-          {fromName.slice(0, 2).toUpperCase()}
-        </div>
-        <div className="flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="text-sm font-medium">{title}</div>
-            <div className="font-sans text-[15px] font-medium tabular-nums">
-              {fmt(Math.abs(out.amount))}
-            </div>
-          </div>
-          <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
-            {date}{out.time ? ' ' + out.time.slice(0, 5) : ''}
-          </div>
-          {out.note && (
-            <div className="bg-secondary text-secondary-foreground mt-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs">
-              <Sparkle size={13} className="text-primary" style={{ flexShrink: 0 }} />
-              {out.note}
-            </div>
-          )}
-        </div>
-      </div>
-      <div className="mt-3 flex gap-1.5">
-        <button
-          type="button"
-          onClick={handleConfirm}
-          className="bg-foreground text-background flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-medium"
-        >
-          <Check size={12} strokeWidth={2} />
+    <Card className="mb-3 p-0">
+      {/* Either leg describes the entry; the title names both accounts. */}
+      <TransactionRow tx={out} title={title} readOnly />
+      <div className="flex gap-2 px-4 pt-1 pb-4">
+        <Button variant="outline" className="flex-1 md:flex-none md:px-8" onClick={handleConfirm}>
+          <Check size={14} />
           {t('confirm.default')}
-        </button>
-        <button
-          type="button"
+        </Button>
+        <Button
+          variant="ghost"
+          size="icon"
+          className="text-muted-foreground rounded-full"
           aria-label={t('cancelAria')}
           onClick={handleCancel}
-          className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-xl border"
         >
-          <X size={12} />
-        </button>
+          <X size={16} />
+        </Button>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -135,8 +109,7 @@ export function PendingTransferRow({ legs }: { legs: Tx[] }) {
  *                                        disabled until the name is non-empty.
  */
 export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
-  const { catById, acctById } = useLookups();
-  const { fmt, base } = useMoney();
+  const { acctById } = useLookups();
   const counterparties = useFinanceStore((s) => s.counterparties);
   const confirmPendingWithMatch = useFinanceStore((s) => s.confirmPendingWithMatch);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
@@ -165,10 +138,7 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
     return '';
   });
 
-  const inc = tx.amount > 0;
-  const cat = catById(tx.category);
   const acct = acctById(tx.account);
-  const isFx = !!tx.currency && tx.currency !== base;
 
   const resLabel = (r: MerchantResolution, raw: string): string => {
     if (r.kind === 'new') return t('resolutionLabel.savedAs', { name: r.name });
@@ -198,81 +168,43 @@ export function PendingRow({ tx, readOnly = false }: PendingRowProps) {
   };
 
   return (
-    <div className="border-border bg-card mb-2.5 rounded-lg border p-4">
-      <div className="flex items-start gap-3">
-        <div
-          className="flex h-9 w-9 flex-shrink-0 items-center justify-center rounded-lg font-mono text-[11px] font-semibold text-white"
-          style={{ background: `oklch(0.65 0.2 ${hashHue(tx.merchant)})` }}
-        >
-          {tx.merchant.slice(0, 2).toUpperCase()}
-        </div>
-        <div className="flex-1">
-          <div className="flex items-baseline justify-between gap-2">
-            <div className="text-sm font-medium">{tx.merchant}</div>
-            <div
-              className={cn(
-                'font-sans text-[15px] font-medium tabular-nums',
-                inc ? 'text-success' : 'text-foreground',
-              )}
-            >
-              {fmt(Math.abs(tx.amount))}
-            </div>
-          </div>
-          <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
-            {acct?.name ?? tx.account} · {tx.date.replace(/-/g, '/')}
-            {tx.time ? ' ' + tx.time.slice(0, 5) : ''} · {cat?.name ?? tx.category}
-            {isFx && <span className="text-warning font-mono text-[10px]">{t('fxChip')}</span>}
-          </div>
-          {tx.note && (
-            <div className="bg-secondary text-secondary-foreground mt-2.5 flex items-center gap-2 rounded-lg px-2.5 py-2 text-xs">
-              <Sparkle size={13} className="text-primary" style={{ flexShrink: 0 }} />
-              {tx.note}
-            </div>
-          )}
-        </div>
-      </div>
+    <Card className="mb-3 p-0">
+      <TransactionRow tx={tx} readOnly showAccount="always" showForeign />
 
       {!readOnly && (
-        <MerchantRow
-          tx={tx}
-          match={match}
-          resolution={resolution}
-          override={override}
-          newName={newName}
-          onNewNameChange={setNewName}
-          onPick={handlePick}
-          onSelectCandidate={(c) => setOverride({ kind: 'existing', id: c.id, name: c.name })}
-          onClearOverride={() => setOverride(null)}
-        />
+        <div className="px-4 pb-3">
+          <MerchantRow
+            tx={tx}
+            match={match}
+            resolution={resolution}
+            override={override}
+            newName={newName}
+            onNewNameChange={setNewName}
+            onPick={handlePick}
+            onSelectCandidate={(c) => setOverride({ kind: 'existing', id: c.id, name: c.name })}
+            onClearOverride={() => setOverride(null)}
+          />
+        </div>
       )}
 
       {!readOnly && (
-        <div className="mt-3 flex gap-1.5">
-          <button
-            type="button"
-            onClick={handleConfirm}
-            disabled={!canConfirm(match, resolution, newName)}
-            className={cn(
-              'flex h-8 flex-1 items-center justify-center gap-1.5 rounded-xl text-xs font-medium transition-opacity',
-              canConfirm(match, resolution, newName)
-                ? 'bg-foreground text-background'
-                : 'bg-foreground/30 text-background/70 cursor-not-allowed',
-            )}
-          >
-            <Check size={12} strokeWidth={2} />
+        <div className="flex gap-2 px-4 pt-1 pb-4">
+          <Button variant="outline" className="flex-1 md:flex-none md:px-8" onClick={handleConfirm} disabled={!canConfirm(match, resolution, newName)}>
+            <Check size={14} />
             {t(`confirm.${confirmLabelKey(match, resolution)}`)}
-          </button>
-          <button
-            type="button"
+          </Button>
+          <Button
+            variant="ghost"
+            size="icon"
+            className="text-muted-foreground rounded-full"
             aria-label={t('cancelAria')}
             onClick={handleCancel}
-            className="border-border text-muted-foreground flex h-8 w-8 items-center justify-center rounded-xl border"
           >
-            <X size={12} />
-          </button>
+            <X size={16} />
+          </Button>
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -298,8 +230,8 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
   const shown = override ?? (match.kind !== 'ambiguous' ? resolution : null);
   if (shown) {
     return (
-      <div className="mt-3 flex items-center gap-1.5">
-        <span className="text-muted-foreground text-[11px]">{t('merchantLabel')}</span>
+      <div className="flex items-center gap-1.5">
+        <span className="text-muted-foreground text-[13px]">{t('merchantLabel')}</span>
         <button
           type="button"
           onClick={() => onPick(shown.kind === 'new' ? shown.name : tx.merchant)}
@@ -322,8 +254,8 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
 
   if (match.kind === 'verified') {
     return (
-      <div className="mt-3 flex items-center gap-1.5">
-        <span className="text-muted-foreground text-[11px]">{t('merchantLabel')}</span>
+      <div className="flex items-center gap-1.5">
+        <span className="text-muted-foreground text-[13px]">{t('merchantLabel')}</span>
         <button
           type="button"
           onClick={() => onPick(tx.merchant)}
@@ -339,15 +271,15 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
 
   if (match.kind === 'unverified') {
     return (
-      <div className="mt-3 flex flex-wrap items-center gap-1.5">
-        <span className="text-muted-foreground text-[11px]">{t('merchantLabel')}</span>
+      <div className="flex flex-wrap items-center gap-1.5">
+        <span className="text-muted-foreground text-[13px]">{t('merchantLabel')}</span>
         <button
           type="button"
           onClick={() => onPick(tx.merchant)}
           className="border-warning/40 bg-warning/10 text-warning inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-xs font-medium"
         >
           {match.candidate.name}
-          <span className="border-warning/40 rounded border px-1 py-0 font-mono text-[8px] tracking-[0.6px]">
+          <span className="border-warning/40 rounded border px-1 text-[10px]">
             {t('unverified')}
           </span>
           <Chev size={10} className="-rotate-180" />
@@ -359,8 +291,8 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
   if (match.kind === 'ambiguous') {
     const selectedId = resolution?.kind === 'existing' ? resolution.id : null;
     return (
-      <div className="mt-3 flex flex-col gap-1.5">
-        <div className="text-muted-foreground text-[11px]">{t('pickMerchant')}</div>
+      <div className="flex flex-col gap-1.5">
+        <div className="text-muted-foreground text-[13px]">{t('pickMerchant')}</div>
         <div className="flex flex-wrap gap-1.5">
           {match.candidates.map((c) => {
             const selected = selectedId === c.id;
@@ -379,7 +311,7 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
               >
                 {c.name}
                 {!c.verified && (
-                  <span className="border-warning/40 text-warning rounded border px-1 py-0 font-mono text-[8px] tracking-[0.6px]">
+                  <span className="border-warning/40 text-warning rounded border px-1 text-[10px]">
                     {t('ambiguousUnknown')}
                   </span>
                 )}
@@ -401,8 +333,8 @@ function MerchantRow({ tx, match, resolution, override, newName, onNewNameChange
 
   // match.kind === 'none' — inline name input.
   return (
-    <div className="mt-3 flex items-center gap-1.5">
-      <span className="text-muted-foreground text-[11px]">{t('saveAs')}</span>
+    <div className="flex items-center gap-1.5">
+      <span className="text-muted-foreground text-[13px]">{t('saveAs')}</span>
       <input
         type="text"
         value={newName}
@@ -457,8 +389,4 @@ function confirmLabelKey(match: Match, resolution: MerchantResolution | null): '
   if (match.kind === 'unverified' && resolution?.kind === 'existing') return 'verify';
   if (match.kind === 'none') return 'create';
   return 'default';
-}
-
-function hashHue(s: string): number {
-  return [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
 }

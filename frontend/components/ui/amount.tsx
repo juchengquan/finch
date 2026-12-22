@@ -24,15 +24,15 @@ export interface AmountProps {
    * (e.g. an FX row or an account's own-currency balance).
    */
   currency?: string;
-  /** Monospace the figure. On by default: figures are the only mono text. */
-  mono?: boolean;
   className?: string;
   style?: CSSProperties;
 }
 
 /**
  * The one way to print a money figure: sign from the value, colour from the
- * kind's meaning, mono for the digits, privacy masking at the formatter.
+ * kind's meaning, digits of equal width so columns line up, privacy masking at
+ * the formatter. In a row leave it neutral and let MoneyRow's stripe say the
+ * type; colour is for totals (money in, money out).
  * `Money` in components/primitives.tsx stays for existing callers; new and
  * migrated call sites use `Amount`.
  *
@@ -44,7 +44,6 @@ export function Amount({
   kind = 'neutral',
   signed,
   currency,
-  mono = true,
   className,
   style,
 }: AmountProps) {
@@ -56,7 +55,7 @@ export function Amount({
 
   return (
     <span
-      className={cn('tabular-nums', mono && 'font-mono', amountKindClass(kind), className)}
+      className={cn('tabular-nums', amountKindClass(kind), className)}
       style={style}
     >
       {text}

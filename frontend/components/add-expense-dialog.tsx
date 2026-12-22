@@ -37,7 +37,7 @@ export function AddExpenseDialogProvider({ children }: { children: React.ReactNo
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent className="flex h-[720px] max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
           <DialogHeader className="border-border border-b px-5 py-4">
-            <DialogTitle className="font-sans text-xl italic">{tAdd('sheetTitle')}</DialogTitle>
+            <DialogTitle>{tAdd('sheetTitle')}</DialogTitle>
             <DialogDescription className="sr-only">{tAdd('sheetDescription')}</DialogDescription>
           </DialogHeader>
           <div className="min-h-0 flex-1 overflow-y-auto">

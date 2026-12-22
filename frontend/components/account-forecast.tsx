@@ -2,9 +2,11 @@
 
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
-import { useTranslations } from 'next-intl';
-import { ArrowR } from '@/components/icons';
+import { useLocale, useTranslations } from 'next-intl';
 import { Sparkline } from '@/components/primitives';
+import { Amount } from '@/components/ui/amount';
+import { Card } from '@/components/ui/list-card';
+import { MoneyRow } from '@/components/ui/money-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useFinanceStore } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
@@ -12,6 +14,8 @@ import { accountForecast, type ForecastActivityFilter, type ForecastEvent } from
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
+import { amountKindFor, type AmountKind } from '@/lib/amount';
+import { rowDateLabel } from '@/lib/transaction-row';
 
 const today = () => localToday();
 const HORIZONS = [30, 60, 90] as const;
@@ -51,15 +55,15 @@ export function AccountForecast({ account }: { account: AccountRow }) {
   const balanceSeries = forecast.series.map((s) => s.balance);
 
   return (
-    <div className="bg-card border-border overflow-hidden rounded-lg border">
-      <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
+    <Card className="overflow-hidden p-0">
+      <div className="border-border flex items-center justify-between border-b px-4 py-3">
         <div className="text-sm font-semibold">{t('title')}</div>
         <PillGroup
           aria-label={t('horizonAria')}
           items={HORIZONS.map((h) => ({ id: h, label: t('horizonLabel', { days: h }) }))}
           value={horizon}
           onChange={setHorizon}
-          className="p-0.5 text-[11px]"
+          className="p-0.5 text-xs"
           itemClassName="min-h-6 px-2.5 py-0.5"
         />
       </div>
@@ -67,9 +71,9 @@ export function AccountForecast({ account }: { account: AccountRow }) {
       <div
         role="group"
         aria-label={t('activityAria')}
-        className="border-border flex flex-wrap items-center gap-1.5 border-b px-[18px] py-2"
+        className="border-border flex flex-wrap items-center gap-1.5 border-b px-4 py-2"
       >
-        <span className="text-muted-foreground mr-auto font-mono text-[10px] tracking-[1.2px] uppercase">
+        <span className="text-muted-foreground mr-auto text-[13px]">
           {t('include')}
         </span>
         {ACTIVITY_KINDS.map((kind) => {
@@ -81,7 +85,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
               aria-pressed={on}
               onClick={() => setInclude((prev) => ({ ...prev, [kind]: !on }))}
               className={cn(
-                'min-h-6 cursor-pointer rounded-full border px-2.5 py-0.5 text-[11px] transition-colors',
+                'min-h-6 cursor-pointer rounded-full border px-2.5 py-0.5 text-xs transition-colors',
                 on
                   ? 'border-primary/40 bg-primary/10 text-foreground'
                   : 'border-border text-muted-foreground hover:text-foreground',
@@ -93,7 +97,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
         })}
       </div>
 
-      <div className="grid grid-cols-3 gap-3 px-[18px] py-3.5 text-[12px]">
+      <div className="grid grid-cols-3 gap-3 px-4 py-3 text-[13px]">
         <Stat label={t('today')} value={native(forecast.startingBalance, forecast.currency)} />
         <Stat
           label={t('inDays', { days: horizon })}
@@ -109,7 +113,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
       </div>
 
       {forecast.series.length > 2 && (
-        <div className="px-[18px] pb-3.5">
+        <div className="px-4 pb-3.5">
           <Sparkline
             values={balanceSeries}
             width={320}
@@ -121,11 +125,11 @@ export function AccountForecast({ account }: { account: AccountRow }) {
       )}
 
       {forecast.events.length === 0 ? (
-        <div className="border-border border-t px-[18px] py-4 text-center">
-          <div className="text-muted-foreground text-[12px]">
+        <div className="border-border border-t px-4 py-4 text-center">
+          <div className="text-muted-foreground text-[13px]">
             {t('noEvents', { days: horizon })}
           </div>
-          <div className="text-muted-foreground/70 mt-1 text-[11px]">
+          <div className="text-muted-foreground/70 mt-1 text-xs">
             {t.rich('addTemplate', {
               link: (chunks) => <Link href="/scheduled" className="underline">{chunks}</Link>,
             })}
@@ -133,20 +137,27 @@ export function AccountForecast({ account }: { account: AccountRow }) {
         </div>
       ) : (
         <div className="border-border border-t">
-          <div className="text-muted-foreground border-border bg-secondary/30 border-b px-[18px] py-2 font-mono text-[10px] tracking-[1.2px]">
+          <div className="text-muted-foreground px-4 pt-3 pb-1 text-[13px] font-semibold">
             {t('upcoming', { count: forecast.events.length })}
           </div>
-          {forecast.events.slice(0, 8).map((e, i) => (
-            <EventRow key={`${e.templateId}-${e.date}-${i}`} event={e} currency={forecast.currency} />
-          ))}
+          <div className="list-rows">
+            {forecast.events.slice(0, 8).map((e, i) => (
+              <EventRow
+                key={`${e.templateId}-${e.date}-${i}`}
+                event={e}
+                kind={amountKindFor(scheduled.find((s) => s.id === e.templateId)?.type, e.amount)}
+                currency={forecast.currency}
+              />
+            ))}
+          </div>
           {forecast.events.length > 8 && (
-            <div className="text-muted-foreground border-border border-t px-[18px] py-2 text-center text-[11px]">
+            <div className="text-muted-foreground border-border border-t px-4 py-2 text-center text-xs">
               {t('moreInHorizon', { count: forecast.events.length - 8, days: horizon })}
             </div>
           )}
         </div>
       )}
-    </div>
+    </Card>
   );
 }
 
@@ -163,10 +174,10 @@ function Stat({
 }) {
   return (
     <div>
-      <div className="text-muted-foreground font-mono text-[10px] tracking-[1.2px] uppercase">{label}</div>
+      <div className="text-muted-foreground text-[13px]">{label}</div>
       <div
         className={cn(
-          'mt-0.5 font-mono font-semibold tabular-nums',
+          'mt-0.5 text-[13px] font-semibold whitespace-nowrap tabular-nums sm:text-[15px]',
           accent === 'success' && 'text-success',
           accent === 'destructive' && 'text-destructive',
           accent === 'warning' && 'text-warning',
@@ -174,33 +185,20 @@ function Stat({
       >
         {value}
       </div>
-      {sub && <div className="text-muted-foreground mt-0.5 text-[10px]">{sub}</div>}
+      {sub && <div className="text-muted-foreground mt-0.5 text-xs">{sub}</div>}
     </div>
   );
 }
 
-function EventRow({ event, currency }: { event: ForecastEvent; currency: string }) {
-  const { native } = useMoney();
-  const inflow = event.amount > 0;
+function EventRow({ event, kind, currency }: { event: ForecastEvent; kind: AmountKind; currency: string }) {
+  const locale = useLocale();
+  const t = useTranslations('transactionRow');
   return (
-    <div className="border-border flex items-center gap-3 border-t px-[18px] py-2.5">
-      <div className="w-12 shrink-0 text-center">
-        <div className="text-muted-foreground font-mono text-[9px] tracking-wide uppercase">
-          {event.date.slice(5, 7)}/{event.date.slice(8, 10)}
-        </div>
-      </div>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[12px]">{event.description}</div>
-      </div>
-      <div
-        className={cn(
-          'shrink-0 font-mono text-[12px] font-semibold tabular-nums',
-          inflow ? 'text-success' : 'text-foreground',
-        )}
-      >
-        {inflow ? '+' : ''}{native(event.amount, currency)}
-      </div>
-      <ArrowR size={12} />
-    </div>
+    <MoneyRow
+      title={event.description}
+      subtitle={rowDateLabel(event.date, today(), locale, { today: t('today'), yesterday: t('yesterday') })}
+      amount={<Amount value={event.amount} currency={currency} />}
+      stripe={kind}
+    />
   );
 }

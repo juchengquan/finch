@@ -17,13 +17,16 @@ import {
   Heart,
   Home,
   Plus,
-  Search,
   Swap,
   Sync,
   Tag,
   Wallet,
 } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { HeaderButton } from '@/components/ui/header-button';
+import { SearchField } from '@/components/ui/search-field';
+import { ListCard } from '@/components/ui/list-card';
+import { CATEGORY_ICON } from '@/components/category-glyph';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
@@ -526,7 +529,7 @@ export default function CategoriesPage() {
     const open = expanded.has(c.id) || forcedOpen;
     const canHaveMore = depth < MAX_CATEGORY_DEPTH;
     const iconName = c.icon ?? inheritedIcon ?? 'tag';
-    const Glyph = ICON_FOR[iconName] ?? Tag;
+    const Glyph = CATEGORY_ICON[iconName] ?? Tag;
     const isTop = depth === 1;
     const isSecond = depth === 2;
     const isDeep = depth >= 4;
@@ -563,8 +566,8 @@ export default function CategoriesPage() {
         key={c.id}
         style={{ paddingLeft: indentFor(depth) }}
         className={cn(
-          'flex items-center transition-colors hover:bg-secondary/50',
-          isTop ? 'gap-3 py-3.5 pr-4' : isSecond ? 'gap-2 py-2 pr-3' : 'gap-2 py-1.5 pr-3',
+          'flex items-center transition-colors hover:bg-muted/50',
+          isTop ? 'gap-3 py-2.5 pr-3' : isSecond ? 'gap-2.5 py-2 pr-3' : 'gap-2 py-1.5 pr-3',
           !q && 'cursor-grab',
           dropClass(c.id),
         )}
@@ -573,7 +576,7 @@ export default function CategoriesPage() {
         <div
           className={cn(
             'flex flex-shrink-0 items-center justify-center text-white',
-            isTop ? 'size-9 rounded-lg' : isSecond ? 'size-6 rounded-md' : 'size-5 rounded-md',
+            isTop ? 'size-8 rounded-lg' : isSecond ? 'size-6 rounded-md' : 'size-5 rounded-md',
           )}
           style={{ background: colorOf(c) }}
         >
@@ -581,14 +584,14 @@ export default function CategoriesPage() {
         </div>
         {isTop ? (
           <div className="min-w-0 flex-1">
-            <div className="truncate text-sm font-medium">{c.name}</div>
-            <div className="text-muted-foreground mt-0.5 font-mono text-[10px] tracking-[0.5px] uppercase">
+            <div className="truncate text-[15px]">{c.name}</div>
+            <div className="text-muted-foreground text-[13px] first-letter:uppercase">
               {t(`types.${c.type as 'expense' | 'income' | 'transfer'}`)}
               {descendantCount > 0 && t('subSummary', { count: descendantCount })}
             </div>
           </div>
         ) : (
-          <div className={cn('min-w-0 flex-1 truncate', isSecond ? 'text-[13px]' : 'text-[12px]')}>{c.name}</div>
+          <div className={cn('min-w-0 flex-1 truncate', isSecond ? 'text-sm' : 'text-[13px]')}>{c.name}</div>
         )}
         {hasChildren && (
           <button
@@ -630,49 +633,33 @@ export default function CategoriesPage() {
   };
 
   return (
-    <MobilePage header={<ScreenHeader title={t('title')} />}>
-      <div className="px-5 pb-[120px] md:pb-5">
+    <MobilePage header={<ScreenHeader title={t('title')} back backHref="/settings" />}>
+      <PageBody>
         {/* Search + Add row (visible on both mobile and desktop, Tags-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
-            <Search size={14} className="text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={t('searchAria')}
-              placeholder={t('searchPlaceholder')}
-              className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
-            />
-          </div>
-          <Button
+          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
+          <HeaderButton
             onClick={() => setCopyOpen(true)}
-            size="icon"
-            variant="outline"
-            className="rounded-full"
             aria-label={tCopy('actionCategories')}
             title={tCopy('actionCategories')}
           >
             <Download size={16} strokeWidth={2} />
-          </Button>
-          <Button
+          </HeaderButton>
+          <HeaderButton
             onClick={() => setMerging({ sourceIds: [], multi: true })}
-            size="icon"
-            variant="outline"
-            className="rounded-full"
             aria-label={t('merge.action')}
             title={t('merge.action')}
           >
             <Swap size={16} strokeWidth={2} />
-          </Button>
-          <Button
+          </HeaderButton>
+          <HeaderButton
+            variant="default"
             onClick={openCreateTop}
-            size="icon"
-            className="rounded-full"
             aria-label={t('newAria')}
             title={t('newAria')}
           >
             <Plus size={16} strokeWidth={2} />
-          </Button>
+          </HeaderButton>
         </div>
 
         {list.length > 1 && !q && (
@@ -688,14 +675,14 @@ export default function CategoriesPage() {
         ) : filteredForest.length === 0 ? (
           <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
         ) : (
-        // Desktop: cap to the viewport (below the 77px top bar + 24px shell
+        // Desktop: cap to the viewport (below the 64px top bar + 24px shell
         // padding + 52px search row) so the list scrolls internally instead
         // of the page. Mobile keeps natural page scrolling.
-        <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
+        <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
           {filteredForest.flatMap((root) => renderNode(root, 1, null))}
-        </div>
+        </ListCard>
         )}
-      </div>
+      </PageBody>
 
       {dialog}
 

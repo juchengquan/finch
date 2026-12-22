@@ -11,7 +11,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 
-import { ArrowR, Bag, Calendar, Chart, Chev, ChevU, Clock, Cog, Doc, Menu, Plus, Sparkle, Tag, Tags, Target, Wallet } from '@/components/icons';
+import { ArrowR, Calendar, Chart, Chev, ChevU, Cog, Doc, Grid, List, Menu, Plus, Sparkle, Store, Tag, Target, Wallet } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -37,27 +37,22 @@ const BREADCRUMB_SECTIONS: Record<string, { navKey: string; name: (id: string) =
   scheduled: { navKey: 'scheduled', name: (id) => id },
 };
 
-// Tab.icon is a string short-name; resolve it to the typed lucide component
-// so the renderTab helper can stay declarative. The fallback (Plus) mirrors
-// the old shim's behaviour for unknown names — pages that omit the icon in
-// a pinned tab land on the add glyph.
-const TAB_ICON: Record<string, typeof Plus> = {
+// Pages with a title in the top bar but no row in the sidebar (nav.<id>).
+const UNLISTED_PAGES = new Set(['settings', 'transfers']);
+
+// Tab.icon is a string short-name; only the icons of the sidebar tabs
+// (nav-tabs.ts) are listed.
+const TAB_ICON: Record<string, typeof Wallet> = {
   wallet: Wallet,
   target: Target,
   calendar: Calendar,
   chart: Chart,
-  clock: Clock,
+  list: List,
   doc: Doc,
-  bag: Bag,
+  store: Store,
+  grid: Grid,
   tag: Tag,
-  tags: Tags,
   sparkle: Sparkle,
-  plus: Plus,
-  chev: Chev,
-  'chev-u': ChevU,
-  cog: Cog,
-  menu: Menu,
-  'arrow-r': ArrowR,
 };
 
 /** True when `path` is the active nav route (accounts also covers `/`, its home alias). */
@@ -83,28 +78,31 @@ export function DesktopSidebar({
   const tShell = useTranslations('shell');
 
   const renderTab = (tab: Tab) => {
-    const TabIcon = TAB_ICON[tab.icon] ?? Plus;
+    const TabIcon = TAB_ICON[tab.icon] ?? Wallet;
+    const active = isActivePath(pathname, tab.path);
     return (
       <Link
         key={tab.id}
         href={tab.path ?? '/'}
         title={tab.label}
+        aria-current={active ? 'page' : undefined}
         className={cn(
           // Fixed h-9 (not py): icon-only rows would otherwise be ~3.5px shorter
           // than text rows, so icons creep upward cumulatively when collapsing.
-          'flex h-9 items-center gap-3 rounded-md px-2.5 text-[13px] transition-colors',
-          isActivePath(pathname, tab.path)
-            ? 'bg-sidebar-primary text-sidebar-primary-foreground font-medium'
-            : 'text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground',
+          'focus-visible:ring-ring/60 flex h-9 items-center gap-3 rounded-md px-2.5 text-sm transition-colors outline-none focus-visible:ring-2',
+          active
+            ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium'
+            : 'text-sidebar-foreground/80 hover:bg-sidebar-accent/60 hover:text-sidebar-foreground',
         )}
       >
         <span className="relative flex h-4 shrink-0 items-center">
-          <TabIcon size={16} />
-          {tab.warnDot && !isActivePath(pathname, tab.path) && (
+          <TabIcon size={16} className={cn(active && 'text-primary')} />
+          {tab.warnDot && !active && (
             <span className="bg-warning absolute -top-0.5 -right-0.5 size-2 rounded-full" />
           )}
         </span>
-        {sidebarOpen && <span className="whitespace-nowrap">{tab.label}</span>}
+        {/* Collapsed, the label stays for screen readers. */}
+        <span className={cn('whitespace-nowrap', !sidebarOpen && 'sr-only')}>{tab.label}</span>
       </Link>
     );
   };
@@ -113,11 +111,11 @@ export function DesktopSidebar({
     <aside
       aria-label={tShell('primaryNav')}
       className={cn(
-        'bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-[100dvh] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-5 transition-[width] duration-200 md:flex',
+        'bg-sidebar text-sidebar-foreground border-sidebar-border hidden h-[100dvh] shrink-0 flex-col gap-1 overflow-hidden border-r px-3 py-4 transition-[width] duration-200 md:flex',
         sidebarOpen ? 'w-[220px]' : 'w-[60px]',
       )}
     >
-      <div className="border-sidebar-border mb-3 border-b pb-[18px]">
+      <div className="border-sidebar-border mb-3 border-b pb-3">
         {brand?.toggleable ? (
           <button
             type="button"
@@ -130,18 +128,18 @@ export function DesktopSidebar({
               {sidebarOpen ? <Menu size={16} /> : <ArrowR size={16} />}
             </span>
             {sidebarOpen && (
-              <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
+              <span className="text-base font-semibold tracking-tight whitespace-nowrap">
                 {brand?.label ?? tShell('brand')}
               </span>
             )}
           </button>
         ) : (
           <div className="flex items-center gap-2.5 px-2">
-            <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-sans font-medium italic">
+            <div className="bg-foreground text-background flex size-7 shrink-0 items-center justify-center rounded-full font-semibold">
               {brand?.glyph ?? brand?.label?.charAt(0) ?? 'F'}
             </div>
             {sidebarOpen && (
-              <span className="font-sans text-lg italic tracking-tight whitespace-nowrap">
+              <span className="text-base font-semibold tracking-tight whitespace-nowrap">
                 {brand?.label ?? tShell('brand')}
               </span>
             )}
@@ -159,7 +157,7 @@ export function DesktopSidebar({
           <nav key={group.label} className="flex flex-col gap-1">
             {/* Fixed-height in both states (label ↔ hairline) so the group's
                 icons don't jump vertically when the label unmounts. */}
-            <div className="text-muted-foreground flex h-[19px] items-center px-2.5 pb-1 text-[10px] font-medium tracking-[0.08em] uppercase">
+            <div className="text-muted-foreground flex h-[19px] items-center px-2.5 pb-1 text-xs font-medium">
               {sidebarOpen ? (
                 group.label
               ) : (
@@ -188,7 +186,7 @@ export function DesktopSidebar({
               {/* w-4 wrapper: centers the 28px avatar on the 16px icon column
                   (x=30) so it doesn't shift when the sidebar collapses. */}
               <span className="flex w-4 shrink-0 justify-center">
-                <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full font-sans text-sm italic">
+                <div className="bg-primary text-primary-foreground flex size-7 shrink-0 items-center justify-center rounded-full text-sm font-medium">
                   {user.name.charAt(0)}
                 </div>
               </span>
@@ -222,13 +220,19 @@ export function DesktopSidebar({
 export function DesktopTopBar({
   tabs = [],
   navGroups = [],
-  headerTitle,
   showAdd = false,
 }: ShellChromeProps) {
   const pathname = usePathname();
   const { openAddExpense } = useAddExpense();
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
+  // A transfer has no name; its date says more than its id.
+  const transferDate = useFinanceStore((s) => {
+    const [, section, id] = pathname.split('/');
+    return section === 'transfers' && id
+      ? s.transactions.find((t) => t.entryId === id)?.date.replace(/-/g, '/') ?? null
+      : null;
+  });
   const tNav = useTranslations('nav');
   const tShell = useTranslations('shell');
 
@@ -243,6 +247,7 @@ export function DesktopTopBar({
     if (!segments[1]) return null;
     if (segments[0] === 'accounts') return accounts.find((a) => a.id === segments[1])?.name ?? null;
     if (segments[0] === 'budgets') return budgets.find((b) => b.id === segments[1])?.name ?? null;
+    if (segments[0] === 'transfers') return transferDate;
     return null;
   })();
   const crumb =
@@ -255,13 +260,13 @@ export function DesktopTopBar({
       : null;
 
   // Title shown in the desktop header for top-level (non-detail) routes: the
-  // matching nav item's label, else the group default passed via `headerTitle`.
+  // matching nav item's label, or that of a page the sidebar doesn't list.
   const pageTitle =
     [...tabs, ...navGroups.flatMap((g) => g.tabs)].find((item) => isActivePath(pathname, item.path))?.label ??
-    headerTitle;
+    (UNLISTED_PAGES.has(segments[0]) ? tNav(segments[0]) : null);
 
   return (
-    <div className="border-border hidden shrink-0 items-center justify-between gap-4 border-b px-8 py-5 md:flex">
+    <div className="border-border hidden shrink-0 items-center justify-between gap-4 border-b px-8 py-3.5 md:flex">
       {crumb ? (
         // `min-w-0 flex-1` lets the flex container shrink past its content's
         // natural width; `shrink-0` on the parent label + chevron keeps
@@ -276,7 +281,7 @@ export function DesktopTopBar({
           <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
         </nav>
       ) : (
-        <div className="min-w-0 flex-1 truncate font-sans text-2xl tracking-tight">{pageTitle}</div>
+        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{pageTitle}</h1>
       )}
       <div className="flex shrink-0 items-center gap-2">
         <SearchButton />

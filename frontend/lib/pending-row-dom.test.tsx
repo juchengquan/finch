@@ -18,6 +18,7 @@ let PendingRow: typeof import('@/components/pending-row').PendingRow;
 let PendingTransferRow: typeof import('@/components/pending-row').PendingTransferRow;
 let LedgerProvider: typeof import('@/components/ledger-provider').LedgerProvider;
 let MerchantPickerDialogProvider: typeof import('@/components/merchant-picker-dialog').MerchantPickerDialogProvider;
+let TransactionDialogProvider: typeof import('@/components/transaction-dialog').TransactionDialogProvider;
 let useFinanceStore: typeof import('@/lib/store').useFinanceStore;
 
 const previousGlobals = new Map<string, PropertyDescriptor | undefined>();
@@ -69,6 +70,7 @@ beforeAll(async () => {
   ({ PendingRow, PendingTransferRow } = await import('@/components/pending-row'));
   ({ LedgerProvider } = await import('@/components/ledger-provider'));
   ({ MerchantPickerDialogProvider } = await import('@/components/merchant-picker-dialog'));
+  ({ TransactionDialogProvider } = await import('@/components/transaction-dialog'));
   ({ useFinanceStore } = await import('@/lib/store'));
 });
 
@@ -86,7 +88,9 @@ function wrap(node: React.ReactNode) {
   return (
     <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
       <LedgerProvider>
-        <MerchantPickerDialogProvider>{node}</MerchantPickerDialogProvider>
+        <MerchantPickerDialogProvider>
+          <TransactionDialogProvider>{node}</TransactionDialogProvider>
+        </MerchantPickerDialogProvider>
       </LedgerProvider>
     </NextIntlClientProvider>
   );

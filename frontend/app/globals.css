@@ -25,31 +25,35 @@
 );
 
 /* ============================================
-   Light theme — "warm editorial" palette
-   ============================================ */
+   Light theme
+   ============================================
+   Neutral surfaces shared with flock (its sibling app): near-white page, white
+   cards, a warm hairline border. finch keeps its own accents: the terracotta
+   primary and the money colours. lib/theme-contrast.test.ts holds both to
+   WCAG AA. */
 :root {
-  --radius: 0.875rem;
+  --radius: 0.625rem;
 
-  --background: #f5f1ea;
-  --foreground: #1a1614;
+  --background: #faf9f5;
+  --foreground: oklch(14.5% 0 0);
 
-  --card: #faf7f1;
-  --card-foreground: #1a1614;
+  --card: #ffffff;
+  --card-foreground: oklch(14.5% 0 0);
 
-  --popover: #faf7f1;
-  --popover-foreground: #1a1614;
+  --popover: #ffffff;
+  --popover-foreground: oklch(14.5% 0 0);
 
   --primary: #c96442;
   --primary-foreground: #ffffff;
 
-  --secondary: #ece5d9;
-  --secondary-foreground: #3a322c;
+  --secondary: #f0eee6;
+  --secondary-foreground: oklch(20.5% 0 0);
 
-  --muted: #ece5d9;
-  --muted-foreground: #8a7e6e;
+  --muted: #f0eee6;
+  --muted-foreground: oklch(50% 0 0);
 
-  --accent: #ece5d9;
-  --accent-foreground: #1a1614;
+  --accent: #f0eee6;
+  --accent-foreground: oklch(20.5% 0 0);
 
   /* Semantic colour roles (documented once, in the light block):
      - success: money in, a healthy balance, a completed check.
@@ -58,7 +62,8 @@
        Deliberately its own brick red, NOT the brand terracotta: primary is
        the accent, and an error that looks like the accent stops reading as
        an error. `--destructive` aliases it for shadcn's component names.
-     Amounts map transaction kinds onto these (see components/ui/amount.tsx):
+     Transaction kinds map onto these in lib/amount.ts. A transaction's amount
+     is plain text with a stripe in the kind's colour; only totals are coloured:
      expense→negative, income→success, refund→chart-5, transfer→chart-4,
      adjustment→muted-foreground. */
   --negative: #a83f2c;
@@ -69,10 +74,23 @@
   --success-foreground: #ffffff;
 
   --warning: #c89a3e;
-  --warning-foreground: #1a1614;
+  --warning-foreground: #1a1a18;
 
-  --border: #d8cfc1;
-  --input: #d8cfc1;
+  /* The same accents as TEXT. Fills, stripes, dots and buttons use the colours
+     above; most of those are too light to read as small text on these surfaces
+     (warning was 2.5:1), so `text-*` classes resolve to these: the same hue and
+     chroma, only as much darker as 4.5:1 on background, card, muted and the
+     accent's own 10% tint needs. Pages never name them; see the
+     --text-color-* mapping below. */
+  --primary-ink: #af4c2a;
+  --negative-ink: #a83f2c;
+  --success-ink: #537153;
+  --warning-ink: #8f6300;
+  --chart-4-ink: #4f6d91;
+  --chart-5-ink: #7c5d99;
+
+  --border: #e6e3d8;
+  --input: #e6e3d8;
   --ring: #c96442;
 
   --chart-1: #c96442;
@@ -82,42 +100,40 @@
   --chart-5: #8a6ba8;
   --chart-6: #7a8f6a;
 
-  --sidebar: #ece5d9;
-  --sidebar-foreground: #1a1614;
-  --sidebar-primary: #1a1614;
-  --sidebar-primary-foreground: #f5f1ea;
-  --sidebar-accent: #faf7f1;
-  --sidebar-accent-foreground: #1a1614;
-  --sidebar-border: #d8cfc1;
+  --sidebar: #f5f4ee;
+  --sidebar-foreground: oklch(14.5% 0 0);
+  --sidebar-primary: #c96442;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #e9e6dc;
+  --sidebar-accent-foreground: oklch(14.5% 0 0);
+  --sidebar-border: #e6e3d8;
   --sidebar-ring: #c96442;
 }
 
 /* ============================================
-   Dark theme — "noir" palette
+   Dark theme — soft charcoal
    ============================================ */
 .dark {
-  --background: #0e0d0c;
-  --foreground: #f1ece2;
+  --background: #262624;
+  --foreground: oklch(98.5% 0 0);
 
-  --card: #1c1a17;
-  --card-foreground: #f1ece2;
+  --card: #30302e;
+  --card-foreground: oklch(98.5% 0 0);
 
-  --popover: #1c1a17;
-  --popover-foreground: #f1ece2;
+  --popover: #30302e;
+  --popover-foreground: oklch(98.5% 0 0);
 
   --primary: #e07856;
   --primary-foreground: #ffffff;
 
-  --secondary: #1a1816;
-  --secondary-foreground: #c9c0b1;
+  --secondary: #3a3a37;
+  --secondary-foreground: oklch(98.5% 0 0);
 
-  --muted: #1a1816;
-  /* Bumped from #7a7367 (~3.5:1 on --card #1c1a17, fails WCAG AA for body text)
-     to #9a8f7e (~6:1 on --card, ~6:1 on --background). Same warm-grey family. */
-  --muted-foreground: #9a8f7e;
+  --muted: #3a3a37;
+  --muted-foreground: oklch(72% 0 0);
 
-  --accent: #2a2722;
-  --accent-foreground: #f1ece2;
+  --accent: #3a3a37;
+  --accent-foreground: oklch(98.5% 0 0);
 
   /* Same roles as the light block; the negative is a clear red, not the
      salmon primary. */
@@ -126,13 +142,21 @@
   --destructive-foreground: #ffffff;
 
   --success: #9bb89b;
-  --success-foreground: #0e0d0c;
+  --success-foreground: #1a1a18;
 
   --warning: #d8b366;
-  --warning-foreground: #0e0d0c;
+  --warning-foreground: #1a1a18;
 
-  --border: #2a2722;
-  --input: #2a2722;
+  /* Text shades, as in the light block; here the correction is lighter. */
+  --primary-ink: #f18765;
+  --negative-ink: #ff7d70;
+  --success-ink: #9bb89b;
+  --warning-ink: #d8b366;
+  --chart-4-ink: #85a8cc;
+  --chart-5-ink: #b699d2;
+
+  --border: #3f3e3a;
+  --input: #3f3e3a;
   --ring: #e07856;
 
   --chart-1: #e07856;
@@ -142,13 +166,13 @@
   --chart-5: #a98cc4;
   --chart-6: #9ab38a;
 
-  --sidebar: #1a1816;
-  --sidebar-foreground: #f1ece2;
+  --sidebar: #1f1e1d;
+  --sidebar-foreground: oklch(98.5% 0 0);
   --sidebar-primary: #e07856;
-  --sidebar-primary-foreground: #0e0d0c;
-  --sidebar-accent: #1c1a17;
-  --sidebar-accent-foreground: #f1ece2;
-  --sidebar-border: #2a2722;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #3a3a37;
+  --sidebar-accent-foreground: oklch(98.5% 0 0);
+  --sidebar-border: #3f3e3a;
   --sidebar-ring: #e07856;
 }
 
@@ -197,16 +221,29 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-ring: var(--sidebar-ring);
 
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-jetbrains-mono), ui-monospace, monospace;
+  /* Text utilities only: Tailwind resolves `text-success` from
+     --text-color-success before --color-success, while bg-, border- and fill-
+     keep the accent itself. */
+  --text-color-primary: var(--primary-ink);
+  --text-color-negative: var(--negative-ink);
+  --text-color-destructive: var(--negative-ink);
+  --text-color-success: var(--success-ink);
+  --text-color-warning: var(--warning-ink);
+  --text-color-chart-4: var(--chart-4-ink);
+  --text-color-chart-5: var(--chart-5-ink);
+
+  --font-sans: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  /* Codes only; figures are Geist with `tabular-nums`. */
+  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 
   /* One shape scale, no one-off pixel radii (lib/shape.ts names the rules):
-     rounded-lg for cards and grouped rows, rounded-xl for larger surfaces,
-     rounded-full for pills and segmented controls. */
+     rounded-xl for cards and grouped rows, rounded-2xl for dialogs and sheets,
+     rounded-md/lg for controls, rounded-full for pills and segmented controls. */
   --radius-sm: calc(var(--radius) - 4px);
   --radius-md: calc(var(--radius) - 2px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
+  --radius-2xl: calc(var(--radius) + 8px);
 }
 
 /* ============================================
@@ -232,4 +269,22 @@
    shadcn-derived components in components/ui/* already define their own. */
 @utility focus-ring {
   @apply focus-visible:ring-ring focus-visible:rounded-sm focus-visible:ring-2;
+}
+
+/* The one row divider. Put on the element whose DIRECT children are rows
+   (ListCard and GroupCard do): every row but the first gets a hairline, inset
+   from both edges of the card. Rows need no index and no border of their own. */
+@utility list-rows {
+  & > * + * {
+    position: relative;
+  }
+  & > * + *::before {
+    content: '';
+    position: absolute;
+    inset-inline: 1rem;
+    top: 0;
+    height: 1px;
+    background: var(--border);
+    pointer-events: none;
+  }
 }

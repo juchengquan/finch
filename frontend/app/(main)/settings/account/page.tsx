@@ -1,12 +1,13 @@
 'use client';
 
 import { useRef, useState } from 'react';
-import { Clock, Doc, Download, Eye, ShieldCheck, Sparkle, Sync, Upload } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { Clock, Copy, Doc, Download, Eye, Globe, Grid, Receipt, ShieldCheck, Sparkle, Store, Sync, Tag, Upload } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
-import { MobileTabsEditor } from '@/components/mobile-tabs-editor';
+import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { SettingsTabs } from '@/components/settings-tabs';
+import { ListLinkRow } from '@/components/ui/list-card';
 import { ThemeToggle } from '@/components/theme-toggle';
 import { Switch } from '@/components/ui/switch';
 import { usePrivacy } from '@/lib/use-privacy';
@@ -44,33 +45,6 @@ const fmtBytes = (n: number) => {
 };
 const fmtDate = (iso: string) => new Date(iso).toLocaleString();
 
-// Row.icon is a string short-name; resolve to the typed lucide component so
-// the row template can stay declarative. Only the icons used in the account
-// settings rows appear here; extend as new rows are added.
-const ROW_ICON: Record<string, typeof Sparkle> = {
-  sparkle: Sparkle,
-  doc: Doc,
-  eye: Eye,
-  sync: Sync,
-  'shield-check': ShieldCheck,
-  download: Download,
-  upload: Upload,
-  clock: Clock,
-};
-
-function Row({ icon, label, children }: { icon: string; label: string; children: React.ReactNode }) {
-  const Glyph = ROW_ICON[icon] ?? Sparkle;
-  return (
-    <div className="border-border flex items-center gap-3.5 border-b py-3.5">
-      <div className="bg-secondary text-secondary-foreground flex size-[30px] shrink-0 items-center justify-center rounded-full">
-        <Glyph size={14} />
-      </div>
-      <div className="flex-1 text-sm">{label}</div>
-      {children}
-    </div>
-  );
-}
-
 // Auto-backup frequency presets (label -> ms). -1 = off. 0 = on every change.
 // Values map onto BackupConfigSlice.frequencyMs. Labels come from the
 // i18n catalog at render time (`tBackup('frequency.<key>')`), so the
@@ -96,6 +70,7 @@ export default function AccountSettingsPage() {
   const tSettings = useTranslations('settings.account');
   const tBackup = useTranslations('settings.account.backup');
   const tCommon = useTranslations('common');
+  const tNav = useTranslations('nav');
   const tRoot = useTranslations();
   // A refusal from the server (a backup finch can't import, a ledger it
   // won't open) carries a message key; anything else shows its own text.
@@ -267,18 +242,22 @@ export default function AccountSettingsPage() {
     <MobilePage>
       <ScreenHeader title={tSettings('title')} trailing={<SearchButton />} />
 
-      <div className="px-5">
+      <PageBody>
         <SettingsTabs />
-      </div>
 
-      <div className="px-5 pb-28">
-        <div className="text-muted-foreground pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tSettings('appearance')}
-        </div>
-        <Row icon="sparkle" label={tSettings('theme')}>
+        {/* Phones have no sidebar: these are the way to the admin pages. */}
+        <SettingsSection title={tSettings('manage')} className="md:hidden">
+          <ListLinkRow href="/categories" icon={Grid} title={tNav('categories')} />
+          <ListLinkRow href="/tags" icon={Tag} title={tNav('tags')} />
+          <ListLinkRow href="/merchants" icon={Store} title={tNav('merchants')} />
+          <ListLinkRow href="/rules" icon={Sparkle} title={tNav('rules')} />
+        </SettingsSection>
+
+        <SettingsSection title={tSettings('appearance')}>
+        <SettingsRow icon={Sparkle} label={tSettings('theme')}>
           <ThemeToggle />
-        </Row>
-        <Row icon="doc" label={tSettings('language.row')}>
+        </SettingsRow>
+        <SettingsRow icon={Globe} label={tSettings('language.row')}>
           <Select
             value={locale}
             onValueChange={(v) => setLocale(v as Locale)}
@@ -289,7 +268,7 @@ export default function AccountSettingsPage() {
               ]),
             )}
           >
-            <SelectTrigger size="sm" className="w-[180px]">
+            <SelectTrigger size="sm" className="w-36 sm:w-44">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -300,43 +279,29 @@ export default function AccountSettingsPage() {
               ))}
             </SelectContent>
           </Select>
-        </Row>
-        <Row icon="eye" label={tSettings('privacy.row')}>
+        </SettingsRow>
+        <SettingsRow icon={Eye} label={tSettings('privacy.row')}>
           <Switch
             checked={privacy}
             onCheckedChange={setPrivacy}
             aria-label={tSettings('privacy.aria')}
           />
-        </Row>
+        </SettingsRow>
 
-        <div className="md:hidden">
-          <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-            {tSettings('bottomBar.section')}
-          </div>
-          <MobileTabsEditor />
-          <div className="text-muted-foreground pt-2 text-xs">
-            {tSettings('bottomBar.hint')}
-          </div>
-        </div>
+        </SettingsSection>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tSettings('data.section')}
-        </div>
-        <Row icon="sync" label={tSettings('data.sampleRow')}>
+        <SettingsSection title={tSettings('data.section')} hint={tSettings('data.hint')}>
+        <SettingsRow icon={Sync} label={tSettings('data.sampleRow')}>
           <Button variant="outline" size="sm" onClick={() => setResetOpen(true)}>
             {tSettings('data.resetButton')}
           </Button>
-        </Row>
-        <div className="text-muted-foreground pt-2 text-xs">
-          {tSettings('data.hint')}
-        </div>
+        </SettingsRow>
+        </SettingsSection>
 
-        <div className="text-muted-foreground pt-6 pb-2 font-mono text-[10px] tracking-wider uppercase">
-          {tBackup('section')}
-        </div>
+        <SettingsSection title={tBackup('section')} hint={tBackup('hint')}>
         {backup.metadata && (
-          <div className="bg-card border-border mb-2 rounded-xl border p-3.5 text-[11px]">
-            <div className="text-muted-foreground mb-1.5 font-mono uppercase tracking-wider text-[10px]">{tSettings('metadata.title')}</div>
+          <div className="px-4 py-3 text-[13px]">
+            <div className="mb-1 text-[15px]">{tSettings('metadata.title')}</div>
             <div className="flex flex-wrap gap-x-4 gap-y-1">
               <span>
                 <span className="text-muted-foreground">{tSettings('metadata.app')}</span> v{backup.metadata.appVersion}
@@ -360,18 +325,18 @@ export default function AccountSettingsPage() {
             </div>
           </div>
         )}
-        <Row icon="doc" label={tBackup('dbInfo.label')}>
-          <span className="text-muted-foreground max-w-[60%] truncate text-right font-mono text-[11px]">
+        <SettingsRow icon={Doc} label={tBackup('dbInfo.label')}>
+          <span className="text-muted-foreground max-w-[50%] truncate text-right text-[13px]">
             {backup.serverPath ?? tBackup('dbInfo.loading')}
           </span>
-        </Row>
-        <Row icon="shield-check" label={tBackup('audit.label')}>
+        </SettingsRow>
+        <SettingsRow icon={ShieldCheck} label={tBackup('audit.label')}>
           {!backup.audit ? (
-            <span className="text-muted-foreground text-xs">{tBackup('audit.loading')}</span>
+            <span className="text-muted-foreground text-[13px]">{tBackup('audit.loading')}</span>
           ) : backup.audit.problemCount === 0 ? (
-            <span className="text-success text-xs">{tBackup('audit.clean')}</span>
+            <span className="text-success text-[13px]">{tBackup('audit.clean')}</span>
           ) : (
-            <details className="text-xs">
+            <details className="text-[13px]">
               <summary className="text-warning cursor-pointer">
                 {tBackup('audit.problems', { count: backup.audit.problemCount })}
               </summary>
@@ -393,23 +358,23 @@ export default function AccountSettingsPage() {
               </ul>
             </details>
           )}
-        </Row>
-        <Row icon="download" label={tBackup('exportDb.label')}>
+        </SettingsRow>
+        <SettingsRow icon={Download} label={tBackup('exportDb.label')}>
           <Button variant="outline" size="sm" onClick={() => void backup.download()}>
             {tBackup('exportDb.button')}
           </Button>
-        </Row>
-        <Row icon="doc" label={tBackup('exportCsv.label')}>
+        </SettingsRow>
+        <SettingsRow icon={Receipt} label={tBackup('exportCsv.label')}>
           <Button variant="outline" size="sm" onClick={() => void backup.downloadCsv()}>
             {tBackup('exportCsv.button')}
           </Button>
-        </Row>
-        <Row icon="doc" label={tBackup('exportPdf.label')}>
+        </SettingsRow>
+        <SettingsRow icon={Doc} label={tBackup('exportPdf.label')}>
           <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>
             {tBackup('exportPdf.button')}
           </Button>
-        </Row>
-        <Row icon="upload" label={tBackup('importDb.label')}>
+        </SettingsRow>
+        <SettingsRow icon={Upload} label={tBackup('importDb.label')}>
           <input
             ref={fileInputRef}
             type="file"
@@ -428,13 +393,13 @@ export default function AccountSettingsPage() {
           >
             {tBackup('importDb.button')}
           </Button>
-        </Row>
-        <Row icon="clock" label={tBackup('frequency.row')}>
+        </SettingsRow>
+        <SettingsRow icon={Clock} label={tBackup('frequency.row')}>
           <Select
             value={String(backupConfig.frequencyMs)}
             onValueChange={(v) => setBackupFrequency(Number(v))}
           >
-            <SelectTrigger className="h-8 w-[180px] text-[12px]">
+            <SelectTrigger className="h-8 w-36 sm:w-44 text-[13px]">
               <SelectValue>
                 {tBackup(
                   `frequency.${FREQ_OPTIONS.find((o) => o.ms === backupConfig.frequencyMs)?.key ?? 'off'}`,
@@ -447,13 +412,13 @@ export default function AccountSettingsPage() {
               ))}
             </SelectContent>
           </Select>
-        </Row>
-        <Row icon="doc" label={tBackup('retention.row')}>
+        </SettingsRow>
+        <SettingsRow icon={Copy} label={tBackup('retention.row')}>
           <Select
             value={String(backupConfig.retention)}
             onValueChange={(v) => setBackupRetention(Number(v))}
           >
-            <SelectTrigger className="h-8 w-[120px] text-[12px]">
+            <SelectTrigger className="h-8 w-28 text-[13px]">
               <SelectValue>{tBackup('retention.files', { count: backupConfig.retention })}</SelectValue>
             </SelectTrigger>
             <SelectContent>
@@ -462,21 +427,21 @@ export default function AccountSettingsPage() {
               ))}
             </SelectContent>
           </Select>
-        </Row>
-        <Row icon="sync" label={tBackup('backupNow.label')}>
+        </SettingsRow>
+        <SettingsRow icon={Sync} label={tBackup('backupNow.label')}>
           <Button variant="outline" size="sm" disabled={busy} onClick={() => void onBackupNow()}>
             {busy ? tBackup('backupNow.busy') : tBackup('backupNow.button')}
           </Button>
-        </Row>
-        <Row icon="upload" label={tBackup('restore.row')}>
+        </SettingsRow>
+        <SettingsRow icon={Upload} label={tBackup('restore.row')}>
           {backup.backups.length === 0 ? (
-            <span className="text-muted-foreground text-[11px]">{tBackup('restore.noBackups')}</span>
+            <span className="text-muted-foreground text-[13px]">{tBackup('restore.noBackups')}</span>
           ) : (
             <Select
               value=""
               onValueChange={(name) => setRestoreTarget(backup.backups.find((b) => b.name === name) ?? null)}
             >
-              <SelectTrigger size="sm" className="w-[170px]">
+              <SelectTrigger size="sm" className="w-36 sm:w-44">
                 <SelectValue placeholder={tBackup('restore.pickPlaceholder')} />
               </SelectTrigger>
               <SelectContent>
@@ -489,11 +454,9 @@ export default function AccountSettingsPage() {
               </SelectContent>
             </Select>
           )}
-        </Row>
-        <div className="text-muted-foreground pt-2 text-xs">
-          {tBackup('hint')}
-        </div>
-      </div>
+        </SettingsRow>
+        </SettingsSection>
+      </PageBody>
 
       <Dialog open={!!pendingFile} onOpenChange={(o) => !o && !busy && setPendingFile(null)}>
         <DialogContent>
@@ -503,7 +466,7 @@ export default function AccountSettingsPage() {
               {tBackup('importDialog.description', { name: pendingFile?.file.name ?? '' })}
             </DialogDescription>
           </DialogHeader>
-          <div className="text-muted-foreground bg-secondary/40 rounded-lg p-3 text-[12px]">
+          <div className="text-muted-foreground bg-secondary/40 rounded-lg p-3 text-[13px]">
             {tBackup('importDialog.fileSize', { size: pendingFile ? fmtBytes(pendingFile.file.size) : '' })}
           </div>
           <DialogFooter>

@@ -43,7 +43,7 @@ test('lookups resolve the user\'s own categories and accounts once the store has
     [{ id: 'acc-mine', name: 'Credit union', color: null }],
   );
   // Used to read the seed: a created category showed "Uncategorized", a new account no name.
-  expect(catById('cat-mine')).toEqual({ name: 'Climbing', color: '#123456' });
+  expect(catById('cat-mine')).toEqual({ name: 'Climbing', color: '#123456', icon: null });
   expect(acctById('acc-mine').name).toBe('Credit union');
   // And the seed no longer leaks in once the store is loaded.
   expect(catById('food').name).toBe('Uncategorized');

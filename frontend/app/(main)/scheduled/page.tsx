@@ -7,9 +7,15 @@ import { Money } from '@/components/primitives';
 import { Amount } from '@/components/ui/amount';
 import { amountKindFor } from '@/lib/amount';
 import { Chev, ChevL, Plus, Trash } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { IconButton } from '@/components/ui/icon-button';
+import { HeaderButton } from '@/components/ui/header-button';
+import { Card, ListCard } from '@/components/ui/list-card';
+import { MoneyRow } from '@/components/ui/money-row';
+import { PageHeader } from '@/components/ui/page-header';
+import { SectionHeader } from '@/components/ui/section-header';
+import { EmptyState } from '@/components/empty-state';
+import { SearchButton } from '@/components/command-palette';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
@@ -17,7 +23,6 @@ import { Switch } from '@/components/ui/switch';
 import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { RowActions } from '@/components/row-actions';
-import { StatusBadge } from '@/components/ui/status-badge';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
@@ -378,39 +383,32 @@ export default function ScheduledPage() {
 
   return (
     <MobilePage
-      header={<ScreenHeader title={t('title')} trailing={<IconButton icon={Plus} aria-label={t('newAria')} onClick={openCreate} />} />}
+      header={<ScreenHeader title={t('title')} trailing={<><SearchButton /><HeaderButton aria-label={t('newAria')} onClick={openCreate}><Plus size={18} /></HeaderButton></>} />}
     >
-      <div className="px-5 pb-[22px]">
-        <div className="text-muted-foreground text-[10px] tracking-wider uppercase">{t('upcoming')}</div>
-        <div className="mt-1.5">
-          <Money
-            value={netTotal}
-            mono={false}
-            className="font-sans text-4xl leading-none font-normal -tracking-[1.5px] sm:text-5xl sm:-tracking-[2px]"
-          />
-          <div className="mt-2 flex flex-wrap items-baseline gap-x-3 gap-y-1 text-xs">
-            <span className="text-success whitespace-nowrap">
-              {t.rich('incoming', {
-                amount: () => <Money value={totalIncoming} />,
-              })}
+      <PageBody className="pb-0">
+        <PageHeader
+          label={t('upcoming')}
+          value={<Money value={netTotal} />}
+          sublabel={
+            <span className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+              <span className="text-success whitespace-nowrap">
+                {t.rich('incoming', { amount: () => <Money value={totalIncoming} /> })}
+              </span>
+              <span className="text-destructive whitespace-nowrap">
+                {t.rich('outgoing', { amount: () => <Money value={totalOutgoing} /> })}
+              </span>
+              {summary.skipped.length > 0 && (
+                <span className="text-warning basis-full">
+                  {t('unconverted', { names: summary.skipped.map((s) => `${s.name} (${s.currency})`).join(', ') })}
+                </span>
+              )}
             </span>
-            <span className="text-muted-foreground whitespace-nowrap">
-              {t.rich('outgoing', {
-                amount: () => <Money value={totalOutgoing} />,
-              })}
-            </span>
-          </div>
-          {summary.skipped.length > 0 && (
-            <div className="text-warning mt-1.5 text-[11px]">
-              {t('unconverted', { names: summary.skipped.map((s) => `${s.name} (${s.currency})`).join(', ') })}
-            </div>
-          )}
-        </div>
-      </div>
+          }
+        />
+      </PageBody>
 
-      <div className="md:grid md:grid-cols-[1.6fr_1fr] md:items-start md:gap-6 md:px-8">
-      <div className="px-5 pb-5 md:px-0">
-        <div className="bg-card border-border rounded-xl border p-4 md:p-5">
+      <PageBody className="lg:grid lg:grid-cols-[1.4fr_1fr] lg:items-start lg:gap-6">
+        <Card className="mb-5 md:p-5">
           <div className="mb-3 flex items-center justify-between">
             <div className="-ml-1.5 flex items-center gap-0.5">
               <Select
@@ -421,7 +419,7 @@ export default function ScheduledPage() {
                 <SelectTrigger
                   size="sm"
                   aria-label={t('month')}
-                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-sans text-base italic shadow-none focus-visible:ring-0"
+                  className="h-7 gap-1 border-0 bg-transparent px-1.5 text-base font-semibold shadow-none focus-visible:ring-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -439,7 +437,7 @@ export default function ScheduledPage() {
                 <SelectTrigger
                   size="sm"
                   aria-label={t('year')}
-                  className="h-7 gap-1 border-0 bg-transparent px-1.5 font-sans text-base italic shadow-none focus-visible:ring-0"
+                  className="h-7 gap-1 border-0 bg-transparent px-1.5 text-base font-semibold shadow-none focus-visible:ring-0"
                 >
                   <SelectValue />
                 </SelectTrigger>
@@ -453,19 +451,19 @@ export default function ScheduledPage() {
             <div className="flex items-center gap-1">
               <button
                 type="button" aria-label={t('prevMonth')} onClick={() => shift(-1)}
-                className="border-border text-muted-foreground hover:text-foreground flex size-7 cursor-pointer items-center justify-center rounded-md border"
+                className="border-border text-muted-foreground hover:text-foreground flex size-8 cursor-pointer items-center justify-center rounded-full border"
               >
                 <ChevL size={14} />
               </button>
               <button
                 type="button" aria-label={t('nextMonth')} onClick={() => shift(1)}
-                className="border-border text-muted-foreground hover:text-foreground flex size-7 cursor-pointer items-center justify-center rounded-md border"
+                className="border-border text-muted-foreground hover:text-foreground flex size-8 cursor-pointer items-center justify-center rounded-full border"
               >
                 <Chev size={14} />
               </button>
             </div>
           </div>
-          <div className="text-muted-foreground mb-1 grid grid-cols-7 text-center font-mono text-[10px]">
+          <div className="text-muted-foreground mb-1 grid grid-cols-7 text-center text-xs">
             {WEEKDAYS.map((d, i) => <div key={i}>{d}</div>)}
           </div>
           <div className="grid grid-cols-7 gap-y-1">
@@ -494,23 +492,22 @@ export default function ScheduledPage() {
               );
             })}
           </div>
-        </div>
-      </div>
+        </Card>
 
-      <div className="flex flex-col gap-2.5 px-5 pb-[120px] md:px-0 md:pb-12">
-        <div className="flex items-center justify-between px-1">
-          <div className="text-muted-foreground font-mono text-[10px] tracking-wider uppercase">
-            {selectedDay != null ? `${MONTH_NAMES[view.m]} ${selectedDay}` : t('upcoming')}
-          </div>
-          <Button variant="outline" size="sm" className="h-7" onClick={openCreate}>
-            <Plus size={13} />{t('newButton')}
-          </Button>
-        </div>
+      <div className="min-w-0">
+        <SectionHeader
+          title={selectedDay != null ? `${MONTH_NAMES[view.m]} ${selectedDay}` : t('upcoming')}
+          action={
+            <Button variant="outline" size="sm" className="max-md:hidden" onClick={openCreate}>
+              <Plus size={13} />{t('newButton')}
+            </Button>
+          }
+        />
         {selectedDay != null ? (
           <>
             {onSelectedDay.length > 0 ? (
-              onSelectedDay.map((item) => (
-                <ScheduledCard
+              <ListCard>{onSelectedDay.map((item) => (
+                <ScheduledRow
                   key={`${item.id}|${item.day}`}
                   item={item}
                   status={occStatus(item.id, item.day)}
@@ -518,17 +515,15 @@ export default function ScheduledPage() {
                   onEdit={openEdit}
                   onDelete={() => { deleteScheduled(item.id); toast.success(t('toasts.deleted'), { description: item.name }); }}
                 />
-              ))
+              ))}</ListCard>
             ) : (
-              <div className="text-muted-foreground rounded-xl border border-dashed border-border py-4 text-center text-[12px]">
-                {t('nothingOnDay')}
-              </div>
+              <EmptyState size="sm" title={t('nothingOnDay')} />
             )}
             {afterSelectedDay.length > 0 && (
               <>
-                <div className="text-muted-foreground mt-3 px-1 font-mono text-[10px] tracking-wider uppercase">{t('upcoming')}</div>
-                {afterSelectedDay.map((item) => (
-                  <ScheduledCard
+                <SectionHeader className="mt-5" title={t('upcoming')} />
+                <ListCard>{afterSelectedDay.map((item) => (
+                  <ScheduledRow
                     key={`${item.id}|${item.day}`}
                     item={item}
                     status={occStatus(item.id, item.day)}
@@ -536,15 +531,15 @@ export default function ScheduledPage() {
                     onEdit={openEdit}
                     onDelete={() => { deleteScheduled(item.id); toast.success(t('toasts.deleted'), { description: item.name }); }}
                   />
-                ))}
+                ))}</ListCard>
               </>
             )}
           </>
         ) : (
-          [...scheduled]
+          scheduled.length > 0 && <ListCard>{[...scheduled]
             .sort((a, b) => listDay(a) - listDay(b))
             .map((item) => (
-              <ScheduledCard
+              <ScheduledRow
                 key={item.id}
                 item={{
                   id: item.id,
@@ -567,19 +562,19 @@ export default function ScheduledPage() {
                 status={occStatus(item.id, listDay(item))}
                 onOpen={() => setDetailId(item.id)}
                 onEdit={openEdit}
-                onDelete={() => { deleteScheduled(item.id); toast.success('Scheduled item deleted', { description: item.name }); }}
+                onDelete={() => { deleteScheduled(item.id); toast.success(t('toasts.deleted'), { description: item.name }); }}
               />
-            ))
+            ))}</ListCard>
         )}
       </div>
-      </div>
+      </PageBody>
 
       <Dialog open={!!detail} onOpenChange={(o) => { if (!o) setDetailId(null); }}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{detail?.name}</DialogTitle>
             {detailStart?.startDate ? (
-              <div className="text-muted-foreground font-mono text-[11px] tabular-nums">
+              <div className="text-muted-foreground text-xs tabular-nums">
                 {detailStart.startDate}{detailStart.startTime ? ` · ${detailStart.startTime}` : ''}
               </div>
             ) : null}
@@ -588,8 +583,8 @@ export default function ScheduledPage() {
             <div className="flex max-h-[60vh] flex-col gap-4 overflow-y-auto pr-1">
               <div className="flex items-center justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-[12px] font-medium">{t('detail.postNow')}</div>
-                  <div className="text-muted-foreground truncate text-[11px]">
+                  <div className="text-[13px] font-medium">{t('detail.postNow')}</div>
+                  <div className="text-muted-foreground truncate text-xs">
                     {detailPostBlocked ?? t('detail.postTarget', { date: detailPostTarget ?? '' })}
                   </div>
                 </div>
@@ -613,19 +608,19 @@ export default function ScheduledPage() {
                 </Button>
               </div>
               <div className="flex flex-col gap-1.5">
-                <div className="text-muted-foreground font-mono text-[10px] tracking-wider uppercase">{t('detail.upcoming')}</div>
+                <div className="text-muted-foreground text-[13px] font-semibold">{t('detail.upcoming')}</div>
                 {detailUpcoming.length === 0 ? (
-                  <div className="text-muted-foreground text-[12px]">{t('detail.noUpcoming')}</div>
+                  <div className="text-muted-foreground text-[13px]">{t('detail.noUpcoming')}</div>
                 ) : detailUpcoming.map((o) => (
                   <div key={o.date} className="border-border flex items-center justify-between gap-2 rounded-md border px-2.5 py-1.5">
-                    <span className="font-mono text-[12px] tabular-nums">{o.date}</span>
+                    <span className="text-[13px] tabular-nums">{o.date}</span>
                     <div className="flex items-center gap-2">
-                      <span className="text-muted-foreground text-[10px] uppercase">
+                      <span className="text-muted-foreground text-xs">
                         {o.status === 'upcoming' ? t('detail.statusUpcoming') : o.status === 'pending' ? t('detail.statusPending') : t('detail.statusDone')}
                       </span>
                       {o.status === 'upcoming' && (
                         <Button
-                          variant="outline" size="sm" className="h-6 px-2 text-[11px]"
+                          variant="outline" size="sm" className="h-6 px-2 text-xs"
                           onClick={() => skipScheduledOccurrence(detail.id, o.date)}
                         >
                           {t('detail.skip')}
@@ -637,12 +632,12 @@ export default function ScheduledPage() {
               </div>
               {detailSkipped.length > 0 && (
                 <div className="flex flex-col gap-1.5">
-                  <div className="text-muted-foreground font-mono text-[10px] tracking-wider uppercase">{t('detail.skipped')}</div>
+                  <div className="text-muted-foreground text-[13px] font-semibold">{t('detail.skipped')}</div>
                   {detailSkipped.map((d) => (
                     <div key={d} className="border-border flex items-center justify-between gap-2 rounded-md border border-dashed px-2.5 py-1.5">
-                      <span className="font-mono text-[12px] tabular-nums line-through">{d}</span>
+                      <span className="text-[13px] tabular-nums line-through">{d}</span>
                       <Button
-                        variant="outline" size="sm" className="h-6 px-2 text-[11px]"
+                        variant="outline" size="sm" className="h-6 px-2 text-xs"
                         onClick={() => unskipScheduledOccurrence(detail.id, d)}
                       >
                         {t('detail.unskip')}
@@ -670,7 +665,7 @@ export default function ScheduledPage() {
                   disabled={!isNew}
                   onClick={() => { if (isNew) setDraft({ ...draft, type: tv }); }}
                   className={cn(
-                    'flex-1 rounded-md py-1.5 text-[13px] font-medium transition-colors',
+                    'flex-1 rounded-md py-1.5 text-[13px] font-medium capitalize transition-colors',
                     draft.type === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
                     !isNew && 'cursor-not-allowed opacity-60',
                   )}
@@ -755,11 +750,11 @@ export default function ScheduledPage() {
                 <label data-slot="label" className={labelClassName}>{t('form.splits')}</label>
                 {splitDraft.map((sp) => (
                   <div key={sp.key} className="grid grid-cols-[1fr_76px_32px] items-center gap-2">
-                    <span className="truncate text-[12px]">{sp.account || sp.accountId}</span>
+                    <span className="truncate text-[13px]">{sp.account || sp.accountId}</span>
                     <Input
                       type="number" inputMode="decimal" min={0} max={100} value={sp.pctText}
                       aria-label={t('form.splitPctAria', { account: sp.account })}
-                      className="h-8 text-right font-mono text-[12px]"
+                      className="h-8 text-right text-[13px]"
                       onChange={(e) => {
                         const pctText = e.target.value;
                         setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pctText } : r)));
@@ -788,7 +783,7 @@ export default function ScheduledPage() {
                   <Input
                     type="number" inputMode="decimal" min={0} max={100} value={newSplitPct}
                     onChange={(e) => setNewSplitPct(e.target.value)} placeholder="%"
-                    aria-label={t('form.splitPct')} className="h-8 text-right font-mono text-[12px]"
+                    aria-label={t('form.splitPct')} className="h-8 text-right text-[13px]"
                   />
                   <Button
                     variant="outline" size="icon" className="size-8" aria-label={t('form.splitAdd')}
@@ -807,7 +802,7 @@ export default function ScheduledPage() {
                     <Plus size={14} />
                   </Button>
                 </div>
-                <p className="text-muted-foreground text-[11px]">{t('form.splitsHint')}</p>
+                <p className="text-muted-foreground text-xs">{t('form.splitsHint')}</p>
               </div>
             )}
             <div className="grid grid-cols-[1fr_110px] gap-3">
@@ -875,7 +870,7 @@ export default function ScheduledPage() {
                 <Field className="flex flex-col gap-1.5">
                   <Label>{t('form.installmentPlan')}</Label>
                   <Input type="number" inputMode="numeric" min={1} value={draft.installmentTotal} onChange={(e) => setDraft({ ...draft, installmentTotal: e.target.value })} placeholder={t('form.installmentPlaceholder')} />
-                  <p className="text-muted-foreground text-[11px]">{t('form.installmentHint')}</p>
+                  <p className="text-muted-foreground text-xs">{t('form.installmentHint')}</p>
                 </Field>
               </>
             )}
@@ -975,7 +970,7 @@ function buildDotsByDay(
   return map;
 }
 
-function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: {
+function ScheduledRow({ item, status = 'upcoming', onOpen, onEdit, onDelete }: {
   item: CalendarItem;
   status?: OccurrenceStatus;
   onOpen: () => void;
@@ -996,6 +991,7 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
     : item.type === 'expense' ? -Math.abs(item.amount) : Math.abs(item.amount);
   const tCard = useTranslations('scheduled.card');
   const tForm = useTranslations('scheduled.form');
+  const tBadges = useTranslations('badges');
   const freqLabel = item.frequency === 'once'
     ? tCard('once')
     : (() => {
@@ -1005,53 +1001,47 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
           return item.frequency;
         }
       })();
+  const chip = 'bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-xs leading-[18px]';
   return (
-    <div className="bg-card border-border flex items-center gap-3.5 rounded-xl border p-3.5">
-      <button type="button" onClick={onOpen} className="flex min-w-0 flex-1 cursor-pointer items-center gap-3.5 text-left">
-        <div className="w-11 shrink-0 text-center">
-          <div className="text-muted-foreground font-mono text-[9px] tracking-wide uppercase">{freqLabel}</div>
-          <div className="mt-0.5 font-sans text-[22px] leading-none -tracking-[0.4px]">{item.day}</div>
-        </div>
-        <div className="min-w-0 flex-1">
-          <div className="flex items-center gap-2">
-            <span className="text-sm font-medium">{item.name}</span>
-            <StatusBadge status={status} />
-          </div>
-          <div className="text-muted-foreground mt-0.5 flex items-center gap-1.5 text-[11px]">
-            <span className="size-1.5 rounded-full" style={{ background: item.color }} />
-            {tForm(`types.${item.type as 'expense' | 'income' | 'transfer'}`)}
-            {item.category ? <> · {categories.find(c => c.id === item.category)?.name ?? item.category}</> : null}
-            {item.account ? <> · {item.account}</> : null}
-            {item.time ? <span className="font-mono tabular-nums">· {item.time}</span> : null}
-            {item.autoPost ? <span className="rounded bg-secondary px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px] text-secondary-foreground">{tCard('autoChip')}</span> : null}
-            {item.installmentTotal != null && (
-              <span
-                className={cn(
-                  'rounded px-1.5 py-0.5 font-mono text-[9px] tracking-[0.6px]',
-                  (item.installmentPaid ?? 0) >= item.installmentTotal
-                    ? 'bg-success/10 text-success'
-                    : 'bg-secondary text-secondary-foreground',
-                )}
-              >
-                {item.installmentPaid ?? 0}/{item.installmentTotal}
-              </span>
-            )}
-          </div>
-        </div>
-      </button>
-      {signed == null ? (
-        <span className="text-muted-foreground text-xs">{tCard('variable')}</span>
+    <MoneyRow
+      onPress={onOpen}
+      leading={
+        <span className="w-7 shrink-0 text-center text-xl leading-none font-semibold tabular-nums">{item.day}</span>
+      }
+      title={item.name}
+      badges={
+        <>
+          {item.autoPost ? <span className={chip}>{tCard('autoChip')}</span> : null}
+          {item.installmentTotal != null && (
+            <span className={cn(chip, (item.installmentPaid ?? 0) >= item.installmentTotal && 'bg-success/10 text-success')}>
+              {item.installmentPaid ?? 0}/{item.installmentTotal}
+            </span>
+          )}
+        </>
+      }
+      subtitle={
+        <>
+          <span data-slot="row-status" className={cn(status === 'pending' && 'text-warning')}>{tBadges(status)}</span>
+          {' · '}
+          <span className="inline-block first-letter:uppercase">{freqLabel}</span>
+          {[
+            item.category ? categories.find((c) => c.id === item.category)?.name ?? item.category : null,
+            item.account,
+            item.time,
+          ].filter(Boolean).map((part) => ` · ${part}`).join('')}
+        </>
+      }
+      amount={signed == null ? (
+        <span className="text-muted-foreground text-[13px] font-normal">{tCard('variable')}</span>
       ) : (
         <Amount
           value={signed}
           currency={currency}
-          kind={amountKindFor(item.type, signed)}
-          signed={item.type === 'income'}
-          mono={false}
-          className={cn('text-sm font-medium', status === 'skipped' && 'text-muted-foreground line-through')}
+          className={cn(status === 'skipped' && 'text-muted-foreground line-through')}
         />
       )}
-      <div className="flex items-center gap-0.5">
+      stripe={amountKindFor(item.type, signed ?? 0)}
+      trailing={
         <RowActions
           onEdit={() => {
             if (tpl) onEdit(tpl);
@@ -1060,7 +1050,7 @@ function ScheduledCard({ item, status = 'upcoming', onOpen, onEdit, onDelete }: 
           confirmTitle={tCard('deleteTitle', { name: item.name })}
           confirmDescription={tCard('deleteDescription')}
         />
-      </div>
-    </div>
+      }
+    />
   );
 }

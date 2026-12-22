@@ -3,8 +3,11 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Download, Plus, Search, Swap } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { Download, Plus, Swap } from '@/components/icons';
+import { MobilePage, PageBody } from '@/components/mobile-page';
+import { HeaderButton } from '@/components/ui/header-button';
+import { SearchField } from '@/components/ui/search-field';
+import { ListCard, ListRow } from '@/components/ui/list-card';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -92,50 +95,34 @@ export default function TagsPage() {
 
   return (
     <MobilePage
-      header={<ScreenHeader title={t('title')} />}
+      header={<ScreenHeader title={t('title')} back backHref="/settings" />}
     >
-      <div className="px-5 pb-[120px] md:pb-5">
+      <PageBody>
         {/* Search + Add row (visible on both mobile and desktop, Categories-style) */}
         <div className="mb-3.5 flex items-center gap-2">
-          <div className="bg-secondary flex h-[38px] flex-1 items-center gap-2.5 rounded-xl px-3.5 text-[13px]">
-            <Search size={14} className="text-muted-foreground" />
-            <input
-              value={query}
-              onChange={(e) => setQuery(e.target.value)}
-              aria-label={t('searchAria')}
-              placeholder={t('searchPlaceholder')}
-              className="placeholder:text-muted-foreground focus-ring w-full bg-transparent outline-none"
-            />
-          </div>
-          <Button
+          <SearchField value={query} onChange={setQuery} label={t('searchAria')} placeholder={t('searchPlaceholder')} className="flex-1" />
+          <HeaderButton
             onClick={() => setCopyOpen(true)}
-            size="icon"
-            variant="outline"
-            className="rounded-full"
             aria-label={tCopy('actionTags')}
             title={tCopy('actionTags')}
           >
             <Download size={16} strokeWidth={2} />
-          </Button>
-          <Button
+          </HeaderButton>
+          <HeaderButton
             onClick={() => setMerging({ sourceIds: [], multi: true })}
-            size="icon"
-            variant="outline"
-            className="rounded-full"
             aria-label={t('merge.action')}
             title={t('merge.action')}
           >
             <Swap size={16} strokeWidth={2} />
-          </Button>
-          <Button
+          </HeaderButton>
+          <HeaderButton
+            variant="default"
             onClick={() => setCreateOpen(true)}
-            size="icon"
-            className="rounded-full"
             aria-label={t('newAria')}
             title={t('newAria')}
           >
             <Plus size={16} strokeWidth={2} />
-          </Button>
+          </HeaderButton>
         </div>
 
         {list.length === 0 ? (
@@ -145,33 +132,35 @@ export default function TagsPage() {
         ) : filteredList.length === 0 ? (
           <div className="text-muted-foreground py-8 text-center text-sm">{t('noMatches')}</div>
         ) : (
-          // Desktop: cap to the viewport (below the 77px top bar + 24px shell
+          // Desktop: cap to the viewport (below the 64px top bar + 24px shell
           // padding + 52px search row) so the list scrolls internally instead
           // of the page. Mobile keeps natural page scrolling.
-          <div className="border-border bg-card divide-border divide-y overflow-hidden rounded-lg border md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
+          <ListCard className="md:max-h-[calc(100dvh-180px)] md:overflow-y-auto">
             {filteredList.map((tg) => (
-              <div
+              <ListRow
                 key={tg.id}
-                className="flex items-center gap-3 px-4 py-3.5 transition-colors hover:bg-secondary/50"
-              >
-                <span
-                  className="size-2.5 shrink-0 rounded-full"
-                  style={{ background: tg.color ?? DEFAULT_TAG_HEX }}
-                />
-                <div className="min-w-0 flex-1 text-sm font-medium">{tg.name}</div>
-                <RowActions
-                  onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
-                  onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
-                  mergeLabel={t('merge.action')}
-                  onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
-                  confirmTitle={t('deleteConfirm.title', { name: tg.name })}
-                  confirmDescription={t('deleteConfirm.description')}
-                />
-              </div>
+                className="hover:bg-muted/50 transition-colors"
+                leading={
+                  <span aria-hidden className="flex w-6 shrink-0 justify-center">
+                    <span className="size-3 rounded-full" style={{ background: tg.color ?? DEFAULT_TAG_HEX }} />
+                  </span>
+                }
+                title={tg.name}
+                trailing={
+                  <RowActions
+                    onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
+                    onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
+                    mergeLabel={t('merge.action')}
+                    onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
+                    confirmTitle={t('deleteConfirm.title', { name: tg.name })}
+                    confirmDescription={t('deleteConfirm.description')}
+                  />
+                }
+              />
             ))}
-          </div>
+          </ListCard>
         )}
-      </div>
+      </PageBody>
 
       <Dialog open={createOpen} onOpenChange={setCreateOpen}>
         <DialogContent>

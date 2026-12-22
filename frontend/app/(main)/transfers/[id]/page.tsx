@@ -2,11 +2,11 @@
 
 import { useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
-import Link from 'next/link';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowD, ArrowU, Chev, Check } from '@/components/icons';
-import { MobilePage } from '@/components/mobile-page';
+import { ArrowD, ArrowU, Check } from '@/components/icons';
+import { ListCard } from '@/components/ui/list-card';
+import { MobilePage, PageBody } from '@/components/mobile-page';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { RowActions } from '@/components/row-actions';
 import { Button } from '@/components/ui/button';
@@ -38,7 +38,6 @@ export default function TransferDetailPage() {
   const t = useTranslations('transfers.detail');
   const tTransfer = useTranslations('transfers');
   const tCommon = useTranslations('common');
-  const tNav = useTranslations('nav');
   const allTxns = useFinanceStore((s) => s.transactions);
   const accountRows = useFinanceStore((s) => s.accounts);
   const ledgerRows = useFinanceStore((s) => s.ledgers);
@@ -155,25 +154,17 @@ export default function TransferDetailPage() {
 
   return (
     <MobilePage header={<ScreenHeader title={t('title')} back backHref="/transfers" trailing={actions} />}>
-      <div className="px-5 pb-[120px]">
-        <div className="mb-5 flex items-center gap-2 text-xs text-muted-foreground md:hidden">
-          <Link href="/transfers" className="text-muted-foreground">
-            {tNav('transfers')}
-          </Link>
-          <Chev size={11} />
-          <span className="font-mono text-foreground">{tf.id}</span>
-        </div>
-
+      <PageBody>
         <div className="px-1 pb-[22px] text-center">
-          <div className="mt-1 font-sans text-[52px] tracking-[-1.8px] leading-none">
+          <div className="mt-1 text-4xl leading-none font-semibold tracking-tight">
             {native(fromAmount, fromCurrency)}
           </div>
           {!isOrphan && (
-            <div className="mt-1.5 font-sans text-[18px] italic text-secondary-foreground">
+            <div className="text-muted-foreground mt-2 text-[15px]">
               {t('received', { amount: native(toAmount, toCurrency) })}
             </div>
           )}
-          <div className="mt-3.5 inline-flex items-center gap-2 rounded-lg bg-secondary px-3 py-1.5 font-mono text-[10px] tracking-[0.6px] text-secondary-foreground">
+          <div className="mt-3.5 inline-flex items-center gap-2 bg-secondary text-secondary-foreground rounded-full px-3 py-1 text-xs">
             <Check size={12} className="text-success" strokeWidth={2} />
             {crossCurrency ? t('rateLocked', { rate, when: whenStr }) : t('posted', { when: whenStr })}
           </div>
@@ -181,21 +172,21 @@ export default function TransferDetailPage() {
 
         <div className="mb-3 hidden justify-end md:flex">{actions}</div>
 
-        <div className="mb-3 rounded-lg border border-border bg-card">
+        <ListCard className="mb-4">
           {isOrphan ? (
             <div className="flex items-center gap-3 p-4">
               <div className={cn(
-                'flex h-8 w-8 items-center justify-center rounded-xl',
+                'flex size-8 items-center justify-center rounded-full',
                 signedNative(half) < 0 ? 'bg-destructive/10 text-destructive' : 'bg-success/10 text-success',
               )}>
                 {signedNative(half) < 0 ? <ArrowU size={16} strokeWidth={2} /> : <ArrowD size={16} strokeWidth={2} />}
               </div>
               <div className="flex-1">
-                <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('halfLine', { ledger: fromLedger.toUpperCase() })}</div>
-                <div className="mt-0.5 text-sm font-medium">{fromName ?? '—'}</div>
+                <div className="text-muted-foreground text-[13px]">{t('halfLine', { ledger: fromLedger })}</div>
+                <div className="text-[15px]">{fromName ?? '—'}</div>
               </div>
               <div className={cn(
-                'font-sans text-base font-medium tabular-nums',
+                'text-[15px] font-medium tabular-nums',
                 signedNative(half) < 0 ? 'text-destructive' : 'text-success',
               )}>
                 {native(signedNative(half), halfCurrency, { signed: true })}
@@ -203,31 +194,31 @@ export default function TransferDetailPage() {
             </div>
           ) : (
             <>
-              <div className="flex items-center gap-3 border-b border-dashed border-border p-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-destructive/10 text-destructive">
+              <div className="flex items-center gap-3 p-4">
+                <div className="flex size-8 items-center justify-center rounded-full bg-destructive/10 text-destructive">
                   <ArrowU size={16} strokeWidth={2} />
                 </div>
                 <div className="flex-1">
-                  <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('fromLine', { ledger: fromLedger.toUpperCase() })}</div>
-                  <div className="mt-0.5 text-sm font-medium">{fromName ?? '—'}</div>
+                  <div className="text-muted-foreground text-[13px]">{t('fromLine', { ledger: fromLedger })}</div>
+                  <div className="text-[15px]">{fromName ?? '—'}</div>
                 </div>
-                <div className="font-sans text-base font-medium tabular-nums text-destructive">{native(-fromAmount, fromCurrency)}</div>
+                <div className="text-[15px] font-medium tabular-nums text-destructive">{native(-fromAmount, fromCurrency)}</div>
               </div>
               <div className="flex items-center gap-3 p-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-success/10 text-success">
+                <div className="flex size-8 items-center justify-center rounded-full bg-success/10 text-success">
                   <ArrowD size={16} strokeWidth={2} />
                 </div>
                 <div className="flex-1">
-                  <div className="font-mono text-[9px] tracking-[1px] text-muted-foreground">{t('toLine', { ledger: toLedger.toUpperCase() })}</div>
-                  <div className="mt-0.5 text-sm font-medium">{toName ?? '—'}</div>
+                  <div className="text-muted-foreground text-[13px]">{t('toLine', { ledger: toLedger })}</div>
+                  <div className="text-[15px]">{toName ?? '—'}</div>
                 </div>
-                <div className="font-sans text-base font-medium tabular-nums text-success">{native(toAmount, toCurrency, { signed: true })}</div>
+                <div className="text-[15px] font-medium tabular-nums text-success">{native(toAmount, toCurrency, { signed: true })}</div>
               </div>
             </>
           )}
-        </div>
+        </ListCard>
 
-        <div className="rounded-lg border border-border bg-card px-4 py-1">
+        <ListCard>
           {[
             [t('fields.baseAmount'), t('amountBaseLocked', { amount: native(amountBase, base) })],
             [t('fields.exchangeRate'), crossCurrency ? t('rateField', { rate, from: fromCurrency, to: toCurrency }) : t('sameCurrency')],
@@ -235,18 +226,18 @@ export default function TransferDetailPage() {
             [t('fields.toCurrency'), toCurrency],
             [t('fields.time'), tf.time ?? '—'],
             [t('fields.note'), tf.note || '—'],
-          ].map((r, i) => (
-            <div key={r[0]} className={cn('flex items-center justify-between py-3 text-[13px]', i && 'border-t border-border')}>
-              <span className="text-[11px] tracking-[0.4px] text-muted-foreground">{r[0]}</span>
+          ].map((r) => (
+            <div key={r[0]} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
+              <span className="text-muted-foreground">{r[0]}</span>
               <span className="text-right">{r[1]}</span>
             </div>
           ))}
-        </div>
+        </ListCard>
 
-        <div className="mt-3.5 px-1 text-[11px] leading-relaxed text-muted-foreground">
+        <div className="text-muted-foreground mt-3 px-4 text-[13px] leading-snug">
           {isInter ? t('interledgerExplainer') : t('explainer')}
         </div>
-      </div>
+      </PageBody>
 
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
         <DialogContent>

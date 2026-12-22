@@ -37,7 +37,6 @@ export const initialState = {
   holdings: [],
   rules: [],
   attachments: [],
-  mobileTabIds: [],
   displayCurrencyByLedger: {},
   budgetOrderByLedger: {},
   ledgerOrder: [],
