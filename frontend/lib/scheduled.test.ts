@@ -95,19 +95,29 @@ test('each date’s state: overdue is still owed, lapsed is older than the last 
   expect((['upcoming', 'overdue', 'lapsed', 'pending', 'done', 'skipped'] as const).filter(isOpen)).toEqual(['upcoming', 'overdue', 'lapsed']);
 });
 
-test('an old date unskipped is overdue and takes the plan’s next payment, because the next load books it', () => {
+test('an old date unskipped has lapsed and leaves the plan’s next payment where it was, because no load books it', () => {
   const weekly = item({ id: 'w', frequency: 'weekly', weekDay: 1, startDate: '2026-11-02' });
   const settled = paid('w', '2026-11-02', '2026-11-16', '2026-11-23');
   const ctx = at('2026-11-24', settled);
   expect(dates([weekly], '2026-11', { ...ctx, skips: { w: ['2026-11-09'] } })).toEqual(['02 done', '09 skipped', '16 done', '23 done', '30 upcoming']);
-  expect(dates([weekly], '2026-11', ctx)).toEqual(['02 done', '09 overdue', '16 done', '23 done', '30 upcoming']);
-  expect(scheduledItem(weekly, ctx).due).toEqual({ date: '2026-11-09', overdue: true });
+  expect(dates([weekly], '2026-11', ctx)).toEqual(['02 done', '09 lapsed', '16 done', '23 done', '30 upcoming']);
+  expect(scheduledItem(weekly, ctx).due).toEqual({ date: '2026-11-30', overdue: false });
 
   const plan = item({ id: 'p', installmentTotal: 3, dayOfMonth: 2, startDate: '2026-10-02' });
   const three = at('2026-12-22', paid('p', '2026-11-02', '2026-12-02'));
   const months = ['2026-10', '2026-11', '2026-12', '2027-01'];
-  expect(months.map((m) => dates([plan], m, three))).toEqual([['02 overdue'], ['02 done'], ['02 done'], []]);
+  expect(months.map((m) => dates([plan], m, three))).toEqual([['02 lapsed'], ['02 done'], ['02 done'], ['02 upcoming']]);
   expect(months.map((m) => dates([plan], m, { ...three, skips: { p: ['2026-10-02'] } }))).toEqual([['02 skipped'], ['02 done'], ['02 done'], ['02 upcoming']]);
+});
+
+test('an auto-post item owes nothing before the day it was first covered, and everything after', () => {
+  const old = item({ id: 'a', autoPost: 1, startDate: '2026-01-01', autoPostSince: '2026-10-15' });
+  const ctx = at('2026-12-22');
+  expect(['2026-10', '2026-11', '2026-12'].map((m) => dates([old], m, ctx))).toEqual([['01 lapsed'], ['01 overdue'], ['01 overdue']]);
+  expect(scheduledItem(old, ctx).due).toEqual({ date: '2026-11-01', overdue: true });
+  // A later payment is a later floor; and it says nothing of an item confirmed by hand.
+  expect(scheduledItem(old, at('2026-12-22', paid('a', '2026-12-01'))).due).toEqual({ date: '2027-01-01', overdue: false });
+  expect(scheduledItem({ ...old, autoPost: 0 }, ctx).due).toEqual({ date: '2026-01-01', overdue: true });
 });
 
 test('posted by hand, an old date stays in sight without taking a payment or counting as money', () => {

@@ -4,9 +4,22 @@
 // deleteScheduled).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, trySync, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 import type { ScheduledTemplate } from './state';
+import { localToday } from '@/lib/local-today';
+import { occurrencesUpTo } from '@/lib/recurrence';
+
+/** Once an item is saved, book today's date if it has one. The next load may come on a
+ *  later day, and starts after the day the generator last ran, so today would never be
+ *  booked. Ambient, like the run on load. The native sheet does the same on Save. */
+async function bookIfDueToday(get: GetState, id: string, saved: Promise<SyncResult>): Promise<void> {
+  if (!(await saved).ok) return;
+  const today = localToday();
+  const item = get().scheduled.find((t) => t.id === id);
+  if (!item || occurrencesUpTo(item, today).at(-1) !== today) return;
+  await trySync('generateDueScheduled', { today }, { origin: 'ambient' });
+}
 
 export const scheduledActions = (set: SetState, get: GetState) => ({
   createScheduled: (input: {
@@ -56,7 +69,8 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
         { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, startTime, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
       ],
     }));
-    syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });
+    const synced = syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });
+    void bookIfDueToday(get, id, synced);
     return id;
   },
 
@@ -92,7 +106,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
         return next;
       }),
     }));
-    syncMutation('updateScheduled', { id, patch });
+    void bookIfDueToday(get, id, syncMutation('updateScheduled', { id, patch }));
   },
 
   deleteScheduled: (id: string) => {

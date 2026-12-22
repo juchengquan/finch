@@ -40,6 +40,9 @@ export interface ScheduledTemplate {
   fromAccountId?: string;
   from?: string;
   autoPost: number;
+  /** The first day the generator covered this auto-post item (app_state
+   *  `scheduledAutoPostSince`): it owes nothing before it. */
+  autoPostSince?: string;
   nextRun: string;
   lastRun: string;
   color?: string | null;

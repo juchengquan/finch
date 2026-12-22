@@ -115,9 +115,9 @@ export function scheduledGroups(items: readonly ScheduledItem[]): ScheduledGroup
 /**
  *   upcoming – today or later, not posted
  *   overdue  – behind today, and still owed
- *   lapsed   – behind today and older than the last date posted or skipped, of an item
- *              only posted by hand: nobody owes it any more, but it can still be posted
- *              from its own day. An item that generates itself has none (`missedFloor`)
+ *   lapsed   – behind today and before the last date posted or skipped, or before the
+ *              day auto-post began: nobody owes it any more, but it can still be posted
+ *              from its own day (`missedFloor`)
  *   pending  – posted, waiting to be confirmed
  *   done     – posted
  *   skipped  – the user called it off, and can take that back

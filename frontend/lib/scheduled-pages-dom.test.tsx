@@ -244,7 +244,7 @@ test('Post early: split income names what each account gets, a transfer both sid
   expect(dialog()!.textContent).toContain('the balance today: Checking −$50.00, Savings +$50.00.');
 });
 
-test('Unskip an old date: the row and the item say it is overdue, where the next load books it', async () => {
+test('Unskip an old date: later ones are paid, so the row still says what is next, and no load books it', async () => {
   dom.setStore({
     scheduled: [item('class', 'Class', { startDate: '2026-10-10', autoPost: 1 })],
     scheduledSkips: { class: ['2026-10-10'] },
@@ -253,8 +253,8 @@ test('Unskip an old date: the row and the item say it is overdue, where the next
   const { list, detail } = await open('class');
   expect(detailsOf(row(list, 'Class'))).toBe('monthly · next Jan 10, 2027');
   await dom.click(labelled(detail, 'Unskip Class on Oct 10'));
-  expect(detailsOf(row(list, 'Class'))).toBe('monthly · overdue Oct 10');
-  expect(labels(detail)).toContain('Skip Class on Oct 10');
+  expect(detailsOf(row(list, 'Class'))).toBe('monthly · next Jan 10, 2027');
+  expect(labels(detail)).not.toContain('Unskip Class on Oct 10');
 });
 
 test('Post and Skip are offered only where they can be done, each naming its date', async () => {

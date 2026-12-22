@@ -10,6 +10,7 @@
 
 import { endStaleSessions } from '@/lib/reconcile-session';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { MutateOptions } from '@/lib/mutate-body';
 import { useFinanceStore } from './index';
 import { sharedSlices } from './structural-share';
 
@@ -94,15 +95,15 @@ function send(action: string, args?: Record<string, unknown>): Promise<SyncResul
  *  failure itself, so there is no toast. After a failure the server's state is read
  *  again before this resolves, because the write may have gone through and only its
  *  answer got lost; the caller can look for it in the store. */
-export function trySync(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+export function trySync(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(sendQuietly(action, args));
+  return onItsWay(sendQuietly(action, args, opts));
 }
 
-async function sendQuietly(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+async function sendQuietly(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
   try {
-    const { state, count, entryId } = await mutateWithOutcome(action, args);
+    const { state, count, entryId } = await mutateWithOutcome(action, args, opts);
     applyServerState(state);
     return { ok: true, count, entryId };
   } catch (error) {

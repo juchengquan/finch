@@ -939,14 +939,18 @@ const WRITE_SEQUENCE: { action: string; args: Record<string, unknown>; expectErr
 
   // --- auto_post semantics (#1015): auto_post=1 materializes due occurrences
   // confirmed (balances move); auto_post=0 materializes them pending. Both
-  // simple entries and transfers are pinned; the sweep date is earlier than
-  // every other active template's next uncovered occurrence so only these four
-  // templates generate here.
+  // simple entries and transfers are pinned.
+  //
+  // The mark (#1058): the sweeps above left `scheduledAutoPostThrough` at
+  // 2026-04-15, so these start in January and book May 1 alone, and the two that
+  // auto-post are recorded in `scheduledAutoPostSince` from April 16. May 5 is
+  // before every other active template's next uncovered occurrence, so only these
+  // four generate here.
   { action: 'createScheduled', args: { id: 's-auto', ledgerId: 'personal', name: 'Auto bill', type: 'expense', amount: 30, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', autoPost: true, startDate: '2026-01-01' } },
   { action: 'createScheduled', args: { id: 's-manual', ledgerId: 'personal', name: 'Manual bill', type: 'expense', amount: 20, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', autoPost: false, startDate: '2026-01-01' } },
   { action: 'createScheduled', args: { id: 's-auto-xfer', ledgerId: 'personal', name: 'Auto sweep', type: 'transfer', amount: 10, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: true, startDate: '2026-01-01' } },
   { action: 'createScheduled', args: { id: 's-manual-xfer', ledgerId: 'personal', name: 'Manual sweep', type: 'transfer', amount: 15, frequency: 'monthly', dayOfMonth: 1, accountId: 'a2', fromAccountId: 'a1', autoPost: false, startDate: '2026-01-01' } },
-  { action: 'generateDueScheduled', args: { today: '2026-01-05', time: '09:00' } },
+  { action: 'generateDueScheduled', args: { today: '2026-05-05', time: '09:00' } },
 
   // --- Transfers between ledgers confirm as a pair (#1044), between the yen and
   // the dinar ledger, so each half has its own base currency. Each half is

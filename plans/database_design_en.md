@@ -912,6 +912,10 @@ CREATE TABLE app_state (
 | `created_at` / `updated_at` | TEXT NOT NULL | Audit. |
 
 > **`scheduledSkips`** (native-first): `{ templateId: ["YYYY-MM-DD", …] }`, the occurrences a user skipped. Read by every recurrence consumer; see decision 34.
+>
+> **`scheduledAutoPostThrough`** (native-first, on the web since #1058): `"YYYY-MM-DD"`, the last day a generator ran, on either app. `generateDueScheduled` books from the day after it, or on that same day again, so neither app books what the other settled and a changed day or start books nothing old. The web catches a ledger without one up from each template's start; the app starts from that day.
+>
+> **`scheduledAutoPostSince`** (native-first, on the web since #1058): `{ templateId: "YYYY-MM-DD" }`, the first day a generator covered each auto-post template. Nothing before it reads overdue.
 
 ---
 

@@ -20,6 +20,7 @@ import {
   type ScheduledPatch,
 } from './queries';
 import { resolveTemplateLedger } from './_helpers';
+import { isYMD, loadFloor, recordRun } from './auto-post-mark';
 import { getAppState, setAppState } from '../../queries/appState';
 import { handlers as transactionHandlers } from '../transactions/mutations';
 import { resolveEntryRef } from '../../core/entries';
@@ -404,11 +405,19 @@ export const handlers = {
     else delete skips[templateId];
     await saveSkips(exec, skips);
   },
+  // Books what has fallen due since the last run, on either app: never a date before
+  // the stored mark (`auto-post-mark.ts`), which this run then moves to `today`. So
+  // a changed day or start, or a ledger the native app already settled, books
+  // nothing old. A ledger with no mark is caught up from each template's start.
+  //
+  // A date refused here (no exchange rate) does not hold the mark back: it stays
+  // unposted, reads overdue, and is posted by hand. Mirrors FinchCore's `generateDue`.
   generateDueScheduled: async (exec, args: Args['generateDueScheduled']) => {
     const today = args.today ? str(args.today) : new Date().toISOString().slice(0, 10);
     const explicitTime = args.time ? str(args.time) : undefined;
     const rows = await exec('SELECT * FROM scheduled_templates WHERE is_active = 1');
     const skips = await loadSkips(exec);
+    const floor = await loadFloor(exec, today);
     const ts = nowIso();
     for (const r of rows) {
       // Each template in its own SAVEPOINT: one that throws (only imported data can
@@ -419,19 +428,21 @@ export const handlers = {
       await exec(`SAVEPOINT ${sp}`);
       try {
         const templateTime = r.start_time == null ? null : String(r.start_time);
-        await generateDueForTemplate(exec, r, today, postingTime(explicitTime, templateTime), ts, skips[String(r.id)] ?? []);
+        await generateDueForTemplate(exec, r, { today, floor }, postingTime(explicitTime, templateTime), ts, skips[String(r.id)] ?? []);
         await exec(`RELEASE ${sp}`);
       } catch {
         await exec(`ROLLBACK TO ${sp}`);
         await exec(`RELEASE ${sp}`);
       }
     }
+    if (isYMD(today)) await recordRun(exec, today, floor);
   },
 } satisfies Partial<{ [K in ActionName]: Handler<K> }>;
 
-// One template row's due occurrences, posted. `generateDueScheduled` runs it.
+// One template row's due occurrences from `floor` (null = its start) through `today`,
+// posted. `generateDueScheduled` runs it.
 async function generateDueForTemplate(
-  exec: Exec, r: Row, today: string, genTime: string, ts: string, skipped: string[],
+  exec: Exec, r: Row, { today, floor }: { today: string; floor: string | null }, genTime: string, ts: string, skipped: string[],
 ): Promise<void> {
   const type = String(r.kind);
   if (r.amount == null) return;
@@ -441,7 +452,8 @@ async function generateDueForTemplate(
   // Skipped occurrences leave the list before the caps below, so they spend
   // none of them: a skip is not an execution (FinchCore `dueOccurrences`).
   const skippedSet = new Set(skipped);
-  let dates = occurrencesUpTo(templateOf(r), today).filter((d) => !skippedSet.has(d));
+  let dates = occurrencesUpTo(templateOf(r), today)
+    .filter((d) => !skippedSet.has(d) && (floor === null || d >= floor));
   if (!dates.length) return;
 
   // Resolution keys on occurrenceDate ?? date (see Resolvers), so "already
