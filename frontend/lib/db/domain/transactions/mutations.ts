@@ -56,6 +56,12 @@ async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
   }
 }
 
+/** A budget period that closed without this transaction counts it from now on. */
+async function invalidateForEntry(exec: Exec, id: string): Promise<void> {
+  const touches = await txTouches(exec, id);
+  if (touches) await invalidateRollover(exec, touches, touches.date);
+}
+
 /** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
 function isCalendarDate(s: string): boolean {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
@@ -86,14 +92,7 @@ export const handlers = {
         );
       }
     }
-    const touches = await txTouches(exec, id);
-    if (touches) {
-      await invalidateRollover(
-        exec,
-        { categoryIds: touches.categoryIds, accountIds: [touches.accountId] },
-        touches.date,
-      );
-    }
+    await invalidateForEntry(exec, id);
     // Hand the entry id back so a follow-up write (a receipt upload) can name
     // the row that was just created: the client's optimistic id is its own and
     // never reaches the server.
@@ -358,7 +357,7 @@ export const handlers = {
       if (before) {
         await invalidateRollover(
           exec,
-          { categoryIds: before.categoryIds, accountIds: [before.accountId] },
+          { categoryIds: before.categoryIds, accountIds: before.accountIds },
           before.date,
         );
       }
@@ -376,6 +375,7 @@ export const handlers = {
   },
   confirmTransaction: async (exec, args: Args['confirmTransaction']) => {
     await qConfirmTransaction(exec, str(args.id));
+    await invalidateForEntry(exec, str(args.id));
     return;
   },
   confirmPendingWithMerchant: async (exec, args: Args['confirmPendingWithMerchant']) => {
@@ -383,6 +383,7 @@ export const handlers = {
       counterpartyId: args.counterpartyId != null ? str(args.counterpartyId) : null,
       newCounterpartyName: args.newCounterpartyName != null ? str(args.newCounterpartyName) : null,
     });
+    await invalidateForEntry(exec, str(args.id));
     return;
   },
   // One ledger's pending rows — the ones the Pending screen lists. It used to
@@ -415,11 +416,15 @@ export const handlers = {
         WHERE account_id IS NOT NULL AND entry_id IN (SELECT id FROM entries WHERE ${confirming})`,
       confirmingArgs,
     );
+    // The kinds a rollover counts.
+    const spending = await exec(
+      `SELECT id FROM entries WHERE kind IN ('expense','refund') AND ${confirming}`, confirmingArgs);
     await exec(
       `UPDATE entries SET status = 'confirmed', confirmed_at = ?, updated_at = datetime('now') WHERE ${confirming}`,
       [nowIso(), ...confirmingArgs],
     );
     for (const r of pendingAccts) await recomputeAccountFromPostings(exec, String(r.account_id));
+    for (const r of spending) await invalidateForEntry(exec, String(r.id));
     return;
   },
   setTransactionTags: async (exec, args: Args['setTransactionTags']) => {

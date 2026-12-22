@@ -6,6 +6,7 @@ import { insertTxRow } from '@/lib/db/domain/transactions/queries';
 import { applyMutation } from '../db/mutate';
 import { projectState } from '../db/state';
 import { budgetProgress } from '@/lib/select';
+import { budgetFigures } from './summary';
 import type { Exec } from '../db/core/repo';
 
 /** Delete all entries (and their postings via CASCADE) that have a category
@@ -394,4 +395,185 @@ test('a period already rolled over keeps its carry-over; only the periods rolled
   // May closes: 100 + the stored 10, less this account's 50.
   await rollBudgetsIfDue(exec, '2026-06-15');
   expect(await readBudget(exec, 'b-old')).toMatchObject({ carryForward: 60, lastRolledPeriod: '2026-05-01' });
+});
+
+// ---------------------------------------------------------------------------
+// What an edit does to the carry-over (#1053). Handlers read the real clock, so
+// "ended" is May 2026 and "running" has no end date.
+// ---------------------------------------------------------------------------
+
+/** Two empty accounts, and nothing seeded from April on. */
+async function twoAccounts(): Promise<Exec> {
+  const exec = await sofaOnTwoAccounts();
+  await exec("DELETE FROM entries WHERE date >= '2026-04-01'");
+  return exec;
+}
+
+const spend = async (exec: Exec, amount: number, over: Record<string, unknown> = {}) =>
+  (await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'personal', accountId: 'rcash', amount, merchant: 'Shop', categoryId: 'food', date: '2026-04-10',
+    skipRules: true, ...over,
+  })).entryId!;
+
+/** Paid 50 from Cash and 40 from Card. */
+const spendOnBoth = (exec: Exec, over: Record<string, unknown> = {}) => spend(exec, -90, {
+  accountId: undefined, currency: 'USD',
+  accounts: [{ accountId: 'rcash', amount: -50 }, { accountId: 'rcard', amount: -40 }], ...over,
+});
+
+/** A $100 monthly budget from April that carries over, with April closed. */
+async function rolledBudget(exec: Exec, filters: { accountIds?: string[]; categoryIds?: string[] } = {}) {
+  await applyMutation(exec, 'createBudget', {
+    id: 'b', ledgerId: 'personal', name: 'B', type: 'expense', amount: 100, frequency: 'monthly',
+    startDate: '2026-04-01', rollover: 1, ...filters,
+  });
+  await rollBudgetsIfDue(exec, '2026-05-15');
+}
+
+const carried = async (exec: Exec) => (await readBudget(exec, 'b')).carryForward;
+/** The carry-over once the next request has caught up. */
+async function carriedInMay(exec: Exec) {
+  await rollBudgetsIfDue(exec, '2026-05-15');
+  return carried(exec);
+}
+
+async function shown(exec: Exec) {
+  const { budgets, transactions, categories } = await projectState(exec);
+  return budgetFigures(budgets.filter((b) => b.id === 'b'), transactions, '2026-12-22', categories, 'USD')[0].progress;
+}
+
+for (const [name, set] of [
+  ['has ended', "end_date = '2026-05-31'"],
+  ['no longer repeats', 'is_recurring = 0'],
+  ['has not started', "start_date = '2999-01-01', last_rolled_period = '2999-02-01'"],
+]) {
+  test(`a budget that ${name} keeps its carry-over when an old transaction changes`, async () => {
+    const exec = await twoAccounts();
+    const id = await spend(exec, -60);
+    await spend(exec, -20, { date: '2026-05-10' });
+    await rolledBudget(exec);
+    await exec(`UPDATE budgets SET ${set} WHERE id = 'b'`);
+    const [stored, figures] = [await readBudget(exec, 'b'), await shown(exec)];
+    expect(stored.carryForward).toBe(40);
+    if (name === 'has ended') expect(figures).toMatchObject({ base: 140, used: 20, remaining: 120 });
+
+    await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -61 } });
+    await rollBudgetsIfDue(exec, '2026-12-22');
+    expect(await readBudget(exec, 'b')).toEqual(stored);
+    if (name === 'has ended') expect(await shown(exec)).toEqual(figures);
+
+    await applyMutation(exec, 'deleteTransaction', { id });
+    await rollBudgetsIfDue(exec, '2026-12-22');
+    expect(await readBudget(exec, 'b')).toEqual(stored);
+  });
+}
+
+test('a budget still counts as running on its last day, and is over the day after', async () => {
+  for (const [today, invalidated] of [['2026-05-31', 1], ['2026-06-01', 0]] as const) {
+    const exec = await twoAccounts();
+    await exec('DELETE FROM budgets');
+    await rolledBudget(exec);
+    await exec("UPDATE budgets SET end_date = '2026-05-31' WHERE id = 'b'");
+    expect(await invalidateRollover(exec, { categoryIds: ['food'], accountIds: ['rcash'] }, '2026-04-10', today)).toEqual({ invalidated });
+  }
+});
+
+test('a running budget is recalculated when an old transaction changes', async () => {
+  const exec = await twoAccounts();
+  const id = await spend(exec, -60);
+  await rolledBudget(exec);
+  await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -61 } });
+  expect(await carriedInMay(exec)).toBe(39);
+});
+
+for (const [account, share] of [['rcash', 50], ['rcard', 40]] as const) {
+  test(`a purchase on two accounts refreshes the budget on ${account}`, async () => {
+    const exec = await twoAccounts();
+    await rolledBudget(exec, { accountIds: [account] });
+    expect(await carried(exec)).toBe(100);
+
+    const id = await spendOnBoth(exec);
+    expect(await carriedInMay(exec)).toBe(100 - share);
+
+    await applyMutation(exec, 'updateTransaction', { id, patch: { date: '2026-05-02' } });
+    expect(await carriedInMay(exec)).toBe(100);
+    await applyMutation(exec, 'updateTransaction', { id, patch: { date: '2026-04-20' } });
+    expect(await carriedInMay(exec)).toBe(100 - share);
+
+    await applyMutation(exec, 'deleteTransaction', { id });
+    expect(await carriedInMay(exec)).toBe(100);
+  });
+}
+
+for (const [action, args] of [
+  ['confirmTransaction', (id: string) => ({ id })],
+  ['confirmPendingWithMerchant', (id: string) => ({ id, newCounterpartyName: 'Shop' })],
+  ['confirmAllPending', () => ({ ledgerId: 'personal' })],
+] as const) {
+  test(`${action} counts a refund in the period it closed in`, async () => {
+    const exec = await twoAccounts();
+    await spend(exec, -60);
+    const id = await spend(exec, 60, { kind: 'refund', status: 'pending', accountId: 'rcard' });
+    await rolledBudget(exec, { categoryIds: ['food'] });
+    expect(await carried(exec)).toBe(40);
+    await applyMutation(exec, action, args(id));
+    expect(await carriedInMay(exec)).toBe(100);
+  });
+}
+
+test('changing which accounts or categories a budget covers recalculates its carry-over', async () => {
+  const exec = await twoAccounts();
+  await spendOnBoth(exec);
+  await rolledBudget(exec, { accountIds: ['rcash'] });
+  const edit = (patch: Record<string, unknown>) => applyMutation(exec, 'updateBudget', { id: 'b', patch });
+  expect(await carried(exec)).toBe(50);
+  await edit({ accountIds: ['rcard'] });
+  expect(await carriedInMay(exec)).toBe(60);
+  await edit({ accountIds: [], categoryIds: ['trans'] });
+  expect(await carriedInMay(exec)).toBe(100);
+  // The closed period keeps the limit it had: a new one saved with it counts from now on.
+  await edit({ categoryIds: ['food'], amount: 500 });
+  expect(await carriedInMay(exec)).toBe(10);
+});
+
+test('an edit that leaves the filters alone, or a budget that has ended, keeps the carry-over', async () => {
+  const exec = await twoAccounts();
+  await spendOnBoth(exec);
+  await rolledBudget(exec, { accountIds: ['rcash', 'rcard'] });
+  await exec("UPDATE budgets SET carry_forward = 7 WHERE id = 'b'");
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { name: 'New', accountIds: ['rcard', 'rcash'] } });
+  expect(await carriedInMay(exec)).toBe(7);
+  await exec("UPDATE budgets SET end_date = '2026-05-31' WHERE id = 'b'");
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { accountIds: ['rcard'] } });
+  expect(await carriedInMay(exec)).toBe(7);
+});
+
+test('a budget that repeats again catches up with what changed while it did not', async () => {
+  const exec = await twoAccounts();
+  const id = await spend(exec, -60);
+  await rolledBudget(exec);
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { isRecurring: 0 } });
+  await applyMutation(exec, 'deleteTransaction', { id });
+  expect(await carriedInMay(exec)).toBe(40);
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { isRecurring: 1 } });
+  expect(await carriedInMay(exec)).toBe(100);
+});
+
+test('recalculating leaves an amount staged for the next period staged', async () => {
+  const exec = await twoAccounts();
+  const id = await spend(exec, -60);
+  await rolledBudget(exec, { accountIds: ['rcash'] });
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { amount: 500 } });
+  const staged = { amount: 100, pendingAmount: 500, lastRolledPeriod: '2026-04-01' };
+
+  await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -70 } });
+  expect(await carriedInMay(exec)).toBe(30);
+  expect(await readBudget(exec, 'b')).toMatchObject(staged);
+
+  await applyMutation(exec, 'updateBudget', { id: 'b', patch: { accountIds: ['rcard'] } });
+  expect(await carriedInMay(exec)).toBe(100);
+  expect(await readBudget(exec, 'b')).toMatchObject(staged);
+
+  await rollBudgetsIfDue(exec, '2026-06-15');
+  expect(await readBudget(exec, 'b')).toMatchObject({ amount: 500, pendingAmount: null, carryForward: 200 });
 });

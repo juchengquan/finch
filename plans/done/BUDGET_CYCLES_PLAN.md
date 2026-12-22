@@ -355,6 +355,14 @@ async function txTouches(exec, id): Promise<{ date, accountId, categoryIds: stri
 - **Dormant (`start_date > today`):** rollover loop skips.
 - **Past `end_date`:** rollover loop skips. The budget shows
   "ended {date}" in the header.
+- **Not running (ended, one-shot, or not started) and a backdated edit:**
+  `invalidateRollover` skips it, so it keeps the `carry_forward` it has. The
+  loop would never rebuild it after a reset (#1053).
+- **Filters changed (`account_ids` / `category_ids`), or an ended or one-shot
+  budget made to run again:** `updateBudget` works `carry_forward` out again for
+  the periods already rolled (#1053).
+- **Backdated edit with a `pending_amount` staged:** `carry_forward` is worked
+  out again in place, so the staged amount still waits for the boundary (#1053).
 - **`category_ids = []`:** budget matches any tx — `invalidateRollover`
   treats this as "always overlapping".
 - **`account_ids = []`:** same.

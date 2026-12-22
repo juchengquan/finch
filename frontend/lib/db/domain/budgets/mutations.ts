@@ -3,6 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
+import { editBudgetWithRollover } from '@/lib/budgets/rollover';
 import {
   createBudget as qCreateBudget,
   updateBudget as qUpdateBudget,
@@ -77,7 +78,7 @@ export const handlers = {
         return;
       }
     }
-    await qUpdateBudget(exec, str(args.id), patch);
+    await editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch));
   },
   updateBudgetCycle: async (exec, args: Args['updateBudgetCycle']) => {
     const patch = (args.patch ?? {}) as BudgetCyclePatch;

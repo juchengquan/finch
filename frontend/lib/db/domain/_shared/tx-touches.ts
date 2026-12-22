@@ -6,7 +6,7 @@
 import { resolveEntryRef } from '../../core/entries';
 import type { Exec } from '../../core/repo';
 
-type Touches = { date: string; accountId: string; categoryIds: string[] };
+type Touches = { date: string; accountIds: string[]; categoryIds: string[] };
 
 export async function txTouches(exec: Exec, id: string): Promise<Touches | null> {
   const ref = await resolveEntryRef(exec, id);
@@ -19,13 +19,14 @@ export async function txTouches(exec: Exec, id: string): Promise<Touches | null>
     [entryId],
   );
   const categoryIds = new Set<string>();
-  let accountId: string | null = null;
+  // Every account that paid: a budget may cover only the second one (#1053).
+  const accountIds = new Set<string>();
   for (const p of postings) {
-    if (p.account_id != null && accountId == null) accountId = String(p.account_id);
+    if (p.account_id != null) accountIds.add(String(p.account_id));
     if (p.category_id != null) categoryIds.add(String(p.category_id));
   }
-  if (!accountId) return null;
-  return { date: String(e.date), accountId, categoryIds: [...categoryIds] };
+  if (!accountIds.size) return null;
+  return { date: String(e.date), accountIds: [...accountIds], categoryIds: [...categoryIds] };
 }
 
 export function mergeTouches(
@@ -36,6 +37,6 @@ export function mergeTouches(
   const dates = [a?.date, b?.date].filter((d): d is string => Boolean(d));
   const earliestDate = dates.sort()[0];
   const cats = new Set<string>([...(a?.categoryIds ?? []), ...(b?.categoryIds ?? [])]);
-  const accts = new Set<string>([...(a ? [a.accountId] : []), ...(b ? [b.accountId] : [])]);
+  const accts = new Set<string>([...(a?.accountIds ?? []), ...(b?.accountIds ?? [])]);
   return { earliestDate, categoryIds: [...cats], accountIds: [...accts] };
 }
