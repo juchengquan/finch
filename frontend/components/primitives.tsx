@@ -21,29 +21,48 @@ export function Money({ value, signed = false, className, style }: MoneyProps) {
 
 interface SparklineProps {
   values: number[];
-  width?: number;
   height?: number;
   color?: string;
-  fillOpacity?: number;
-  stroke?: number;
+  /** Hold each value until the next one, for a figure that jumps on set days. */
+  step?: boolean;
+  /** Put a dot on the value at this index. */
+  mark?: number;
+  /** Draw a dashed line at zero, and make room for it. */
+  zeroLine?: boolean;
 }
 
-export function Sparkline({ values, width = 200, height = 50, color = 'var(--primary)', fillOpacity = 0.12, stroke = 1.5 }: SparklineProps) {
-  if (values.length === 0) return <svg aria-hidden width={width} height={height} />;
+/** A line with a wash under it, as wide as its container. Decorative: whatever it
+ *  shows must be said in text beside it. */
+export function Sparkline({ values, height = 50, color = 'var(--primary)', step, mark, zeroLine }: SparklineProps) {
+  if (values.length === 0) return null;
   // Normalise to the value range so series with negative or large-offset values
   // (e.g. credit-card balances) still fill the band.
-  const min = Math.min(...values);
-  const range = Math.max(...values) - min || 1;
-  const step = width / Math.max(values.length - 1, 1);
-  const pts = values.map((v, i) => [i * step, height - ((v - min) / range) * (height - 4) - 2] as [number, number]);
-  const d = pts.map((p, i) => (i ? 'L' : 'M') + p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join(' ');
-  const fill = d + ` L${width} ${height} L0 ${height} Z`;
+  const all = zeroLine ? [...values, 0] : values;
+  const min = Math.min(...all);
+  const range = Math.max(...all) - min || 1;
+  const last = Math.max(values.length - 1, 1);
+  const y = (v: number) => height - ((v - min) / range) * (height - 8) - 4;
+  const line = values
+    .map((v, i) => (i === 0 ? `M0 ${y(v).toFixed(1)}` : step ? `H${i} V${y(v).toFixed(1)}` : `L${i} ${y(v).toFixed(1)}`))
+    .join(' ');
 
   return (
-    <svg aria-hidden width={width} height={height} viewBox={`0 0 ${width} ${height}`} className="max-w-full">
-      <path d={fill} style={{ fill: color, opacity: fillOpacity }} />
-      <path d={d} fill="none" style={{ stroke: color }} strokeWidth={stroke} strokeLinejoin="round" strokeLinecap="round" />
-    </svg>
+    <div aria-hidden className="relative" style={{ height }}>
+      {/* Stretched to the width; the strokes are not. */}
+      <svg width="100%" height={height} viewBox={`0 0 ${last} ${height}`} preserveAspectRatio="none" className="block">
+        <path d={`${line} L${last} ${height} L0 ${height} Z`} style={{ fill: color, opacity: 0.12 }} />
+        {zeroLine && (
+          <line x1={0} x2={last} y1={y(0)} y2={y(0)} vectorEffect="non-scaling-stroke" strokeDasharray="3 3" style={{ stroke: 'var(--negative)' }} />
+        )}
+        <path d={line} fill="none" vectorEffect="non-scaling-stroke" style={{ stroke: color }} strokeWidth={1.5} strokeLinejoin="round" />
+      </svg>
+      {mark != null && (
+        <span
+          className="absolute size-1.5 -translate-1/2 rounded-full"
+          style={{ left: `${(mark / last) * 100}%`, top: y(values[mark]), background: color }}
+        />
+      )}
+    </div>
   );
 }
 

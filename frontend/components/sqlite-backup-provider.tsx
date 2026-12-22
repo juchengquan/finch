@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch, fetchDbInfo, responseError } from '@/lib/api-client';
+import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '../lib/db/core/entries';
 
 // The server owns the authoritative SQLite file (see lib/db/server.ts), synced
@@ -191,6 +192,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
       if (opts?.confirmOverwrite) form.append('confirmOverwrite', 'true');
       const res = await apiFetch(`import`, { method: 'POST', body: form });
       if (!res.ok) throw await responseError(res, `Import failed (${res.status})`);
+      endAllSessions();
       const data = (await res.json()) as ImportResult;
       await Promise.all([refreshMetadata(), refreshBackups()]);
       return data;
@@ -218,6 +220,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         body: JSON.stringify(opts?.confirmOverwrite ? { name, confirmOverwrite: true } : { name }),
       });
       if (!res.ok) throw await responseError(res, `Restore failed (${res.status})`);
+      endAllSessions();
       const data = (await res.json()) as ImportResult;
       await Promise.all([refreshMetadata(), refreshBackups()]);
       return data;

@@ -8,6 +8,8 @@
 // round-trip. It depends on `@/lib/api-client` (dynamic import to
 // avoid SSR window access) and on the store's `useFinanceStore`.
 
+import { endStaleSessions } from '@/lib/reconcile-session';
+import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { useFinanceStore } from './index';
 import { sharedSlices } from './structural-share';
 
@@ -17,6 +19,8 @@ import { sharedSlices } from './structural-share';
  *  focus refresh). */
 export function applyServerState(state: object): void {
   useFinanceStore.setState((s) => sharedSlices(s as unknown as Record<string, unknown>, state as Record<string, unknown>));
+  const { accounts } = state as { accounts?: AccountRow[] };
+  if (accounts) endStaleSessions(accounts);
 }
 
 /** Fired on `window` when the server rejects a mutation. The optimistic

@@ -39,6 +39,8 @@ export function setupDom() {
   let savedState: ReturnType<typeof store.getState> | null = null;
   let root: ReturnType<typeof createRoot> | null = null;
   const calls: { action?: string }[] = [];
+  let refusal: string | null = null;
+  const visits: string[] = [];
 
   const define = (key: string, value: unknown) => {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -58,7 +60,8 @@ export function setupDom() {
     define('IS_REACT_ACT_ENVIRONMENT', true);
     // Nothing reaches a server. Writes are recorded; a read finds nothing.
     define('fetch', async (_: unknown, init?: RequestInit) => {
-      if (init?.body) calls.push(JSON.parse(String(init.body)));
+      if (typeof init?.body === 'string') calls.push(JSON.parse(init.body));
+      if (init?.body && refusal) return new Response(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
       return new Response('{"backups":[]}', { status: 200 });
     });
 
@@ -105,10 +108,13 @@ export function setupDom() {
     await new Promise((resolve) => setTimeout(resolve, 10));
     document.body.innerHTML = '';
     window.localStorage.clear();
+    window.sessionStorage.clear();
     document.documentElement.removeAttribute('data-sidebar');
     if (savedState) store.setState(savedState, true);
     savedState = null;
     calls.length = 0;
+    refusal = null;
+    visits.length = 0;
   });
 
   afterAll(() => {
@@ -119,11 +125,19 @@ export function setupDom() {
   });
 
   const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-  const router = { push() {}, replace() {}, back() {}, forward() {}, refresh() {}, prefetch() {} };
+  const router = {
+    push: (href: string) => { visits.push(href); },
+    replace: (href: string) => { visits.push(href); },
+    back() {}, forward() {}, refresh() {}, prefetch() {},
+  };
 
   return {
     /** Server actions sent since the test began. */
     calls,
+    /** Have the server refuse every write with this error code; null to stop. */
+    refuse(code: string | null) { refusal = code; },
+    /** Addresses the page went to by itself (router.push, router.replace). */
+    visits,
     /** One USD ledger, two accounts and a small category tree, plus `over`.
      *  Clears what was drawn, so a test can draw several times. */
     setStore(over: Record<string, unknown> = {}) {
@@ -177,6 +191,14 @@ export function setupDom() {
       await flush();
     },
   };
+}
+
+/** Open a ⋯ menu by its trigger's name and press one of its items. */
+export async function pressMenuItem(dom: ReturnType<typeof setupDom>, el: ParentNode, menu: string, item: string) {
+  await dom.click(el.querySelector(`[aria-label="${menu}"]`)!);
+  const found = [...document.querySelectorAll('[role^="menuitem"]')].find((i) => i.textContent === item);
+  if (!found) throw new Error(`no menu item "${item}"`);
+  await dom.click(found);
 }
 
 /** A row's second line as it reads: its parts in order, joined as they are drawn. */

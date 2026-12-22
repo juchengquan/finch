@@ -221,6 +221,66 @@ export function activityFeed(txns: Tx[], limit: number, today?: string | null): 
   };
 }
 
+/** One month of a transaction list, with what came in and went out over it. */
+export interface MonthSection {
+  /** YYYY-MM. */
+  month: string;
+  txns: Tx[];
+  /** ≥ 0 and ≤ 0, in the currency `monthFeed` was asked to total. */
+  moneyIn: number;
+  moneyOut: number;
+}
+
+/** What a row moved its account by, in the account's own currency. A row that
+ *  hasn't been to the server yet falls back to what was typed. */
+export const accountAmountOf = (t: Tx): number => t.accountAmount ?? t.nativeAmount ?? t.amount;
+
+/** What a row counts for in the ledger, in its base currency. */
+export const ledgerAmountOf = (t: Tx): number => t.amount;
+
+/**
+ * Transactions by month, the first `limit` rows of them. The input is the whole
+ * list, newest first: a month's totals cover the whole month even when the page
+ * ends inside it, so "Show more" never changes a figure already on screen.
+ * `remaining` is how many rows are still hidden.
+ *
+ * `amountOf` says what is totalled, and must match what the rows print: an account
+ * page totals `accountAmountOf`, in the account's currency; a list that mixes
+ * accounts totals `ledgerAmountOf`, in the ledger's base currency.
+ *
+ * As on iOS (`MonthGrouping`) the totals split by direction and not by kind, so a
+ * refund, an adjustment and an account's leg of a transfer count on the side they
+ * moved the money. Pending rows have moved nothing. A list that mixes accounts
+ * holds both legs of a transfer and must leave those out first, as
+ * `MonthGrouping.counted` does.
+ */
+export function monthFeed(
+  txns: Tx[],
+  amountOf: (t: Tx) => number,
+  limit = Infinity,
+): { sections: MonthSection[]; remaining: number } {
+  const months = new Map<string, MonthSection>();
+  txns.forEach((t, i) => {
+    const month = t.date.slice(0, 7);
+    let section = months.get(month);
+    if (!section) months.set(month, (section = { month, txns: [], moneyIn: 0, moneyOut: 0 }));
+    if (i < limit) section.txns.push(t);
+    if (t.pending) return;
+    const amount = amountOf(t);
+    if (amount > 0) section.moneyIn = roundSum(section.moneyIn + amount);
+    else section.moneyOut = roundSum(section.moneyOut + amount);
+  });
+  return {
+    sections: [...months.values()].filter((s) => s.txns.length > 0),
+    remaining: Math.max(0, txns.length - limit),
+  };
+}
+
+/** The heading above a month's transactions: `December 2026`. */
+export function monthHeading(month: string, locale = 'en-US'): string {
+  return new Date(`${month}-01T12:00:00Z`).toLocaleDateString(locale, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+}
+
 /**
  * A feed row's date and optional time on one line: `2026/12/08` or
  * `2026/12/08 · 14:32`. The time is stored as HH:MM(:SS), so only the minute
@@ -1984,7 +2044,7 @@ export function balanceSeries(txns: Tx[], accountId: string, currentBalance: num
   return runningSeries(
     txns.filter((t) => t.account === accountId && !t.pending),
     currentBalance,
-    (t) => t.accountAmount ?? t.nativeAmount ?? t.amount,
+    accountAmountOf,
   );
 }
 
@@ -2001,7 +2061,7 @@ export function runningBalances(listed: Tx[], currentBalance: number): Map<strin
   for (const t of listed) {
     if (t.pending) continue;
     out.set(t.id, balance);
-    balance = roundSum(balance - (t.accountAmount ?? t.nativeAmount ?? t.amount));
+    balance = roundSum(balance - accountAmountOf(t));
   }
   return out;
 }
@@ -2022,6 +2082,21 @@ export function netWorthSeries(
     .filter(netWorthAccountFilter(ledgerId))
     .reduce((s, a) => s + toBase(a.balance, a.currency), 0);
   return runningSeries(netWorthTransactions(txns, accounts, ledgerId), total);
+}
+
+/** The two figures at the top of Accounts, in the ledger's base currency. The same
+ *  accounts count as in Insights' net worth (`netWorthByMonth`) and on iOS.
+ *  `liabilities` is the part of it that is owed (≤ 0): every counted account below
+ *  zero, whatever its type, so assets + liabilities = net worth. */
+export function netWorthTotals(
+  accounts: AccountRow[],
+  ledgerId: string,
+  toBase: ToBase = identityBase,
+  currency = 'USD',
+): { netWorth: number; liabilities: number } {
+  const balances = accounts.filter(netWorthAccountFilter(ledgerId)).map((a) => toBase(a.balance, a.currency));
+  const sum = (values: number[]) => roundToMinorUnits(values.reduce((s, v) => s + v, 0), currency);
+  return { netWorth: sum(balances), liabilities: sum(balances.filter((b) => b < 0)) };
 }
 
 /** Net-worth breakdown by `account.type` (cash / savings / investment /

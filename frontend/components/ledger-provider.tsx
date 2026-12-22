@@ -1,7 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import ledgersData from '@/data/ledgers.json';
+import { useStored } from '@/components/use-stored';
+import { writeStored } from '@/lib/stored';
 import { useFinanceStore } from '@/lib/store';
 
 export interface Ledger {
@@ -37,7 +39,10 @@ interface LedgerContextValue {
   ledgers: Ledger[];
   activeId: string;
   active: Ledger;
+  /** The user picked this ledger: remembered on the device, and every tab changes. */
   setActiveId: (id: string) => void;
+  /** Show this ledger in this tab, because of what it has open (useFollowLedger). */
+  followLedger: (id: string) => void;
 }
 
 const LedgerContext = createContext<LedgerContextValue | null>(null);
@@ -49,35 +54,10 @@ const LedgerContext = createContext<LedgerContextValue | null>(null);
 // flip this to ledger-data if cross-device sync ever becomes the call.
 const ACTIVE_LEDGER_KEY = 'finch.activeLedger';
 
-function readPersistedActiveId(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    return window.localStorage.getItem(ACTIVE_LEDGER_KEY);
-  } catch {
-    return null;
-  }
-}
-
-function writePersistedActiveId(id: string): void {
-  if (typeof window === 'undefined') return;
-  try {
-    window.localStorage.setItem(ACTIVE_LEDGER_KEY, id);
-  } catch {
-    /* localStorage unavailable / quota — fall back to no-op */
-  }
-  // Same-tab updates: the `storage` event only fires across tabs, dispatch
-  // manually so our useSyncExternalStore subscribers re-read in this tab.
-  window.dispatchEvent(new StorageEvent('storage', { key: ACTIVE_LEDGER_KEY }));
-}
-
-function subscribeActiveId(cb: () => void): () => void {
-  if (typeof window === 'undefined') return () => undefined;
-  const onStorage = (e: StorageEvent) => {
-    if (e.key === ACTIVE_LEDGER_KEY) cb();
-  };
-  window.addEventListener('storage', onStorage);
-  return () => window.removeEventListener('storage', onStorage);
-}
+// The ledger this tab is showing because of a link (`followLedger`), until the
+// user picks one. Kept for the tab alone, so a link opened in a new tab leaves the
+// other tabs, and the next start, on the ledger the user picked.
+const TAB_LEDGER_KEY = 'finch.tabLedger';
 
 // Cheap deterministic hue from the id when the projected row has no color.
 // Hash the id to one of the chart-1..5 tokens so the fallback matches the
@@ -109,31 +89,38 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
     }));
   }, [projected]);
 
-  // useSyncExternalStore: SSR-safe read from localStorage with cross-tab
-  // updates via the storage event. Server snapshot is null so the first
-  // client render matches.
-  const persisted = useSyncExternalStore(
-    subscribeActiveId,
-    readPersistedActiveId,
-    () => null,
-  );
+  // Null on the server and until hydration is over, so the first client render
+  // matches.
+  const [followed] = useStored('sessionStorage', TAB_LEDGER_KEY);
+  const [picked] = useStored('localStorage', ACTIVE_LEDGER_KEY);
+
+  // A pick made in another tab is a pick here too. The event is only ever sent to
+  // the other tabs.
+  useEffect(() => {
+    const onPicked = (e: StorageEvent) => {
+      if (e.key === ACTIVE_LEDGER_KEY) writeStored('sessionStorage', TAB_LEDGER_KEY, null);
+    };
+    window.addEventListener('storage', onPicked);
+    return () => window.removeEventListener('storage', onPicked);
+  }, []);
 
   // Derive the effective active id during render — no setState-in-effect
-  // cascade. Use the persisted value when it points to a known ledger,
-  // otherwise fall back to the default (or first available).
+  // cascade. The ledger this tab followed a link to, else the one the user picked,
+  // else the default (or first available); one that is gone doesn't count.
+  const known = (id: string | null) => ledgers.find((l) => l.id === id);
   const activeId =
-    persisted && ledgers.some((l) => l.id === persisted)
-      ? persisted
-      : (ledgers.find((l) => l.isDefault === 1) ?? ledgers[0])?.id ?? '';
+    (known(followed) ?? known(picked) ?? ledgers.find((l) => l.isDefault === 1) ?? ledgers[0])?.id ?? '';
 
   const setActiveId = useCallback((id: string) => {
-    writePersistedActiveId(id);
+    writeStored('localStorage', ACTIVE_LEDGER_KEY, id);
+    writeStored('sessionStorage', TAB_LEDGER_KEY, null);
   }, []);
+  const followLedger = useCallback((id: string) => writeStored('sessionStorage', TAB_LEDGER_KEY, id), []);
 
   const active = ledgers.find((l) => l.id === activeId) ?? ledgers[0];
 
   return (
-    <LedgerContext.Provider value={{ ledgers, activeId, active, setActiveId }}>
+    <LedgerContext.Provider value={{ ledgers, activeId, active, setActiveId, followLedger }}>
       {children}
     </LedgerContext.Provider>
   );

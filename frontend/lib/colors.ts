@@ -84,12 +84,6 @@ export const DEFAULT_CATEGORY_HEX: string = '#00a0c5';
 /** Fallback hex used when a tag has no colour set (native parity). */
 export const DEFAULT_TAG_HEX: string = '#00a5da';
 
-// Account swatches. These are deliberately not the category palette: an
-// account's colour is its own identity, and these are the values the web app
-// has always used. Named here so pages don't scatter the greys.
-/** Default swatch for a new account (the create dialog). */
+/** Default swatch for a new account (the create dialog). An account's colour is
+ *  stored for both apps; the lists colour its icon by type instead, as iOS does. */
 export const ACCOUNT_DEFAULT_HEX = '#3a4a5f';
-/** Swatch shown for an account row that has no colour stored. */
-export const ACCOUNT_SWATCH_FALLBACK_HEX = '#6b7280';
-/** Hero-card background for an account that has no colour stored. */
-export const ACCOUNT_CARD_FALLBACK_HEX = '#374151';

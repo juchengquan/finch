@@ -50,6 +50,8 @@ export type Args = {
     statementDate?: string;
     statementTime?: string | null;
     postAdjustment?: boolean;
+    /** The amount the user agreed to. The adjustment is refused when it would be another. */
+    expectedAdjustment?: number;
   };
   bulkRecategorize: { ids: string[]; categoryId: string | null };
   deleteTransaction: { id: string };

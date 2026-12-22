@@ -1,18 +1,20 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Sparkline } from '@/components/primitives';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
+import { HeaderButton } from '@/components/ui/header-button';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { TransactionRow } from '@/components/transaction-row';
-import { Check, Doc, Edit, Plus, Trash, Wallet, X } from '@/components/icons';
+import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet, X } from '@/components/icons';
+import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
+import { EmptyState } from '@/components/empty-state';
 import { MobilePage, PageBody } from '@/components/mobile-page';
-import { ScreenHeader } from '@/components/ui/screen-header';
+import { MonthHeader } from '@/components/month-header';
 import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -27,6 +29,13 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
+import {
   Select,
   SelectContent,
   SelectItem,
@@ -35,92 +44,109 @@ import {
 } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { MOCK, convertAmount } from '@/lib/data';
-import { ACCOUNT_CARD_FALLBACK_HEX } from '@/lib/colors';
+import { convertAmount } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
-import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel, toDbType } from '@/lib/account-types';
-import { selectTransactions, accountBalance, balanceSeries, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import { ACCOUNT_TYPE_OPTIONS, accountTypeLabel } from '@/lib/account-types';
+import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
-import { ReconcileStatus } from '@/components/reconcile-status';
+import { ReconcileSeal, ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
+import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useReconcileSession } from '@/components/use-reconcile-session';
+import { useToday } from '@/components/use-today';
 
 /** Transactions shown at first, and added by each "Show more". */
 const TXN_PAGE = 50;
 
 export default function AccountDetailPage() {
+  const accountId = useParams<{ id: string }>().id;
   const hydrated = useHydrated();
+  const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
+  const ledgerReady = useFollowLedger(account, '/accounts');
+
+  // Until the first server load the store is empty or the seed: a deep link would
+  // paint Not Found, or the seed's figures.
+  if (!hydrated || (account && !ledgerReady)) {
+    return (
+      <MobilePage header={<DetailHeader title={account?.name ?? ''} backHref="/accounts" />}>
+        <PageSkeleton rows={4} />
+      </MobilePage>
+    );
+  }
+  if (!account) return <AccountNotFound id={accountId} />;
+  // Another account starts clean, from its first page of rows. What was typed while
+  // reconciling is kept per account (useReconcileSession).
+  return <AccountDetail key={account.id} account={account} />;
+}
+
+function AccountNotFound({ id }: { id: string }) {
+  const t = useTranslations('accounts.detail');
+  const router = useRouter();
+  return (
+    <MobilePage header={<DetailHeader title={t('notFoundTitle')} backHref="/accounts" />}>
+      <PageBody className={cn(DETAIL_WIDTH, 'pt-4')}>
+        <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
+          <Wallet size={28} />
+          <div className="text-lg font-semibold">{t('notFoundHeader')}</div>
+          <p className="text-muted-foreground max-w-xs text-sm">
+            {t('notFoundBody', { id })}
+          </p>
+          <Button variant="outline" onClick={() => router.push('/accounts')}>
+            {t('backToAccounts')}
+          </Button>
+        </Card>
+      </PageBody>
+    </MobilePage>
+  );
+}
+
+function AccountDetail({ account }: { account: AccountRow }) {
   const { active } = useLedger();
   const { display, fmtFrom, toBase, fmt, base, native } = useMoney();
-  const params = useParams();
   const router = useRouter();
   const t = useTranslations('accounts.detail');
-  const tNav = useTranslations('nav');
+  const tAccounts = useTranslations('accounts');
   const tCommon = useTranslations('common');
-  const accountId = params.id as string;
-  // Try real (DB-backed) accounts first; the mock list is a pre-hydration
-  // fallback for structural fields (color, ledger). When neither matches the
-  // route id, we render a Not-Found state below — silently swapping in
-  // MOCK.accounts[0] would have shown the first mock account on every bad
-  // link, which the audit flagged as a real UX bug.
-  const mock = MOCK.accounts.find((a) => a.id === accountId);
+  const { id: accountId, ledgerId, name, type, currency, balance } = account;
   const allTxns = useFinanceStore((s) => s.transactions);
-  const accounts = useFinanceStore((s) => s.accounts);
   const holdings = useFinanceStore((s) => s.holdings);
   const updateAccount = useFinanceStore((s) => s.updateAccount);
   const archiveAccount = useFinanceStore((s) => s.archiveAccount);
+  const unarchiveAccount = useFinanceStore((s) => s.unarchiveAccount);
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
 
-  // The projected DB row is the source of truth; the mock is a pre-hydration
-  // fallback for structural fields (color, ledger).
-  const row = accounts.find((a) => a.id === accountId);
-  // No real account AND no mock — the route id doesn't resolve. Only after the
-  // first server load has settled: before that the store is still the seed (a
-  // deep link to a real account would paint Not Found), so we show a
-  // placeholder until hydration finishes.
-  const notFound = hydrated && !row && !mock;
-  const loading = !hydrated && !row && !mock;
-  const ledgerId = row?.ledgerId ?? (mock as { ledger?: string } | undefined)?.ledger ?? 'personal';
-  const cardColor = row?.color ?? mock?.color ?? ACCOUNT_CARD_FALLBACK_HEX;
-
-  // Transaction list and live balance come from the projected store state.
-  // The posted list is confirmed-only; unconfirmed (pending) rows surface in a
-  // separate "To confirm" section and don't affect the balance until confirmed.
+  // The posted list is confirmed-only; unconfirmed (pending) rows surface in
+  // sections of their own and don't affect the balance until confirmed: "To
+  // confirm" for what is due, "Upcoming" for what is dated later.
   const txs = selectTransactions(allTxns, { ledgerId, accountId, status: 'confirmed' });
-  const toConfirm = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
-  const balance = row ? accountBalance(accounts, accountId) : (mock?.balance ?? 0);
-  const series = balanceSeries(allTxns, accountId, balance);
+  const today = useToday();
+  const pending = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
+  const pendingSections = (['due', 'upcoming'] as const)
+    .map((kind) => ({ kind, rows: pending.filter((tx) => pendingKindOf(tx, today) === kind) }))
+    .filter(({ rows }) => rows.length > 0);
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
-  const fxDelta = row && row.currency !== active.base ? unrealizedFx(row, allTxns, toBase, active.base) : 0;
+  const fxDelta = currency !== active.base ? unrealizedFx(account, allTxns, toBase, active.base) : 0;
   // Investment accounts have positions in `holdings` separate from cash; the
   // total account value is cash + Σ holdings_value (in the account's currency).
   // iOS can also record positions on a non-investment account, so the panel and
   // the total follow actual holdings too, not just the account type.
-  const showHoldings = accountShowsHoldings(
-    row?.type ?? (mock ? toDbType(mock.type) : undefined),
-    holdings,
-    accountId,
-  );
-  const holdingsTotal = showHoldings ? holdingsValueForAccount(holdings, accountId, row?.currency ?? active.base) : 0;
+  const showHoldings = accountShowsHoldings(type, holdings, accountId);
+  const holdingsTotal = showHoldings ? holdingsValueForAccount(holdings, accountId, currency) : 0;
   // Worked out over the whole list, so paging can't change a row's balance.
   const balances = runningBalances(txs, balance);
 
-  // The first page of rows, more on request (as on Activity). Another account
-  // starts from its first page again.
-  const [paging, setPaging] = useState({ accountId, limit: TXN_PAGE });
-  const limit = paging.accountId === accountId ? paging.limit : TXN_PAGE;
-  const remaining = Math.max(0, txs.length - limit);
-
-  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [limit, setLimit] = useState(TXN_PAGE);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
@@ -130,31 +156,33 @@ export default function AccountDetailPage() {
   const [openingAmount, setOpeningAmount] = useState('');
   const [openingDate, setOpeningDate] = useState('');
   const [draft, setDraft] = useState({ name: '', type: 'savings' });
-  // Reconcile-to-statement session state. Only one account-detail page is in
-  // reconcile mode at a time; entering mode swaps the paged transaction
-  // list for a full ticking surface (see RECONCILE_PLAN §5.2).
-  const [reconcileMode, setReconcileMode] = useState(false);
-  const [statementBalance, setStatementBalance] = useState('');
-  const [statementDate, setStatementDate] = useState(() => localToday());
+  // Reconcile-to-statement session. While one is open the page is in reconcile
+  // mode: the paged transaction list is swapped for a full ticking surface (see
+  // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
+  const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(account);
+  const reconcileMode = session !== null;
+  const reconcileRef = useRef<HTMLDivElement>(null);
+  // It is started from the ⋯ menu, which is there however far down the rows are.
+  useEffect(() => {
+    if (reconcileMode) reconcileRef.current?.scrollIntoView({ block: 'start' });
+  }, [reconcileMode]);
+  // In the account's currency, like the rows: the heading adds them up.
+  const { sections, remaining } = monthFeed(txs, accountAmountOf, reconcileMode ? undefined : limit);
+  // Until the user edits them they follow the account: a statement that matches is
+  // the common case, and the figure must not be one from an earlier visit.
+  const statementBalance = session?.statementBalance ?? String(balance);
+  const statementDate = session?.statementDate ?? today ?? localToday();
   // Quick-add-missing-transaction state (RECONCILE_PLAN §10.2): an inline form
   // inside reconcile mode that creates the row and auto-clears it so the
   // difference closes immediately. Income vs expense follows the sign toggle.
-  const [addOpen, setAddOpen] = useState(false);
-  const [addMerchant, setAddMerchant] = useState('');
-  const [addAmount, setAddAmount] = useState('');
-  const [addExpense, setAddExpense] = useState(true);
+  const { addOpen = false, addMerchant = '', addAmount = '', addExpense = true } = session ?? {};
   const setCleared = useFinanceStore((s) => s.setCleared);
   const reconcileAccount = useFinanceStore((s) => s.reconcileAccount);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
   const storeCategories = useFinanceStore((s) => s.categories);
 
-  const name = row?.name ?? mock?.name ?? '';
-  const type = row?.type ?? (mock ? toDbType(mock.type) : 'savings');
-  const currency = row?.currency ?? active.base;
-
   const openEdit = () => {
     setDraft({ name, type });
-    setDetailsOpen(false);
     setEditOpen(true);
   };
 
@@ -176,7 +204,7 @@ export default function AccountDetailPage() {
   const openOpening = () => {
     // The opening entry's amount, not the whole balance (which includes every
     // transaction). Blank when the account has no opening entry.
-    setOpeningAmount(row?.openingBalance ? String(row.openingBalance) : '');
+    setOpeningAmount(account.openingBalance ? String(account.openingBalance) : '');
     setOpeningDate('');
     setOpeningOpen(true);
   };
@@ -194,31 +222,28 @@ export default function AccountDetailPage() {
     setOpeningOpen(false);
   };
 
-  // Reconcile session handlers — entering/exiting and finalising.
-  const openReconcile = () => {
-    // Default the statement balance to whatever the account thinks today (the
-    // common case: a recently-arrived statement matches reality and the user
-    // just confirms by ticking rows). The user overwrites it if it doesn't.
-    setStatementBalance(String(balance));
-    setStatementDate(localToday());
-    setReconcileMode(true);
-  };
-  const exitReconcile = () => setReconcileMode(false);
+  // Finalising a reconcile session.
   const targetNumber = Number.parseFloat(statementBalance);
-  const recState = row && Number.isFinite(targetNumber)
-    ? reconcileState(row, allTxns, targetNumber)
+  const recState = Number.isFinite(targetNumber)
+    ? reconcileState(account, allTxns, targetNumber)
     : null;
-  const finishReconcile = (postAdjustment: boolean) => {
-    if (!row || !Number.isFinite(targetNumber)) {
+  const [finishing, setFinishing] = useState(false);
+  const finishReconcile = async (postAdjustment: boolean) => {
+    if (!recState) {
       return void toast.error(t('reconcileCard.statementBalanceError'));
     }
     if (!statementDate) return void toast.error(t('reconcileCard.statementDateError'));
-    reconcileAccount({
+    setFinishing(true);
+    const result = await reconcileAccount({
       accountId,
       statementBalance: targetNumber,
       statementDate,
       postAdjustment,
+      expectedAdjustment: postAdjustment ? recState.difference : undefined,
     });
+    setFinishing(false);
+    // Refused: the session stays, over the figures the server has now.
+    if (!result.ok) return;
     toast.success(
       postAdjustment ? t('reconcileCard.reconciledWithAdjustmentToast') : t('reconcileCard.reconciledToast'),
       { description: `${name} → ${native(targetNumber, currency)}` },
@@ -253,9 +278,7 @@ export default function AccountDetailPage() {
       ledgerId,
     }, { cleared: true });
     toast.success(t('reconcileCard.addedClearedToast'), { description: `${addMerchant.trim()} · ${native(Math.abs(value), currency)}` });
-    setAddMerchant('');
-    setAddAmount('');
-    setAddOpen(false);
+    updateSession({ addMerchant: '', addAmount: '', addOpen: false });
   };
 
   // "It posted" shortcut on a pending row: confirm + clear in one tap (§10.2(2)).
@@ -281,130 +304,70 @@ export default function AccountDetailPage() {
     archiveAccount(accountId);
     toast.success(t('archiveDialog.archivedToast'), { description: name });
     setConfirmArchive(false);
-    setEditOpen(false);
-    router.push('/accounts');
+    exitReconcile();
+    // Not a page to come Back to.
+    router.replace('/accounts');
   };
 
-  const details: [string, string][] = [
-    [t('details.type'), accountTypeLabel(type)],
-    [t('details.currency'), currency],
-  ];
+  const doUnarchive = () => {
+    unarchiveAccount(accountId);
+    toast.success(tAccounts('unarchive.toast', { name }));
+  };
 
-  if (loading) {
-    return (
-      <MobilePage
-        header={<ScreenHeader title={tNav('accounts')} back={true} backHref="/accounts" trailing={<></>} />}
-      >
-        <PageSkeleton rows={4} />
-      </MobilePage>
-    );
-  }
+  const menu = (
+    <DropdownMenu>
+      <DropdownMenuTrigger asChild>
+        <HeaderButton aria-label={t('actionsAria', { name })}><Dots size={18} /></HeaderButton>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-52">
+        <DropdownMenuItem onClick={openEdit}><Edit size={14} />{t('edit')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={startSession} disabled={reconcileMode}><Check size={14} />{t('reconcile')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={openAdjust}><Sliders size={14} />{t('adjustBalance')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={openOpening}><Wallet size={14} />{t('openingBalance')}</DropdownMenuItem>
+        <DropdownMenuSeparator />
+        {account.isActive === false ? (
+          <DropdownMenuItem onClick={doUnarchive}><Archive size={14} />{tAccounts('unarchive.button')}</DropdownMenuItem>
+        ) : (
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmArchive(true)}><Archive size={14} />{t('archive')}</DropdownMenuItem>
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
 
-  if (notFound) {
-    return (
-      <MobilePage
-        header={
-          <ScreenHeader title={t('notFoundTitle')} back={true} backHref="/accounts" trailing={<></>} />
-        }
-      >
-        <PageBody>
-          <Card className="flex flex-col items-center gap-3 px-6 py-12 text-center">
-            <Wallet size={28} />
-            <div className="text-lg font-semibold">{t('notFoundHeader')}</div>
-            <p className="text-muted-foreground max-w-xs text-sm">
-              {t('notFoundBody', { id: accountId })}
-            </p>
-            <Button variant="outline" onClick={() => router.push('/accounts')}>
-              {t('backToAccounts')}
-            </Button>
-          </Card>
-        </PageBody>
-      </MobilePage>
-    );
-  }
+  // What else the account is and is worth, quietly under the header.
+  const facts = [
+    `${accountTypeLabel(type)} · ${currency}`,
+    currency !== display && `≈ ${fmtFrom(balance, currency)}`,
+    Math.abs(fxDelta) >= 0.01 && (fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })),
+    holdingsTotal > 0 && t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) }),
+  ].filter((fact) => fact !== false);
 
   return (
     <MobilePage
       header={
-        <ScreenHeader title={name} back={true} backHref="/accounts" trailing={<></>} />
+        <DetailHeader
+          title={name}
+          caption={<><Amount value={balance} currency={currency} className="truncate" /><ReconcileSeal account={account} /></>}
+          backHref="/accounts"
+          actions={menu}
+        />
       }
     >
-      <PageBody>
-        <div className="relative mb-4 overflow-hidden rounded-xl p-5 text-white" style={{ background: cardColor }}>
-          <div className="absolute -top-[60px] -right-20 size-60 rounded-full bg-white/5"/>
-          <div className="relative flex items-center justify-between gap-4">
-            <div className="min-w-0">
-              {/* Primary balance is in the account's own currency; the secondary
-                  line converts to the display currency (hidden when they match). */}
-              <Amount
-                value={balance}
-                currency={currency}
-                kind="inherit"
-                className="text-4xl leading-none font-semibold tracking-tight"
-              />
-              {currency !== display && (
-                <div className="mt-1.5 text-sm text-white/70 tabular-nums">≈ {fmtFrom(balance, currency)}</div>
-              )}
-              {row && row.currency !== active.base && Math.abs(fxDelta) >= 0.01 && (
-                <div className="mt-1 text-xs text-white/60 tabular-nums">
-                  {fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })}
-                </div>
-              )}
-              {showHoldings && holdingsTotal > 0 && (
-                <div className="mt-1.5 text-xs text-white/70 tabular-nums">
-                  {t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) })}
-                </div>
-              )}
-            </div>
-            {/* Mobile: single entry — opens the details sheet, which holds the Edit button. */}
-            <button
-              type="button"
-              onClick={() => setDetailsOpen(true)}
-              aria-label={t('detailsAria')}
-              className="flex size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:bg-white/15 md:hidden"
-            >
-              <Doc size={16} />
-            </button>
-            {/* Desktop: details are shown inline, so the card button edits directly. */}
-            <button
-              type="button"
-              onClick={openEdit}
-              aria-label={t('editAria')}
-              className="hidden size-9 shrink-0 cursor-pointer items-center justify-center rounded-full border border-white/30 text-white transition-colors hover:bg-white/15 md:flex"
-            >
-              <Edit size={16} />
-            </button>
-          </div>
-          {series.length > 2 && (
-            <div className="relative mt-4">
-              <Sparkline
-                values={series}
-                width={320}
-                height={44}
-                color="rgba(255,255,255,0.9)"
-                fillOpacity={0.16}
-              />
-            </div>
-          )}
+      <PageBody className={cn(DETAIL_WIDTH, 'flex flex-col gap-5 pt-4')}>
+        <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 px-4 text-[13px] tabular-nums">
+          {facts.map((fact) => <span key={fact}>{fact}</span>)}
+          <ReconcileStatus account={account} />
         </div>
 
-        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
-          {row && <ReconcileStatus account={row} />}
-          <div className="flex flex-wrap gap-2">
-            <Button variant="outline" size="sm" onClick={openAdjust}>
-              <Edit size={13} />{t('adjustBalance')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={openOpening}>
-              <Wallet size={13} />{t('openingBalance')}
-            </Button>
-            <Button variant="outline" size="sm" onClick={openReconcile} disabled={reconcileMode}>
-              <Check size={13} />{t('reconcile')}
-            </Button>
-          </div>
-        </div>
+        {account.isActive === false && (
+          <Card className="flex flex-wrap items-center justify-between gap-3 py-3">
+            <span className="text-sm">{tAccounts('archived.subtitle', { date: (account.archivedAt ?? '').slice(0, 10) })}</span>
+            <Button variant="outline" size="sm" onClick={doUnarchive}>{tAccounts('unarchive.button')}</Button>
+          </Card>
+        )}
 
-        {reconcileMode && row && (
-          <Card className="mb-5 overflow-hidden p-0">
+        {reconcileMode && (
+          <Card ref={reconcileRef} className="scroll-mt-20 overflow-hidden p-0">
             <div className="border-border flex items-center justify-between border-b px-4 py-3">
               <div className="text-[15px] font-semibold">{t('reconcileCard.title')}</div>
               <button
@@ -426,7 +389,7 @@ export default function AccountDetailPage() {
                   type="number"
                   inputMode="decimal"
                   value={statementBalance}
-                  onChange={(e) => setStatementBalance(e.target.value)}
+                  onChange={(e) => updateSession({ statementBalance: e.target.value })}
                   className="h-8 text-right text-[13px]"
                 />
               </Field>
@@ -436,7 +399,7 @@ export default function AccountDetailPage() {
                   id="recon-date"
                   type="date"
                   value={statementDate}
-                  onChange={(e) => setStatementDate(e.target.value)}
+                  onChange={(e) => updateSession({ statementDate: e.target.value })}
                   className="h-8 text-[13px]"
                 />
               </Field>
@@ -498,7 +461,7 @@ export default function AccountDetailPage() {
                           { id: 'income', label: t('reconcileCard.income') },
                         ]}
                         value={addExpense ? 'expense' : 'income'}
-                        onChange={(id) => setAddExpense(id === 'expense')}
+                        onChange={(id) => updateSession({ addExpense: id === 'expense' })}
                         className="p-0.5 text-xs"
                         itemClassName="px-2.5 py-1"
                       />
@@ -507,7 +470,7 @@ export default function AccountDetailPage() {
                       aria-label={t('reconcileCard.merchant')}
                       placeholder={t('reconcileCard.merchant')}
                       value={addMerchant}
-                      onChange={(e) => setAddMerchant(e.target.value)}
+                      onChange={(e) => updateSession({ addMerchant: e.target.value })}
                       className="h-8 text-[13px]"
                     />
                     <div className="flex gap-2">
@@ -517,27 +480,27 @@ export default function AccountDetailPage() {
                         inputMode="decimal"
                         placeholder={t('reconcileCard.amountPlaceholder', { currency })}
                         value={addAmount}
-                        onChange={(e) => setAddAmount(e.target.value)}
+                        onChange={(e) => updateSession({ addAmount: e.target.value })}
                         onKeyDown={(e) => { if (e.key === 'Enter') addMissing(); }}
                         className="h-8 text-right text-[13px]"
                       />
                       <Button size="sm" onClick={addMissing}>{t('reconcileCard.addButton')}</Button>
-                      <Button size="sm" variant="ghost" onClick={() => setAddOpen(false)}>{t('reconcileCard.addCancel')}</Button>
+                      <Button size="sm" variant="ghost" onClick={() => updateSession({ addOpen: false })}>{t('reconcileCard.addCancel')}</Button>
                     </div>
                   </div>
                 ) : (
-                  <Button size="sm" variant="outline" className="w-full" onClick={() => setAddOpen(true)}>
+                  <Button size="sm" variant="outline" className="w-full" onClick={() => updateSession({ addOpen: true })}>
                     <Plus size={13} /> {t('reconcileCard.addMissing')}
                   </Button>
                 )}
 
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
                   {!recState.balanced && (
-                    <Button size="sm" variant="ghost" onClick={() => finishReconcile(true)}>
+                    <Button size="sm" variant="ghost" onClick={() => finishReconcile(true)} disabled={finishing}>
                       {t('reconcileCard.postAdjustment', { amount: native(Math.abs(recState.difference), currency) })}
                     </Button>
                   )}
-                  <Button size="sm" onClick={() => finishReconcile(false)} disabled={!recState.balanced}>
+                  <Button size="sm" onClick={() => finishReconcile(false)} disabled={!recState.balanced || finishing}>
                     {t('reconcileCard.doneButton')}
                   </Button>
                 </div>
@@ -546,19 +509,26 @@ export default function AccountDetailPage() {
           </Card>
         )}
 
+        {!reconcileMode && <AccountForecast account={account} />}
+        {!reconcileMode && showHoldings && (
+          <AccountHoldings accountId={accountId} ledgerId={ledgerId} accountCurrency={currency} />
+        )}
+
         {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
             clears together (§10.2(2)). Pending rows can't be cleared while
             pending, so this is the bridge. */}
-        {toConfirm.length > 0 && (
-          <section className="mb-5">
+        {pendingSections.map(({ kind, rows }) => (
+          <section key={kind}>
             <SectionHeader
-              title={reconcileMode
-                ? t('pending.headerReconcile', { count: toConfirm.length })
-                : t('pending.headerNormal', { count: toConfirm.length })}
+              title={kind === 'upcoming'
+                ? t('pending.headerUpcoming', { count: rows.length })
+                : reconcileMode
+                  ? t('pending.headerReconcile', { count: rows.length })
+                  : t('pending.headerNormal', { count: rows.length })}
               figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
             />
             <ListCard>
-              {toConfirm.map((tx) => (
+              {rows.map((tx) => (
                 <TransactionRow
                   key={tx.id}
                   tx={tx}
@@ -592,25 +562,13 @@ export default function AccountDetailPage() {
               ))}
             </ListCard>
           </section>
-        )}
+        ))}
 
-        {showHoldings && (
-          <div className="mb-4">
-            <AccountHoldings accountId={accountId} ledgerId={ledgerId} accountCurrency={currency} />
-          </div>
-        )}
-
-        {row && (
-          <div className="mb-4">
-            <AccountForecast account={row} />
-          </div>
-        )}
-
-        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[2fr_1fr]">
-          <section className="min-w-0">
-            <SectionHeader title={t('allTransactions', { count: txs.length })} />
-            {txs.length > 0 && <ListCard>
-              {(reconcileMode ? txs : txs.slice(0, limit)).map((tx) => (
+        {sections.map(({ month, moneyIn, moneyOut, txns }) => (
+          <section key={month}>
+            <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
+            <ListCard>
+              {txns.map((tx) => (
                 <TransactionRow
                   key={tx.id}
                   tx={tx}
@@ -623,54 +581,20 @@ export default function AccountDetailPage() {
                     : undefined}
                 />
               ))}
-            </ListCard>}
-            {!reconcileMode && remaining > 0 && (
-              <button
-                type="button"
-                onClick={() => setPaging({ accountId, limit: limit + TXN_PAGE })}
-                className="bg-secondary text-foreground mt-3 h-10 w-full rounded-xl text-sm font-medium"
-              >
-                {t('showMore', { total: remaining })}
-              </button>
-            )}
-          </section>
-
-          <section className="hidden self-start md:block">
-            <SectionHeader title={t('detailsHeaderShort')} />
-            <ListCard>
-              {details.map(([l, v]) => (
-                <div key={l} className="flex justify-between px-4 py-3 text-sm">
-                  <span className="text-muted-foreground">{l}</span>
-                  <span>{v}</span>
-                </div>
-              ))}
             </ListCard>
           </section>
-        </div>
+        ))}
+        {txs.length === 0 && <EmptyState title={t('noTransactions')} />}
+        {remaining > 0 && (
+          <button
+            type="button"
+            onClick={() => setLimit(limit + TXN_PAGE)}
+            className="bg-secondary text-foreground h-10 w-full shrink-0 cursor-pointer rounded-xl text-sm font-medium"
+          >
+            {t('showMore', { total: remaining })}
+          </button>
+        )}
       </PageBody>
-
-      {/* Mobile-only (md+ shows the same details inline in the side column). */}
-      <Dialog open={detailsOpen} onOpenChange={setDetailsOpen}>
-        <DialogContent className="md:hidden">
-          <DialogHeader>
-            <DialogTitle>{t('detailsDialog.title')}</DialogTitle>
-            <DialogDescription className="sr-only">
-              {t('detailsDialog.description')}
-            </DialogDescription>
-          </DialogHeader>
-          <div>
-            {details.map(([l, v], i) => (
-              <div key={l} className={cn('flex justify-between py-2.5 text-sm', i && 'border-border border-t')}>
-                <span className="text-muted-foreground">{l}</span>
-                <span>{v}</span>
-              </div>
-            ))}
-            <Button variant="outline" className="mt-4 w-full" onClick={openEdit}>
-              <Edit size={14} />{t('detailsDialog.editButton')}
-            </Button>
-          </div>
-        </DialogContent>
-      </Dialog>
 
       <Dialog open={editOpen} onOpenChange={setEditOpen}>
         <DialogContent>
@@ -705,18 +629,13 @@ export default function AccountDetailPage() {
               </div>
             </div>
           </div>
-          <DialogFooter className="sm:justify-between">
-            <Button variant="ghost" className="text-destructive hover:text-destructive" onClick={() => { setEditOpen(false); setConfirmArchive(true); }}>
-              <Trash size={14} />{t('editDialog.archive')}
-            </Button>
-            <div className="flex gap-2">
-              <DialogClose asChild>
-                <Button variant="outline">{tCommon('cancel')}</Button>
-              </DialogClose>
-              <DialogClose asChild>
-                <Button onClick={saveDetails}>{tCommon('save')}</Button>
-              </DialogClose>
-            </div>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{tCommon('cancel')}</Button>
+            </DialogClose>
+            <DialogClose asChild>
+              <Button onClick={saveDetails}>{tCommon('save')}</Button>
+            </DialogClose>
           </DialogFooter>
         </DialogContent>
       </Dialog>

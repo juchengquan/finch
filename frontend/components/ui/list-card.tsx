@@ -47,27 +47,36 @@ export function ListRow({ leading, title, subtitle, trailing, className, childre
 }
 
 /** A row that opens another page: icon, name, an optional figure, a chevron.
- *  `leading` replaces the icon with something else as wide (w-6). */
+ *  `leading` replaces the icon with something else as wide (w-6). In a ColumnFrame's
+ *  list, set `current` on the open item's row; beside its item the chevron goes. */
 export function ListLinkRow({
   href,
   icon: Icon,
   leading,
   title,
+  badge,
   figure,
+  current,
   className,
 }: {
   href: string;
   icon?: LucideIcon;
   leading?: ReactNode;
   title: ReactNode;
+  /** A small mark after the name. */
+  badge?: ReactNode;
   figure?: ReactNode;
+  /** The page this row opens is the one on screen. */
+  current?: boolean;
   className?: string;
 }) {
   return (
     <Link
       href={href}
+      aria-current={current ? 'page' : undefined}
       className={cn(
         'hover:bg-muted/50 focus-visible:ring-ring/60 flex min-h-[52px] items-center gap-3 px-4 py-2.5 text-inherit no-underline transition-colors outline-none focus-visible:ring-2 focus-visible:ring-inset',
+        current && 'bg-primary/10 hover:bg-primary/10',
         className,
       )}
     >
@@ -77,9 +86,12 @@ export function ListLinkRow({
           <Icon size={19} strokeWidth={1.9} />
         </span>
       )}
-      <span className="min-w-0 flex-1 truncate text-[15px]">{title}</span>
+      <span className="flex min-w-0 flex-1 items-center gap-1.5">
+        <span className="truncate text-[15px]">{title}</span>
+        {badge}
+      </span>
       {figure != null && <span className="text-muted-foreground shrink-0 text-[15px] tabular-nums">{figure}</span>}
-      <Chev size={16} aria-hidden className="text-muted-foreground shrink-0" />
+      <Chev size={16} aria-hidden className="text-muted-foreground columns:hidden shrink-0" />
     </Link>
   );
 }

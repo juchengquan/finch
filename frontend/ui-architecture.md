@@ -121,8 +121,9 @@ anything. Don't write card classes, row borders or section labels by hand.
 | A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells |
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe` |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
-| Any other row | `ListRow`; `ListLinkRow` when it opens a page; `SettingsRow` in `SettingsSection` for settings |
-| A card of rows | `ListCard`, or `GroupCard` when the group folds (pass `open` + `onOpenChange` to remember the state) |
+| A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts (Activity) totals `ledgerAmountOf`, passes no currency, and must first leave out transfers it holds both sides of (see `monthFeed`) |
+| Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list); `SettingsRow` in `SettingsSection` for settings |
+| A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
 | A card of anything else | `Card` |
 | Another card or row shell | `CARD_CLASS` (`lib/shape.ts`) and the `list-rows` utility, which draws the dividers between direct children |
 
@@ -132,6 +133,64 @@ anything. Don't write card classes, row borders or section labels by hand.
   to a shade that reads on every surface (`--*-ink` in `globals.css`), while
   `bg-*` keeps the accent. `lib/theme-contrast.test.ts` checks both themes.
 - **Words on a row** are pure rules in `lib/transaction-row.ts`.
+
+## Columns: a list and what is opened from it
+
+`ColumnFrame` (`components/column-frame.tsx`) shows a list and the open item side by
+side where there is room, and one at a time where there isn't. Accounts uses it;
+Budgets and Scheduled are next. Three files make a section:
+
+```tsx
+// budgets/layout.tsx: the list lives here, so opening another item never redraws it
+const openId = useParams<{ id?: string }>().id ?? null;
+<ColumnFrame listLabel={t('allBudgets')} list={<BudgetsList selectedId={openId} />} openId={openId}>
+  {children}
+</ColumnFrame>
+
+// budgets/page.tsx: what stands beside the list while nothing is open
+<ColumnPlaceholder icon={Target} title={t('selectBudget')} />
+
+// budgets/[id]/page.tsx: the item
+<MobilePage header={<DetailHeader title={name} caption={left} backHref="/budgets" actions={menu} />}>
+  <PageBody className={cn(DETAIL_WIDTH, 'pt-4')}>…</PageBody>
+</MobilePage>
+```
+
+- **What you pass:** `list`, `listLabel` (for screen readers), `openId` (from the
+  address, or null) and the children. There is no mode, callback or width to pass.
+- **What it does:** keeps the list mounted with its scroll position, folded groups
+  and focus; starts each item at its top; brings the open row into view when another
+  item opens and when the list appears, if it isn't in view already; and moves the
+  focus when opening or closing takes it away (to the item's heading, back to its
+  row, or to the list when the row's group is closed). For that, the list marks its
+  open row (`ListLinkRow current`), and the item has a `DetailHeader`.
+- **The limit** is 920px of room for the frame (a window of about 1140px, or 980px
+  with the sidebar collapsed), measured by CSS alone. Both columns are always
+  mounted, so resizing across it keeps an open form or a reconcile session. Below
+  it, `/accounts` is the list and `/accounts/<id>` the account.
+- **The `columns:` variant** styles anything inside the frame for the side-by-side
+  layout (`columns:hidden`). It never applies outside a frame. Don't ask the
+  viewport in JS.
+- **The empty column** can hold anything, not only a placeholder, with two limits:
+  - `page.tsx` unmounts when an item opens. A page whose empty column has state
+    (Scheduled's calendar: the month, the picked day) keeps that state in
+    `layout.tsx`, or closing an item starts it over.
+  - `page.tsx` is seen only beside the list, never on a phone. A view a phone has
+    instead of the list (Scheduled's Calendar/List switch) goes in the `list` slot.
+- **Ledgers:** `const ready = useFollowLedger(item, '/budgets')` in the item's page. A
+  link into another ledger shows that ledger in this tab only; when the user picks
+  another ledger, the item closes. Draw a skeleton until `ready`. Only what the user
+  picks goes through `setActiveId`.
+- **What must outlive a click on another row** (a half-filled form in the page) is
+  kept per item for the tab, as `useReconcileSession` does with `useStored`. Keep
+  only what the user typed: a figure the app filled in is worked out again on
+  return. End it when the item is archived or gone, and when a restore, import or
+  reset replaces the ledger (`lib/reconcile-session.ts` does all three).
+- **Scrolling:** each column scrolls by itself and clears the phone's tab bar; the
+  shell's own scroll area has nothing to scroll. A page-level `scrollIntoView` or
+  `sticky` works inside its column.
+- `DetailHeader` replaces `ScreenHeader` on such an item: one sticky bar for every
+  width, with back on a phone and close beside the list.
 
 ## PageShell pattern
 

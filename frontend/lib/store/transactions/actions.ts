@@ -233,12 +233,15 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('removeAttachment', { id });
   },
 
-  reconcileAccount: ({ accountId, statementBalance, statementDate, postAdjustment }: {
+  /** `expectedAdjustment` is the amount on the button: the server books exactly
+   *  that, or refuses. */
+  reconcileAccount: ({ accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment }: {
     accountId: string;
     statementBalance: number;
     statementDate: string;
     postAdjustment: boolean;
-  }): void => {
+    expectedAdjustment?: number;
+  }): Promise<SyncResult> => {
     // Optimistic checkpoint stamp; the remainder Adjustment + cleared
     // flips on it arrive on the round-trip (we don't try to mirror the
     // SUM-and-post logic client-side — it's all in the server case).
@@ -249,7 +252,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
           : a,
       ),
     }));
-    syncMutation('reconcileAccount', { accountId, statementBalance, statementDate, postAdjustment });
+    return syncMutation('reconcileAccount', { accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment });
   },
 
   deleteTransaction: (id: string): void => {

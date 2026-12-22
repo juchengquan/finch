@@ -913,7 +913,9 @@
     "title": "Accounts",
     "allAccounts": "All accounts",
     "allTransactions": "All Transactions",
-    "recentActivity": "Recent activity",
+    "netWorth": "Net worth",
+    "liabilities": "Liabilities",
+    "selectAccount": "Select an account",
     "addAria": "Add",
     "newButton": "New",
     "menu": {
@@ -925,36 +927,26 @@
       "notFoundHeader": "No account here",
       "notFoundBody": "We couldn't find an account with id {id}. It may have been deleted, or the link is wrong.",
       "backToAccounts": "Back to accounts",
-      "detailsAria": "Account details",
-      "editAria": "Edit account",
       "fxGain": "FX gain {amount}",
       "fxLoss": "FX loss {amount}",
       "holdingsLine": "+ {holdings} in holdings · total {total}",
+      "actionsAria": "Actions for {name}",
+      "edit": "Edit",
       "adjustBalance": "Adjust balance",
       "openingBalance": "Opening balance",
       "reconcile": "Reconcile",
-      "details": {
-        "type": "Type",
-        "currency": "Currency"
-      },
-      "detailsHeaderShort": "Account details",
-      "detailsDialog": {
-        "title": "Account details",
-        "description": "Metadata for this account.",
-        "editButton": "Edit details"
-      },
+      "archive": "Archive",
       "editDialog": {
         "title": "Edit account",
         "name": "Name",
         "type": "Type",
         "currency": "Currency",
         "currencyHint": "Set at creation and cannot be changed. Make a new account to use another currency.",
-        "archive": "Archive",
         "updatedToast": "Account updated"
       },
       "archiveDialog": {
         "title": "Archive {name}?",
-        "description": "The account is hidden from your lists but its transaction history is kept. You can't undo this from the app.",
+        "description": "The account is hidden from your lists but its transaction history is kept. To bring it back, include archived accounts in the list.",
         "confirm": "Archive",
         "archivedToast": "Account archived"
       },
@@ -1015,6 +1007,7 @@
         "headerReconcile": "Pending · {count}",
         "subReconcile": "On your statement? Confirm & clear",
         "headerNormal": "To confirm · {count}",
+        "headerUpcoming": "Upcoming · {count}",
         "subNormal": "Not in your balance yet",
         "confirmAndClearLabel": "Confirm & clear",
         "confirmAndClearAria": "Confirm and clear {merchant}",
@@ -1024,7 +1017,7 @@
         "confirmedToast": "Confirmed {merchant}",
         "voidedToast": "Voided {merchant}"
       },
-      "allTransactions": "All transactions · {count}",
+      "noTransactions": "No transactions yet",
       "showMore": "Show more ({total} left)"
     },
     "groupActionsAria": "Group actions: {name}",
@@ -1043,7 +1036,6 @@
     "archived": {
       "subtitle": "Archived {date}"
     },
-    "ungroupedLabel": "Ungrouped",
     "emptyGroup": "No accounts",
     "empty": {
       "title": "No accounts linked in <ledger></ledger> yet.",
@@ -1055,10 +1047,11 @@
       "name": "Name",
       "type": "Type",
       "group": "Group",
+      "noGroup": "No group",
       "currency": "Currency",
       "openingBalance": "Opening balance ({currency})",
       "openingBalancePlaceholder": "0.00",
-      "cardColor": "Card color",
+      "cardColor": "Color",
       "createdToast": "Account created"
     },
     "groupDialog": {
@@ -1223,24 +1216,31 @@
     "yesterday": "yesterday",
     "daysAgo": "{count} days ago",
     "reconciledTo": "Reconciled to {balance} · {when}",
-    "title": "Reconciled on {date}"
+    "title": "Reconciled on {date}",
+    "reconciled": "Reconciled",
+    "overdue": "Reconcile overdue"
   },
   "accountForecast": {
     "title": "Forecast",
     "horizonAria": "Forecast horizon",
     "horizonLabel": "{days}d",
     "today": "Today",
-    "inDays": "In {days}d",
+    "inDays": "In {days} days",
     "lowPoint": "Low point",
     "noEvents": "No scheduled events in the next {days} days.",
     "addTemplate": "Add a <link>scheduled template</link> to forecast future debits and credits.",
     "upcoming": "Upcoming · {count}",
-    "moreInHorizon": "+{count} more in the next {days}d",
+    "moreInHorizon": "+{count} more in the next {days} days",
     "activityAria": "Scheduled activity to include",
     "include": "Include",
     "posted": "Posted",
     "pending": "Pending",
-    "skipped": "Skipped"
+    "skipped": "Skipped",
+    "nextDays": "Next {days} days",
+    "more": "60 and 90 days",
+    "scheduledOnly": "Scheduled items only. Anything unplanned isn't counted.",
+    "dropsBelowZero": "Drops below zero on {date}",
+    "belowZero": "Already below zero"
   },
   "weeklyDigest": {
     "title": "Last week",
@@ -1286,6 +1286,10 @@
       "transfer": "Transfer",
       "adjustment": "Adjustment"
     }
+  },
+  "monthHeader": {
+    "in": "Money in",
+    "out": "Money out"
   },
   "rowLink": {
     "transferTo": "Transfer to {ledger}",
@@ -1872,7 +1876,8 @@
     "accountMenu": "Account menu",
     "breadcrumb": "Breadcrumb",
     "userLabel": "Personal",
-    "goBack": "Go back"
+    "goBack": "Go back",
+    "closeDetail": "Close"
   },
   "palette": {
     "title": "Search and commands",
@@ -1999,7 +2004,8 @@
     },
     "reconcile": {
       "statementBalance": "Statement balance is required",
-      "timeFormat": "statementTime must be HH:mm"
+      "timeFormat": "statementTime must be HH:mm",
+      "adjustmentChanged": "The cleared balance has changed. Check the new difference before posting the adjustment."
     },
     "account": {
       "unknownType": "Unknown account type \"{type}\"",

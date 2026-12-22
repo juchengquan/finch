@@ -1,39 +1,41 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { Check } from '@/components/icons';
+import { Check, Seal } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/components/use-money';
+import { useToday } from '@/components/use-today';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import { reconcileAge } from '@/lib/reconcile';
 
-const STALE_AFTER_DAYS = 35;
-
-function daysBetween(isoDate: string, today: Date): number {
-  // isoDate is YYYY-MM-DD; treat both ends as UTC midnight so DST doesn't slosh.
-  const [y, m, d] = isoDate.slice(0, 10).split('-').map(Number);
-  const a = Date.UTC(y, m - 1, d);
-  const b = Date.UTC(today.getUTCFullYear(), today.getUTCMonth(), today.getUTCDate());
-  return Math.max(0, Math.floor((b - a) / 86400000));
+/** The mark beside an account's name or balance: green once it has been reconciled,
+ *  amber when that was too long ago, nothing when it never was. */
+export function ReconcileSeal({ account }: { account: AccountRow }) {
+  const t = useTranslations('reconcileStatus');
+  const today = useToday();
+  const age = today ? reconcileAge(account.lastReconciledAt, today) : null;
+  if (!age) return null;
+  const label = age.stale ? t('overdue') : t('reconciled');
+  return (
+    <span className={cn('inline-flex shrink-0', age.stale ? 'text-warning' : 'text-success')} title={label}>
+      <Seal size={15} aria-hidden />
+      <span className="sr-only">{label}</span>
+    </span>
+  );
 }
 
 /** Status line for the reconcile-to-statement checkpoint. Three states:
  *  - **Never reconciled** — muted "Never reconciled" hint.
- *  - **Recently reconciled** (≤ 35 days) — success-tinted "✓ Reconciled to $X · 5 days ago".
- *  - **Stale** (> 35 days) — warning-tinted same line with "47 days ago".
+ *  - **Recently reconciled** — success-tinted "✓ Reconciled to $X · 5 days ago".
+ *  - **Stale** (see `reconcileAge`) — warning-tinted same line with "47 days ago".
  *
- *  The 35-day threshold matches RECONCILE_PLAN §7 ("a single 35-day default,
- *  revisit if it's noisy"). The "edited since" amber state from the plan is
- *  not yet wired — it needs a transaction-level updated_at proxy we don't
- *  surface in the projected store yet; tracked as a follow-up. */
-export function ReconcileStatus({
-  account,
-  today = new Date(),
-}: {
-  account: AccountRow;
-  today?: Date;
-}) {
+ *  The "edited since" amber state from the plan is not yet wired — it needs a
+ *  transaction-level updated_at proxy we don't surface in the projected store
+ *  yet; tracked as a follow-up. */
+export function ReconcileStatus({ account }: { account: AccountRow }) {
   const t = useTranslations('reconcileStatus');
   const { native } = useMoney();
+  const today = useToday();
   if (!account.lastReconciledAt) {
     return (
       <span className="text-muted-foreground inline-flex items-center gap-1.5 text-[13px]">
@@ -42,8 +44,9 @@ export function ReconcileStatus({
       </span>
     );
   }
-  const days = daysBetween(account.lastReconciledAt, today);
-  const stale = days > STALE_AFTER_DAYS;
+  const age = today ? reconcileAge(account.lastReconciledAt, today) : null;
+  if (!age) return null;
+  const { days, stale } = age;
   const balance = account.lastReconciledBalance ?? 0;
   const ago = days === 0 ? t('today') : days === 1 ? t('yesterday') : t('daysAgo', { count: days });
   return (

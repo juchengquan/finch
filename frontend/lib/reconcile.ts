@@ -81,3 +81,17 @@ export function reconcileState(
     balanced: Math.abs(difference) < halfMinorUnit(account.currency),
   };
 }
+
+/** Days after which a reconciled account is due again: the native app's default
+ *  (`ReconcileReminder.defaultDays`). */
+export const RECONCILE_STALE_AFTER_DAYS = 30;
+
+/** How long ago an account was reconciled, and whether that is too long; null when
+ *  it never was. `today` is the user's local YYYY-MM-DD. */
+export function reconcileAge(lastReconciledAt: string | null, today: string): { days: number; stale: boolean } | null {
+  if (!lastReconciledAt) return null;
+  // Both as UTC midnights, so a daylight-saving change can't move the difference.
+  const at = (ymd: string) => Date.parse(`${ymd.slice(0, 10)}T00:00:00Z`);
+  const days = Math.max(0, Math.round((at(today) - at(lastReconciledAt)) / 86_400_000));
+  return { days, stale: days > RECONCILE_STALE_AFTER_DAYS };
+}
