@@ -225,11 +225,7 @@ export function TransactionRow({
           : <CategoryGlyph icon={category?.icon} color={category?.color} kind={kind} dimmed={tx.pending} />
       }
       title={
-        <>
-          <span className={cn(!title && facts.title.from === 'none' && 'text-muted-foreground')}>{title ?? facts.title.text}</span>
-          {/* The stripe is colour only; say the type for those who can't see it. */}
-          <span className="sr-only">, {t(`kind.${kind}`)}</span>
-        </>
+        <span className={cn(!title && facts.title.from === 'none' && 'text-muted-foreground')}>{title ?? facts.title.text}</span>
       }
       badges={
         <>

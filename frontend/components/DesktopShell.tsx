@@ -266,36 +266,39 @@ export function DesktopTopBar({
     (UNLISTED_PAGES.has(segments[0]) ? tNav(segments[0]) : null);
 
   return (
-    <div className="border-border hidden shrink-0 items-center justify-between gap-4 border-b px-8 py-3.5 md:flex">
-      {crumb ? (
-        // `min-w-0 flex-1` lets the flex container shrink past its content's
-        // natural width; `shrink-0` on the parent label + chevron keeps
-        // them whole; `truncate` on the current segment takes the spill.
-        // Without this, a long account name pushed the right-side actions
-        // onto a second row at 1024-1280px viewport widths.
-        <nav aria-label={tShell('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-2 text-sm">
-          <Link href={crumb.parent} className="text-muted-foreground shrink-0 hover:text-foreground">
-            {crumb.label}
-          </Link>
-          <Chev size={11} className="text-muted-foreground shrink-0" />
-          <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
-        </nav>
-      ) : (
-        <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{pageTitle}</h1>
-      )}
-      <div className="flex shrink-0 items-center gap-2">
-        <SearchButton />
-        {showAdd && (
-          <Button
-            onClick={openAddExpense}
-            size="icon"
-            aria-label={tShell('addExpense')}
-            title={tShell('addExpense')}
-            className="rounded-full"
-          >
-            <Plus size={16} strokeWidth={2} />
-          </Button>
+    <div className="border-border hidden shrink-0 border-b md:block">
+      {/* The same centred column as the page below it (PageShell + PageBody). */}
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4 px-8 py-3.5">
+        {crumb ? (
+          // `min-w-0 flex-1` lets the flex container shrink past its content's
+          // natural width; `shrink-0` on the parent label + chevron keeps
+          // them whole; `truncate` on the current segment takes the spill.
+          // Without this, a long account name pushed the right-side actions
+          // onto a second row at 1024-1280px viewport widths.
+          <nav aria-label={tShell('breadcrumb')} className="flex min-w-0 flex-1 items-center gap-2 text-sm">
+            <Link href={crumb.parent} className="text-muted-foreground shrink-0 hover:text-foreground">
+              {crumb.label}
+            </Link>
+            <Chev size={11} className="text-muted-foreground shrink-0" />
+            <span className="text-foreground min-w-0 truncate font-medium">{crumb.current}</span>
+          </nav>
+        ) : (
+          <h1 className="min-w-0 flex-1 truncate text-xl font-semibold tracking-tight">{pageTitle}</h1>
         )}
+        <div className="flex shrink-0 items-center gap-2">
+          <SearchButton />
+          {showAdd && (
+            <Button
+              onClick={openAddExpense}
+              size="icon"
+              aria-label={tShell('addExpense')}
+              title={tShell('addExpense')}
+              className="rounded-full"
+            >
+              <Plus size={16} strokeWidth={2} />
+            </Button>
+          )}
+        </div>
       </div>
     </div>
   );

@@ -544,7 +544,7 @@
     "card": {
       "once": "once",
       "variable": "Variable",
-      "autoChip": "AUTO",
+      "autoChip": "Auto",
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "This removes the scheduled item from your calendar."
     },

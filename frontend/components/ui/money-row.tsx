@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import type { ReactNode } from 'react';
+import { useTranslations } from 'next-intl';
 import { STRIPE_CLASS, type AmountKind } from '@/lib/amount';
 import { cn } from '@/lib/utils';
 
@@ -63,12 +64,15 @@ export function MoneyRow({
   highlighted,
   className,
 }: MoneyRowProps) {
+  const t = useTranslations('transactionRow.kind');
   const body = (
     <>
       {leading}
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span data-slot="row-title" className="text-foreground min-w-0 truncate text-[15px] leading-5">{title}</span>
+          {/* The stripe is colour only; say the type for those who can't see it. */}
+          {stripe && stripe !== 'neutral' && stripe !== 'inherit' && <span className="sr-only">, {t(stripe)}</span>}
           {badges}
         </span>
         {subtitle != null && subtitle !== '' && (
