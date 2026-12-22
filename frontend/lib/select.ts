@@ -175,6 +175,24 @@ export function dayHeading(date: string, today?: string | null, locale = 'en-US'
   });
 }
 
+/**
+ * Whether a pending row is waiting now ('due') or dated later ('upcoming').
+ * The answer is the date's; the stored `pendingKind` is a cache of it that
+ * nothing on the web rewrites at midnight, so a row written for the future still
+ * says 'upcoming' on the day it arrives. `pendingKind` only stands in until
+ * `today` (the user's local YYYY-MM-DD) is known; missing there counts as due.
+ */
+export function pendingKindOf(t: Tx, today?: string | null): 'due' | 'upcoming' {
+  if (today) return t.date > today ? 'upcoming' : 'due';
+  return t.pendingKind === 'upcoming' ? 'upcoming' : 'due';
+}
+
+/** A ledger's pending row that is due by `today`: what "Confirm due" counts and
+ *  confirms. The server's `confirmAllPending` with `dueAsOf` selects the same. */
+export function isDuePending(t: Tx, ledgerId: string, today: string): boolean {
+  return !!t.pending && ledgerOf(t) === ledgerId && pendingKindOf(t, today) === 'due';
+}
+
 /** One section of the activity feed: pending rows grouped by kind, or a day's
  *  rows. Both carry their rows in input order. */
 export type ActivitySection =
@@ -182,19 +200,19 @@ export type ActivitySection =
   | { kind: 'date'; date: string; items: Tx[] };
 
 /**
- * Activity feed sections: pending rows first, one section per `pendingKind`
+ * Activity feed sections: pending rows first, one section per `pendingKindOf`
  * ('due' before 'upcoming' — a due row waits on a decision now, an upcoming one
  * is dated later), then every other row grouped by day. Order inside a section
  * follows the input, so the page sorts once (newest first) and each section
  * keeps it. A pending row with no kind (an old pack or a fixture) counts as
  * due: it is at least as likely to need attention as an upcoming one.
  */
-export function activitySections(txns: Tx[]): ActivitySection[] {
+export function activitySections(txns: Tx[], today?: string | null): ActivitySection[] {
   const pending: Record<'due' | 'upcoming', Tx[]> = { due: [], upcoming: [] };
   const days = new Map<string, Tx[]>();
   for (const t of txns) {
     if (t.pending) {
-      pending[t.pendingKind === 'upcoming' ? 'upcoming' : 'due'].push(t);
+      pending[pendingKindOf(t, today)].push(t);
       continue;
     }
     const day = days.get(t.date);
@@ -216,12 +234,12 @@ export function activitySections(txns: Tx[]): ActivitySection[] {
  * content already read. `remaining` is how many dated rows are still hidden.
  * The input is the page's filtered, newest-first list.
  */
-export function activityFeed(txns: Tx[], limit: number): { sections: ActivitySection[]; remaining: number } {
+export function activityFeed(txns: Tx[], limit: number, today?: string | null): { sections: ActivitySection[]; remaining: number } {
   const max = Math.max(0, limit);
   const pending = txns.filter((t) => t.pending);
   const dated = txns.filter((t) => !t.pending);
   return {
-    sections: activitySections([...pending, ...dated.slice(0, max)]),
+    sections: activitySections([...pending, ...dated.slice(0, max)], today),
     remaining: Math.max(0, dated.length - max),
   };
 }
@@ -1292,6 +1310,36 @@ function merchantKey(t: Tx): string | null {
 }
 
 /**
+ * How many confirmed purchases each merchant has, keyed by counterparty id
+ * (absent when none). A purchase counts once however many accounts or cards
+ * paid it. A row not linked to a known merchant counts for the one it is named
+ * after. Mirrors FinchCore's `Selectors.counterpartyTxCounts`, except that it
+ * counts every ledger: the web's Merchants page is not per ledger.
+ */
+export function counterpartyTxCounts(
+  txns: Tx[],
+  counterparties: { id: string; name: string }[],
+): Map<string, number> {
+  const norm = (s: string) => s.trim().toLowerCase();
+  const known = new Set(counterparties.map((c) => c.id));
+  const byName = new Map<string, string>();
+  for (const c of counterparties) {
+    const n = norm(c.name);
+    if (n && !byName.has(n)) byName.set(n, c.id);
+  }
+  const counts = new Map<string, number>();
+  const seen = new Set<string>();
+  for (const t of txns) {
+    const key = purchaseKey(t);
+    if (t.pending || seen.has(key)) continue;
+    seen.add(key);
+    const id = t.counterpartyId && known.has(t.counterpartyId) ? t.counterpartyId : byName.get(norm(t.merchant));
+    if (id) counts.set(id, (counts.get(id) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
  * Aggregate the merchant-level mean + population std over confirmed expenses
  * in `ledgerId`. Excludes pending, refunds, transfers, income, adjustments —
  * only "spent at this merchant" amounts make sense to compare. Returns a
@@ -1806,6 +1854,16 @@ export function activeSkips(
   skippedDates: string[] | undefined,
 ): string[] {
   return (skippedDates ?? []).filter((d) => posted.get(`${t.id}|${d}`) === undefined).sort();
+}
+
+/** Whether one occurrence is a skip still in effect, by `activeSkips`' rule. */
+export function skippedOn(
+  templateId: string,
+  date: string,
+  posted: Map<string, boolean>,
+  skips: Record<string, string[]>,
+): boolean {
+  return posted.get(`${templateId}|${date}`) === undefined && (skips[templateId] ?? []).includes(date);
 }
 
 /** How many occurrences of `t` have a row, pending or confirmed. */

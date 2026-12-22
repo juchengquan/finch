@@ -9,7 +9,7 @@ import { CatBar } from '@/components/ui/cat-bar';
 import { Money, Sparkline } from '@/components/primitives';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
-import { Check, Chev, Doc, Edit, Filter, Plus, Sync, Trash, Wallet, X } from '@/components/icons';
+import { Check, Chev, Doc, Edit, Plus, Trash, Wallet, X } from '@/components/icons';
 import { RefundBadge } from '@/components/ui/refund-badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { merchantStats, anomalyScore } from '@/lib/select';
@@ -54,6 +54,9 @@ import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useHydrated } from '@/components/use-hydrated';
+
+/** Transactions shown at first, and added by each "Show more". */
+const TXN_PAGE = 50;
 
 export default function AccountDetailPage() {
   const { catById } = useLookups();
@@ -123,6 +126,12 @@ export default function AccountDetailPage() {
   // manual-memoization lint rule flags the derived `ledgerId` as unstable.
   const merchantStatsMap = merchantStats(allTxns, ledgerId);
 
+  // The first page of rows, more on request (as on Activity). Another account
+  // starts from its first page again.
+  const [paging, setPaging] = useState({ accountId, limit: TXN_PAGE });
+  const limit = paging.accountId === accountId ? paging.limit : TXN_PAGE;
+  const remaining = Math.max(0, txs.length - limit);
+
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
@@ -134,7 +143,7 @@ export default function AccountDetailPage() {
   const [openingDate, setOpeningDate] = useState('');
   const [draft, setDraft] = useState({ name: '', type: 'savings' });
   // Reconcile-to-statement session state. Only one account-detail page is in
-  // reconcile mode at a time; entering mode swaps the truncated transaction
+  // reconcile mode at a time; entering mode swaps the paged transaction
   // list for a full ticking surface (see RECONCILE_PLAN §5.2).
   const [reconcileMode, setReconcileMode] = useState(false);
   const [statementBalance, setStatementBalance] = useState('');
@@ -292,8 +301,6 @@ export default function AccountDetailPage() {
   const details: [string, string][] = [
     [t('details.type'), accountTypeLabel(type)],
     [t('details.currency'), currency],
-    [t('details.lastSync'), t('details.lastSyncValue')],
-    [t('details.linkedSince'), t('details.linkedSinceValue')],
   ];
 
   if (loading) {
@@ -659,11 +666,10 @@ export default function AccountDetailPage() {
 
         <div className="grid grid-cols-1 gap-4 md:grid-cols-[2fr_1fr]">
           <div className="bg-card border-border overflow-hidden rounded-lg border">
-            <div className="border-border flex items-center justify-between border-b px-[18px] py-3.5">
+            <div className="border-border border-b px-[18px] py-3.5">
               <div className="text-sm font-semibold">{t('allTransactions', { count: txs.length })}</div>
-              <div className="text-muted-foreground flex cursor-pointer items-center gap-1 text-xs"><Filter size={12}/>{t('filterLabel')}</div>
             </div>
-            {(reconcileMode ? txs : txs.slice(0, 6)).map((tx, i) => {
+            {(reconcileMode ? txs : txs.slice(0, limit)).map((tx, i) => {
               const cat = catById(tx.category);
               const inc = tx.amount > 0;
               const linkLabel = rowLinkLabel(tx);
@@ -712,6 +718,17 @@ export default function AccountDetailPage() {
                 </button>
               );
             })}
+            {!reconcileMode && remaining > 0 && (
+              <div className="border-border border-t-[0.5px] p-3">
+                <button
+                  type="button"
+                  onClick={() => setPaging({ accountId, limit: limit + TXN_PAGE })}
+                  className="bg-secondary text-foreground h-10 w-full rounded-xl text-sm font-medium"
+                >
+                  {t('showMore', { total: remaining })}
+                </button>
+              </div>
+            )}
           </div>
 
           <div className="bg-card border-border hidden rounded-lg border p-[18px] md:block">
@@ -724,9 +741,6 @@ export default function AccountDetailPage() {
                 <span className="font-mono">{v}</span>
               </div>
             ))}
-            <div className="bg-secondary text-secondary-foreground mt-3.5 flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-xs">
-              <Sync size={12}/>{t('autoCategorize')}
-            </div>
           </div>
         </div>
       </div>
@@ -747,9 +761,6 @@ export default function AccountDetailPage() {
                 <span className="font-mono">{v}</span>
               </div>
             ))}
-            <div className="bg-secondary text-secondary-foreground mt-4 flex items-center gap-2 rounded-lg px-3.5 py-2.5 text-sm">
-              <Sync size={14}/>{t('autoCategorize')}
-            </div>
             <Button variant="outline" className="mt-4 w-full" onClick={openEdit}>
               <Edit size={14} />{t('detailsDialog.editButton')}
             </Button>

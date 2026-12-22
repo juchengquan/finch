@@ -3,7 +3,8 @@
 // indicator for transactions and scheduled occurrences.
 // `pending` (unconfirmed) reads amber; `done` (confirmed, the
 // default) is muted. `upcoming` is for a scheduled occurrence that
-// hasn't been generated yet.
+// hasn't been generated yet; `skipped` is for one the user skipped, and
+// is muted like `done`: neither has money left to move.
 'use client';
 
 import { useTranslations } from 'next-intl';
@@ -13,7 +14,7 @@ export function StatusBadge({
   status = 'done',
   className,
 }: {
-  status?: 'pending' | 'done' | 'upcoming';
+  status?: 'pending' | 'done' | 'upcoming' | 'skipped';
   className?: string;
 }) {
   const t = useTranslations('badges');

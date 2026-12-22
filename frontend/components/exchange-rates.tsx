@@ -69,6 +69,16 @@ export function ExchangeRates() {
   const EMPTY = { date: today, currency: 'JPY', rate: '', source: 'manual' };
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(EMPTY);
+  // The rate a delete is being confirmed for: fixed when asked, and kept through
+  // the dialog's closing animation so its text doesn't blank out.
+  const [confirmOpen, setConfirmOpen] = useState(false);
+  const [deleting, setDeleting] = useState<{ currency: string; date: string } | null>(null);
+  const confirmDelete = () => {
+    if (!deleting) return;
+    deleteExchangeRate(deleting.date, deleting.currency);
+    toast.success(t('removedToast', { currency: deleting.currency }), { description: deleting.date });
+    setConfirmOpen(false);
+  };
   const openAdd = () => {
     setDraft({ ...EMPTY, date: today, currency: addableCurrencies[0] ?? 'JPY' });
     setOpen(true);
@@ -122,8 +132,8 @@ export function ExchangeRates() {
                     type="button"
                     aria-label={t('deleteLatestAria', { currency: row.cur })}
                     onClick={() => {
-                      deleteExchangeRate(row.latest.date, row.cur);
-                      toast.success(t('removedToast', { currency: row.cur }), { description: row.latest.date });
+                      setDeleting({ currency: row.cur, date: row.latest.date });
+                      setConfirmOpen(true);
                     }}
                     className="text-muted-foreground hover:text-destructive ml-1"
                   >
@@ -141,6 +151,23 @@ export function ExchangeRates() {
           </div>
         </>
       )}
+
+      <Dialog open={confirmOpen} onOpenChange={setConfirmOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('deleteConfirm.title', { currency: deleting?.currency ?? '' })}</DialogTitle>
+            <DialogDescription>
+              {t('deleteConfirm.description', { currency: deleting?.currency ?? '', date: deleting?.date ?? '' })}
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <DialogClose asChild>
+              <Button variant="outline">{tCommon('cancel')}</Button>
+            </DialogClose>
+            <Button variant="destructive" onClick={confirmDelete}>{tCommon('delete')}</Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
 
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

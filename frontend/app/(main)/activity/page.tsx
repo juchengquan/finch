@@ -150,6 +150,7 @@ export default function ActivityPage() {
       return at < bt ? 1 : at > bt ? -1 : 0;
     }), [allTxns, activeId, filter, deferredQuery, searchNames, activeTagFilter, fromDate, toDate, minA, maxA, reviewOnly]);
 
+  const today = useToday();
   // Paging: the first PAGE dated rows, more on request. Rendering every row
   // (twice, once per layout) is what made a long history slow. Pending rows are
   // inherently few, so they are never paged: their sections stay whole and
@@ -158,7 +159,7 @@ export default function ActivityPage() {
   const filterKey = [activeId, filter, deferredQuery, tagFilter, fromDate, toDate, minAmt, maxAmt, reviewOnly].join('|');
   const [paging, setPaging] = useState({ key: filterKey, limit: PAGE });
   const limit = paging.key === filterKey ? paging.limit : PAGE;
-  const { sections, remaining } = activityFeed(txns, limit);
+  const { sections, remaining } = activityFeed(txns, limit, today);
   // Render the layout that applies (both, CSS-switched, until the viewport is known).
   const isDesktop = useMediaQuery('(min-width: 768px)');
 
@@ -213,9 +214,8 @@ export default function ActivityPage() {
   };
 
   const hydrated = useHydrated();
-  const today = useToday();
 
-  // Pending rows come out of the date flow into one section per pendingKind
+  // Pending rows come out of the date flow into one section per kind, due or upcoming
   // (the pure grouping is tested in lib/select.test.ts); the rest keep their
   // day groups. The sort above already ordered each section newest-first.
   const sectionKey = (s: (typeof sections)[number]) =>

@@ -13,6 +13,7 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, syncMutation, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
+import { isDuePending } from '@/lib/select';
 import { allocateByLargestRemainder } from '@/lib/split-allocation';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx, TxSplit, TxSplitInput } from './state';
@@ -307,12 +308,18 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 
-  confirmAllPending: (ledgerId: string): void => {
+  /** Confirm one ledger's pending rows: those due by `dueAsOf` (YYYY-MM-DD), or
+   *  every one without it. */
+  confirmAllPending: (ledgerId: string, dueAsOf?: string): void => {
     set((s) => ({
-      transactions: s.transactions.map((t) =>
-        t.pending && (t.ledgerId ?? 'personal') === ledgerId ? { ...t, pending: false } : t),
+      transactions: s.transactions.map((t) => {
+        const hit = dueAsOf
+          ? isDuePending(t, ledgerId, dueAsOf)
+          : t.pending && (t.ledgerId ?? 'personal') === ledgerId;
+        return hit ? { ...t, pending: false } : t;
+      }),
     }));
-    syncMutation('confirmAllPending', { ledgerId });
+    syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
   },
 
   setTransactionTags: (transactionId: string, tagIds: string[]): void => {
