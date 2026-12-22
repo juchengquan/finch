@@ -286,8 +286,8 @@ export interface Touched { date: string; categoryIds: string[]; accountIds: stri
 
 /**
  * After a transaction edit / add / confirm / cancel, check whether any affected
- * categories/accounts live under a budget whose `last_rolled_period` covers
- * the affected date. If so, reset rollover state for that budget so the next
+ * categories/accounts live under a budget whose closed periods, from `start_date`
+ * to `last_rolled_period`, cover the affected date. If so, reset rollover state for that budget so the next
  * `rollBudgetsIfDue` replays from start_date forward. A write to many rows
  * hands them all over at once, so that a budget is worked on once.
  *
@@ -313,7 +313,7 @@ export async function invalidateRollover(
     const affected = touched.some((t) =>
       (category_ids.length === 0 || t.categoryIds.some((c) => covered.has(c)))
       && (account_ids.length === 0 || t.accountIds.some((a) => account_ids.includes(a)))
-      && periodOf(t.date, b.frequency, b.start_date) <= lastRolled);
+      && t.date >= b.start_date && periodOf(t.date, b.frequency, b.start_date) <= lastRolled);
     if (!affected) continue;
 
     await countAgain(exec, b, lastRolled);
@@ -355,6 +355,10 @@ export async function editBudgetWithRollover(
  * (#1063). It compares the category legs counted before and after, so a change that
  * stays inside a budget leaves its carry-over alone: a recount would apply today's
  * limit to every old period. A budget on every category is never affected.
+ *
+ * A budget left with no category that exists keeps what it has: it counts nothing any
+ * more, and would carry a full limit over for every closed period. Giving it another
+ * category recalculates it (`editBudgetWithRollover`).
  */
 export async function editCategoriesWithRollover(
   exec: Exec,
@@ -378,6 +382,7 @@ export async function editCategoriesWithRollover(
   for (const b of await loadBudgets(exec)) {
     const legs = before.get(b.id);
     if (!legs || b.last_rolled_period == null) continue;
+    if (!(await withDescendants(exec, b.category_ids)).size) continue;
     if (!sameIds(legs, await closedLegs(b, b.last_rolled_period))) await countAgain(exec, b, b.last_rolled_period);
   }
 }

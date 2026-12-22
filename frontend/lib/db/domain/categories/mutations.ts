@@ -79,7 +79,9 @@ export const handlers = {
     }
     if (patch.type !== undefined || patch.parentId !== undefined) await assertNotSystem(exec, id);
     const write = () => qUpdateCategory(exec, id, patch);
-    await (patch.parentId === undefined ? write() : editCategoriesWithRollover(exec, write));
+    const [row] = await exec('SELECT parent_id FROM categories WHERE id = ?', [id]);
+    const moves = patch.parentId !== undefined && (row?.parent_id ?? null) !== patch.parentId;
+    await (moves ? editCategoriesWithRollover(exec, write) : write());
     return;
   },
   deleteCategory: async (exec, args: Args['deleteCategory']) => {
@@ -173,11 +175,15 @@ export const handlers = {
       }
       return false;
     };
+    let reparents = false;
     for (const move of moves) {
       // A system category stays where it is, as updateCategory insists; it can
       // still be reordered among its siblings.
       const currentParent = parent.has(move.id) ? parent.get(move.id)! : null;
-      if (currentParent !== move.parentId) await assertNotSystem(exec, move.id);
+      if (currentParent !== move.parentId) {
+        reparents = true;
+        await assertNotSystem(exec, move.id);
+      }
       if (move.parentId != null) {
         if (move.parentId === move.id) {
           throw new I18nError('error.category.selfParent', {}, 'A category cannot be its own parent');
@@ -192,14 +198,16 @@ export const handlers = {
       }
       if (parent.has(move.id)) parent.set(move.id, move.parentId);
     }
-    await editCategoriesWithRollover(exec, async () => {
+    const write = async () => {
       for (const move of moves) {
         await exec(
           "UPDATE categories SET parent_id = ?, sort_order = ?, updated_at = datetime('now') WHERE id = ?",
           [move.parentId, move.sortOrder, move.id],
         );
       }
-    });
+    };
+    // A plain reorder changes no budget, so it skips the comparison.
+    await (reparents ? editCategoriesWithRollover(exec, write) : write());
   },
   copyCategories: async (exec, args: Args['copyCategories']) => ({
     skippedLocked: 0,
