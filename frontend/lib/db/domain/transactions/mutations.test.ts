@@ -2,6 +2,7 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
+import { flushAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { convertToBase } from '@/lib/db/queries/rates';
 import { recomputeAccount, listAccounts } from '@/lib/db/queries/accounts';
 import { I18nError } from '@/lib/i18n-error';
@@ -882,7 +883,8 @@ test('deleteTransaction collects rel_paths via cascade and unlinks the files', a
 
     // Both rows cascaded away (entries CASCADE deletes entry_attachments).
     expect((await exec('SELECT id FROM entry_attachments WHERE entry_id = ?', [txId])).length).toBe(0);
-    // Both files unlinked.
+    // Both files unlinked, once the write is committed (withWrite flushes the queue).
+    await flushAttachmentCleanup(exec);
     for (const rel of paths) {
       const abs = path.join(tmpRoot, rel);
       expect(await fs.access(abs).then(() => true, () => false)).toBe(false);
@@ -1900,4 +1902,18 @@ test('setTransactionTags refuses tags from another ledger and an unknown entry, 
   ).rejects.toMatchObject({ code: 'error.notFound.tag' });
 
   expect(await exec("SELECT tag_id FROM entry_tags WHERE entry_id = 't01' ORDER BY tag_id")).toEqual(before);
+});
+
+test('bulkRecategorize keeps what was typed in another currency', async () => {
+  const exec = await seededAndAudited();
+  const id = await addTransaction(exec, {
+    ledgerId: 'personal', accountId: 'chk', amount: -1000, currency: 'JPY', merchant: 'Konbini', date: '2026-05-25',
+  });
+  const typed = () => exec('SELECT id, amount, orig_amount, orig_currency FROM postings WHERE entry_id = ? AND account_id IS NOT NULL', [id]);
+  const before = await typed();
+  expect(before[0]).toMatchObject({ orig_amount: -1000, orig_currency: 'JPY' });
+  await applyMutation(exec, 'bulkRecategorize', { ids: [id], categoryId: 'shop' });
+  expect(await typed()).toEqual(before);
+  const [cat] = await exec('SELECT category_id FROM postings WHERE entry_id = ? AND account_id IS NULL', [id]);
+  expect(cat.category_id).toBe('shop');
 });

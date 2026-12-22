@@ -1,6 +1,7 @@
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import {
@@ -63,7 +64,7 @@ export const handlers = {
   },
   updateCategory: async (exec, args: Args['updateCategory']) => {
     const id = str(args.id);
-    const patch = (args.patch ?? {}) as CategoryPatch;
+    const patch = withTrimmedName(args.patch as CategoryPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.categoryName', {}, 'Category name is required');
     if (patch.parentId !== undefined && patch.parentId !== null) {
       if (patch.parentId === id) throw new I18nError('error.category.selfParent', {}, 'A category cannot be its own parent');

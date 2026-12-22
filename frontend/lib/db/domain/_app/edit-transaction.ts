@@ -51,14 +51,11 @@ async function load(exec: Exec, id: string): Promise<{ entryId: string; tx: Tx; 
     if (partner) other = await shown((await legsOf(partner))[0]?.id);
   }
 
-  // Two values the projection fills in itself: the merchant's name from the
-  // catalog, and the refunded purchase as the id of its row.
+  // The projection fills the merchant's name in from the catalog.
   if (main.counterpartyId) {
     const [cp] = await exec('SELECT name FROM counterparties WHERE id = ?', [main.counterpartyId]);
     if (cp) main.merchant = String(cp.name);
   }
-  const [entry] = await exec('SELECT refunded_entry_id AS r FROM entries WHERE id = ?', [entryId]);
-  if (entry?.r != null) main.refundedTransactionId = (await legsOf(String(entry.r)))[0]?.id;
 
   return { entryId, tx: main, other, now: txSnapshot(main, other) };
 }

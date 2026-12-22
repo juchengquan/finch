@@ -21,6 +21,7 @@ import {
   getScheduled as qGetScheduled,
   type ScheduledPatch,
 } from './queries';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';
 import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
 import { getAppState, setAppState } from '../../queries/appState';
@@ -208,7 +209,7 @@ export const handlers = {
     });
   },
   updateScheduled: async (exec, args: Args['updateScheduled']) => {
-    const patch = { ...(args.patch ?? {}) } as ScheduledPatch & { installmentTotal?: unknown };
+    const patch = withTrimmedName(args.patch as (ScheduledPatch & { installmentTotal?: unknown }) | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.templateName', {}, 'Template name is required');
     if (patch.accountId !== undefined) {
       const accountId = str(patch.accountId).trim();

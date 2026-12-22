@@ -3,7 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { ensureSystemCategories } from '../../core/entries';
 import { getAppState, setAppState } from '../_app/appState';
-import { unlinkAttachmentFiles } from '../_shared/attachment-cleanup';
+import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import {
   createLedger as qCreateLedger,
   updateLedger as qUpdateLedger,
@@ -67,7 +67,7 @@ export const handlers = {
         /* malformed — leave it */
       }
     }
-    await unlinkAttachmentFiles(relPaths);
+    deferAttachmentCleanup(exec, relPaths);
   },
   changeLedgerBase: async (exec, args: Args['changeLedgerBase']) => {
     const ledgerId = str(args.ledgerId);

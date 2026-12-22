@@ -1,5 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
@@ -63,7 +64,7 @@ export const handlers = {
     }));
   },
   updateBudget: async (exec, args: Args['updateBudget']) => {
-    const patch = (args.patch ?? {}) as BudgetPatch;
+    const patch = withTrimmedName(args.patch as BudgetPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.budgetName', {}, 'Budget name is required');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
     const patchKeys = Object.keys(patch).filter(
@@ -78,7 +79,7 @@ export const handlers = {
         return;
       }
     }
-    await editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch));
+    await withDedupMessage(() => editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch)));
   },
   updateBudgetCycle: async (exec, args: Args['updateBudgetCycle']) => {
     const patch = (args.patch ?? {}) as BudgetCyclePatch;
@@ -107,7 +108,7 @@ export const handlers = {
     });
   },
   updateBudgetGroup: async (exec, args: Args['updateBudgetGroup']) => {
-    const patch = (args.patch ?? {}) as BudgetGroupPatch;
+    const patch = withTrimmedName(args.patch as BudgetGroupPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.groupName', {}, 'Group name is required');
     await qUpdateBudgetGroup(exec, str(args.id), patch);
   },

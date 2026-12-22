@@ -3,7 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { txTouches } from '../_shared/tx-touches';
-import { unlinkAttachmentFiles } from '../_shared/attachment-cleanup';
+import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   addTransaction as qAddTransaction,
@@ -299,7 +299,8 @@ export const handlers = {
       if (Number(acctLegCount) > 1) continue;
 
       const [acctLeg] = await exec(
-        `SELECT id, account_id, amount, amount_base, exchange_rate, currency, cleared_at, memo
+        `SELECT id, account_id, amount, amount_base, exchange_rate, currency,
+                orig_amount, orig_currency, cleared_at, memo
            FROM postings WHERE entry_id = ? AND account_id IS NOT NULL LIMIT 1`,
         [entryId],
       );
@@ -312,6 +313,8 @@ export const handlers = {
           amount: Number(acctLeg.amount),
           amountBase: Number(acctLeg.amount_base),
           exchangeRate: Number(acctLeg.exchange_rate ?? 1),
+          origAmount: acctLeg.orig_amount == null ? null : Number(acctLeg.orig_amount),
+          origCurrency: acctLeg.orig_currency == null ? null : String(acctLeg.orig_currency),
           clearedAt: acctLeg.cleared_at == null ? null : String(acctLeg.cleared_at),
           memo: acctLeg.memo == null ? null : String(acctLeg.memo),
         },
@@ -338,7 +341,7 @@ export const handlers = {
       // (Decision 20).
       await qDeleteTransactionRow(exec, target);
       await invalidateRollover(exec, [before]);
-      await unlinkAttachmentFiles(attachmentPaths);
+      deferAttachmentCleanup(exec, attachmentPaths);
     }
     return;
   },
@@ -347,7 +350,7 @@ export const handlers = {
     const row = await getAttachmentFile(exec, id);
     if (!row) return;
     await deleteAttachment(exec, id);
-    await unlinkAttachmentFiles([row.relPath]);
+    deferAttachmentCleanup(exec, [row.relPath]);
     return;
   },
   confirmTransaction: async (exec, args: Args['confirmTransaction']) => {

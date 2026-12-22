@@ -1,5 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { isAccountType } from '@/lib/account-types';
 import { newId } from '../_shared/ids';
@@ -45,7 +46,7 @@ export const handlers = {
     });
   },
   updateAccount: async (exec, args: Args['updateAccount']) => {
-    const patch = (args.patch ?? {}) as AccountPatch;
+    const patch = withTrimmedName(args.patch as AccountPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.accountName', {}, 'Account name is required');
     if (patch.type !== undefined && !isAccountType(str(patch.type))) {
       throw new I18nError('error.account.unknownType', { type: String(patch.type) }, `Unknown account type "${patch.type}"`);

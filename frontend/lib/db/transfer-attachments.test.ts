@@ -121,3 +121,20 @@ test('deferred unlinks run only after commit; a rollback keeps the files', async
   });
   expect(await exists(goneAbs)).toBe(false);
 });
+
+test('deleting a transaction, a receipt or a ledger, and a reset: a rollback keeps the files, a commit removes them', async () => {
+  await getServerDb();
+  for (const action of ['removeAttachment', 'deleteTransaction', 'deleteLedger', 'reset'] as const) {
+    const [entry] = await withDb(({ exec }) => exec("SELECT id, ledger_id FROM entries WHERE ledger_id = 'family' AND kind = 'expense' LIMIT 1"));
+    const abs = await addReceipt(String(entry.id), 'family', `${action}.jpg`);
+    const args = { removeAttachment: { id: `att-${action}.jpg` }, deleteTransaction: { id: String(entry.id) }, deleteLedger: { id: 'family' }, reset: {} }[action];
+    await expect(withWrite(async (exec) => {
+      await applyMutation(exec, action, args);
+      throw new Error('boom');
+    })).rejects.toThrow('boom');
+    expect([action, await exists(abs)]).toEqual([action, true]);
+    await withWrite(async (exec) => { await applyMutation(exec, action, args); });
+    expect([action, await exists(abs)]).toEqual([action, false]);
+    if (action === 'deleteLedger') await withWrite(async (exec) => { await applyMutation(exec, 'reset', {}); });
+  }
+});

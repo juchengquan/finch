@@ -1,5 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import {
@@ -25,7 +26,7 @@ export const handlers = {
     });
   },
   updateAccountGroup: (exec, args: Args['updateAccountGroup']) => {
-    const patch = (args.patch ?? {}) as AccountGroupPatch;
+    const patch = withTrimmedName(args.patch as AccountGroupPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) {
       throw new I18nError('error.required.groupName', {}, 'Group name is required');
     }

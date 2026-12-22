@@ -71,7 +71,8 @@ function legRowToTx(r: Record<string, unknown>): Tx {
     // transferGroupId filled by enrichLegTxs (multi-account-leg entries)
     sourceTemplateId: r.source_template_id == null ? undefined : String(r.source_template_id),
     occurrenceDate: r.occurrence_date == null ? undefined : String(r.occurrence_date),
-    // refundedTransactionId filled by enrichLegTxs
+    // The purchase's entry id; enrichLegTxs turns it into the id of its row.
+    refundedTransactionId: r.refunded_entry_id == null ? undefined : String(r.refunded_entry_id),
     counterpartyId: r.counterparty_id == null ? undefined : String(r.counterparty_id),
     clearedAt: r.p_cleared == null ? null : String(r.p_cleared),
     appliedRuleIds: parseRuleIds(r.applied_rule_ids),

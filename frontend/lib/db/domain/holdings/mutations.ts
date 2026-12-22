@@ -71,7 +71,7 @@ export const handlers = {
       if (!sym) throw new I18nError('error.holding.symbolEmpty', {}, 'Symbol cannot be empty');
       normalized.symbol = sym;
     }
-    if (patch.name !== undefined) normalized.name = patch.name == null ? null : str(patch.name);
+    if (patch.name !== undefined) normalized.name = patch.name == null ? null : str(patch.name).trim();
     if (patch.shares !== undefined) {
       const s = Number(patch.shares);
       if (!(s > 0)) throw new I18nError('error.holding.sharesGt0', {}, 'Shares must be greater than 0');
