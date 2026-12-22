@@ -158,6 +158,21 @@ test('Rules: the preview shows the amount as typed, which is what the rule compa
   expect(rows(document.body).map((r) => slot(r, 'row-amount')!.textContent)).toEqual(['−¥1,200']);
 });
 
+test('Rules: so does the list of what applying a rule would change', async () => {
+  const { default: RulesPage } = await import('@/app/(main)/rules/page');
+  dom.setStore({
+    transactions: [makeTx({ merchant: 'Ramen', amount: -8.04, nativeAmount: -1200, currency: 'JPY' })],
+    rules: [{
+      id: 'r1', ledgerId: 'personal', name: 'Big ramen', condition: { field: 'amount', op: 'gt', value: 1000 },
+      actions: [{ type: 'set_category', categoryId: 'veg' }], isActive: true, priority: 0, runOnEdit: false, lastAppliedAt: null,
+    }],
+  });
+  const el = await dom.render(<RulesPage />);
+  await dom.click(button(el, 'Big ramen'));
+  await dom.click(button(document.body, en.rules.detail.applyExisting));
+  expect(rows(document.body).map((r) => slot(r, 'row-amount')!.textContent)).toEqual(['−¥1,200']);
+});
+
 test('Sidebar: the page is told it is collapsed before anything is drawn, and the button keeps both in step', async () => {
   const collapsed = () => document.documentElement.getAttribute(SIDEBAR_ATTRIBUTE) === 'collapsed';
   const runScript = () => new Function(SIDEBAR_SCRIPT)();
