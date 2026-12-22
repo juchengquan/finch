@@ -3,16 +3,18 @@ import { Window } from 'happy-dom';
 import * as React from 'react';
 
 // The Toaster must be mounted on mobile as well as desktop: the mobile
-// layout puts it top-centre (0.75rem from the top) and narrow enough not to
-// span the viewport, so it never covers a dialog/sheet action button at the
-// bottom (the Add Expense Save button). Desktop keeps Sonner's default
-// bottom-right stack. These tests run the real Toaster in a DOM with a
-// controllable matchMedia so the breakpoint switch exercises useIsDesktop.
+// layout puts it top-centre, narrow enough not to span the viewport, and
+// below the fixed ScreenHeader + safe-area inset (owner decision Q33, option
+// A) so it never covers the header buttons or the Add Expense sheet's
+// title/Close/Save. Desktop keeps Sonner's default bottom-right stack. These
+// tests run the real Toaster in a DOM with a controllable matchMedia so the
+// breakpoint switch exercises useIsDesktop.
 
 let win: Window;
 let createRoot: typeof import('react-dom/client').createRoot;
 let Toaster: typeof import('@/components/ui/sonner').Toaster;
 let toast: typeof import('sonner').toast;
+let MOBILE_SCREEN_HEADER_HEIGHT_PX: number;
 
 const previousGlobals = new Map<string, PropertyDescriptor | undefined>();
 let previousActEnvironment: PropertyDescriptor | undefined;
@@ -96,6 +98,7 @@ beforeAll(async () => {
   ({ createRoot } = await import('react-dom/client'));
   ({ Toaster } = await import('@/components/ui/sonner'));
   ({ toast } = await import('sonner'));
+  ({ MOBILE_SCREEN_HEADER_HEIGHT_PX } = await import('@/components/shell-metrics'));
 });
 
 const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;
@@ -147,7 +150,7 @@ afterAll(() => {
   }
 });
 
-test('Toaster mounts on mobile with a top-centre narrow toast', async () => {
+test('Toaster mounts on mobile with a top-centre narrow toast below the header + safe area', async () => {
   desktopMatches = false;
   await render(<Toaster />);
   await act(async () => {
@@ -163,7 +166,6 @@ test('Toaster mounts on mobile with a top-centre narrow toast', async () => {
 
   expect(toaster!.getAttribute('data-x-position')).toBe('center');
   expect(toaster!.getAttribute('data-y-position')).toBe('top');
-  expect(toaster!.style.top).toBe('0.75rem');
   expect(toaster!.style.bottom).toBe('');
   // Pin the narrow-width rule. happy-dom's CSS parser drops the CSS min()
   // width from `style.width`, so assert the raw style attribute (which keeps
@@ -173,6 +175,12 @@ test('Toaster mounts on mobile with a top-centre narrow toast', async () => {
   expect(toaster!.style.getPropertyValue('--width')).toBe('min(20rem, calc(100vw - 2rem))');
   expect(toaster!.style.left).toBe('50%');
   expect(toaster!.style.transform).toBe('translateX(-50%)');
+  // Owner decision Q33 (option A): pushed below the fixed ScreenHeader and
+  // the notch/Dynamic Island safe area, keeping the narrow width.
+  const rawStyle = toaster!.getAttribute('style') ?? '';
+  expect(rawStyle).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + 0.75rem)`);
+  expect(rawStyle).toContain('env(safe-area-inset-top)');
+  expect(rawStyle).toContain('--finch-mobile-toast-top: max(');
 });
 
 test('Toaster keeps the default bottom-right position on desktop', async () => {
@@ -213,7 +221,7 @@ test('Toaster switches to mobile geometry when the viewport crosses 768px', asyn
   expect(toaster).not.toBeNull();
   expect(toaster!.getAttribute('data-x-position')).toBe('center');
   expect(toaster!.getAttribute('data-y-position')).toBe('top');
-  expect(toaster!.style.top).toBe('0.75rem');
   expect(toaster!.style.bottom).toBe('');
   expect(toaster!.getAttribute('style')).toContain('min(20rem, calc(100vw - 2rem))');
+  expect(toaster!.getAttribute('style')).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + 0.75rem)`);
 });
