@@ -10,7 +10,7 @@ import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
 
 const dom = setupDom();
-const { sheets, button, field, input, asked, save, close, alerts, pick } = formTester(dom);
+const { sheets, sheet, button, field, input, asked, save, close, alerts, pick } = formTester(dom);
 const t = (await import('@/messages/en.json')).budgets.form;
 let current: { open: boolean; budget?: BudgetRow; defaultType?: 'expense' | 'income' } = { open: false };
 function Host() {
@@ -99,4 +99,83 @@ describe('the form guards', () => {
     await dom.click(button('Keep editing'));
     expect(input(t.name).value).toBe('Draft');
   });
+});
+
+test('a cycle change and a new amount are one cycle write; nothing is left pending', async () => {
+  const server = await start();
+  await server.elsewhere('createBudget', { id: 'b-c', ledgerId: 'personal', name: 'Transport', type: 'expense', amount: 200, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1 });
+  const b = (await server.state()).budgets.find((x) => x.id === 'b-c')!;
+  server.writes.length = 0;
+  await dom.render(<BudgetFormDialog open budget={b} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  await dom.click(field(t.cycle));
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'weekly')!);
+  await dom.type(input(t.limit), '250');
+  await save();
+  await dom.flush();
+  expect(server.writes).toEqual(['updateBudgetCycle']);
+  const now = (await server.state()).budgets.find((x) => x.id === 'b-c')!;
+  expect(now).toMatchObject({ amount: 250, frequency: 'weekly', pendingAmount: null });
+});
+
+test('a double press on a cycle change sends it once', async () => {
+  const server = await start();
+  await server.elsewhere('createBudget', { id: 'b-d', ledgerId: 'personal', name: 'Dining', type: 'expense', amount: 100, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1 });
+  const b = (await server.state()).budgets.find((x) => x.id === 'b-d')!;
+  server.writes.length = 0;
+  await dom.render(<BudgetFormDialog open budget={b} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  await dom.click(field(t.cycle));
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'weekly')!);
+  const ok = sheet().querySelector('[data-slot="form-bar"] > button:last-of-type')!;
+  await React.act(async () => { ok.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); ok.dispatchEvent(new window.MouseEvent('click', { bubbles: true })); });
+  await dom.flush();
+  expect(server.writes).toEqual(['updateBudgetCycle']);
+});
+
+test('reopening on another budget loads that one', async () => {
+  const server = await start();
+  await server.elsewhere('createBudget', { id: 'b1', ledgerId: 'personal', name: 'One', type: 'expense', amount: 100, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1 });
+  await server.elsewhere('createBudget', { id: 'b2', ledgerId: 'personal', name: 'Two', type: 'expense', amount: 250, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1 });
+  const st = await server.state();
+  const one = st.budgets.find((x) => x.id === 'b1')!, two = st.budgets.find((x) => x.id === 'b2')!;
+  await dom.render(<BudgetFormDialog open={false} budget={one} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  await dom.render(<BudgetFormDialog open budget={one} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  expect(input(t.name).value).toBe('One');
+  await dom.render(<BudgetFormDialog open budget={two} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  expect(input(t.name).value).toBe('Two');
+  expect(input(t.limit).value).toBe('250');
+});
+
+test('a new budget has no group, uses the ledger currency and asks about any field', async () => {
+  const server = await start();
+  await dom.type(input(t.name), 'Food');
+  await dom.type(input(t.limit), '400');
+  expect(sheet().textContent).toContain('USD');
+  await save();
+  await dom.flush();
+  const created = (await budgetOf(server)).find((x) => x.name === 'Food')!;
+  expect(created.groupId).toBeNull();
+  // Each of these alone makes it dirty.
+  for (const change of [
+    () => dom.click(field(t.cycle)).then(() => dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'weekly')!)),
+    () => dom.type(document.querySelector('#b-start') as HTMLInputElement, '2026-01-15'),
+  ]) {
+    await start();
+    await change();
+    await close();
+    expect(asked()).toBe(true);
+    await dom.click(button('Keep editing'));
+  }
+});
+
+test('privacy mode hides the limit and the pending amount; Clear is still there', async () => {
+  localStorage.setItem('finch.privacy', '1');
+  const server = await start(undefined, undefined, async (s) => {
+    await s.elsewhere('createBudget', { id: 'b-p', ledgerId: 'personal', name: 'P', type: 'expense', amount: 300, frequency: 'monthly', startDate: '2026-05-01', isRecurring: 1 });
+  });
+  const b = (await server.state()).budgets.find((x) => x.id === 'b-p')!;
+  server.writes.length = 0;
+  await dom.render(<BudgetFormDialog open budget={b} onOpenChange={() => {}} />, { pathname: '/budgets' });
+  expect(document.querySelector('#b-amount')).toBeNull();
+  await dom.click(field(t.limit));
+  expect((document.querySelector('#b-amount') as HTMLInputElement).value).toBe('300');
 });

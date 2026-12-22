@@ -508,16 +508,13 @@
       "name": "Name",
       "namePlaceholder": "e.g. Rent",
       "description": "Description",
-      "descriptionOptional": "(optional)",
       "descriptionPlaceholder": "Shown on each posted transaction — defaults to the name",
       "amount": "Amount",
-      "amountSuffix": " · {currency}",
       "toAccount": "To account",
       "fromAccount": "From account",
       "account": "Account",
       "selectAccount": "Select account",
       "category": "Category",
-      "categoryNone": "None",
       "date": "Date",
       "time": "Time",
       "recurring": "Recurring",
@@ -553,13 +550,17 @@
       "splitRemoveAria": "Remove split for {account}",
       "splitAdd": "Add split",
       "splitsHint": "Split income across several accounts. Save the item first, then add the shares here.",
-      "addButton": "Add"
+      "addButton": "Add",
+      "typeAria": "Type"
     },
     "errors": {
       "nameRequired": "Enter a name",
       "accountRequired": "Pick an account",
       "fromAccountRequired": "Pick a source account",
-      "invalidInstallment": "Invalid installment total"
+      "invalidInstallment": "Installment plan must be a whole number",
+      "amountInvalid": "Enter a valid amount",
+      "dayOfMonth": "Day of month must be between 1 and 31",
+      "repeat": "Repeat must be a whole number of 1 or more"
     },
     "toasts": {
       "added": "Scheduled item added",
@@ -568,7 +569,8 @@
       "posted": "Scheduled item posted",
       "skipped": "Occurrence skipped",
       "unskipped": "Occurrence is due again"
-    }
+    },
+    "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again."
   },
   "insightCards": {
     "weekdays": {
@@ -868,8 +870,6 @@
     "form": {
       "newTitle": "New budget",
       "editTitle": "Edit budget",
-      "expenseDescription": "Track spending against a limit in {ledger}.",
-      "incomeDescription": "Track income/savings progress in {ledger}.",
       "types": {
         "expense": "expense",
         "income": "income"
@@ -895,12 +895,7 @@
         "yearly": "yearly"
       },
       "recurring": "Recurring",
-      "recurringSuffix": " · {hint}",
-      "recurringRepeats": "repeats each cycle",
-      "recurringOneShotGoal": "one-shot goal (manual contributions)",
-      "recurringOneTime": "one-time",
       "rollover": "Roll over unused budget",
-      "rolloverDailyHint": " (not available for daily)",
       "categories": "Categories",
       "accounts": "Accounts",
       "tags": "Tags",
@@ -909,8 +904,7 @@
       "savedSoFarHelp": "Money you'd already saved before tracking began. Matching transactions are counted on top of this.",
       "chip": {
         "summary": "· {count}",
-        "all": "· all",
-        "noneAvailable": "None available"
+        "all": "· all"
       },
       "hint": {
         "cycleImmediate": "Cycle change applies immediately.",
@@ -1123,8 +1117,6 @@
       "noGroup": "No group",
       "currency": "Currency",
       "openingBalance": "Opening balance ({currency})",
-      "openingBalancePlaceholder": "0.00",
-      "cardColor": "Color",
       "createdToast": "Account created"
     },
     "groupDialog": {

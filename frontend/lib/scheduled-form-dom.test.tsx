@@ -9,7 +9,8 @@ import { ledgerServer } from './ledger-server.fixtures';
 import type { ScheduledTemplate } from '@/lib/store';
 
 const dom = setupDom();
-const { sheet, button, input, byId, asked, save, close, alerts } = formTester(dom);
+const { sheet, sheets, button, field, input, byId, asked, save, close, alerts } = formTester(dom);
+const sheetsOpen = () => sheets().length;
 const en = await import('@/messages/en.json');
 const t = en.scheduled.form;
 
@@ -28,18 +29,50 @@ async function start(prepare?: (s: Awaited<ReturnType<typeof ledgerServer>>) => 
   return server;
 }
 
-test('a new item: nothing is written until it has what it needs', async () => {
+test('a new item: nothing without an account; with one picked it is created once', async () => {
   const server = await start();
   const before = (await server.state()).scheduled.length;
-  await dom.type(input(t.name), 'Rent');
-  await dom.type(input(t.amount), '1500');
+  await dom.type(byId('sch-name'), 'Rent');
+  await dom.type(byId('sch-amount'), '1500');
   await save();
   await dom.flush();
   expect(server.writes).toEqual([]);
-  expect((await server.state()).scheduled.length).toBe(before);
+  expect(alerts()).toContain(en.scheduled.errors.accountRequired);
+  expect(sheet().textContent).toContain(en.scheduled.errors.accountRequired);
+  await dom.click(field(t.account));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+  await save();
+  await dom.flush();
+  expect(server.writes).toEqual(['createScheduled']);
+  expect((await server.state()).scheduled.length).toBe(before + 1);
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Rent')!;
+  expect(item).toMatchObject({ amount: 1500, accountId: 'chk', type: 'expense' });
 });
 
-test('editing: only what changed is sent, a cleared description is null', async () => {
+test('a refused save keeps the form open with the reason, and a retry does not add twice', async () => {
+  const server = await start();
+  await dom.type(byId('sch-name'), 'Rent');
+  await dom.type(byId('sch-amount'), '1500');
+  await dom.click(field(t.account));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+  server.breaks(() => 'refused');
+  await save();
+  expect(alerts()).toBe('Refused by the test');
+  expect(sheet()).toBeTruthy();
+  server.breaks(() => 'lost');
+  server.offline(true);
+  await save();
+  expect(alerts()).toBe(en.scheduled.noAnswer);
+  server.breaks(null);
+  server.offline(false);
+  await save();
+  await dom.flush();
+  expect((await server.state()).scheduled.filter((x) => x.name === 'Rent')).toHaveLength(1);
+});
+
+test('editing: a cleared description is saved, and split shares can be changed and saved', async () => {
   const server = await start(async (s) => {
     await s.elsewhere('createScheduled', {
       ledgerId: 'personal', name: 'Gym', type: 'expense', amount: 45, frequency: 'monthly', dayOfMonth: 15,
@@ -55,6 +88,90 @@ test('editing: only what changed is sent, a cleared description is null', async 
   await dom.flush();
   expect(server.writes).toEqual(['updateScheduled']);
   expect((await server.state()).scheduled.find((x) => x.id === item.id)!.description).toBeFalsy();
+});
+
+test('splits: a changed share is saved against the server, and a changed share asks before closing', async () => {
+  const server = await start(async (s) => {
+    await s.elsewhere('createScheduled', {
+      ledgerId: 'personal', name: 'Bonus', type: 'income', amount: 100, frequency: 'monthly', dayOfMonth: 1,
+      accountId: 'chk', startDate: '2026-01-01',
+    });
+    const item = (await s.state()).scheduled.find((x) => x.name === 'Bonus')!;
+    await s.elsewhere('addScheduledSplit', { templateId: item.id, accountId: 'chk', pct: 60 });
+    await s.elsewhere('addScheduledSplit', { templateId: item.id, accountId: 'sav', pct: 40 });
+  });
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Bonus')!;
+  server.writes.length = 0;
+  await dom.render(<ScheduledFormProvider><EditHost item={item} /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  const share = document.querySelector('input[aria-label="Share for Chase Checking"]') as HTMLInputElement;
+  await dom.type(share, '70');
+  await close();
+  expect(asked()).toBe(true);
+  await dom.click(button('Keep editing'));
+  await save();
+  await dom.flush();
+  expect(server.writes).toContain('removeScheduledSplit');
+  expect(server.writes).toContain('addScheduledSplit');
+  const after = (await server.state()).scheduled.find((x) => x.id === item.id)!;
+  expect(after.splits?.map((sp) => sp.pct)).toEqual([70, 40]);
+});
+
+test('a new item asks about a description or an account even with no name', async () => {
+  await start();
+  await dom.type(byId('sch-description'), 'Note');
+  await close();
+  expect(asked()).toBe(true);
+  await dom.click(button('Keep editing'));
+  await dom.click(field(t.account));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+  await close();
+  expect(asked()).toBe(true);
+});
+
+test('opening New after an item with splits does not think it is changed', async () => {
+  const server = await start(async (s) => {
+    await s.elsewhere('createScheduled', { ledgerId: 'personal', name: 'Bonus', type: 'income', amount: 100, frequency: 'monthly', dayOfMonth: 1, accountId: 'chk', startDate: '2026-01-01' });
+    const item = (await s.state()).scheduled.find((x) => x.name === 'Bonus')!;
+    await s.elsewhere('addScheduledSplit', { templateId: item.id, accountId: 'chk', pct: 60 });
+  });
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Bonus')!;
+  await dom.render(<ScheduledFormProvider><EditHost item={item} /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  await close();
+  expect(asked()).toBe(false);
+  // Now New from the same provider.
+  await dom.render(<ScheduledFormProvider><Opener /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  await close();
+  expect(asked()).toBe(false);
+  expect(sheetsOpen()).toBe(0);
+});
+
+test('number fields take digits only, and a value out of range is refused', async () => {
+  const server = await start();
+  await dom.type(byId('sch-name'), 'Rent');
+  await dom.click(field(t.account));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+  const day = byId('sch-day') as HTMLInputElement;
+  await dom.type(day, '45');
+  await save();
+  expect(alerts()).toContain(en.scheduled.errors.dayOfMonth);
+  expect(server.writes).toEqual([]);
+  await dom.type(day, '12x');
+  expect(day.value).toBe('12');
+  await dom.type(byId('sch-repeat'), '12x');
+  expect((byId('sch-repeat') as HTMLInputElement).value).toBe('12');
+});
+
+test('privacy mode hides the amount until pressed', async () => {
+  localStorage.setItem('finch.privacy', '1');
+  await start();
+  expect(document.querySelector('#sch-amount')).toBeNull();
+  await dom.click(field(t.amount));
+  expect(document.querySelector('#sch-amount')).toBeTruthy();
 });
 
 function EditHost({ item }: { item: ScheduledTemplate }) {
@@ -81,4 +198,3 @@ describe('what it refuses', () => {
   });
 });
 
-void alerts;

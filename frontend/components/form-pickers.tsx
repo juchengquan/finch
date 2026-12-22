@@ -396,11 +396,13 @@ export function CurrencyPicker({ id, label, value, onChange, disabled }: {
 }
 
 /** One from a short list: the budget's cycle, its group, a scheduled item's day. */
-export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChange, disabled, note, stacked = false }: {
+export function ChoiceRow({ icon, tone = 'plain', label, value, placeholder, options, onChange, disabled, note, stacked = false }: {
   icon: LucideIcon;
   tone?: FormTone;
   label: string;
   value: string;
+  /** Shown when nothing is picked yet. */
+  placeholder?: string;
   options: readonly PickerOption[];
   onChange: (id: string) => void;
   disabled?: boolean;
@@ -417,7 +419,8 @@ export function ChoiceRow({ icon, tone = 'plain', label, value, options, onChang
         tone={tone}
         label={label}
         className={stacked ? 'min-h-10 px-0 py-0' : undefined}
-        value={options.find((o) => o.id === value)?.label ?? value}
+        value={options.find((o) => o.id === value)?.label}
+        placeholder={placeholder ?? value}
         disabled={disabled}
         note={note}
         onClick={() => setOpen(true)}

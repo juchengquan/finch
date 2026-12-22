@@ -1,12 +1,13 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useAppLocale } from '@/components/i18n-provider';
 import { Banknote, Calendar, Clock, Fork, Sync, Wallet, Tag, Grid } from '@/components/icons';
 import { ChoiceRow, MultiPickRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
+import { HiddenAmount } from '@/components/hidden-amount';
 import { FormCard, FormControlRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { Switch } from '@/components/ui/switch';
 import { PillGroup } from '@/components/ui/pill-group';
@@ -17,6 +18,8 @@ import { useMoney } from '@/components/use-money';
 import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/lib/budgets/period';
 import { budgetEditPatch } from '@/lib/budgets/form-patch';
 import { localToday } from '@/lib/local-today';
+import { newId } from '@/lib/store/_shared/ids';
+import { trySync } from '@/lib/store/hydrate';
 import { useFinanceStore } from '@/lib/store';
 import { cleanAmount } from '@/lib/transaction-edit';
 import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
@@ -51,8 +54,8 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   onDone: () => void;
   onWork: (work: { dirty: boolean; busy: boolean; unsure?: boolean }) => void;
 }) {
-  const { activeId } = useLedger();
-  const { fmt } = useMoney();
+  const { activeId, active } = useLedger();
+  const { fmt, privacy } = useMoney();
   const t = useTranslations('budgets.form');
   const { locale } = useAppLocale();
   const errorText = useErrorText();
@@ -63,6 +66,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const tags = useFinanceStore((s) => s.tags);
   const counterparties = useFinanceStore((s) => s.counterparties);
   const budgetGroups = useFinanceStore((s) => s.budgetGroups);
+  const clearPendingAmount = useFinanceStore((s) => s.clearPendingAmount);
   const live = budget ? budgets.find((b) => b.id === budget.id) ?? budget : undefined;
   const editing = !!budget;
 
@@ -82,11 +86,29 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const [saving, setSaving] = useState(false);
   const [unsure, setUnsure] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [revealed, setRevealed] = useState(false);
+  // The initial state a new budget's draft is compared with.
+  const [initial] = useState(() => ({
+    type: defaultType, groupId: '', amount: '', frequency: 'monthly' as string,
+    startDate: `${localToday().slice(0, 7)}-01`, recurring: defaultType === 'expense', rollover: false,
+    accountIds: [] as string[], categoryIds: [] as string[], tagIds: [] as string[], counterpartyIds: [] as string[], saved: '',
+  }));
+  const [id] = useState(() => (editing ? budget!.id : newId('bgt', { long: false })));
+  // What a try without an answer sent: ✓ sends exactly that again until an answer comes.
+  const sent = useRef<Record<string, unknown> | null>(null);
+  const sentCycle = useRef<Record<string, unknown> | null>(null);
+  const locked = unsure;
+  const hidden = privacy && !revealed;
 
+  const badge = (label: string) => <span className="bg-secondary text-muted-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{label}</span>;
   const options = {
-    group: budgetGroups.filter((g) => g.ledgerId === activeId).map((g) => ({ id: g.id, label: g.name })),
+    group: [{ id: '', label: t('noGroup') }, ...budgetGroups.filter((g) => g.ledgerId === activeId).map((g) => ({ id: g.id, label: g.name }))],
     cycle: FREQUENCIES.map((f) => ({ id: f as string, label: t(`frequencies.${f}`) })),
-    accounts: accounts.filter((a) => a.ledgerId === activeId && a.isActive !== false).map((a) => ({ id: a.id, label: a.name })),
+    // The accounts of the ledger, and any archived one this budget already names:
+    // it stays in the list and in the row's summary.
+    accounts: accounts
+      .filter((a) => a.ledgerId === activeId && (a.isActive !== false || accountIds.includes(a.id)))
+      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? badge(t('archived')) : undefined })),
     categories: categories.filter((c) => c.ledgerId === activeId).map((c) => ({ id: c.id, label: pathOf(c.id) ?? c.name })),
     tags: tags.filter((tg) => tg.ledgerId === activeId).map((tg) => ({ id: tg.id, label: tg.name })),
     merchants: counterparties.map((c) => ({ id: c.id, label: c.name })),
@@ -97,22 +119,32 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const income = type === 'income';
   const recurringNow = editing ? live?.isRecurring === 1 : recurring;
   const rolloverInt = type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0;
+  const recurringInt = income ? 0 : recurring ? 1 : 0;
 
   // What is different from the budget as it is now (the ledger, after a save).
   const patch: Record<string, unknown> = editing && live
     ? { ...budgetEditPatch(live, {
         name: name.trim(), type, groupId: groupId || null, amount: amt || 0,
-        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: rolloverInt,
+        isRecurring: recurringInt, rollover: rolloverInt,
         accountIds, categoryIds, tagIds, counterpartyIds, saved: savedNum,
       }) }
     : {};
   const cycleChanged = editing && !!live && (frequency !== live.frequency || startDate !== live.startDate);
   if (cycleChanged) {
+    // The cycle write carries the new amount itself; sending it again in the side
+    // patch would read as an amount-only edit and be staged.
     delete patch.frequency;
     delete patch.amount;
-    if (amt !== (live?.amount ?? 0)) patch.amount = amt;
   }
-  const creatingDraft = !editing && (name !== '' || amount !== '' || accountIds.length > 0 || categoryIds.length > 0 || groupId !== '' || (type !== defaultType) || (rollover) || (recurring !== (defaultType === 'expense')));
+  // On a new budget every field is the draft, compared with the defaults it opened with.
+  const sameIds = (a: string[], b: string[]) => [...a].sort().join() === [...b].sort().join();
+  const creatingDraft = !editing && (
+    name !== '' || type !== initial.type || groupId !== initial.groupId || amount !== initial.amount
+    || frequency !== initial.frequency || startDate !== initial.startDate || recurring !== initial.recurring
+    || rollover !== initial.rollover || saved !== initial.saved || !sameIds(accountIds, initial.accountIds)
+    || !sameIds(categoryIds, initial.categoryIds) || !sameIds(tagIds, initial.tagIds)
+    || !sameIds(counterpartyIds, initial.counterpartyIds)
+  );
   const dirty = editing ? cycleChanged || Object.keys(patch).length > 0 : creatingDraft;
 
   const incomeNoDimension = income && categoryIds.length === 0 && accountIds.length === 0 && tagIds.length === 0 && counterpartyIds.length === 0;
@@ -126,6 +158,18 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     } catch { return null; }
   })() : null;
 
+  const stagingPath = editing && live && !cycleChanged && recurringNow
+    && Object.keys(patch).length === 1 && patch.amount !== undefined;
+  const submitHint = !editing
+    ? null
+    : cycleChanged
+      ? t('hint.cycleImmediate')
+      : stagingPath && nextPeriodText
+        ? t('hint.amountStaged', { period: nextPeriodText })
+        : patch.amount !== undefined
+          ? t('hint.saveImmediate')
+          : dirty ? t('hint.saveChanges') : null;
+
   const save = useOnce(async () => {
     setError(null);
     const n = name.trim();
@@ -133,33 +177,63 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     if (!(amt > 0)) return setError(t(income ? 'errors.targetGt0' : 'errors.limitGt0'));
     if (incomeNoDimension) return setError(t('errors.needDimension'));
     setSaving(true);
-    const { trySync } = await import('@/lib/store/hydrate');
+
     if (editing && live) {
       if (cycleChanged) {
-        const res = await trySync('updateBudgetCycle', { id: live.id, patch: { frequency, startDate, amount: amt !== live.amount ? amt : undefined } });
-        if (!res.ok) { setSaving(false); setUnsure(!!res.unknown); return setError(res.unknown ? t('noAnswer') : (res.error as Error).message); }
+        sentCycle.current ??= { id: live.id, patch: { frequency, startDate, amount: amt !== live.amount ? amt : undefined } };
+        const res = await trySync('updateBudgetCycle', sentCycle.current);
+        const now = useFinanceStore.getState().budgets.find((b) => b.id === live.id);
+        const ok = res.ok || (!!now && now.frequency === frequency && now.startDate === startDate && now.amount === (amt !== live.amount ? amt : live.amount));
+        if (!ok) {
+          setSaving(false);
+          setUnsure(!!res.unknown);
+          if (!res.unknown) sentCycle.current = null;
+          return setError(res.unknown ? t('noAnswer') : errorText(res.ok ? null : res.error));
+        }
+        sentCycle.current = null;
       }
       const side = { ...patch };
+      const staged = !cycleChanged && Object.keys(side).length === 1 && side.amount !== undefined && live.isRecurring === 1 && live.type === 'expense';
       if (Object.keys(side).length > 0) {
         const res = await trySync('updateBudget', { id: live.id, patch: side });
-        if (!res.ok) { setSaving(false); setUnsure(!!res.unknown); return setError(res.unknown ? t('noAnswer') : (res.error as Error).message); }
+        const after = useFinanceStore.getState().budgets.find((b) => b.id === live.id);
+        const ok = res.ok || (!!after && Object.entries(side).every(([k, v]) => k === 'amount'
+          ? (after.pendingAmount === v || after.amount === v)
+          : JSON.stringify((after as unknown as Record<string, unknown>)[k]) === JSON.stringify(v)));
+        if (!ok) {
+          setSaving(false);
+          setUnsure(!!res.unknown);
+          return setError(res.unknown ? t('noAnswer') : errorText(res.ok ? null : res.error));
+        }
       }
       setSaving(false);
-      toast.success(cycleChanged ? t('toasts.cycleUpdated') : t('toasts.updated'), { description: n });
+      if (cycleChanged) {
+        toast.success(t('toasts.cycleUpdated'), { description: `${n} · ${t(`frequencies.${frequency as Frequency}`)}` });
+      } else if (staged) {
+        toast.success(t('toasts.amountStaged'), { description: nextPeriodText ? t('toasts.stagedTakesEffect', { period: nextPeriodText }) : n });
+      } else {
+        toast.success(t('toasts.updated'), { description: n });
+      }
       return onDone();
     }
-    const createBudget = useFinanceStore.getState().createBudget;
-    const input = {
-      name: n, type, amount: amt, groupId: groupId || null, frequency, startDate,
-      isRecurring: income ? false : recurring, rollover: type === 'expense' && rollover && frequency !== 'daily',
-      accountIds, categoryIds,
-      ...(income ? { tagIds, counterpartyIds, saved: savedNum } : {}),
-      ledgerId: activeId,
-    };
-    const { synced } = createBudget(input as never);
-    const res = await synced;
+
+    if (!sent.current) {
+      sent.current = {
+        id, ledgerId: activeId, groupId: groupId || null, name: n, type, amount: amt,
+        saved: income ? savedNum : 0, frequency, startDate, endDate: null,
+        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0,
+        rolloverLimit: null, accountIds, categoryIds,
+        tagIds: income ? tagIds : [], counterpartyIds: income ? counterpartyIds : [], warningPct: 80,
+      };
+    }
+    const res = await trySync('createBudget', sent.current);
     setSaving(false);
-    if (!res.ok) { setUnsure(!!(res as { unknown?: boolean }).unknown); return setError((res as { unknown?: boolean }).unknown ? t('noAnswer') : errorText(res.error)); }
+    const done = res.ok || useFinanceStore.getState().budgets.some((b) => b.id === id);
+    if (!done) {
+      setUnsure(!!res.unknown);
+      if (!res.unknown) sent.current = null;
+      return setError(res.unknown ? t('noAnswer') : errorText(res.ok ? null : res.error));
+    }
     toast.success(t('toasts.created'), { description: n });
     onDone();
   });
@@ -175,7 +249,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
             value={type}
             onChange={(next) => { setType(next); if (!editing) setRecurring(next === 'expense'); }}
             className="p-0.5"
-            itemClassName={FORM_BAR_PILL}
+            itemClassName={`${FORM_BAR_PILL} capitalize`}
           />
         )}
         onClose={leave}
@@ -183,26 +257,36 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
         saving={saving}
         saveLabel={editing ? undefined : t('create')}
       />
-      <div className={FORM_BODY} inert={saving}>
+      <div className={FORM_BODY} inert={saving || locked}>
         {error && <FormAlert>{error}</FormAlert>}
         <FormCard>
           <FormTextRow id="b-name" icon={Tag} label={t('name')} value={name} data-autofocus onChange={(e) => setName(e.target.value)} placeholder={income ? t('incomePlaceholder') : t('expensePlaceholder')} />
-          <FormTextRow
-            id="b-amount"
-            icon={Banknote}
-            tone="amount"
-            label={income ? t('target') : t('limit')}
-            value={amount}
-            inputMode="decimal"
-            placeholder="0"
-            className="tabular-nums"
-            onChange={(e) => setAmount(cleanAmount(e.target.value))}
-            trailing={<span className="text-muted-foreground text-[15px]">USD</span>}
-            note={live?.pendingAmount != null && (
-              <RowNote tone="warning"><Clock size={11} aria-hidden className="mr-1 inline" />{t('pendingChip', { amount: fmt(live.pendingAmount) })}</RowNote>
-            )}
-          />
-          <ChoiceRow icon={Grid} label={t('group')} value={groupId || 'none'} options={[...(options.group.length ? options.group : []), { id: 'none', label: t('noGroup') }]} onChange={setGroupId} />
+          {hidden ? <HiddenAmount label={income ? t('target') : t('limit')} onShow={() => setRevealed(true)} /> : (
+            <FormTextRow
+              id="b-amount"
+              icon={Banknote}
+              tone="amount"
+              label={income ? t('target') : t('limit')}
+              value={amount}
+              inputMode="decimal"
+              placeholder="0"
+              className="tabular-nums"
+              onChange={(e) => setAmount(cleanAmount(e.target.value))}
+              trailing={<span className="text-muted-foreground text-[15px]">{active.base}</span>}
+              note={live?.pendingAmount != null && (
+                <RowNote tone="warning">
+                  <Clock size={11} aria-hidden className="mr-1 inline" />
+                  {nextPeriodText && editing
+                    ? t('pendingChipWithPeriod', { amount: fmt(live.pendingAmount), period: nextPeriodText })
+                    : t('pendingChip', { amount: fmt(live.pendingAmount) })}{' '}
+                  <button type="button" onClick={() => clearPendingAmount(live.id)} className="font-medium underline underline-offset-2">
+                    {t('clearPending')}
+                  </button>
+                </RowNote>
+              )}
+            />
+          )}
+          <ChoiceRow icon={Grid} label={t('group')} value={groupId} options={options.group} onChange={setGroupId} />
         </FormCard>
         {type === 'expense' ? (
           <FormCard>
@@ -215,7 +299,9 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
           </FormCard>
         ) : (
           <FormCard>
-            <FormTextRow icon={Banknote} tone="amount" label={t('savedSoFar')} value={saved} inputMode="decimal" placeholder="0" onChange={(e) => setSaved(cleanAmount(e.target.value))} note={<RowNote>{t('savedSoFarHelp')}</RowNote>} />
+            {hidden ? <HiddenAmount label={t('savedSoFar')} onShow={() => setRevealed(true)} /> : (
+              <FormTextRow icon={Banknote} tone="amount" label={t('savedSoFar')} value={saved} inputMode="decimal" placeholder="0" onChange={(e) => setSaved(cleanAmount(e.target.value))} note={<RowNote>{t('savedSoFarHelp')}</RowNote>} />
+            )}
           </FormCard>
         )}
         <FormCard>
@@ -228,7 +314,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
             </>
           )}
         </FormCard>
-        {nextPeriodText && cycleChanged && <p className="text-muted-foreground px-4 text-[13px]">{t('hint.cycleImmediate')}</p>}
+        {submitHint && <p className="text-muted-foreground px-4 text-[13px]">{submitHint}</p>}
       </div>
     </>
   );
