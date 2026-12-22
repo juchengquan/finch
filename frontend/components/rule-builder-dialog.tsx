@@ -7,6 +7,8 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } f
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
+import { TransactionRow } from '@/components/transaction-row';
+import { ListCard } from '@/components/ui/list-card';
 import { Button } from '@/components/ui/button';
 import {
   DropdownMenu,
@@ -53,7 +55,6 @@ import {
   type RulePrefill,
 } from '@/lib/rules/builder';
 import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
-import { useMoney } from '@/components/use-money';
 
 export type { RulePrefill } from '@/lib/rules/builder';
 
@@ -73,10 +74,6 @@ export function RuleBuilderDialog({
   /** Initial draft seed when creating a new rule; ignored for edits. */
   prefill?: RulePrefill;
 }) {
-  // A sample's amount in its own currency (it always printed "$"), masked in privacy mode.
-  const { native, fmt } = useMoney();
-  const sampleAmount = (tx: { amount: number; nativeAmount?: number; currency?: string }) =>
-    tx.nativeAmount != null && tx.currency ? native(Math.abs(tx.nativeAmount), tx.currency) : fmt(Math.abs(tx.amount));
   const { activeId } = useLedger();
   const t = useTranslations('ruleBuilder');
   const tCommon = useTranslations('common');
@@ -262,18 +259,16 @@ export function RuleBuilderDialog({
               {t('test.matches', { count: preview.matchCount })}
             </div>
             {preview.samples.length > 0 ? (
-              <ul className="text-muted-foreground space-y-0.5 text-xs">
-                {preview.samples.map((sample) => (
-                  <li key={sample.id} className="truncate">
-                    {sample.date} · {sample.merchant} · {sampleAmount(sample)}
-                  </li>
-                ))}
+              <>
+                <ListCard>
+                  {preview.samples.map((sample) => <TransactionRow key={sample.id} tx={sample} readOnly />)}
+                </ListCard>
                 {preview.matchCount > preview.samples.length && (
-                  <li className="text-muted-foreground">
+                  <div className="text-muted-foreground text-xs">
                     {t('test.moreCount', { count: preview.matchCount - preview.samples.length })}
-                  </li>
+                  </div>
                 )}
-              </ul>
+              </>
             ) : (
               <div className="text-muted-foreground text-[11px]">{t('test.noMatchesYet')}</div>
             )}

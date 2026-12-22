@@ -129,7 +129,7 @@ export function AccountForecast({ account }: { account: AccountRow }) {
           <div className="text-muted-foreground text-[13px]">
             {t('noEvents', { days: horizon })}
           </div>
-          <div className="text-muted-foreground/70 mt-1 text-xs">
+          <div className="text-muted-foreground mt-1 text-xs">
             {t.rich('addTemplate', {
               link: (chunks) => <Link href="/scheduled" className="underline">{chunks}</Link>,
             })}

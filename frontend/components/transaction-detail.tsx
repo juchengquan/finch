@@ -4,6 +4,9 @@ import { useMemo, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { EmptyState } from '@/components/empty-state';
+import { TransactionRow } from '@/components/transaction-row';
+import { ListCard } from '@/components/ui/list-card';
 import { CatBar } from '@/components/ui/cat-bar';
 import { Check, Doc, Pencil, Plus, Sparkle, Split, Sync, X } from '@/components/icons';
 import { AttachmentsRow } from '@/components/transaction-attachments';
@@ -384,7 +387,6 @@ function RefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
  * account balance doesn't move; only the classification changes.
  */
 function ConvertToRefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void }) {
-  const { catById } = useLookups();
   const allTxns = useFinanceStore((s) => s.transactions);
   const updateTransaction = useFinanceStore((s) => s.updateTransaction);
   const { fmt } = useMoney();
@@ -436,31 +438,19 @@ function ConvertToRefundDialog({ tx, onClose }: { tx: Tx; onClose: () => void })
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
-        <div className="border-border max-h-[260px] divide-y divide-border overflow-y-auto rounded-lg border">
-          {candidates.length === 0 ? (
-            <div className="text-muted-foreground px-3 py-6 text-center text-[13px]">{t('noMatches')}</div>
-          ) : (
-            candidates.map((c) => (
-              <button
+        {candidates.length === 0 ? (
+          <EmptyState size="sm" title={t('noMatches')} />
+        ) : (
+          <ListCard className="relative max-h-[260px] overflow-y-auto">
+            {candidates.map((c) => (
+              <TransactionRow
                 key={c.id}
-                type="button"
-                onClick={() => setSelectedId(c.id)}
-                className={cn(
-                  'flex w-full items-center justify-between px-3 py-2.5 text-left text-[13px]',
-                  selectedId === c.id ? 'bg-secondary' : 'hover:bg-secondary/50',
-                )}
-              >
-                <span className="flex flex-col">
-                  <span className="truncate">{c.merchant}</span>
-                  <span className="text-muted-foreground text-[11px]">
-                    {c.date} · {catById(c.category).name}
-                  </span>
-                </span>
-                <span className="font-mono">{fmt(Math.abs(c.amount))}</span>
-              </button>
-            ))
-          )}
-        </div>
+                tx={c}
+                selection={{ on: selectedId === c.id, onToggle: () => setSelectedId(c.id) }}
+              />
+            ))}
+          </ListCard>
+        )}
         {over && original && (
           <p className="text-warning text-[11px]">
             {t('overWarning', { amount: fmt(Math.abs(original.amount)) })}

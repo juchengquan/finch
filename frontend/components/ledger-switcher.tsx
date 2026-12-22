@@ -97,7 +97,7 @@ export function LedgerSwitcher({
               </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13px] font-medium">{active.name}</span>
-                <span className="text-muted-foreground block text-[10px]">
+                <span className="text-muted-foreground block text-[11px]">
                   {currency}
                 </span>
               </span>
@@ -140,7 +140,7 @@ export function LedgerSwitcher({
                 sink when the sidebar collapses (the footer is bottom-anchored). */}
             <span aria-hidden className="invisible w-0">
               <span className="block text-[13px] font-medium">{active.name}</span>
-              <span className="block text-[10px]">{currency}</span>
+              <span className="block text-[11px]">{currency}</span>
             </span>
           </button>
         </DropdownMenuTrigger>
@@ -161,14 +161,14 @@ export function LedgerSwitcher({
             <div className="min-w-0 flex-1">
               <div className="flex items-center gap-2 text-[13px] font-medium">
                 <span className="truncate">{l.name}</span>
-                <span className="text-muted-foreground text-[10px]">{l.base}</span>
+                <span className="text-muted-foreground text-[11px]">{l.base}</span>
               </div>
               {l.tagline && (
                 <div className="text-muted-foreground truncate text-xs">{l.tagline}</div>
               )}
               {/* Live counts straight from the projected row (commit 1's
                   subselects). Replaces the previous static-JSON numbers. */}
-              <div className="text-muted-foreground/80 text-[10px]">
+              <div className="text-muted-foreground text-[11px]">
                 {t('accountsCount', { count: l.accounts })} · {t('txnsCount', { count: l.txns })}
               </div>
             </div>

@@ -75,7 +75,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
       {rows.length === 0 ? (
         <div className="px-4 py-8 text-center">
           <div className="text-muted-foreground text-sm">{t('emptyTitle')}</div>
-          <div className="text-muted-foreground/70 mt-1 text-xs">
+          <div className="text-muted-foreground mt-1 text-xs">
             {t('emptySub')}
           </div>
         </div>
