@@ -204,6 +204,19 @@ export function defaultLeaf(field: Leaf['field']): Leaf {
   }
 }
 
+type AmountLeaf = Extract<Leaf, { field: 'amount' }>;
+
+/** An amount condition with another operator. "between" takes two numbers and the
+ *  others one: the first stays when leaving it, and entering it starts over. */
+export function withAmountOp(leaf: AmountLeaf, op: AmountLeaf['op']): AmountLeaf {
+  if (op === 'between') return leaf.op === 'between' ? leaf : { field: 'amount', op, value: [0, 0] };
+  return { field: 'amount', op, value: Number(Array.isArray(leaf.value) ? leaf.value[0] : leaf.value) || 0 };
+}
+
+/** Whether an amount condition has the value its operator takes. One saved by an older
+ *  build may not: it compares a number with a pair, which never matches. */
+const amountFits = (leaf: Leaf) => leaf.field !== 'amount' || Array.isArray(leaf.value) === (leaf.op === 'between');
+
 /** A new group, seeded with one leaf so it is usable immediately. */
 export function defaultGroup(kind: GroupKind): GroupCondition {
   const leaf = defaultLeaf('merchant');
@@ -370,6 +383,7 @@ export function draftToRuleFields(draft: RuleDraft): {
 export type DraftError =
   | 'noConditions'
   | 'emptyGroup'
+  | 'amountValue'
   | 'noActions'
   | 'splitNeedsTwo'
   | 'splitZeroRow'
@@ -386,6 +400,7 @@ export type DraftError =
 export function draftError(draft: RuleDraft, original?: Rule | null): DraftError | null {
   if (countLeaves(draft.condition) === 0) return 'noConditions';
   if (hasEmptyGroup(draft.condition)) return 'emptyGroup';
+  if (!leavesOf(draft.condition).every(amountFits)) return 'amountValue';
   if (draft.actions.length === 0) return 'noActions';
   const storedSplits = (original?.actions ?? [])
     .filter((a): a is Extract<Action, { type: 'split' }> => a.type === 'split')

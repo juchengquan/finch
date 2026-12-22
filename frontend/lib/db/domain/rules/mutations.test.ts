@@ -306,3 +306,36 @@ test('bulkRecategorize and setTransactionSplits skip runOnEdit rules', async () 
   }
   expect(await auditLedger(exec, 'personal')).toEqual([]);
 });
+
+// The link used to depend on the way in: a renamed merchant had none on add but had one
+// after an edit, and with both actions the name won on a backfill only.
+test('a rule links the merchant it names, else the one its new name belongs to: on add, edit and backfill', async () => {
+  const cases: [string, Action[], string | null][] = [
+    ['name only', [{ type: 'set_merchant', merchant: 'grab' }], 'cp-02'],
+    ['a name nobody has', [{ type: 'set_merchant', merchant: 'No such merchant' }], null],
+    ['both', [{ type: 'set_counterparty', counterpartyId: 'cp-x' }, { type: 'set_merchant', merchant: 'Grab' }], 'cp-x'],
+    ['both, the other way round', [{ type: 'set_merchant', merchant: 'Grab' }, { type: 'set_counterparty', counterpartyId: 'cp-x' }], 'cp-x'],
+    ['the name, and no link', [{ type: 'set_merchant', merchant: 'Grab' }, { type: 'set_counterparty', counterpartyId: null }], null],
+    ['a deleted merchant', [{ type: 'set_merchant', merchant: 'Grab' }, { type: 'set_counterparty', counterpartyId: 'gone' }], 'cp-02'],
+  ];
+  for (const [name, actions, expected] of cases) {
+    const { exec } = await seededDb();
+    await applyMutation(exec, 'createCounterparty', { id: 'cp-x', name: 'Other' });
+    // Linked to begin with, so losing the link shows too.
+    await applyMutation(exec, 'createCounterparty', { id: 'cp-raw', name: 'RAW 123' });
+    const add = async () => String((await applyMutation(exec, 'addTransaction', {
+      ledgerId: 'personal', accountId: 'chk', amount: -5, merchant: 'RAW 123', date: '2026-06-01', time: `10:0${n++}`,
+    }))!.entryId);
+    let n = 0;
+    const linkOf = async (id: string) => (await exec('SELECT counterparty_id AS c FROM entries WHERE id = ?', [id]))[0].c;
+    const old = await add();
+    const edited = await add();
+    await applyMutation(exec, 'createRule', {
+      id: 'r', ledgerId: 'personal', condition: { field: 'merchant', op: 'contains', value: 'RAW' }, actions, runOnEdit: true,
+    });
+    const added = await add();
+    await applyMutation(exec, 'updateTransaction', { id: edited, patch: { note: 'x' } });
+    await applyMutation(exec, 'backfillRule', { id: 'r' });
+    expect([name, await linkOf(added), await linkOf(edited), await linkOf(old)]).toEqual([name, expected, expected, expected]);
+  }
+});

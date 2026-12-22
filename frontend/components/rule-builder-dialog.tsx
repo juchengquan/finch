@@ -36,6 +36,7 @@ import {
   defaultGroup,
   defaultLeaf,
   draftError,
+  withAmountOp,
   draftFromRule,
   draftToRuleFields,
   fractionFromPercent,
@@ -540,7 +541,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
       const [lo, hi] = Array.isArray(leaf.value) ? leaf.value : [0, 0];
       return (
         <div className="grid grid-cols-[100px_1fr_1fr] gap-2">
-          <Select value="between" onValueChange={(v) => onChange({ ...leaf, op: v as Leaf['op'] } as Leaf)} items={amountOpItems}>
+          <Select value="between" onValueChange={(v) => onChange(withAmountOp(leaf, v as typeof leaf.op))} items={amountOpItems}>
             <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
             <SelectContent>
               <SelectItem value="gt">&gt;</SelectItem>
@@ -560,14 +561,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
     }
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <Select value={leaf.op} items={amountOpItems} onValueChange={(v) => {
-          if (v === 'between') {
-            onChange({ field: 'amount', op: 'between', value: [0, 0] });
-          } else {
-            const cur = Array.isArray(leaf.value) ? leaf.value[0] : leaf.value;
-            onChange({ field: 'amount', op: v as 'gt' | 'gte' | 'lt' | 'lte' | 'eq', value: Number(cur) || 0 });
-          }
-        }}>
+        <Select value={leaf.op} items={amountOpItems} onValueChange={(v) => onChange(withAmountOp(leaf, v as typeof leaf.op))}>
           <SelectTrigger size="sm" className="h-8 text-[12px]"><SelectValue /></SelectTrigger>
           <SelectContent>
             <SelectItem value="gt">&gt;</SelectItem>
@@ -578,7 +572,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
             <SelectItem value="between">{t('operators.between')}</SelectItem>
           </SelectContent>
         </Select>
-        <Input type="number" value={Number(leaf.value)} className={inputClass}
+        <Input type="number" value={Number(Array.isArray(leaf.value) ? leaf.value[0] : leaf.value)} className={inputClass}
           onChange={(e) => onChange({ ...leaf, value: Number(e.target.value) || 0 } as Leaf)} />
       </div>
     );

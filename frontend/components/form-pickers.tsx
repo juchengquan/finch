@@ -5,6 +5,7 @@ import { useTranslations } from 'next-intl';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { MerchantGlyph } from '@/components/merchant-glyph';
 import { useLookups } from '@/components/use-lookups';
 import { FormPickRow, RowNote, type FormTone } from '@/components/ui/form-row';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
@@ -198,15 +199,7 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
       .map((m) => ({
         id: m.id,
         label: m.name,
-        leading: (
-          <span
-            aria-hidden
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-            style={{ background: `oklch(0.55 0.13 ${hashHue(m.id)})` }}
-          >
-            {m.name.slice(0, 2).toUpperCase()}
-          </span>
-        ),
+        leading: <MerchantGlyph merchant={m} className="size-6 rounded-md text-[10px]" />,
         badge: !m.verified && <span className={`${chip} border-warning/40 text-warning`}>{t('unverifiedChip')}</span>,
       })),
     [merchants, t],
@@ -225,11 +218,6 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
       emptyText={t('emptyHint')}
     />
   );
-}
-
-/** Stable hue from an id, as the Merchants page, so a merchant keeps its colour. */
-function hashHue(s: string): number {
-  return [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
 }
 
 export function MerchantRow({ value, onChange, note }: {

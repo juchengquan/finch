@@ -15,10 +15,9 @@ import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { RowActions } from '@/components/row-actions';
+import { MerchantGlyph } from '@/components/merchant-glyph';
 import { MergeDialog } from '@/components/merge-dialog';
-import { LEDGER } from '@/lib/data';
 import { filedCounts } from '@/lib/filed';
-import { oklchToHex } from '@/lib/colors';
 import { useFinanceStore } from '@/lib/store';
 import { counterpartyTxCounts } from '@/lib/select';
 import { useHydrated } from '@/components/use-hydrated';
@@ -29,20 +28,11 @@ interface MerchantData {
   id: string;
   name: string;
   verified: boolean;
-  color: string;
   /** Confirmed purchases in the active ledger: what the row opens. */
   txCount: number;
   /** And in the others, which share the merchant. */
   elsewhere: number;
 }
-
-// The table doesn't store a color — fall back to the static seed by id,
-// deriving a stable hue→hex for merchants created in-app.
-const MOCK_BY_ID = new Map(LEDGER.counterparties.map((c) => [c.id, c]));
-const colorFor = (id: string, name: string): string => {
-  const hue = MOCK_BY_ID.get(id)?.hue ?? [...name].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
-  return oklchToHex(0.65, 0.2, hue);
-};
 
 function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit: () => void; onMerge: () => void; onDelete: () => void }) {
   const verifyCounterparty = useFinanceStore((s) => s.verifyCounterparty);
@@ -51,15 +41,7 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
   return (
     <ListLinkRow
       href={`/merchants/${c.id}`}
-      leading={
-        <span
-          aria-hidden
-          className="flex size-8 shrink-0 items-center justify-center rounded-lg text-[11px] font-semibold text-white"
-          style={{ background: c.color }}
-        >
-          {c.name.slice(0, 2).toUpperCase()}
-        </span>
-      }
+      leading={<MerchantGlyph merchant={c} className="size-8 rounded-lg text-[11px]" />}
       title={c.name}
       subtitle={(!c.verified || c.elsewhere > 0) && (
         // Beside Verify a phone has little room: the line continues below.
@@ -128,7 +110,7 @@ function MerchantsList() {
   const allCounts = useMemo(() => counterpartyTxCounts(allTxns, counterparties), [allTxns, counterparties]);
   const rows: MerchantData[] = counterparties.map((c) => {
     const txCount = counts.get(c.id) ?? 0;
-    return { id: c.id, name: c.name, verified: c.verified, color: colorFor(c.id, c.name), txCount, elsewhere: (allCounts.get(c.id) ?? 0) - txCount };
+    return { id: c.id, name: c.name, verified: c.verified, txCount, elsewhere: (allCounts.get(c.id) ?? 0) - txCount };
   });
 
   const q = query.toLowerCase();

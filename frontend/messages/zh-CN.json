@@ -312,6 +312,7 @@
       "splitNeedsTwo": "拆分至少需要两行",
       "splitNotBalanced": "拆分占比合计须为 100%",
       "emptyGroup": "空组会匹配全部或什么都不匹配 —— 请移除它或给它添加条件",
+      "amountValue": "请重新输入金额条件中的金额",
       "splitZeroRow": "拆分行不能为 0%",
       "splitNeedsCategory": "请为每一行拆分选择类别"
     },

@@ -312,6 +312,7 @@
       "splitNeedsTwo": "A split needs at least two rows",
       "splitNotBalanced": "Split shares must total 100%",
       "emptyGroup": "An empty group matches everything or nothing — remove it or give it a condition",
+      "amountValue": "Enter the amount of the amount condition again",
       "splitZeroRow": "A split row cannot be 0%",
       "splitNeedsCategory": "Pick a category for every split row"
     },

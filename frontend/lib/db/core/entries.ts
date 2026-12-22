@@ -11,7 +11,7 @@ import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { listActiveRules } from '../queries/rules';
 import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
-import { pruneRulePatch, canRekind, RULED_KINDS } from './rule-refs';
+import { pruneRulePatch, ruleCounterparty, canRekind, RULED_KINDS } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
@@ -546,7 +546,8 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
           if (patch.merchant !== undefined) description = patch.merchant;
           if (patch.note !== undefined) notes = patch.note;
           if (patch.kind !== undefined && RULED.includes(patch.kind as EntryKind)) kind = patch.kind as EntryKind;
-          if (patch.counterpartyId !== undefined) counterpartyId = patch.counterpartyId;
+          const linked = await ruleCounterparty(exec, patch);
+          if (linked !== undefined) counterpartyId = linked;
           if (patch.categoryId !== undefined) {
             const cl = legs.find((l) => l.accountId == null);
             if (cl) cl.categoryId = patch.categoryId;
@@ -1125,13 +1126,8 @@ export async function rebuildEntry(
             await pruneRulePatch(exec, rpatch, String(eff.ledger_id));
             if (rpatch.appliedRuleIds.length > 0) {
               let newKind: EntryKind = effKind as EntryKind;
-              let desc: string | null = null;
-              let cpId: string | null | undefined;
-              if (rpatch.merchant !== undefined) {
-                desc = rpatch.merchant;
-                cpId = await resolveCounterpartyIdByName(exec, rpatch.merchant);
-              }
-              if (rpatch.counterpartyId !== undefined) cpId = rpatch.counterpartyId;
+              const desc = rpatch.merchant ?? null;
+              const cpId = await ruleCounterparty(exec, rpatch);
               if (rpatch.kind !== undefined && RULED_KINDS.includes(rpatch.kind)
                 && (await canRekind(exec, entryId, rpatch.kind))) {
                 newKind = rpatch.kind as EntryKind;
@@ -1169,7 +1165,8 @@ export async function rebuildEntry(
 
               const effectiveIds = appliedRuleIdsWhere(rpatch, (a) => {
                 switch (a.type) {
-                  case 'set_merchant': return descChanged;
+                  // Or the link its name gave, where the rule names no merchant itself.
+                  case 'set_merchant': return descChanged || (cpChanged && rpatch.counterpartyId === undefined);
                   case 'set_note': return noteChanged;
                   case 'set_kind': return kindChanged;
                   case 'set_counterparty': return cpChanged;

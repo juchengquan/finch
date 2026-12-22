@@ -536,3 +536,16 @@ test('with amounts hidden none of these pages prints one', async () => {
     expect(el.textContent).not.toMatch(/[$€£¥]\s?\d|\d[.,]\d\d\b/);
   }
 });
+
+test('a merchant has the same colour on its page and in the picker', async () => {
+  const counterparties = [{ id: 'cp-02', name: 'Grab', verified: true }, { id: 'new', name: 'Corner Kiosk', verified: true }];
+  const colours = (el: ParentNode) => Object.fromEntries([...el.querySelectorAll<HTMLElement>('[data-slot="merchant-glyph"]')].map((g) => [g.textContent, g.style.background]));
+  dom.setStore({ counterparties });
+  const { default: MerchantsPage } = await import('@/app/(main)/merchants/page');
+  const onPage = colours(await dom.render(<MerchantsPage />));
+  expect(Object.keys(onPage).sort()).toEqual(['CO', 'GR']);
+  dom.setStore({ counterparties });
+  const { MerchantPicker } = await import('@/components/form-pickers');
+  await dom.render(<MerchantPicker open onOpenChange={() => {}} onPick={() => {}} />);
+  expect(colours(document)).toEqual(onPage);
+});

@@ -9,6 +9,7 @@ import {
   defaultGroup,
   defaultLeaf,
   draftError,
+  withAmountOp,
   draftFromRule,
   draftToRuleFields,
   fractionFromPercent,
@@ -26,7 +27,7 @@ import {
   wrapInGroup,
 } from '@/lib/rules/builder';
 import { applyRules, evaluateCondition } from '@/lib/rules/engine';
-import type { Action, Condition, Rule, SplitTemplate } from '@/lib/rules/types';
+import type { Action, Condition, Leaf, Rule, SplitTemplate } from '@/lib/rules/types';
 import type { Tx } from '@/lib/store';
 
 // ---------------------------------------------------------------------------
@@ -420,4 +421,22 @@ test('draftError catches the saves that would do nothing', () => {
   // A nested empty group blocks the save.
   const emp: Condition = { all: [defaultLeaf('merchant'), { any: [] }] };
   expect(draftError({ ...base, condition: emp })).toBe('emptyGroup');
+});
+
+test('leaving "between" leaves one number behind, so the rule still compares', () => {
+  const between = { field: 'amount', op: 'between', value: [10, 20] } as const satisfies Leaf;
+  const over = withAmountOp({ ...between, value: [...between.value] }, 'gt');
+  expect(over).toEqual({ field: 'amount', op: 'gt', value: 10 });
+  expect(evaluateCondition(tx({ amount: -15 }), over)).toBe(true);
+  expect(evaluateCondition(tx({ amount: -5 }), over)).toBe(false);
+  expect(withAmountOp(over, 'lte')).toEqual({ field: 'amount', op: 'lte', value: 10 });
+  expect(withAmountOp(over, 'between')).toEqual({ field: 'amount', op: 'between', value: [0, 0] });
+});
+
+test('an amount condition with the wrong shape of value is not saved', () => {
+  const draft = (condition: unknown) => ({ ...draftFromRule(null), condition: { all: [condition as Leaf] } });
+  expect(draftError(draft({ field: 'amount', op: 'gt', value: [10, 20] }))).toBe('amountValue');
+  expect(draftError(draft({ field: 'amount', op: 'between', value: 10 }))).toBe('amountValue');
+  expect(draftError(draft({ field: 'amount', op: 'gt', value: 10 }))).toBeNull();
+  expect(draftError(draft({ field: 'amount', op: 'between', value: [10, 20] }))).toBeNull();
 });
