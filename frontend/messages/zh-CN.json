@@ -902,10 +902,6 @@
       "merchants": "商户",
       "savedSoFar": "已存金额",
       "savedSoFarHelp": "开始跟踪之前你已经存下的金额。匹配的交易会在此基础上累加。",
-      "chip": {
-        "summary": "· {count}",
-        "all": "· 全部"
-      },
       "hint": {
         "cycleImmediate": "周期更改立即生效。",
         "amountStaged": "金额更改将在 {period} 生效。",
@@ -1003,14 +999,6 @@
       "openingBalance": "期初余额",
       "reconcile": "对账",
       "archive": "归档",
-      "editDialog": {
-        "title": "编辑账户",
-        "name": "名称",
-        "type": "类型",
-        "currency": "货币",
-        "currencyHint": "在账户创建时确定,无法更改。如需使用其他货币,请新建账户。",
-        "updatedToast": "账户已更新"
-      },
       "archiveDialog": {
         "title": "归档 {name}?",
         "description": "账户会从列表中隐藏,但其交易历史保留。可通过账户列表的筛选按钮显示已归档账户并恢复。",
@@ -1107,17 +1095,6 @@
     "empty": {
       "title": "<ledger></ledger> 还未关联任何账户。",
       "description": "添加第一个账户开始跟踪余额与交易。"
-    },
-    "createDialog": {
-      "title": "新建账户",
-      "description": "添加到 {ledger}",
-      "name": "名称",
-      "type": "类型",
-      "group": "分组",
-      "noGroup": "不分组",
-      "currency": "货币",
-      "openingBalance": "初始余额({currency})",
-      "createdToast": "账户已创建"
     },
     "groupDialog": {
       "newTitle": "新建分组",

@@ -283,11 +283,11 @@ test('Account page: every action is in the ⋯ menu, and none of them is on the 
   await dom.click(detail.querySelector('[aria-label="Actions for Checking"]')!);
   expect([...document.querySelectorAll('[role="menuitem"]')].map((i) => i.textContent)).toEqual(actions);
 
-  for (const [action, title] of [[t.edit, t.editDialog.title], [t.adjustBalance, 'Adjust Checking'], [t.openingBalance, 'Opening balance for Checking'], [t.archive, 'Archive Checking?']]) {
+  for (const [action, title] of [[t.edit, en.accounts.form.editTitle], [t.adjustBalance, 'Adjust Checking'], [t.openingBalance, 'Opening balance for Checking'], [t.archive, 'Archive Checking?']]) {
     dom.setStore({ transactions: [makeTx()] });
     await pressMenuItem(dom, (await open('chk')).detail, 'Actions for Checking', action);
     const shown = document.querySelector('[data-slot="dialog-title"], [data-slot="form-bar"] span');
-    expect(shown!.textContent).toBe(title === t.editDialog.title ? en.accounts.form.editTitle : title);
+    expect(shown!.textContent).toBe(title);
   }
   // Archiving leaves the page, which is not one to come Back to.
   await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, t.archiveDialog.confirm));

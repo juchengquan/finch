@@ -27,8 +27,6 @@ import { localToday } from '@/lib/local-today';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 
 const TYPES = ['expense', 'income', 'transfer'];
-/** The answer said saved, but the ledger doesn't show it: as good as no answer. */
-const unexpected = { ok: false as const, error: null, unknown: true };
 const freshId = () => `sch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
 // Quarterly and yearly recur on the start date's day, not dayOfMonth (lib/recurrence.ts).
@@ -205,22 +203,28 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     setOpen(true);
   };
 
-  /** A save that did not go through. A refusal is always said as one. Without an
-   *  answer it is looked for in the ledger: only if nothing that was sent is there
-   *  is it shown as unsaved. */
+  /** A save that did not go through. Before it is said as unsaved, the ledger is
+   *  read for it: the answer may be the only thing that got lost. A new item is
+   *  known by its id; an edit by the values in its patch. */
   const failed = (res: { ok: false; error: unknown; unknown?: boolean }, sentArgs: Record<string, unknown> | null) => {
-    if (res.unknown && sentArgs && landed(sentArgs)) return setOpen(false);
+    if (sentArgs && landed(sentArgs)) {
+      toast.success(t(isNew ? 'toasts.added' : 'toasts.updated'), { description: draft.name.trim() });
+      return setOpen(false);
+    }
+    // A refusal is said as one; without an answer, it may have been saved.
     setUnsure(!!res.unknown);
     if (!res.unknown) sent.current = null;
     return setError(res.unknown ? t('noAnswer') : errorText(res.error));
   };
 
-  /** Whether every value that was sent is in the ledger now. */
+  /** Whether what was sent is in the ledger now. */
   const landed = (args: Record<string, unknown>): boolean => {
-    const rows = useFinanceStore.getState().scheduled;
-    const same = (row: Record<string, unknown> | undefined) => !!row && Object.entries(args).every(([k, v]) => k === 'id' || k === 'ledgerId' || JSON.stringify(row[k]) === JSON.stringify(v));
-    if (args.patch) return same(rows.find((x) => x.id === args.id) as unknown as Record<string, unknown> | undefined);
-    return rows.some((x) => same(x as unknown as Record<string, unknown>));
+    const row = useFinanceStore.getState().scheduled.find((x) => x.id === args.id);
+    if (!row) return false;
+    if (!args.patch) return true;
+    // Null and undefined are the same empty column: the projection drops some.
+    const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    return Object.entries(args.patch as Record<string, unknown>).every(([k, v]) => same((row as unknown as Record<string, unknown>)[k], v));
   };
 
   const submit = useOnce(async () => {
@@ -276,7 +280,6 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
       const res = await trySync('createScheduled', sent.current);
       setSaving(false);
       if (!res.ok) return failed(res, sent.current);
-      if (!useFinanceStore.getState().scheduled.some((x) => x.id === newId)) return failed(unexpected, sent.current);
       void acctName; void fromName;
       toast.success(t('toasts.added'), { description: name });
       return setOpen(false);
@@ -306,10 +309,6 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     const res = await trySync('updateScheduled', sent.current);
     setSaving(false);
     if (!res.ok) return failed(res, sent.current);
-    const now = useFinanceStore.getState().scheduled.find((x) => x.id === draft.id);
-    if (!now || !Object.entries(patch).every(([k, v]) => JSON.stringify((now as unknown as Record<string, unknown>)[k]) === JSON.stringify(v))) {
-      return failed(unexpected, sent.current);
-    }
     toast.success(t('toasts.updated'), { description: name });
     setOpen(false);
   });

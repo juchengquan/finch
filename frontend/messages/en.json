@@ -902,10 +902,6 @@
       "merchants": "Merchants",
       "savedSoFar": "Saved so far",
       "savedSoFarHelp": "Money you'd already saved before tracking began. Matching transactions are counted on top of this.",
-      "chip": {
-        "summary": "· {count}",
-        "all": "· all"
-      },
       "hint": {
         "cycleImmediate": "Cycle change applies immediately.",
         "amountStaged": "Amount change takes effect {period}.",
@@ -1003,14 +999,6 @@
       "openingBalance": "Opening balance",
       "reconcile": "Reconcile",
       "archive": "Archive",
-      "editDialog": {
-        "title": "Edit account",
-        "name": "Name",
-        "type": "Type",
-        "currency": "Currency",
-        "currencyHint": "Set at creation and cannot be changed. Make a new account to use another currency.",
-        "updatedToast": "Account updated"
-      },
       "archiveDialog": {
         "title": "Archive {name}?",
         "description": "The account is hidden from your lists but its transaction history is kept. To bring it back, include archived accounts in the list.",
@@ -1107,17 +1095,6 @@
     "empty": {
       "title": "No accounts linked in <ledger></ledger> yet.",
       "description": "Add your first account to start tracking balances and transactions."
-    },
-    "createDialog": {
-      "title": "New account",
-      "description": "Added to {ledger}",
-      "name": "Name",
-      "type": "Type",
-      "group": "Group",
-      "noGroup": "No group",
-      "currency": "Currency",
-      "openingBalance": "Opening balance ({currency})",
-      "createdToast": "Account created"
     },
     "groupDialog": {
       "newTitle": "New group",
