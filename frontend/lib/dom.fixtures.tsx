@@ -40,6 +40,7 @@ export function setupDom() {
   let root: ReturnType<typeof createRoot> | null = null;
   const calls: { action?: string }[] = [];
   let refusal: string | null = null;
+  let answer: object = { backups: [] };
   const visits: string[] = [];
 
   const define = (key: string, value: unknown) => {
@@ -62,7 +63,7 @@ export function setupDom() {
     define('fetch', async (_: unknown, init?: RequestInit) => {
       if (typeof init?.body === 'string') calls.push(JSON.parse(init.body));
       if (init?.body && refusal) return new Response(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
-      return new Response('{"backups":[]}', { status: 200 });
+      return new Response(JSON.stringify(answer), { status: 200 });
     });
 
     ({ createRoot } = await import('react-dom/client'));
@@ -114,6 +115,7 @@ export function setupDom() {
     savedState = null;
     calls.length = 0;
     refusal = null;
+    answer = { backups: [] };
     visits.length = 0;
   });
 
@@ -136,6 +138,8 @@ export function setupDom() {
     calls,
     /** Have the server refuse every write with this error code; null to stop. */
     refuse(code: string | null) { refusal = code; },
+    /** Have the server answer with this ledger state. */
+    answer(state: object) { answer = state; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,
     /** One USD ledger, two accounts and a small category tree, plus `over`.

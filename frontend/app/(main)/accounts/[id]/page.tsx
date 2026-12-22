@@ -234,12 +234,16 @@ function AccountDetail({ account }: { account: AccountRow }) {
     }
     if (!statementDate) return void toast.error(t('reconcileCard.statementDateError'));
     setFinishing(true);
+    // Pressing the button is agreeing to the balance on screen, so from here on it is
+    // the user's own: after a refusal it must not follow the account to another.
+    updateSession({ statementBalance });
     const result = await reconcileAccount({
       accountId,
       statementBalance: targetNumber,
       statementDate,
       postAdjustment,
-      expectedAdjustment: postAdjustment ? recState.difference : undefined,
+      // Zero for Done, which is there only when nothing is left to explain.
+      expectedAdjustment: recState.difference,
     });
     setFinishing(false);
     // Refused: the session stays, over the figures the server has now.
@@ -301,10 +305,11 @@ function AccountDetail({ account }: { account: AccountRow }) {
   };
 
   const doArchive = () => {
+    // An open reconcile session ends with the server's answer, so a failed archive
+    // keeps it (endStaleSessions).
     archiveAccount(accountId);
     toast.success(t('archiveDialog.archivedToast'), { description: name });
     setConfirmArchive(false);
-    exitReconcile();
     // Not a page to come Back to.
     router.replace('/accounts');
   };
@@ -373,8 +378,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <button
                 type="button"
                 onClick={exitReconcile}
+                // Too late to take back: Done or Post adjustment is on its way.
+                disabled={finishing}
                 aria-label={t('reconcileCard.cancelAria')}
-                className="text-muted-foreground hover:text-foreground cursor-pointer text-xs"
+                className="text-muted-foreground hover:text-foreground cursor-pointer text-xs disabled:pointer-events-none disabled:opacity-50"
               >
                 {t('reconcileCard.cancel')}
               </button>

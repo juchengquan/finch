@@ -479,12 +479,88 @@ test('Reconcile: a typed balance is kept, the difference is today’s, and what 
   expect(inSession(page)).toBe(false);
 });
 
-test('Reconcile: archiving the account ends the session', async () => {
+test('Reconcile: archiving the account ends the session once the server has done it, and a failed archive keeps it', async () => {
+  const archive = async (page: ParentNode) => {
+    await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.archive);
+    await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.accounts.detail.archiveDialog.confirm));
+    expect(dom.calls.at(-1)).toMatchObject({ action: 'archiveAccount' });
+  };
   const page = await startReconcile();
-  await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.archive);
-  await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.accounts.detail.archiveDialog.confirm));
+  await type(statement(page), '120');
+  dom.refuse('error.notFound.account');
+  await archive(page);
+  dom.refuse(null);
+  const back = await reconciling();
+  expect([inSession(back), statement(back)?.value]).toEqual([true, '120']);
+
+  dom.answer({ accounts: [account('chk', 'Checking', { isActive: false })] });
+  await archive(back);
   expect(inSession(await reconciling({ isActive: false }))).toBe(false);
   expect(inSession(await reconciling())).toBe(false);
+});
+
+test('Reconcile: after a refusal the balance the user was looking at stays, though nobody typed it', async () => {
+  const { applyServerState } = await import('@/lib/store/hydrate');
+  const press = async (openingBalance: number, name: string) => {
+    const page = await startReconcile({ openingBalance });
+    expect(statement(page).value).toBe('137.5');
+    dom.refuse('error.reconcile.adjustmentChanged');
+    await dom.click(button(page, name));
+    dom.refuse(null);
+    // The reload that follows: $7 more was spent, and cleared, somewhere else.
+    await act(() => applyServerState({
+      accounts: [account('chk', 'Checking', { balance: 130.5, openingBalance })],
+      transactions: [
+        makeTx({ amount: -30, nativeAmount: -30, clearedAt: '2026-12-21' }),
+        makeTx({ id: 'late', amount: -7, nativeAmount: -7, clearedAt: '2026-12-22' }),
+      ],
+    }));
+    expect(statement(page).value).toBe('137.5');
+    expect(button(page, REC.doneButton).hasAttribute('disabled')).toBe(true);
+    const shown = button(page, 'Post adjustment').textContent;
+    await dom.click(page.querySelector(`[aria-label="${REC.cancelAria}"]`)!);
+    return shown;
+  };
+  expect(await press(167.5, REC.doneButton)).toBe('Post adjustment for $7.00');
+  expect(await press(137.5, 'Post adjustment')).toBe('Post adjustment for $37.00'); // it said $30.00
+});
+
+test('Reconcile: Done is refused when the cleared rows no longer add up to what is on screen, and the session stays', async () => {
+  const { SYNC_FAILED_EVENT } = await import('@/lib/store/hydrate');
+  const page = await startReconcile();
+  await type(statement(page), '107.5'); // 137.50 less the $30 that is cleared
+  dom.refuse('error.reconcile.adjustmentChanged');
+  let told = '';
+  const listen = (e: Event) => { told = (e as CustomEvent<{ error: { code: string } }>).detail.error.code; };
+  window.addEventListener(SYNC_FAILED_EVENT, listen);
+  await dom.click(button(page, REC.doneButton));
+  window.removeEventListener(SYNC_FAILED_EVENT, listen);
+  expect(dom.calls.at(-1)).toMatchObject({ action: 'reconcileAccount', args: { statementBalance: 107.5, postAdjustment: false, expectedAdjustment: 0 } });
+  // What StoreHydration puts in the message, as for Post adjustment.
+  expect(told).toBe('error.reconcile.adjustmentChanged');
+  expect([inSession(page), statement(page).value]).toEqual([true, '107.5']);
+  dom.refuse(null);
+  await dom.click(button(page, REC.doneButton));
+  expect(inSession(page)).toBe(false);
+});
+
+test('Reconcile: Cancel is off while Done is on its way, so it cannot seem to stop it', async () => {
+  const { useFinanceStore } = await import('@/lib/store');
+  const { reconcileAccount } = useFinanceStore.getState();
+  let answer: (result: { ok: boolean }) => void = () => {};
+  dom.setStore({ reconcileAccount: () => new Promise((resolve) => { answer = resolve; }) });
+  try {
+    const page = await startReconcile();
+    await type(statement(page), '107.5');
+    const cancel = () => page.querySelector<HTMLButtonElement>(`button[aria-label="${REC.cancelAria}"]`)!;
+    expect(cancel().disabled).toBe(false);
+    await dom.click(button(page, REC.doneButton));
+    expect(cancel().disabled).toBe(true);
+    await act(async () => answer({ ok: false }));
+    expect([cancel().disabled, inSession(page)]).toEqual([false, true]);
+  } finally {
+    dom.setStore({ reconcileAccount });
+  }
 });
 
 test('Reconcile: the session ends when the server says the account is gone or archived, not while accounts are loading', async () => {
