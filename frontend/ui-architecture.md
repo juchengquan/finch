@@ -182,7 +182,10 @@ const openId = useParams<{ id?: string }>().id ?? null;
   another ledger, the item closes. Draw a skeleton until `ready`. Only what the user
   picks goes through `setActiveId`.
 - **What must outlive a click on another row** (a half-filled form in the page) is
-  kept per item for the tab, as `useReconcileSession` does with `useStored`.
+  kept per item for the tab, as `useReconcileSession` does with `useStored`. Keep
+  only what the user typed: a figure the app filled in is worked out again on
+  return. End it when the item is archived or gone, and when a restore, import or
+  reset replaces the ledger (`lib/reconcile-session.ts` does all three).
 - **Scrolling:** each column scrolls by itself and clears the phone's tab bar; the
   shell's own scroll area has nothing to scroll. A page-level `scrollIntoView` or
   `sticky` works inside its column.

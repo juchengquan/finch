@@ -39,6 +39,7 @@ export function setupDom() {
   let savedState: ReturnType<typeof store.getState> | null = null;
   let root: ReturnType<typeof createRoot> | null = null;
   const calls: { action?: string }[] = [];
+  let refusal: string | null = null;
   const visits: string[] = [];
 
   const define = (key: string, value: unknown) => {
@@ -59,7 +60,8 @@ export function setupDom() {
     define('IS_REACT_ACT_ENVIRONMENT', true);
     // Nothing reaches a server. Writes are recorded; a read finds nothing.
     define('fetch', async (_: unknown, init?: RequestInit) => {
-      if (init?.body) calls.push(JSON.parse(String(init.body)));
+      if (typeof init?.body === 'string') calls.push(JSON.parse(init.body));
+      if (init?.body && refusal) return new Response(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
       return new Response('{"backups":[]}', { status: 200 });
     });
 
@@ -111,6 +113,7 @@ export function setupDom() {
     if (savedState) store.setState(savedState, true);
     savedState = null;
     calls.length = 0;
+    refusal = null;
     visits.length = 0;
   });
 
@@ -131,6 +134,8 @@ export function setupDom() {
   return {
     /** Server actions sent since the test began. */
     calls,
+    /** Have the server refuse every write with this error code; null to stop. */
+    refuse(code: string | null) { refusal = code; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,
     /** One USD ledger, two accounts and a small category tree, plus `over`.

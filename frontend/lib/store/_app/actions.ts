@@ -13,6 +13,7 @@ import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import { syncMutation } from '../hydrate';
 import { applyIdOrder } from '@/lib/order';
+import { endAllSessions } from '@/lib/reconcile-session';
 import { normalizeTrackedCurrencies } from '@/lib/currencies';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx } from '../transactions/state';
@@ -65,11 +66,13 @@ export const appActions = (set: SetState, get: GetState) => ({
     syncMutation('changeLedgerBase', { ledgerId, newBase });
   },
 
-  reset: () => {
+  reset: async () => {
     set({
       transactions: SEED_TX,
       scheduled: SEED_SCHEDULED,
     });
-    return syncMutation('reset');
+    const result = await syncMutation('reset');
+    if (result.ok) endAllSessions();
+    return result;
   },
 });

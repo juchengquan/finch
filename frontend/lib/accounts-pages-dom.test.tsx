@@ -432,6 +432,109 @@ test('An open reconcile session is still there after another account, and ends o
   expect((await reopen('chk')).textContent).not.toContain(t.reconcileCard.title);
 });
 
+const REC = en.accounts.detail.reconcileCard;
+const statement = (el: ParentNode) => el.querySelector<HTMLInputElement>('#recon-balance')!;
+const inSession = (el: ParentNode) => el.textContent!.includes(REC.title);
+/** The account page over these figures. −$30 of what is on it has been cleared. */
+const reconciling = async (over: object = {}, transactions = [makeTx({ amount: -30, nativeAmount: -30, clearedAt: '2026-12-21' })]) => {
+  dom.setStore({ accounts: [account('chk', 'Checking', { balance: 137.5, openingBalance: 137.5, ...over })], transactions });
+  return (await open('chk')).detail;
+};
+const startReconcile = async (over: object = {}) => {
+  const page = await reconciling(over);
+  await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.reconcile);
+  return page;
+};
+
+test('Reconcile: a balance and a date nobody typed follow the account, and are not kept', async () => {
+  let page = await startReconcile();
+  expect([statement(page).value, page.querySelector<HTMLInputElement>('#recon-date')!.value]).toEqual(['137.5', '2026-12-22']);
+  setSystemTime(new Date('2026-12-23T12:00:00'));
+  page = await reconciling({ balance: 107.5 });
+  expect(inSession(page)).toBe(true);
+  expect([statement(page).value, page.querySelector<HTMLInputElement>('#recon-date')!.value]).toEqual(['107.5', '2026-12-23']);
+  // It matches what is cleared, so there is nothing to book.
+  expect(button(page, 'Post adjustment')).toBeUndefined();
+});
+
+test('Reconcile: a typed balance is kept, the difference is today’s, and what is booked is what the button says', async () => {
+  let page = await startReconcile();
+  await type(statement(page), '120');
+  expect(button(page, 'Post adjustment').textContent).toBe('Post adjustment for $12.50'); // 120 − (137.50 − 30)
+  // Cleared while the user was elsewhere.
+  page = await reconciling({ balance: 97.5 }, [
+    makeTx({ amount: -30, nativeAmount: -30, clearedAt: '2026-12-21' }),
+    makeTx({ id: 'late', amount: -10, nativeAmount: -10, clearedAt: '2026-12-22' }),
+  ]);
+  expect(statement(page).value).toBe('120');
+  expect(button(page, 'Post adjustment').textContent).toBe('Post adjustment for $22.50');
+
+  // The server has other figures: nothing is booked and the session is still open.
+  dom.refuse('error.reconcile.adjustmentChanged');
+  await dom.click(button(page, 'Post adjustment'));
+  expect(dom.calls.at(-1)).toMatchObject({ action: 'reconcileAccount', args: { statementBalance: 120, postAdjustment: true, expectedAdjustment: 22.5 } });
+  expect([inSession(page), statement(page).value]).toEqual([true, '120']);
+  dom.refuse(null);
+  await dom.click(button(page, 'Post adjustment'));
+  expect(inSession(page)).toBe(false);
+});
+
+test('Reconcile: archiving the account ends the session', async () => {
+  const page = await startReconcile();
+  await pressMenuItem(dom, page, 'Actions for Checking', en.accounts.detail.archive);
+  await dom.click(button(document.querySelector('[data-slot="dialog-content"]')!, en.accounts.detail.archiveDialog.confirm));
+  expect(inSession(await reconciling({ isActive: false }))).toBe(false);
+  expect(inSession(await reconciling())).toBe(false);
+});
+
+test('Reconcile: the session ends when the server says the account is gone or archived, not while accounts are loading', async () => {
+  const { applyServerState } = await import('@/lib/store/hydrate');
+  const server = (accounts: object[]) => act(() => applyServerState({ accounts }));
+  const checking = account('chk', 'Checking');
+
+  await startReconcile();
+  dom.setStore({ accounts: [] }); // before the ledger has loaded
+  await open('chk');
+  await server([checking, account('sav', 'Savings')]);
+  expect(inSession(await reconciling())).toBe(true);
+
+  await server([account('sav', 'Savings')]);
+  expect(inSession(await reconciling())).toBe(false); // the same id, back again
+
+  await startReconcile();
+  await server([{ ...checking, isActive: false }]); // archived in another tab
+  expect(inSession(await reconciling())).toBe(false);
+
+  // One started on an archived account goes on.
+  await startReconcile({ isActive: false });
+  await server([{ ...checking, isActive: false }]);
+  expect(inSession(await reconciling({ isActive: false }))).toBe(true);
+});
+
+test('Reconcile: a restore, an import or a reset ends every session, and a failed one does not', async () => {
+  const { useBackup } = await import('@/components/sqlite-backup-provider');
+  const { useFinanceStore } = await import('@/lib/store');
+  let backup: ReturnType<typeof useBackup>;
+  function Grab() { const value = useBackup(); React.useEffect(() => { backup = value; }); return null; }
+  const replacements: Record<string, () => Promise<unknown>> = {
+    restore: () => backup.restore('copy.finch'),
+    import: () => backup.importFile(new File(['x'], 'copy.finch')),
+    reset: () => useFinanceStore.getState().reset(),
+  };
+  for (const [name, replace] of Object.entries(replacements)) {
+    for (const refused of [true, false]) {
+      await startReconcile();
+      dom.setStore();
+      await dom.render(<Grab />);
+      dom.refuse(refused ? 'error.import' : null);
+      await act((async () => { await replace().catch(() => {}); }) as never);
+      dom.refuse(null);
+      expect([name, refused, inSession(await reconciling())]).toEqual([name, refused, refused]);
+      if (refused) await dom.click(document.querySelector(`[aria-label="${REC.cancelAria}"]`)!);
+    }
+  }
+});
+
 test('The sidebar marks Accounts while an account is open', async () => {
   const { default: MainLayout } = await import('@/app/(main)/layout');
   dom.setStore();
@@ -483,4 +586,12 @@ test('Picking a ledger in the switcher is remembered, and wins over the one a li
   expect(el.textContent).toContain('Personal');
   expect(window.localStorage.getItem('finch.activeLedger')).toBe('personal');
   expect(window.sessionStorage.getItem('finch.tabLedger')).toBeNull();
+});
+
+test('When the ledger a link showed is gone, the tab falls back to the one the user picked', async () => {
+  const { LedgerSwitcher } = await import('@/components/ledger-switcher');
+  window.localStorage.setItem('finch.activeLedger', 'travel');
+  window.sessionStorage.setItem('finch.tabLedger', 'deleted');
+  dom.setStore(LEDGERS);
+  expect((await dom.render(<LedgerSwitcher variant="header" />)).textContent).toContain('Travel');
 });

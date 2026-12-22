@@ -28,7 +28,7 @@ import {
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
 import type { MutationOutcome } from '../../core/locked-entries';
-import { roundSum, roundToMinorUnits } from '@/lib/round';
+import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
 import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
@@ -205,6 +205,11 @@ export const handlers = {
       // precision (#926); the cleared sum only loses its float dust.
       const cleared = roundSum(Number(sum.s));
       const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
+      // The ledger may have moved since the caller worked out the amount it showed
+      // (another tab, a sync). Book what was agreed to, or nothing.
+      if (args.expectedAdjustment != null && !sameStoredAmount(delta, Number(args.expectedAdjustment), String(acct.currency))) {
+        throw new I18nError('error.reconcile.adjustmentChanged', {}, 'The cleared balance has changed. Check the new difference before posting the adjustment.');
+      }
       // The gap is in the account's currency, so it counts once it reaches half
       // that currency's smallest unit (#758): a yen account carrying a sub-yen
       // remainder from a converted purchase is not off its statement.

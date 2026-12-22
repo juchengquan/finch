@@ -1,8 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
 import ledgersData from '@/data/ledgers.json';
-import { readStored, subscribeStored, writeStored } from '@/components/use-stored';
+import { useStored } from '@/components/use-stored';
+import { writeStored } from '@/lib/stored';
 import { useFinanceStore } from '@/lib/store';
 
 export interface Ledger {
@@ -58,22 +59,6 @@ const ACTIVE_LEDGER_KEY = 'finch.activeLedger';
 // other tabs, and the next start, on the ledger the user picked.
 const TAB_LEDGER_KEY = 'finch.tabLedger';
 
-const readActiveId = () => readStored('sessionStorage', TAB_LEDGER_KEY) ?? readStored('localStorage', ACTIVE_LEDGER_KEY);
-
-function subscribeActiveId(cb: () => void): () => void {
-  // A pick made in another tab is a pick here too. The event is only ever sent to
-  // the other tabs.
-  const onPicked = (e: StorageEvent) => {
-    if (e.key === ACTIVE_LEDGER_KEY) writeStored('sessionStorage', TAB_LEDGER_KEY, null);
-  };
-  window.addEventListener('storage', onPicked);
-  const unsubscribe = subscribeStored(cb);
-  return () => {
-    window.removeEventListener('storage', onPicked);
-    unsubscribe();
-  };
-}
-
 // Cheap deterministic hue from the id when the projected row has no color.
 // Hash the id to one of the chart-1..5 tokens so the fallback matches the
 // app palette.
@@ -104,22 +89,27 @@ export function LedgerProvider({ children }: { children: ReactNode }) {
     }));
   }, [projected]);
 
-  // useSyncExternalStore: SSR-safe read from storage with cross-tab
-  // updates via the storage event. Server snapshot is null so the first
-  // client render matches.
-  const persisted = useSyncExternalStore(
-    subscribeActiveId,
-    readActiveId,
-    () => null,
-  );
+  // Null on the server and until hydration is over, so the first client render
+  // matches.
+  const [followed] = useStored('sessionStorage', TAB_LEDGER_KEY);
+  const [picked] = useStored('localStorage', ACTIVE_LEDGER_KEY);
+
+  // A pick made in another tab is a pick here too. The event is only ever sent to
+  // the other tabs.
+  useEffect(() => {
+    const onPicked = (e: StorageEvent) => {
+      if (e.key === ACTIVE_LEDGER_KEY) writeStored('sessionStorage', TAB_LEDGER_KEY, null);
+    };
+    window.addEventListener('storage', onPicked);
+    return () => window.removeEventListener('storage', onPicked);
+  }, []);
 
   // Derive the effective active id during render — no setState-in-effect
-  // cascade. Use the persisted value when it points to a known ledger,
-  // otherwise fall back to the default (or first available).
+  // cascade. The ledger this tab followed a link to, else the one the user picked,
+  // else the default (or first available); one that is gone doesn't count.
+  const known = (id: string | null) => ledgers.find((l) => l.id === id);
   const activeId =
-    persisted && ledgers.some((l) => l.id === persisted)
-      ? persisted
-      : (ledgers.find((l) => l.isDefault === 1) ?? ledgers[0])?.id ?? '';
+    (known(followed) ?? known(picked) ?? ledgers.find((l) => l.isDefault === 1) ?? ledgers[0])?.id ?? '';
 
   const setActiveId = useCallback((id: string) => {
     writeStored('localStorage', ACTIVE_LEDGER_KEY, id);

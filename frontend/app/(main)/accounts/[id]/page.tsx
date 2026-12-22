@@ -159,7 +159,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // Reconcile-to-statement session. While one is open the page is in reconcile
   // mode: the paged transaction list is swapped for a full ticking surface (see
   // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
-  const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(accountId);
+  const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(account);
   const reconcileMode = session !== null;
   const reconcileRef = useRef<HTMLDivElement>(null);
   // It is started from the ⋯ menu, which is there however far down the rows are.
@@ -168,8 +168,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
   }, [reconcileMode]);
   // In the account's currency, like the rows: the heading adds them up.
   const { sections, remaining } = monthFeed(txs, accountAmountOf, reconcileMode ? undefined : limit);
-  const statementBalance = session?.statementBalance ?? '';
-  const statementDate = session?.statementDate ?? '';
+  // Until the user edits them they follow the account: a statement that matches is
+  // the common case, and the figure must not be one from an earlier visit.
+  const statementBalance = session?.statementBalance ?? String(balance);
+  const statementDate = session?.statementDate ?? today ?? localToday();
   // Quick-add-missing-transaction state (RECONCILE_PLAN §10.2): an inline form
   // inside reconcile mode that creates the row and auto-clears it so the
   // difference closes immediately. Income vs expense follows the sign toggle.
@@ -220,28 +222,28 @@ function AccountDetail({ account }: { account: AccountRow }) {
     setOpeningOpen(false);
   };
 
-  // Reconcile session handlers — entering/exiting and finalising.
-  const openReconcile = () => {
-    // Default the statement balance to whatever the account thinks today (the
-    // common case: a recently-arrived statement matches reality and the user
-    // just confirms by ticking rows). The user overwrites it if it doesn't.
-    startSession(String(balance), localToday());
-  };
+  // Finalising a reconcile session.
   const targetNumber = Number.parseFloat(statementBalance);
   const recState = Number.isFinite(targetNumber)
     ? reconcileState(account, allTxns, targetNumber)
     : null;
-  const finishReconcile = (postAdjustment: boolean) => {
-    if (!Number.isFinite(targetNumber)) {
+  const [finishing, setFinishing] = useState(false);
+  const finishReconcile = async (postAdjustment: boolean) => {
+    if (!recState) {
       return void toast.error(t('reconcileCard.statementBalanceError'));
     }
     if (!statementDate) return void toast.error(t('reconcileCard.statementDateError'));
-    reconcileAccount({
+    setFinishing(true);
+    const result = await reconcileAccount({
       accountId,
       statementBalance: targetNumber,
       statementDate,
       postAdjustment,
+      expectedAdjustment: postAdjustment ? recState.difference : undefined,
     });
+    setFinishing(false);
+    // Refused: the session stays, over the figures the server has now.
+    if (!result.ok) return;
     toast.success(
       postAdjustment ? t('reconcileCard.reconciledWithAdjustmentToast') : t('reconcileCard.reconciledToast'),
       { description: `${name} → ${native(targetNumber, currency)}` },
@@ -302,6 +304,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
     archiveAccount(accountId);
     toast.success(t('archiveDialog.archivedToast'), { description: name });
     setConfirmArchive(false);
+    exitReconcile();
     // Not a page to come Back to.
     router.replace('/accounts');
   };
@@ -318,7 +321,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-52">
         <DropdownMenuItem onClick={openEdit}><Edit size={14} />{t('edit')}</DropdownMenuItem>
-        <DropdownMenuItem onClick={openReconcile} disabled={reconcileMode}><Check size={14} />{t('reconcile')}</DropdownMenuItem>
+        <DropdownMenuItem onClick={startSession} disabled={reconcileMode}><Check size={14} />{t('reconcile')}</DropdownMenuItem>
         <DropdownMenuItem onClick={openAdjust}><Sliders size={14} />{t('adjustBalance')}</DropdownMenuItem>
         <DropdownMenuItem onClick={openOpening}><Wallet size={14} />{t('openingBalance')}</DropdownMenuItem>
         <DropdownMenuSeparator />
@@ -493,11 +496,11 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
                 <div className="flex flex-wrap justify-end gap-2 pt-1">
                   {!recState.balanced && (
-                    <Button size="sm" variant="ghost" onClick={() => finishReconcile(true)}>
+                    <Button size="sm" variant="ghost" onClick={() => finishReconcile(true)} disabled={finishing}>
                       {t('reconcileCard.postAdjustment', { amount: native(Math.abs(recState.difference), currency) })}
                     </Button>
                   )}
-                  <Button size="sm" onClick={() => finishReconcile(false)} disabled={!recState.balanced}>
+                  <Button size="sm" onClick={() => finishReconcile(false)} disabled={!recState.balanced || finishing}>
                     {t('reconcileCard.doneButton')}
                   </Button>
                 </div>

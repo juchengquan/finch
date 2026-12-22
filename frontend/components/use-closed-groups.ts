@@ -1,7 +1,8 @@
 'use client';
 
 import { useCallback, useMemo } from 'react';
-import { readStored, useStored, writeStored } from '@/components/use-stored';
+import { useStored } from '@/components/use-stored';
+import { readStored, writeStored } from '@/lib/stored';
 
 function parse(raw: string | null): string[] {
   try {

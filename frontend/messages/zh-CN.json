@@ -2004,7 +2004,8 @@
     },
     "reconcile": {
       "statementBalance": "对账单余额必填",
-      "timeFormat": "statementTime 必须为 HH:mm"
+      "timeFormat": "statementTime 必须为 HH:mm",
+      "adjustmentChanged": "已清算余额已变动。登记调整前请核对新的差额。"
     },
     "account": {
       "unknownType": "未知账户类型 \"{type}\"",

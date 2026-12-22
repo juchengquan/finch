@@ -2004,7 +2004,8 @@
     },
     "reconcile": {
       "statementBalance": "Statement balance is required",
-      "timeFormat": "statementTime must be HH:mm"
+      "timeFormat": "statementTime must be HH:mm",
+      "adjustmentChanged": "The cleared balance has changed. Check the new difference before posting the adjustment."
     },
     "account": {
       "unknownType": "Unknown account type \"{type}\"",

@@ -997,6 +997,36 @@ test('reconcileAccount with postAdjustment posts the exact remainder + lands cle
   expect(Number(acct.b)).toBeCloseTo(target, 2);
 });
 
+test('reconcileAccount books the amount the caller agreed to, or nothing at all', async () => {
+  const exec = await seededAndAudited();
+  const clearedSum = async () => {
+    const [sum] = await exec(
+      `SELECT COALESCE(SUM(p.amount), 0) AS s FROM postings p JOIN entries e ON e.id = p.entry_id
+        WHERE p.account_id = 'chk' AND e.status = 'confirmed' AND p.cleared_at IS NOT NULL`,
+    );
+    return Math.round(Number(sum.s) * 100) / 100;
+  };
+  const adjustments = async () =>
+    (await exec("SELECT p.amount FROM entries e JOIN postings p ON p.entry_id = e.id WHERE p.account_id = 'chk' AND e.kind = 'adjustment'")).map((r) => Number(r.amount));
+  const checkpoint = async () => (await exec("SELECT last_reconciled_at AS d FROM accounts WHERE id = 'chk'"))[0].d;
+  const statementBalance = Math.round((await clearedSum() + 12.5) * 100) / 100;
+  const before = await checkpoint();
+  const reconcile = (expectedAdjustment: number) =>
+    applyMutation(exec, 'reconcileAccount', { accountId: 'chk', statementBalance, statementDate: '2026-05-31', postAdjustment: true, expectedAdjustment });
+
+  // Worked out before a row was cleared somewhere else.
+  await expect(reconcile(42.5)).rejects.toMatchObject({ code: 'error.reconcile.adjustmentChanged' });
+  await expect(reconcile(-12.5)).rejects.toMatchObject({ code: 'error.reconcile.adjustmentChanged' });
+  expect([await adjustments(), await checkpoint()]).toEqual([[], before]);
+
+  await reconcile(12.5);
+  expect(await adjustments()).toEqual([12.5]);
+  expect(await clearedSum()).toBe(statementBalance);
+  // Pressed twice: the gap is closed, so there is no second one.
+  await expect(reconcile(12.5)).rejects.toMatchObject({ code: 'error.reconcile.adjustmentChanged' });
+  expect(await adjustments()).toEqual([12.5]);
+});
+
 test('reconcileAccount with postAdjustment is a no-op on the adjustment when the gap is within the penny tolerance', async () => {
   const exec = await seededAndAudited();
   // §2: opening_balance column is gone. The cleared sum = SUM of pre-cleared opening
