@@ -8,7 +8,10 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 import { Switch } from '@/components/ui/switch';
-import { Dialog, DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { FORM_BAR_PILL, FORM_BODY, FormBar, FormSheet } from '@/components/form-sheet';
+import { FormCard } from '@/components/ui/form-row';
+import { useFormWork, useLeaveGuard } from '@/components/use-leave-guard';
+import { PillGroup } from '@/components/ui/pill-group';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { PastDatesNote } from '@/components/past-dates-note';
@@ -16,7 +19,6 @@ import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
 import { parseInstallmentTotal } from '@/lib/installment';
 import { categoryPath } from '@/lib/db/domain/categories/queries';
-import { cn } from '@/lib/utils';
 import { localToday } from '@/lib/local-today';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 
@@ -120,7 +122,6 @@ export function useScheduledForm(): ScheduledFormValue {
 /** The one create and edit form of the Scheduled pages, as a dialog over them. */
 export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   const t = useTranslations('scheduled');
-  const tCommon = useTranslations('common');
   const { activeId } = useLedger();
   const allScheduled = useFinanceStore((s) => s.scheduled);
   const accounts = useFinanceStore((s) => s.accounts);
@@ -135,6 +136,8 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   const [draft, setDraft] = useState<DraftForm>(EMPTY_DRAFT);
   const [isNew, setIsNew] = useState(true);
   const [saving, setSaving] = useState(false);
+  const [opening, setOpening] = useState<DraftForm | null>(null);
+  const { leave, prompt: leavePrompt, onWork } = useLeaveGuard({ open, onLeave: () => setOpen(false) });
   // Split edits are staged here and reconciled on Save, so Cancel really cancels.
   const [splitDraft, setSplitDraft] = useState<SplitDraft[]>([]);
   const [newSplitAccount, setNewSplitAccount] = useState('');
@@ -147,11 +150,11 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   // staged rows are reconciled against on Save.
   const editedTemplate = !isNew ? scheduled.find((s) => s.id === draft.id) : undefined;
 
-  const openCreate = () => { setIsNew(true); setDraft(newDraft()); setOpen(true); };
+  const openCreate = () => { setIsNew(true); const d = newDraft(); setDraft(d); setOpening(d); setOpen(true); };
 
   const openEdit = (t: ScheduledTemplate) => {
     setIsNew(false);
-    setDraft(templateToDraft(t));
+    const d = templateToDraft(t); setOpening(d); setDraft(d);
     setSplitDraft(
       (t.splits ?? []).map((sp) => ({ key: nextSplitKey(), accountId: sp.accountId, account: sp.account, pctText: String(sp.pct) })),
     );
@@ -278,45 +281,47 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
 
   // The first render's pair for good: they only call setters, and what reads them (the
   // whole list) must not be drawn again for every key typed in the form.
+  const dirty = open && (isNew ? draft.name !== '' || draft.amount !== '' || splitDraft.length > 0 : !!opening && (JSON.stringify(draft) !== JSON.stringify(opening) || splitDraft.length !== (editedTemplate?.splits?.length ?? 0)));
+  useFormWork(onWork, dirty, saving);
+
   const [value] = useState<ScheduledFormValue>(() => ({ openCreate, openEdit }));
 
   return (
     <ScheduledFormContext.Provider value={value}>
       {children}
-      <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{isNew ? t('form.newTitle') : t('form.editTitle')}</DialogTitle>
-          </DialogHeader>
-          <div className="flex flex-col gap-3 max-h-[60vh] overflow-y-auto pr-1">
-            <div className="flex items-center gap-0.5 rounded-lg bg-secondary p-0.5">
-              {TYPES.map((tv) => (
-                <button
-                  key={tv}
-                  type="button"
-                  disabled={!isNew}
-                  onClick={() => { if (isNew) setDraft({ ...draft, type: tv }); }}
-                  className={cn(
-                    'flex-1 rounded-md py-1.5 text-[13px] font-medium capitalize transition-colors',
-                    draft.type === tv ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-                    !isNew && 'cursor-not-allowed opacity-60',
-                  )}
-                >
-                  {t(`form.types.${tv}`)}
-                </button>
-              ))}
-            </div>
+      <FormSheet open={open} onLeave={leave} title={isNew ? t('form.newTitle') : t('form.editTitle')}>
+        <FormBar
+          title={isNew ? t('form.newTitle') : t('form.editTitle')}
+          center={(
+            <PillGroup
+              aria-label={t('form.types.expense')}
+              items={TYPES.map((tv) => ({ id: tv, label: t(`form.types.${tv}`) }))}
+              value={draft.type}
+              disabled={!isNew}
+              onChange={(tv) => { if (isNew) setDraft({ ...draft, type: tv }); }}
+              className="p-0.5"
+              itemClassName={FORM_BAR_PILL}
+            />
+          )}
+          onClose={leave}
+          onSave={submit}
+          saving={saving}
+          saveLabel={isNew ? t('form.addButton') : undefined}
+        />
+        {leavePrompt}
+        <div className={FORM_BODY}>
+            <FormCard>
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('form.name')}</Label>
-              <Input value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t('form.namePlaceholder')} autoFocus />
+              <Label htmlFor="sch-name">{t('form.name')}</Label>
+              <Input id="sch-name" value={draft.name} onChange={(e) => setDraft({ ...draft, name: e.target.value })} placeholder={t('form.namePlaceholder')} data-autofocus />
             </Field>
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('form.description')} <span className="text-muted-foreground font-normal">{t('form.descriptionOptional')}</span></Label>
-              <Input value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder={t('form.descriptionPlaceholder')} />
+              <Label htmlFor="sch-description">{t('form.description')} <span className="text-muted-foreground font-normal">{t('form.descriptionOptional')}</span></Label>
+              <Input id="sch-description" value={draft.description} onChange={(e) => setDraft({ ...draft, description: e.target.value })} placeholder={t('form.descriptionPlaceholder')} />
             </Field>
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('form.amount')}{draftCurrency ? <span className="text-muted-foreground font-normal">{t('form.amountSuffix', { currency: draftCurrency })}</span> : null}</Label>
-              <Input type="number" inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="0.00" />
+              <Label htmlFor="sch-amount">{t('form.amount')}{draftCurrency ? <span className="text-muted-foreground font-normal">{t('form.amountSuffix', { currency: draftCurrency })}</span> : null}</Label>
+              <Input id="sch-amount" type="number" inputMode="decimal" value={draft.amount} onChange={(e) => setDraft({ ...draft, amount: e.target.value })} placeholder="0.00" />
             </Field>
             {draft.type === 'transfer' ? (
               <>
@@ -327,7 +332,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                     onValueChange={(v) => setDraft({ ...draft, accountId: v })}
                     items={ledgerAccountItems}
                   >
-                    <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
+                    <SelectTrigger aria-label={t('form.toAccount')} className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                     <SelectContent>
                       {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
@@ -340,7 +345,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                     onValueChange={(v) => setDraft({ ...draft, fromAccountId: v })}
                     items={ledgerAccountItems}
                   >
-                    <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
+                    <SelectTrigger aria-label={t('form.fromAccount')} className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                     <SelectContent>
                       {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                     </SelectContent>
@@ -355,7 +360,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                   onValueChange={(v) => setDraft({ ...draft, accountId: v })}
                   items={ledgerAccountItems}
                 >
-                  <SelectTrigger className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
+                  <SelectTrigger aria-label={t('form.account')} className="w-full"><SelectValue placeholder={t('form.selectAccount')} /></SelectTrigger>
                   <SelectContent>
                     {ledgerAccounts.map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}
                   </SelectContent>
@@ -369,7 +374,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                 onValueChange={(v) => setDraft({ ...draft, category: v })}
                 items={scheduleCategoryItems}
               >
-                <SelectTrigger className="w-full"><SelectValue placeholder={t('form.categoryNone')} /></SelectTrigger>
+                <SelectTrigger aria-label={t('form.category')} className="w-full"><SelectValue placeholder={t('form.categoryNone')} /></SelectTrigger>
                 <SelectContent>
                   {scheduleCategoryOptions.map((o) => (
                     <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>
@@ -437,14 +442,16 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                 <p className="text-muted-foreground text-xs">{t('form.splitsHint')}</p>
               </div>
             )}
+            </FormCard>
+            <FormCard>
             <div className="grid grid-cols-[1fr_110px] gap-3">
               <Field className="flex flex-col gap-1.5">
-                <Label>{t('form.date')}</Label>
-                <Input type="date" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
+                <Label htmlFor="sch-date">{t('form.date')}</Label>
+                <Input id="sch-date" type="date" value={draft.startDate} onChange={(e) => setDraft({ ...draft, startDate: e.target.value })} />
               </Field>
               <Field className="flex flex-col gap-1.5">
-                <Label>{t('form.time')}</Label>
-                <Input type="time" value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
+                <Label htmlFor="sch-time">{t('form.time')}</Label>
+                <Input id="sch-time" type="time" value={draft.startTime} onChange={(e) => setDraft({ ...draft, startTime: e.target.value })} />
               </Field>
             </div>
             <Field className="flex items-center justify-between">
@@ -522,15 +529,9 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
               startDate={draft.startDate} recurring={draft.isRecurring} isNew={isNew} autoPost={draft.autoPost}
               generates={draft.amount.trim() !== '' && !(draft.type === 'income' && splitDraft.length > 0)}
             />
+            </FormCard>
           </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button onClick={submit} disabled={saving}>{isNew ? t('form.addButton') : tCommon('save')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      </FormSheet>
     </ScheduledFormContext.Provider>
   );
 }

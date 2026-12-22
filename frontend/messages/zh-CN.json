@@ -930,7 +930,11 @@
         "cycleUpdated": "周期已更新",
         "amountStaged": "金额已暂存",
         "stagedTakesEffect": "{period} 生效"
-      }
+      },
+      "typeAria": "类型",
+      "create": "创建预算",
+      "allOf": "全部{what}",
+      "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。"
     },
     "detail": {
       "fallbackTitle": "预算",
@@ -1136,6 +1140,26 @@
       "title": "删除分组?",
       "moveHint": "{count} 个账户将移至未分组。",
       "deletedToast": "分组已删除"
+    },
+    "form": {
+      "newTitle": "新建账户",
+      "editTitle": "编辑账户",
+      "name": "名称",
+      "type": "类型",
+      "currency": "货币",
+      "currencyHint": "账户创建后即固定。",
+      "group": "分组",
+      "noGroup": "不分组",
+      "openingBalance": "期初余额 · {currency}",
+      "openingDate": "起始日期",
+      "create": "创建账户",
+      "createdToast": "账户已创建",
+      "updatedToast": "账户已更新",
+      "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。",
+      "errors": {
+        "name": "请输入名称",
+        "openingBalance": "请输入期初余额"
+      }
     }
   },
   "merchants": {
@@ -1507,6 +1531,10 @@
       "search": "搜索标签",
       "create": "新建标签「{name}」",
       "empty": "暂无标签。输入即可创建。"
+    },
+    "searchFor": "搜索{what}",
+    "currency": {
+      "search": "搜索货币"
     }
   },
   "txn": {

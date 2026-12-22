@@ -930,7 +930,11 @@
         "cycleUpdated": "Cycle updated",
         "amountStaged": "Amount staged",
         "stagedTakesEffect": "Takes effect {period}"
-      }
+      },
+      "typeAria": "Type",
+      "create": "Create budget",
+      "allOf": "All {what}",
+      "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again."
     },
     "detail": {
       "fallbackTitle": "Budget",
@@ -1136,6 +1140,26 @@
       "title": "Delete group?",
       "moveHint": "{count, plural, one {# account will move to Ungrouped.} other {# accounts will move to Ungrouped.}}",
       "deletedToast": "Group deleted"
+    },
+    "form": {
+      "newTitle": "New account",
+      "editTitle": "Edit account",
+      "name": "Name",
+      "type": "Type",
+      "currency": "Currency",
+      "currencyHint": "Fixed when the account was created.",
+      "group": "Group",
+      "noGroup": "No group",
+      "openingBalance": "Opening balance · {currency}",
+      "openingDate": "As of",
+      "create": "Create account",
+      "createdToast": "Account created",
+      "updatedToast": "Account updated",
+      "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again.",
+      "errors": {
+        "name": "Enter a name",
+        "openingBalance": "Enter an opening balance"
+      }
     }
   },
   "merchants": {
@@ -1507,6 +1531,10 @@
       "search": "Search tags",
       "create": "Create tag \"{name}\"",
       "empty": "No tags yet. Type to create one."
+    },
+    "searchFor": "Search {what}",
+    "currency": {
+      "search": "Search currencies"
     }
   },
   "txn": {

@@ -46,7 +46,7 @@ test('reset returns the server sync outcome instead of firing and forgetting', a
 });
 
 test('createScheduled carries the ledger id on the optimistic template', async () => {
-  const id = useFinanceStore.getState().createScheduled({
+  const { id } = useFinanceStore.getState().createScheduled({
     name: 'Rent', type: 'expense', amount: 1200, accountId: 'chk', ledgerId: 'family',
   });
   await new Promise((r) => setTimeout(r, 10));

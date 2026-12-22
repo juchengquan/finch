@@ -8,7 +8,7 @@
 // `AccountPatch` is re-used from the DB types since the shapes match.
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 import type { AccountPatch } from '@/lib/db/domain/accounts/types';
 
@@ -23,9 +23,9 @@ export interface NewAccountInput {
 }
 
 export const accountActions = (set: SetState, get: GetState) => ({
-  createAccount: (input: NewAccountInput): string => {
+  createAccount: (input: NewAccountInput): { id: string; synced: Promise<SyncResult> } => {
     const id = newId('acct', { long: false });
-    syncMutation('createAccount', {
+    const synced = syncMutation('createAccount', {
       id,
       ledgerId: input.ledgerId ?? 'personal',
       name: input.name,
@@ -35,7 +35,7 @@ export const accountActions = (set: SetState, get: GetState) => ({
       openingBalance: input.openingBalance ?? 0,
       color: input.color ?? null,
     });
-    return id;
+    return { id, synced };
   },
 
   updateAccount: (id: string, patch: AccountPatch): void => {

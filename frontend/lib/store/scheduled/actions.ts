@@ -4,7 +4,7 @@
 // deleteScheduled).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 import type { ScheduledTemplate } from './state';
 
@@ -30,7 +30,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
     maxExecutions?: number | null;
     installmentTotal?: number | null;
     ledgerId?: string;
-  }): string => {
+  }): { id: string; synced: Promise<SyncResult> } => {
     const id = newId('sch', { long: false });
     const ledgerId = input.ledgerId ?? 'personal';
     const type = input.type ?? 'expense';
@@ -56,8 +56,8 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
         { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay, accountId, account, fromAccountId, from: input.from, autoPost, nextRun: '', lastRun: '', color, category, startDate, startTime, endDate, maxExecutions, installmentTotal, installmentPaid: 0 },
       ],
     }));
-    syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });
-    return id;
+    const synced = syncMutation('createScheduled', { id, ledgerId, name: input.name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null, accountId, fromAccountId: fromAccountId ?? null, autoPost: !!input.autoPost, color, category, startDate, startTime, endDate, maxExecutions, installmentTotal });
+    return { id, synced };
   },
 
   updateScheduled: (
