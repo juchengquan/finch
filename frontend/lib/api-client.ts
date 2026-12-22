@@ -78,15 +78,17 @@ export async function mutateWithOutcome(
 /** The Error a failed API response carries: `{ error: { message, code?, params? } }`
  *  (lib/api-error.ts), decoded by fromWireError so `toast.error(err.message)`
  *  works and `.code`/`.params` are there for callers that translate. A body
- *  that isn't JSON gives `fallback`. */
-export async function responseError(res: Response, fallback: string): Promise<Error> {
+ *  that isn't JSON gives `fallback`. `.status` says it is an answer: an error
+ *  without one means the server's never arrived. */
+export async function responseError(res: Response, fallback: string): Promise<Error & { status: number }> {
+  let error = new Error(fallback);
   try {
     const body = (await res.json()) as { error?: unknown };
-    if (body?.error != null) return fromWireError(body.error);
+    if (body?.error != null) error = fromWireError(body.error);
   } catch {
     // not JSON
   }
-  return new Error(fallback);
+  return Object.assign(error, { status: res.status });
 }
 
 export async function fetchDbInfo(): Promise<DbInfoResponse> {
@@ -99,13 +101,16 @@ export async function fetchDbInfo(): Promise<DbInfoResponse> {
  *  multipart/form-data to `/api/attachments`; the server processes the
  *  bytes (EXIF strip + JPEG transcode for images; passthrough for PDFs),
  *  writes the file under FINCH_DB_DIR, inserts the pointer row, and
- *  returns the fresh ProjectedState — same shape as `/api/mutate`.
+ *  returns the fresh ProjectedState — same shape as `/api/mutate`. `id` is the
+ *  receipt's, chosen here: sent again it is found, not attached twice.
  *  RECEIPT_PHOTOS_PLAN §5.1. */
 export async function uploadAttachment(
   transactionId: string,
   file: File,
+  id: string,
 ): Promise<ProjectedState> {
   const form = new FormData();
+  form.append('id', id);
   form.append('transactionId', transactionId);
   form.append('file', file, file.name);
   const res = await apiFetch('attachments', { method: 'POST', body: form });

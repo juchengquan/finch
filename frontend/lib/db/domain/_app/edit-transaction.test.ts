@@ -2,6 +2,10 @@
 // the projection, as the browser has it, and sends an edit made from that.
 
 import { describe, expect, test } from 'bun:test';
+import fs from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
+import { flushAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger } from '@/lib/db/core/entries';
@@ -206,6 +210,30 @@ describe('type', () => {
   });
 });
 
+describe('the purchase a refund is for', () => {
+  const refund = { ledgerId: 'personal', accountId: 'cc', amount: 9, merchant: 'Refund', categoryId: 'shop', date: '2026-05-25', kind: 'refund' };
+
+  test('one deleted meanwhile is refused, so no refund loses its link unnoticed', async () => {
+    const exec = await setup();
+    const gone = await open(exec, byMerchant('Apple'));
+    await applyMutation(exec, 'deleteTransaction', { id: gone.tx.id });
+    const before = await everything(exec);
+    const error = await applyMutation(exec, 'addTransaction', { ...refund, refundedTransactionId: gone.tx.id }).then(() => null, (e: { code?: string }) => e);
+    expect(error?.code).toBe('error.refund.purchaseGone');
+    expect(await everything(exec)).toBe(before);
+    const { entryId } = await open(exec, byMerchant('Acme Payroll'));
+    await refused(exec, { id: entryId, patch: { kind: 'refund', refundedTransactionId: gone.tx.id } }, 'error.refund.purchaseGone');
+  });
+
+  test('a transaction can\'t be the refund of itself', async () => {
+    const exec = await setup();
+    const { entryId, tx } = await open(exec, byMerchant('Apple'));
+    for (const id of [entryId, tx.id]) {
+      await refused(exec, { id: entryId, patch: { kind: 'refund', amount: 129, refundedTransactionId: id } }, 'error.refund.ofItself');
+    }
+  });
+});
+
 describe('transfers', () => {
   const transfer = async (exec: Exec, args: Record<string, unknown>) => {
     await applyMutation(exec, 'createTransfer', { fromAccountId: 'chk', date: '2026-05-20', time: '10:00', ...args });
@@ -296,6 +324,32 @@ describe('tags, merchant, review, receipts', () => {
   });
 });
 
+test('a removed receipt\'s file goes once the save is through, and stays when it isn\'t', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-edit-receipt-'));
+  const originalDir = process.env.FINCH_DB_DIR;
+  process.env.FINCH_DB_DIR = dir;
+  try {
+    const exec = await setup();
+    const { entryId } = await open(exec, byMerchant('Apple'));
+    const file = path.join(dir, 'attachments', 'x', 'att.jpg');
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, 'x');
+    await exec(
+      `INSERT INTO entry_attachments (id,entry_id,ledger_id,kind,rel_path,mime_type,byte_size,sha256,created_at,updated_at)
+       VALUES ('att','${entryId}','personal','image','attachments/x/att.jpg','image/jpeg',1,'x','2026-05-25','2026-05-25')`,
+    );
+    const there = () => fs.access(file).then(() => true, () => false);
+    await edit(exec, { id: entryId, removeAttachmentIds: ['att'] });
+    expect(await there()).toBe(true); // the write route may still roll back
+    await flushAttachmentCleanup(exec);
+    expect(await there()).toBe(false);
+  } finally {
+    if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
+    else process.env.FINCH_DB_DIR = originalDir;
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
 describe('all of it or nothing', () => {
   test('a part that is refused takes the others back', async () => {
     const exec = await setup();
@@ -337,6 +391,47 @@ describe('all of it or nothing', () => {
   });
 });
 
+describe('a request that is not understood is refused whole', () => {
+  const bad: [string, Record<string, unknown>][] = [
+    ['a misspelt key in expect', { expect: { ammount: -1 } }],
+    ['expect as text', { expect: 'amount' }],
+    ['a wrong type in expect', { expect: { amount: '-129' } }],
+    ['an unknown part', { patches: { note: 'x' } }],
+    ['an unknown field', { patch: { notes: 'x' } }],
+    ['an amount as text', { patch: { amount: '-50' } }],
+    ['no amount', { patch: { amount: 0 } }],
+    ['a day that does not exist', { patch: { date: '2026-02-30' } }],
+    ['a time that does not exist', { patch: { time: '25:00' } }],
+    ['a type it can\'t become', { patch: { kind: 'transfer' } }],
+    ['new tags that are no list', { newTags: 5 }],
+    ['a new tag without a name', { newTags: [{ id: 'tag-x' }] }],
+    ['a part of a split without an amount', { splits: [{ categoryId: 'shop' }, { categoryId: 'enter', amount: -1 }] }],
+    ['a new merchant that isn\'t named', { createMerchant: true }],
+    ['a transfer\'s amount on a purchase', { transfer: { fromAmount: 5 } }],
+  ];
+  for (const [what, part] of bad) {
+    test(what, async () => {
+      const exec = await setup();
+      const { entryId } = await open(exec, byMerchant('Apple'));
+      await refused(exec, { id: entryId, reviewed: true, ...part } as never, 'error.invalidArgs');
+    });
+  }
+
+  test('no id, or no object at all', async () => {
+    const exec = await setup();
+    for (const args of [{}, { id: 5 }, []]) await refused(exec, args as never, 'error.invalidArgs');
+  });
+
+  test('a purchase\'s fields on a transfer', async () => {
+    const exec = await setup();
+    await applyMutation(exec, 'createTransfer', { fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 50, date: '2026-05-20', time: '10:00' });
+    const { entryId } = await open(exec, (t) => t.kind === 'transfer' && t.time === '10:00');
+    for (const part of [{ patch: { amount: -60 } }, { patch: { status: 'pending', note: 'x' } }, { splits: [] }]) {
+      await refused(exec, { id: entryId, ...part } as never, 'error.invalidArgs');
+    }
+  });
+});
+
 describe('sending an add again', () => {
   const id = 'e-abc123-0123456789ab';
   const count = async (exec: Exec) => Number((await exec('SELECT COUNT(*) AS n FROM entries'))[0].n);
@@ -358,13 +453,40 @@ describe('sending an add again', () => {
     });
   }
 
-  test('sent again with another amount it is refused, not answered as if it had been booked', async () => {
+  const purchase = {
+    id, ledgerId: 'personal', accountId: 'cc', amount: -5, merchant: 'Kiosk', categoryId: 'food', date: '2026-05-25', time: '10:00', note: 'Gum',
+  };
+  const transfer = { id, fromAccountId: 'chk', toAccountId: 'eur', fromAmount: 110, toAmount: 100, date: '2026-05-25', time: '10:00', note: 'Trip' };
+  const between = { ...transfer, toAccountId: 'f-dbs' };
+  for (const [action, add, changes] of [
+    ['addTransaction', purchase, {
+      accountId: 'chk', amount: -6, currency: 'JPY', merchant: 'Shop', categoryId: 'enter', date: '2026-05-24', time: '11:00', note: 'Mints', kind: 'income',
+    }],
+    ['createTransfer', transfer, { fromAccountId: 'sav', toAccountId: 'sav', fromAmount: 111, toAmount: 101, date: '2026-05-24', time: '11:00', note: 'x' }],
+    ['createInterledgerTransfer', between, { fromAccountId: 'sav', toAccountId: 'f-visa', fromAmount: 111, toAmount: 101, date: '2026-05-24', time: '11:00', note: 'x' }],
+  ] as const) {
+    test(`${action} sent again with anything changed is refused, not answered as if that had been booked`, async () => {
+      const exec = await setup();
+      await applyMutation(exec, action, add);
+      const before = await everything(exec);
+      for (const [key, value] of Object.entries(changes)) {
+        const error = await applyMutation(exec, action, { ...add, [key]: value }).then(() => null, (e: { code?: string }) => e);
+        expect({ key, code: error?.code }).toEqual({ key, code: 'error.transaction.savedBefore' });
+      }
+      await applyMutation(exec, action, { ...add }); // unchanged, it is that one
+      expect(await everything(exec)).toBe(before);
+    });
+  }
+
+  test('what a rule made of it on the way in is not a change', async () => {
     const exec = await setup();
-    const add = { id, ledgerId: 'personal', accountId: 'cc', amount: -5, merchant: 'Kiosk', categoryId: 'food', date: '2026-05-25' };
-    await applyMutation(exec, 'addTransaction', add);
-    const error = await applyMutation(exec, 'addTransaction', { ...add, amount: -6 }).then(() => null, (e: { code?: string }) => e);
-    expect(error?.code).toBe('error.transaction.savedBefore');
-    expect((await accountLeg(exec, id)).amount).toBe(-5);
+    await applyMutation(exec, 'createRule', {
+      ledgerId: 'personal', condition: { field: 'merchant', op: 'contains', value: 'kiosk' },
+      actions: [{ type: 'set_category', categoryId: 'enter' }, { type: 'set_merchant', merchant: 'Corner Kiosk' }],
+    });
+    await applyMutation(exec, 'addTransaction', purchase);
+    expect((await open(exec, byEntry(id))).now).toMatchObject({ merchant: 'Corner Kiosk', category: 'enter' });
+    await applyMutation(exec, 'addTransaction', purchase);
   });
 
   test('an id that is not one of ours is refused: it would name a folder', async () => {

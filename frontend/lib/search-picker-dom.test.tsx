@@ -29,7 +29,7 @@ test('arrows move, Enter picks and closes, and the picked one is where it starts
   dom.setStore();
   const picked: string[] = [];
   await dom.render(<Fruit selected="banana" onPick={(id) => picked.push(id)} />);
-  expect(document.activeElement).toBe(box());
+  expect(document.activeElement === box()).toBe(true);
   expect(active()).toBe('Banana');
   expect(options().map((o) => o.getAttribute('aria-selected'))).toEqual(['false', 'true', 'false']);
   await dom.key('ArrowDown', box());
@@ -39,7 +39,7 @@ test('arrows move, Enter picks and closes, and the picked one is where it starts
   expect(active()).toBe('Apple');
   await dom.key('Enter', box());
   expect(picked).toEqual(['apple']);
-  expect(document.querySelector('[role="combobox"]:not([data-closed] *)')).toBeNull();
+  expect(document.querySelectorAll('[role="combobox"]:not([data-closed] *)')).toHaveLength(0);
 });
 
 test('typing narrows it and starts at the first match; a new name can be added', async () => {

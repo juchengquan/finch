@@ -13,7 +13,9 @@ import { useFinanceStore, type Tx } from '@/lib/store';
 
 /** The purchase a refund is for. It has to be a real one: confirmed spending in the
  *  same ledger. */
-export function RefundOfRow({ ledgerId, amount, value, unlinked, error, onChange }: {
+export function RefundOfRow({ refund, ledgerId, amount, value, unlinked, error, onChange }: {
+  /** The entry that is the refund: it can't be its own purchase. */
+  refund: string;
   ledgerId: string;
   /** What came back, in the ledger's base, to compare with the purchase. */
   amount: number;
@@ -32,7 +34,7 @@ export function RefundOfRow({ ledgerId, amount, value, unlinked, error, onChange
   const options = useMemo<PickerOption[]>(() => {
     if (!open) return [];
     return transactions
-      .filter((tx) => (tx.ledgerId ?? 'personal') === ledgerId && !tx.pending && !tx.transferGroupId && kindOf(tx) === 'expense')
+      .filter((tx) => tx.entryId !== refund && (tx.ledgerId ?? 'personal') === ledgerId && !tx.pending && !tx.transferGroupId && kindOf(tx) === 'expense')
       .sort((a, b) => (a.date < b.date ? 1 : a.date > b.date ? -1 : 0))
       .map((tx) => {
         const category = tx.category ? catById(tx.category) : null;
@@ -44,7 +46,7 @@ export function RefundOfRow({ ledgerId, amount, value, unlinked, error, onChange
           leading: <CategoryGlyph icon={category?.icon} color={category?.color} />,
         };
       });
-  }, [open, transactions, ledgerId, catById, fmt]);
+  }, [open, transactions, refund, ledgerId, catById, fmt]);
   const over = purchase !== undefined && amount > Math.abs(purchase.amount) + 0.005;
   return (
     <>

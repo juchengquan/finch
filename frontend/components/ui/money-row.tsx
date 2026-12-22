@@ -103,7 +103,8 @@ export interface MoneyRowProps {
   pressed?: boolean;
   /** Tint the row as chosen. */
   highlighted?: boolean;
-  /** The page this row opens is the one on screen (`href` rows of a ColumnFrame). */
+  /** What this row opens is on screen beside it: the item of a ColumnFrame (`href`),
+   *  or the transaction in the panel (`onPress`). */
   current?: boolean;
   className?: string;
 }
@@ -175,7 +176,7 @@ export function MoneyRow({
   const main = href ? (
     <Link href={href} aria-current={current ? 'page' : undefined} className={pressClass}>{body}</Link>
   ) : onPress ? (
-    <button type="button" onClick={onPress} aria-pressed={pressed} className={pressClass}>{body}</button>
+    <button type="button" onClick={onPress} aria-pressed={pressed} aria-current={current || undefined} className={pressClass}>{body}</button>
   ) : (
     <div className={bodyClass}>{body}</div>
   );

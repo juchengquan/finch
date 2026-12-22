@@ -12,7 +12,7 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { localToday } from '@/lib/local-today';
-import { attachmentsForTx, isDuePending } from '@/lib/select';
+import { isDuePending } from '@/lib/select';
 import type { SetState, GetState } from '../_shared/types';
 import type { PickedMerchant } from '@/lib/db/domain/_shared/picked-merchant';
 import type { TransactionEdit } from '@/lib/db/domain/transactions/types';
@@ -27,17 +27,14 @@ export interface AddWithAttachmentsResult {
   created: boolean;
   /** Why it was not created. */
   error?: unknown;
+  /** No answer came, so it may be there after all. Only the very same call again
+   *  tells: a caller keeps what it sent until then. */
+  unknown?: boolean;
   /** The server's entry id, the handle a retry needs. Absent when the create
    *  was rejected or the server did not report one. */
   entryId?: string;
   uploaded: number;
   failed: { file: File; error: unknown }[];
-}
-
-/** An entry's receipts, by its own id or its row's. */
-function receiptsOf(state: ReturnType<GetState>, transactionId: string) {
-  const tx = state.transactions.find((t) => t.entryId === transactionId || t.id === transactionId);
-  return tx ? attachmentsForTx(state.attachments, tx) : [];
 }
 
 /** Upload receipts one at a time. Each upload is its own server write, and the
@@ -51,16 +48,14 @@ async function uploadReceipts(
   let uploaded = 0;
   const failed: { file: File; error: unknown }[] = [];
   for (const file of files) {
-    const before = new Set(receiptsOf(get(), transactionId).map((a) => a.id));
     try {
       await uploadReceipt(transactionId, file);
       uploaded += 1;
     } catch (error) {
-      // The receipt may be there with only the answer lost. Sent again, it would
-      // be attached twice.
+      // The receipt may be there with only the answer lost.
       const { fetchState } = await import('@/lib/api-client');
       await fetchState().then(applyServerState, () => {});
-      if (receiptsOf(get(), transactionId).some((a) => !before.has(a.id) && a.originalFilename === file.name)) uploaded += 1;
+      if (get().attachments.some((a) => a.id === receiptId(file))) uploaded += 1;
       else failed.push({ file, error });
     }
   }
@@ -123,11 +118,14 @@ function insertTransaction(
 }
 
 /** Send an add under an entry id of the caller's. When its answer got lost, the
- *  entry is in the state read afterwards, and that counts as added. */
+ *  entry is in the state read afterwards, and that counts as added. A caller that
+ *  sends it again has to send the same: this can't see what the entry should say. */
 export async function addOnce(action: string, args: Record<string, unknown>, entryId: string | undefined, get: GetState): Promise<SyncResult> {
   const result = await trySync(action, entryId ? { ...args, id: entryId } : args);
-  if (!result.ok && entryId && get().transactions.some((t) => t.entryId === entryId)) return { ok: true, entryId };
-  return result;
+  if (result.ok || !entryId) return result;
+  // The server compared them, and it is another one.
+  if ((result.error as { code?: string }).code === 'error.transaction.savedBefore') return result;
+  return get().transactions.some((t) => t.entryId === entryId) ? { ok: true, entryId } : result;
 }
 
 /** Upload one receipt for an existing transaction and adopt the server state.
@@ -137,7 +135,15 @@ export async function addOnce(action: string, args: Record<string, unknown>, ent
  *  are thrown for the caller to surface. */
 async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
-  applyServerState(await uploadAttachment(transactionId, file));
+  applyServerState(await uploadAttachment(transactionId, file, receiptId(file)));
+}
+
+/** The id a picked file gets as a receipt, the same however often it is sent. */
+const receiptIds = new WeakMap<File, string>();
+function receiptId(file: File): string {
+  let id = receiptIds.get(file);
+  if (!id) receiptIds.set(file, id = newId('att'));
+  return id;
 }
 
 export const transactionActions = (set: SetState, get: GetState) => ({
@@ -164,7 +170,9 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     const { id, args } = insertTransaction(set, tx);
     const result = await addOnce('addTransaction', args, entryId, get);
     if (!result.ok) {
-      return { id, created: false, error: result.error, uploaded: 0, failed: files.map((file) => ({ file, error: result.error })) };
+      // The state wasn't always read again, so the row shown meanwhile goes here.
+      set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
+      return { id, created: false, error: result.error, unknown: result.unknown, uploaded: 0, failed: files.map((file) => ({ file, error: result.error })) };
     }
     if (!result.entryId) {
       const error = new Error('The server did not report the created entry');

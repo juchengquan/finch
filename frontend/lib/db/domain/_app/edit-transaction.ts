@@ -19,6 +19,7 @@ import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { I18nError } from '@/lib/i18n-error';
 import type { Tx } from '@/lib/store';
+import { checkEditFits, readEdit } from './edit-transaction-args';
 import { changedKeys, txSnapshot, type TxSnapshot } from '@/lib/transaction-snapshot';
 
 const notFound = () => new I18nError('error.notFound.transaction', {}, 'Transaction not found');
@@ -78,8 +79,10 @@ async function withFullMoney(exec: Exec, patch: TransactionPatch, now: TxSnapsho
   return to === (await currencyOf(now.account)) ? patch : { ...patch, amount: now.amount, currency: now.currency };
 }
 
-async function write(exec: Exec, args: Args['editTransaction']): Promise<MutationOutcome> {
-  const { entryId, tx, other, now } = await load(exec, String(args.id));
+async function write(exec: Exec, request: Args['editTransaction']): Promise<MutationOutcome> {
+  const args = readEdit(request);
+  const { entryId, tx, other, now } = await load(exec, args.id);
+  checkEditFits(args, now.kind);
   if (changedKeys(args.expect ?? {}, now).length > 0) {
     throw new I18nError(
       'error.transaction.changedElsewhere',

@@ -6,7 +6,7 @@ import { Plus } from '@/components/icons';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { CategoryGlyph } from '@/components/category-glyph';
-import { useTransactionDialog } from '@/components/transaction-dialog';
+import { useOpenEntry, useTransactionDialog } from '@/components/transaction-dialog';
 import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { HeaderButton } from '@/components/ui/header-button';
@@ -28,6 +28,7 @@ export default function TransfersPage() {
   const t = useTranslations('transfers');
   const { openAddExpense } = useAddExpense();
   const { openTransaction } = useTransactionDialog();
+  const openEntry = useOpenEntry();
   const deleteTransfer = useFinanceStore((s) => s.deleteTransfer);
   const deleteInterledgerTransfer = useFinanceStore((s) => s.deleteInterledgerTransfer);
   const allTxns = useFinanceStore((s) => s.transactions);
@@ -85,6 +86,7 @@ export default function TransfersPage() {
             amount={<Amount value={tg.amount} currency={tg.fromCurrency} />}
             stripe="transfer"
             onPress={() => openTransaction(tg.id)}
+            current={tg.id === openEntry}
             trailing={
               <RowActions
                 onEdit={() => openTransaction(tg.id)}

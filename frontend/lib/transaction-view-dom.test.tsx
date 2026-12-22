@@ -1,9 +1,10 @@
 // The transaction view on the real write path: what a person does in it, and what is
 // in the ledger afterwards.
 
-import { afterEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import * as React from 'react';
 import Link from 'next/link';
+import { toast } from 'sonner';
 import en from '@/messages/en.json';
 import { TransactionRow } from '@/components/transaction-row';
 import { ListCard } from '@/components/ui/list-card';
@@ -14,7 +15,7 @@ import { ledgerServer } from './ledger-server.fixtures';
 import { stageGroup } from './db/core/ios-shaped';
 
 const dom = setupDom();
-const { sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach } = formTester(dom);
+const { missing, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach } = formTester(dom);
 const t = en.txn;
 
 type Server = Awaited<ReturnType<typeof ledgerServer>>;
@@ -195,14 +196,227 @@ describe('unsaved changes', () => {
 
   test('closing the tab asks only then', async () => {
     await open(named('Whole Foods Market'));
-    const leaving = () => {
-      const e = new window.Event('beforeunload', { cancelable: true });
-      window.dispatchEvent(e);
-      return e.defaultPrevented;
-    };
-    expect(leaving()).toBe(false);
+    expect(holdsTab()).toBe(false);
     await dom.type(input(t.fields.note), 'typed');
-    expect(leaving()).toBe(true);
+    expect(holdsTab()).toBe(true);
+  });
+});
+
+/** Whether the browser would ask before closing the tab. */
+const holdsTab = () => {
+  const e = new window.Event('beforeunload', { cancelable: true });
+  window.dispatchEvent(e);
+  return e.defaultPrevented;
+};
+
+test('while it saves nothing can close it or change it', async () => {
+  const { server } = await open(named('Whole Foods Market'));
+  await dom.type(input(t.fields.note), 'typed');
+  const go = server.hold();
+  await save();
+  await close();
+  await dom.key('Escape');
+  await dom.back();
+  expect(asked()).toBe(false);
+  expect(sheets()).toHaveLength(1);
+  expect(sheet().querySelector('[aria-busy="true"]')!.hasAttribute('inert')).toBe(true);
+  expect(holdsTab()).toBe(true);
+  go();
+  await dom.flush();
+  expect(sheets()).toHaveLength(0);
+  expect(server.writes).toEqual(['editTransaction']);
+});
+
+test('a row just confirmed and still on its way can be edited: the save waits for it', async () => {
+  const { server, tx, now } = await open(named('Lyft'));
+  await close();
+  const go = server.hold();
+  await React.act(async () => { useFinanceStore.getState().confirmPending(tx.id); });
+  await dom.click(document.querySelector('[data-slot="money-row"] button')!);
+  await dom.type(input(t.fields.note), 'typed');
+  await dom.click(button(t.status.pending));
+  await save();
+  expect(server.writes).toEqual(['confirmTransaction']);
+  go();
+  await dom.flush();
+  await dom.flush();
+  expect(server.writes).toEqual(['confirmTransaction', 'editTransaction']);
+  expect(sheets()).toHaveLength(0);
+  expect(await now()).toMatchObject({ pending: true, note: 'typed' });
+});
+
+/** ⌘K, type, Enter. */
+const palette = async (query: string) => {
+  await dom.key('k', document.body, { metaKey: true });
+  const box = document.querySelector(`input[aria-label="${en.palette.ariaLabel}"]`)!;
+  await dom.type(box, query);
+  await dom.key('Enter', box);
+};
+
+describe('⌘K', () => {
+  test('over the panel, it asks before going to a page or another transaction', async () => {
+    await open(named('Whole Foods Market'));
+    await dom.type(input(t.fields.note), 'typed');
+    await palette('insights');
+    expect(asked()).toBe(true);
+    await dom.click(button(en.form.unsaved.keep));
+    expect(dom.visits).toEqual([]);
+    await palette('Equinox');
+    expect(asked()).toBe(true);
+    await dom.click(button(en.form.unsaved.discard));
+    expect(field('Merchant').textContent).toContain('Equinox');
+    // Nothing typed there, so nothing is asked.
+    await palette('insights');
+    await dom.flush();
+    expect(dom.visits).toEqual(['/insights']);
+    expect(sheets()).toHaveLength(0);
+  });
+});
+
+describe('a transaction as a page', () => {
+  const PAGES = [
+    ['/tx/<id>', () => import('@/app/tx/[id]/page'), named('Apple')],
+    ['/transfers/<id>', () => import('@/app/(main)/transfers/[id]/page'), (x: Tx) => x.kind === 'transfer' && x.time === '10:01'],
+  ] as const;
+  const onPage = async (load: (typeof PAGES)[number][1], match: Match) => {
+    const server = await ledgerServer(dom);
+    await server.elsewhere('createTransfer', { fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 50, date: '2026-05-25', time: '10:01' });
+    const tx = await server.find(match);
+    await server.load();
+    const { default: Page } = await load();
+    const page = await dom.render(
+      <div data-slot="page-shell"><Link href="/budgets" data-testid="link">Budgets</Link><Page /></div>,
+      { pathname: `/x/${tx.entryId}`, params: { id: tx.entryId! } },
+    );
+    const form = page.querySelector('[data-slot="transaction-page"]') as HTMLElement;
+    const link = page.querySelector('[data-testid="link"]')!;
+    let followed = 0;
+    link.addEventListener('click', (e) => { e.preventDefault(); followed += 1; });
+    return { server, tx, form, link, followed: () => followed, note: () => input(t.fields.note, form) };
+  };
+
+  for (const [path, load, match] of PAGES) {
+    test(`${path}: ⌘K, a link, Back and ✕ ask about unsaved changes`, async () => {
+      const { form, link, followed, note } = await onPage(load, match);
+      await dom.type(note(), 'typed');
+      for (const go of [
+        () => palette('insights'),
+        () => dom.click(link),
+        () => dom.back(),
+        () => dom.click(button(en.form.close, form)),
+      ]) {
+        await go();
+        expect(asked()).toBe(true);
+        await dom.click(button(en.form.unsaved.keep));
+        expect(note().value).toBe('typed');
+      }
+      expect(dom.visits).toEqual([]);
+      expect(followed()).toBe(0);
+      expect(holdsTab()).toBe(true);
+
+      await palette('insights');
+      await dom.click(button(en.form.unsaved.discard));
+      await dom.flush();
+      expect(dom.visits).toEqual(['/insights']);
+    });
+
+    test(`${path}: with nothing typed they just go, and ✓ saves and leads to the list`, async () => {
+      const { server, tx, form, link, followed, note } = await onPage(load, match);
+      await dom.click(link);
+      expect(followed()).toBe(1);
+      await palette('insights');
+      expect(asked()).toBe(false);
+      expect(dom.visits).toEqual(['/insights']);
+      await dom.type(note(), 'typed');
+      await dom.click(button(en.form.save, form));
+      await dom.flush();
+      expect((await server.find((x) => x.id === tx.id)).note).toBe('typed');
+      expect(dom.visits.at(-1)).toBe(path.startsWith('/tx') ? '/activity' : '/transfers');
+    });
+  }
+});
+
+describe('the page or the ledger changes under the panel', () => {
+  for (const what of ['page', 'ledger'] as const) {
+    test(`another ${what}: a changed one stays open, an untouched one closes`, async () => {
+      for (const typed of [true, false]) {
+        localStorage.clear();
+        const { server, tx } = await open(named('Whole Foods Market'));
+        if (typed) await dom.type(input(t.fields.note), 'typed');
+        if (what === 'page') await dom.rerender(<Rows ids={[tx.id]} />, { pathname: '/budgets' });
+        else {
+          await React.act(async () => {
+            window.localStorage.setItem('finch.activeLedger', 'family'); // picked in another tab
+            window.dispatchEvent(new window.StorageEvent('storage', { key: 'finch.activeLedger' }));
+          });
+          await dom.flush();
+        }
+        expect(sheets()).toHaveLength(typed ? 1 : 0);
+        if (typed) expect(input(t.fields.note).value).toBe('typed');
+        expect(server.writes).toEqual([]);
+      }
+    });
+  }
+});
+
+test('the row of what is open is marked, until it closes', async () => {
+  const { rows } = await open(named('Whole Foods Market'), undefined, [named('Apple')]);
+  const marked = () => rows().map((r) => r.getAttribute('aria-current'));
+  expect(marked()).toEqual(['true', null]);
+  await dom.click(rows()[1]);
+  expect(marked()).toEqual([null, 'true']);
+  await close();
+  expect(marked()).toEqual([null, null]);
+});
+
+test('after a picker the focus is back on the row that opened it, not on the page', async () => {
+  // In words: comparing elements prints the whole page when they differ.
+  const focused = () => document.activeElement?.getAttribute('role') ?? document.activeElement?.textContent;
+  await open(named('Whole Foods Market'));
+  for (const label of ['Account', 'Category', 'Merchant', 'Tags']) {
+    for (const leave of ['Enter', 'Escape']) {
+      const row = field(label) as HTMLElement;
+      row.focus();
+      await dom.click(row);
+      const box = document.querySelector('[role="combobox"]')!;
+      expect(focused()).toBe('combobox');
+      await dom.key(leave, box);
+      if (label === 'Tags' && leave === 'Enter') await dom.key('Escape', box); // several can be picked
+      await dom.flush();
+      expect(document.activeElement === field(label) ? label : focused()).toBe(label);
+    }
+  }
+});
+
+describe('the offer to make a rule', () => {
+  type Offer = { id: string | number; title: string; action: { onClick: () => void } };
+  const offers = () => (toast.getToasts() as unknown as Offer[]).filter((x) => x.title?.startsWith('Always file'));
+  // Without an id sonner only hides them.
+  beforeEach(() => offers().forEach((x) => toast.dismiss(x.id)));
+
+  test('comes after a category was changed by hand and saved, and opens the rule filled in', async () => {
+    await open(named('Whole Foods Market'));
+    await choose('Category', 'Entertainment');
+    expect(offers()).toEqual([]);
+    await save();
+    expect(offers().map((x) => x.title)).toEqual(['Always file Whole Foods Market under Entertainment?']);
+    await React.act(async () => { offers()[0].action.onClick(); });
+    await dom.flush();
+    const names = [...document.querySelectorAll('[role="dialog"] input')].map((i) => (i as HTMLInputElement).value);
+    expect(names).toContain('Whole Foods Market → Entertainment');
+  });
+
+  test('not when another field was saved, nor when there is such a rule', async () => {
+    await open(named('Whole Foods Market'));
+    await dom.type(input(t.fields.note), 'typed');
+    await save();
+    await open(named('Whole Foods Market'), (s) => s.elsewhere('createRule', {
+      ledgerId: 'personal', condition: { field: 'merchant', op: 'contains', value: 'whole foods market' }, actions: [{ type: 'set_category', categoryId: 'enter' }],
+    }));
+    await choose('Category', 'Entertainment');
+    await save();
+    expect(sheets()).toHaveLength(0);
+    expect(offers()).toEqual([]);
   });
 });
 
@@ -402,9 +616,9 @@ describe('every kind opens and saves', () => {
     const { now } = await open((x) => x.kind === 'adjustment', (s) =>
       s.elsewhere('adjustAccountBalance', { accountId: 'chk', targetBalance: 4000, date: '2026-05-25', time: '09:00' }));
     expect(title()).toContain(t.kinds.adjustment);
-    expect(() => field('Category')).toThrow();
-    expect(() => button(t.actions.split)).toThrow();
-    expect(() => button(t.actions.refund)).toThrow();
+    expect(missing(() => field('Category'))).toBe(true);
+    expect(missing(() => button(t.actions.split))).toBe(true);
+    expect(missing(() => button(t.actions.refund))).toBe(true);
     await dom.type(input(t.fields.adjustDown), '10');
     await save();
     expect(dom.calls.at(-1)!.args!.patch).toEqual({ amount: -10 });
@@ -443,7 +657,7 @@ describe('every kind opens and saves', () => {
         s.elsewhere('createTransfer', { fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 50, date: '2026-05-25', time: '10:01' }));
       expect(title()).toContain(t.kinds.transfer);
       expect(fields()).toMatch(/From.*Chase Checking.*To.*Marcus Savings/);
-      expect(() => button(t.actions.split)).toThrow();
+      expect(missing(() => button(t.actions.split))).toBe(true);
       await dom.type(input(t.fields.amount), '60');
       await dom.type(input(t.fields.note), 'Rainy day');
       await dom.click(button(t.status.pending));
@@ -488,7 +702,7 @@ describe('every kind opens and saves', () => {
     const { server, now } = await open(named('Furniture'), (s) => add(s, {
       merchant: 'Furniture', accountId: undefined, amount: -90, accounts: [{ accountId: 'cc', amount: -60 }, { accountId: 'chk', amount: -30 }],
     }));
-    expect(() => input(t.fields.amount)).toThrow();
+    expect(missing(() => input(t.fields.amount))).toBe(true);
     expect(fields()).toContain(t.severalAccounts);
     expect(fields()).toMatch(/This purchase.*Amex Gold.*60\.00.*Chase Checking.*30\.00/);
     await dom.type(input(t.fields.note), 'Sofa');
@@ -508,6 +722,33 @@ describe('every kind opens and saves', () => {
     await save();
     expect(await now()).toMatchObject({ nativeAmount: -25, groupId: 'g1' });
     expect((await server.find(named('Card two'))).nativeAmount).toBe(-30);
+  });
+
+  test('neither the type nor the category of such a purchase can be changed', async () => {
+    await open(named('Furniture'), (s) => add(s, {
+      merchant: 'Furniture', accountId: undefined, amount: -90, accounts: [{ accountId: 'cc', amount: -60 }, { accountId: 'chk', amount: -30 }],
+    }));
+    expect(missing(() => button(t.kinds.income))).toBe(true);
+    expect(title()).toContain(t.kinds.expense);
+    expect(missing(() => field('Category'))).toBe(true);
+  });
+
+  test('half of a transfer whose other half is gone is only read', async () => {
+    const half = (x: Tx) => x.kind === 'interledger';
+    const { server } = await open(half, async (s) => {
+      await s.elsewhere('createInterledgerTransfer', {
+        fromAccountId: 'chk', toAccountId: 'f-dbs', fromAmount: 100, toAmount: 134, date: '2026-05-25', time: '10:00', note: 'Rent',
+      });
+      // As an older file has it, whose ledger delete took the other half.
+      await s.exec("DELETE FROM entries WHERE kind = 'interledger' AND ledger_id = 'family'");
+    });
+    expect(fields()).toContain(t.orphanHint);
+    expect(fields()).toContain('Rent');
+    for (const label of [t.fields.amount, t.fields.sent, t.fields.date, t.fields.note]) expect(missing(() => input(label))).toBe(true);
+    // What is its own can still change.
+    await dom.click(button(t.fields.reviewed));
+    await save();
+    expect((await server.find(half)).reviewedAt).toBeTruthy();
   });
 
   test('a row on an archived account keeps it, and can leave it', async () => {
@@ -542,6 +783,34 @@ describe('refund and delete', () => {
     expect(sheet().textContent).toContain(t.refunds.title);
   });
 
+  test('a purchase is not offered as its own refund', async () => {
+    await open(named('Apple'));
+    await dom.click(button(t.kinds.refund));
+    await dom.click(field(t.refundOf.label));
+    await dom.type(document.querySelector('[role="combobox"]')!, 'Apple');
+    expect(document.querySelectorAll('[role="option"]')).toHaveLength(0);
+  });
+
+  test('no answer to a refund: it may be booked, so ✓ sends the same again and the amount stays', async () => {
+    quiet();
+    const { server } = await open(named('Apple'));
+    await dom.click(button(t.actions.refund));
+    await dom.type(input(t.refundForm.amount), '29');
+    server.breaks(() => 'lost');
+    server.offline(true);
+    await save();
+    expect(alerts()).toBe(t.refundForm.noAnswer);
+    expect(input(t.refundForm.amount).readOnly).toBe(true);
+    await close();
+    expect(document.body.textContent).toContain(en.form.unsaved.unsure);
+    await dom.click(button(en.form.unsaved.keep));
+    server.breaks(null);
+    server.offline(false);
+    await save();
+    expect(sheets()).toHaveLength(1);
+    expect((await server.state()).transactions.filter((x) => x.kind === 'refund' && x.nativeAmount === 29)).toHaveLength(1);
+  });
+
   test('deleting asks, then closes', async () => {
     const { server, tx } = await open(named('Apple'));
     await dom.click(button(t.actions.delete));
@@ -552,11 +821,36 @@ describe('refund and delete', () => {
   });
 });
 
-test('privacy mode hides the amount until it is asked for', async () => {
-  localStorage.setItem('finch.privacy', '1');
-  await open((x) => x.currency === 'JPY');
-  expect(sheet().textContent).not.toContain('24.83');
-  expect(sheet().innerHTML).not.toContain('3820');
-  await dom.click(field(t.fields.amount));
-  expect(input(t.fields.amount).value).toBe('3820');
+describe('privacy mode', () => {
+  const hide = () => localStorage.setItem('finch.privacy', '1');
+
+  test('hides the amount until it is asked for', async () => {
+    hide();
+    await open((x) => x.currency === 'JPY');
+    expect(sheet().textContent).not.toContain('24.83');
+    expect(sheet().innerHTML).not.toContain('3820');
+    await dom.click(field(t.fields.amount));
+    expect(input(t.fields.amount).value).toBe('3820');
+  });
+
+  test('hides the parts of a split, and their number stays', async () => {
+    hide();
+    await open(named('Apple'), async (s) => {
+      const tx = await s.find(named('Apple'));
+      await s.elsewhere('setTransactionSplits', { id: tx.id, splits: [{ categoryId: 'shop', amount: -100 }, { categoryId: 'enter', amount: -29 }] });
+    });
+    expect(sheet().textContent).toContain('Split across 2 categories');
+    expect(sheet().innerHTML).not.toMatch(/100\.00|29\.00/);
+    await dom.click(field(t.fields.amount));
+    expect(input('Amount of part 1').value).toBe('100.00');
+  });
+
+  test('hides the amount of a refund too', async () => {
+    hide();
+    await open(named('Apple'));
+    await dom.click(button(t.actions.refund));
+    expect(sheet().innerHTML).not.toContain('129');
+    await dom.click(field(t.refundForm.amount));
+    expect(input(t.refundForm.amount).value).toBe('129.00');
+  });
 });

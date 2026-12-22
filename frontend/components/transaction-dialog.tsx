@@ -10,7 +10,7 @@ import { RuleBuilderDialog, type RulePrefill } from '@/components/rule-builder-d
 import { TransactionView } from '@/components/transaction-view';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useFollowLedger } from '@/components/use-follow-ledger';
-import { useLeaveGuard } from '@/components/use-leave-guard';
+import { useLeaveGuard, type Leaving } from '@/components/use-leave-guard';
 import { useLookups } from '@/components/use-lookups';
 import { usePagePresses } from '@/components/use-page-presses';
 import { useTransaction } from '@/components/use-transaction';
@@ -20,13 +20,20 @@ interface TransactionDialogValue {
   /** Open a transaction, by its row's id or its entry's. With another one open, that
    *  one makes way for it, after asking when it has unsaved changes. */
   openTransaction: (id: string) => void;
-  /** Go somewhere else: does `then` at once, or after closing what is open. */
+  /** Go somewhere else: does `then` at once, or after closing what is open, the panel
+   *  or a transaction that is the page itself. Asks when there are unsaved changes. */
   leaveTransaction: (then: () => void) => void;
+  /** A transaction page says how it is left; null when it goes. */
+  registerPage: (leave: ((leaving: Leaving) => void) | null) => void;
   /** Offer a rule that always files this merchant under this category. */
   offerRule: (merchant: string, categoryId: string) => void;
 }
 
 const TransactionDialogContext = createContext<TransactionDialogValue | null>(null);
+const OpenEntryContext = createContext<string | null>(null);
+
+/** The entry the panel is showing, or null: its rows are marked. */
+export const useOpenEntry = () => useContext(OpenEntryContext);
 
 /** Opens the one transaction view, from any row that shows a transaction. */
 export function useTransactionDialog(): TransactionDialogValue {
@@ -62,9 +69,13 @@ export function TransactionDialogProvider({ children }: { children: ReactNode })
     if (isOpen.current) leave({ instead: () => show(id) });
     else show(id);
   }, [leave, show]);
+  const pageLeave = useRef<((leaving: Leaving) => void) | null>(null);
+  const registerPage = useCallback<TransactionDialogValue['registerPage']>((leavePage) => { pageLeave.current = leavePage; }, []);
   const leaveTransaction = useCallback((then: () => void) => {
-    if (isOpen.current) leave({ then });
-    else then();
+    // The panel can be open over such a page, so both may have something to lose.
+    const leavePage = () => (pageLeave.current ? pageLeave.current({ then }) : then());
+    if (isOpen.current) leave({ then: leavePage });
+    else leavePage();
   }, [leave]);
 
   usePagePresses({
@@ -89,11 +100,15 @@ export function TransactionDialogProvider({ children }: { children: ReactNode })
   }
 
   const { offerRule, ruleBuilder } = useRuleOffer();
-  const value = useMemo(() => ({ openTransaction, leaveTransaction, offerRule }), [openTransaction, leaveTransaction, offerRule]);
+  const value = useMemo(
+    () => ({ openTransaction, leaveTransaction, registerPage, offerRule }),
+    [openTransaction, leaveTransaction, registerPage, offerRule],
+  );
+  const openEntry = useTransaction(view?.id ?? '')?.entryId ?? null;
 
   return (
     <TransactionDialogContext.Provider value={value}>
-      {children}
+      <OpenEntryContext.Provider value={open ? openEntry : null}>{children}</OpenEntryContext.Provider>
       <FormSheet open={open} onLeave={leave} title={t('title')} variant="panel">
         {view && (
           <TransactionView
@@ -151,13 +166,17 @@ function useRuleOffer() {
 /** The same view as a page of its own, for a link to one transaction. */
 export function TransactionPage({ id, backHref }: { id: string; backHref: string }) {
   const router = useRouter();
-  const { openTransaction, offerRule } = useTransactionDialog();
+  const { openTransaction, registerPage, offerRule } = useTransactionDialog();
   const found = useTransaction(id);
   const [turn, setTurn] = useState(0);
   const reset = useCallback(() => setTurn((n) => n + 1), []);
   const { leave, finish, prompt, work, onWork } = useLeaveGuard({
     open: true, page: true, onLeave: () => router.push(backHref), onGiveUp: reset,
   });
+  useEffect(() => {
+    registerPage(leave);
+    return () => registerPage(null);
+  }, [registerPage, leave]);
   const held = work.dirty || work.busy;
   // Picking another ledger closes the page, but not over unsaved changes.
   const ready = useFollowLedger(

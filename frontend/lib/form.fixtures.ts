@@ -26,6 +26,16 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     if (!found) throw new Error(`no input "${label}"`);
     return found;
   };
+  /** Whether the form has no such button, field or input. (`toThrow` on the finder would
+   *  print the element it found, with the whole page behind it, and never finish.) */
+  const missing = (find: () => Element) => {
+    try {
+      find();
+      return false;
+    } catch {
+      return true;
+    }
+  };
   const asked = () => visible(document.querySelectorAll('[role="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
   /** ✓, whatever it is called on this form. */
   const save = () => dom.click(sheet().querySelector('[data-slot="form-bar"] > button:last-of-type')!);
@@ -47,5 +57,5 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     await React.act(async () => { el.dispatchEvent(new window.Event('change', { bubbles: true })); });
     await dom.flush();
   }
-  return { sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
+  return { missing, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
 }

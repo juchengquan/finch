@@ -52,6 +52,8 @@ const MOST = 200;
 export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPickerProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
+      {/* The dialog puts the focus in the search box, its first field, and back where it
+          was. `autoFocus` on the box would move it before the dialog has noted where. */}
       {/* One height, so the box doesn't jump as the search narrows. */}
       <DialogContent aria-describedby={undefined} className="flex h-[min(34rem,80dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
         <DialogTitle className="px-4 pt-4 pr-12 pb-3 text-base">{title}</DialogTitle>
@@ -140,7 +142,6 @@ function PickerBody({
           aria-activedescendant={active === undefined ? undefined : `${listId}-${ids.indexOf(active)}`}
           aria-autocomplete="list"
           placeholder={searchLabel}
-          autoFocus
           className="placeholder:text-muted-foreground w-full min-w-0 bg-transparent text-base outline-none md:text-sm"
         />
       </label>

@@ -41,7 +41,12 @@ export interface SyncFailedDetail {
  *  has been warned. Callers that just fire a mutation can ignore the promise. */
 export type SyncResult =
   | { ok: true; count?: number; entryId?: string }
-  | { ok: false; error: unknown };
+  | {
+      ok: false;
+      error: unknown;
+      /** Whether it was saved isn't known: no answer came (`trySync` only). */
+      unknown?: boolean;
+    };
 
 /** Mutations sent and not answered yet. */
 const inFlight = new Set<Promise<SyncResult>>();
@@ -103,7 +108,9 @@ async function sendQuietly(action: string, args?: Record<string, unknown>): Prom
   } catch (error) {
     // For a ledger that won't open, which has a notice of its own.
     window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
-    await fetchState().then(applyServerState, () => {});
-    return { ok: false, error };
+    const read = await fetchState().then((state) => { applyServerState(state); return true; }, () => false);
+    const { status } = error as { status?: number };
+    // A fault can come after the write went through; then only the ledger tells.
+    return { ok: false, error, unknown: status === undefined || (status >= 500 && !read) };
   }
 }

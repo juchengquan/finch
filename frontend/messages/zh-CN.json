@@ -1457,7 +1457,8 @@
       "title": "放弃更改?",
       "description": "你在这里的更改还没有保存。",
       "keep": "继续编辑",
-      "discard": "放弃更改"
+      "discard": "放弃更改",
+      "unsure": "finch 没有响应,这可能已经保存。重新输入之前请先查看。"
     }
   },
   "picker": {
@@ -1581,7 +1582,8 @@
       "over": "超过了原金额 {amount} —— 允许,但属异常。",
       "amountError": "请输入退款金额",
       "merchant": "退款 · {merchant}",
-      "saved": "退款已登记"
+      "saved": "退款已登记",
+      "noAnswer": "finch 没有响应,这笔可能已经保存。点按 ✓ 确认,不会重复入账。"
     },
     "saved": "交易已更新",
     "errors": {
@@ -1692,7 +1694,8 @@
     "retryReceipts": "重试票据",
     "betweenHint": "在两个账本之间调拨。每一侧都记在自己的账本里。",
     "failed": "未保存。{reason}",
-    "receiptsFailed": "已保存,但有 {count} 张票据未能添加:{names}。点按 ✓ 重试。"
+    "receiptsFailed": "已保存,但有 {count} 张票据未能添加:{names}。点按 ✓ 重试。",
+    "noAnswer": "finch 没有响应,这笔可能已经保存。点按 ✓ 确认,不会重复入账。"
   },
   "settings": {
     "title": "设置",
@@ -2191,6 +2194,10 @@
     "transaction": {
       "changedElsewhere": "这笔交易在此期间已在别处更改。请核对后再次点按 ✓。",
       "savedBefore": "之前的一次尝试已经保存,但内容不同。请关闭此表单并编辑那笔交易。"
+    },
+    "refund": {
+      "purchaseGone": "该退款对应的消费已不存在",
+      "ofItself": "一笔交易不能是自己的退款"
     }
   }
 }

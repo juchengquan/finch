@@ -387,10 +387,20 @@ export async function getTransaction(exec: Exec, id: string): Promise<Tx | null>
 }
 
 
-/** The entry a `Tx.id` (an account posting) belongs to: a refund points at the
- *  purchase's entry. Mirrors FinchCore, which resolves it in the same two places. */
-async function entryIdOf(exec: Exec, id: string | null | undefined): Promise<string | null> {
-  return id == null ? null : (await resolveEntryRef(exec, id))?.entryId ?? null;
+/** The entry of the purchase a refund is for, named by a `Tx.id` (an account
+ *  posting) or an entry id. FinchCore resolves it in the same places. One that isn't
+ *  there any more is refused, or the refund would be booked without its link; so is
+ *  `refund`, the refund itself. */
+async function purchaseEntryId(exec: Exec, id: string | null | undefined, refund?: string): Promise<string | null> {
+  if (id == null) return null;
+  const entryId = (await resolveEntryRef(exec, id))?.entryId;
+  if (!entryId) {
+    throw new I18nError(TRANSACTION_ERROR_CODES.purchaseGone, {}, 'The purchase this refunds is not there any more');
+  }
+  if (entryId === refund) {
+    throw new I18nError(TRANSACTION_ERROR_CODES.refundOfItself, {}, 'A transaction cannot be the refund of itself');
+  }
+  return entryId;
 }
 
 /** Insert a transaction via the entries chokepoint. Returns the ENTRY id.
@@ -403,7 +413,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
   const counterpartyId = input.counterpartyId ?? undefined;
 
   const kind: EntryKind = (input.kind ?? (input.amount > 0 ? 'income' : 'expense')) as EntryKind;
-  const refundedEntryId = await entryIdOf(exec, input.refundedTransactionId);
+  const refundedEntryId = await purchaseEntryId(exec, input.refundedTransactionId);
 
   // Split tender: one purchase, several payment sources -> ONE entry with an
   // account leg per source plus a single auto-balanced category leg. Mirrors
@@ -634,7 +644,7 @@ export async function updateTransaction(
   if (patch.time !== undefined) entryPatch.time = patch.time ?? null;
   if (patch.note !== undefined) entryPatch.notes = patch.note ?? null;
   if (patch.kind !== undefined) entryPatch.kind = patch.kind as EntryKind;
-  if (patch.refundedTransactionId !== undefined) entryPatch.refundedEntryId = await entryIdOf(exec, patch.refundedTransactionId);
+  if (patch.refundedTransactionId !== undefined) entryPatch.refundedEntryId = await purchaseEntryId(exec, patch.refundedTransactionId, entryId);
   if (patch.status !== undefined) entryPatch.status = patch.status;
 
   // Merchant → description + counterparty re-resolve.

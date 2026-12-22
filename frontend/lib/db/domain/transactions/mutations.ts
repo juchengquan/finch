@@ -65,7 +65,14 @@ function isCalendarDate(s: string): boolean {
 
 export const handlers = {
   addTransaction: async (exec, args: Args['addTransaction']) => {
-    if (await alreadyAdded(exec, args.id, args)) return { skippedLocked: 0, entryId: args.id };
+    const said = {
+      legs: args.accounts?.length
+        ? args.accounts
+        : [{ accountId: args.accountId, amount: args.amount, currency: args.currency }],
+      date: args.date, time: args.time, note: args.note, merchant: args.merchant,
+      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null,
+    };
+    if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
     await keepPickedMerchant(exec, args.merchant, args);
     const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
     // In the same write, so it doesn't depend on the client knowing the new id

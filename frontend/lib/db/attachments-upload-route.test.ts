@@ -36,8 +36,9 @@ async function firstTransaction(): Promise<{ postingId: string; entryId: string 
   });
 }
 
-async function upload(transactionId: string): Promise<Response> {
+async function upload(transactionId: string, id?: string): Promise<Response> {
   const form = new FormData();
+  if (id !== undefined) form.append('id', id);
   form.append('transactionId', transactionId);
   form.append('file', new File([PDF], 'receipt.pdf', { type: 'application/pdf' }));
   const { POST } = await import('@/app/api/attachments/route');
@@ -123,4 +124,29 @@ test('a post-commit failure keeps the committed row and its file', async () => {
   expect(rows).toHaveLength(1);
   const abs = path.join(dir, ...String(rows[0].rel_path).split('/'));
   expect(await fs.readFile(abs)).toEqual(PDF);
+});
+
+const RECEIPT_ID = 'att-abc123-0123456789ab';
+
+test('a receipt sent again with its id is attached once, also when both tries run together', async () => {
+  await getServerDb();
+  const { postingId, entryId } = await firstTransaction();
+  const first = await Promise.all([upload(postingId, RECEIPT_ID), upload(postingId, RECEIPT_ID)]);
+  const again = await upload(entryId, RECEIPT_ID);
+  expect([...first, again].map((r) => r.status)).toEqual([200, 200, 200]);
+  expect(((await again.json()) as { attachments: { id: string }[] }).attachments.map((a) => a.id)).toEqual([RECEIPT_ID]);
+  const rows = await withDb(async ({ exec }) => exec('SELECT rel_path FROM entry_attachments'));
+  expect(rows).toHaveLength(1);
+  expect(await fs.readFile(path.join(dir, ...String(rows[0].rel_path).split('/')))).toEqual(PDF);
+});
+
+test("an id that is not one of ours, or is another transaction's receipt, is refused", async () => {
+  await getServerDb();
+  const { postingId } = await firstTransaction();
+  expect((await upload(postingId, '../../x')).status).toBe(400);
+  expect((await upload(postingId, RECEIPT_ID)).status).toBe(200);
+  const other = await withDb(async ({ exec }) =>
+    String((await exec('SELECT id FROM entries WHERE id <> (SELECT entry_id FROM entry_attachments) LIMIT 1'))[0].id));
+  expect((await upload(other, RECEIPT_ID)).status).toBe(400);
+  expect(await withDb(async ({ exec }) => exec('SELECT id FROM entry_attachments'))).toHaveLength(1);
 });

@@ -1457,7 +1457,8 @@
       "title": "Discard your changes?",
       "description": "What you changed here hasn't been saved.",
       "keep": "Keep editing",
-      "discard": "Discard changes"
+      "discard": "Discard changes",
+      "unsure": "finch didn't answer, so this may be saved already. Look for it before you enter it again."
     }
   },
   "picker": {
@@ -1581,7 +1582,8 @@
       "over": "More than the original {amount} — allowed, but unusual.",
       "amountError": "Enter a refund amount",
       "merchant": "Refund · {merchant}",
-      "saved": "Refund recorded"
+      "saved": "Refund recorded",
+      "noAnswer": "finch didn't answer, so this may have been saved. Press ✓ to find out. It won't be booked twice."
     },
     "saved": "Transaction updated",
     "errors": {
@@ -1692,7 +1694,8 @@
     "retryReceipts": "Retry receipts",
     "betweenHint": "Between two ledgers. Each side is booked in its own ledger.",
     "failed": "Not saved. {reason}",
-    "receiptsFailed": "Saved, but {count, plural, one {a receipt wasn't} other {# receipts weren't}} added: {names}. Press ✓ to try again."
+    "receiptsFailed": "Saved, but {count, plural, one {a receipt wasn't} other {# receipts weren't}} added: {names}. Press ✓ to try again.",
+    "noAnswer": "finch didn't answer, so this may have been saved. Press ✓ to find out. It won't be booked twice."
   },
   "settings": {
     "title": "Settings",
@@ -2191,6 +2194,10 @@
     "transaction": {
       "changedElsewhere": "This transaction was changed somewhere else in the meantime. Check it and press ✓ again.",
       "savedBefore": "An earlier try did save this, with other values. Close this form and edit that transaction."
+    },
+    "refund": {
+      "purchaseGone": "The purchase this refunds is not there any more",
+      "ofItself": "A transaction can't be the refund of itself"
     }
   }
 }

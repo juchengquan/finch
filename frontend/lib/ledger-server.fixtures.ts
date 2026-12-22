@@ -20,11 +20,13 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
   /** Every write that reached the server: actions, and receipts as `upload:<name>`. */
   const writes: string[] = [];
   let offline = false;
+  let gate: Promise<void> | null = null;
   let trouble: ((write: string) => Trouble | undefined) | null = null;
 
   const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
   const write = async (name: string, run: () => Promise<Record<string, string>>): Promise<Response> => {
     writes.push(name);
+    await gate;
     const wrong = trouble?.(name);
     if (wrong === 'refused') return json({ error: { message: 'Refused by the test' } }, 400);
     await exec('SAVEPOINT request');
@@ -41,7 +43,7 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     return json(await projectState(exec), 200, headers);
   };
 
-  dom.serve(async (path, init) => {
+  const connect = () => dom.serve(async (path, init) => {
     if (path === 'state') {
       if (offline) throw new TypeError('Failed to fetch');
       return json(await projectState(exec));
@@ -58,8 +60,10 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
       const file = form.get('file') as File;
       return write(`upload:${file.name}`, async () => {
         const target = (await resolveAttachmentTarget(exec, String(form.get('transactionId'))))!;
+        const id = String(form.get('id'));
+        if ((await exec('SELECT 1 FROM entry_attachments WHERE id = ?', [id])).length > 0) return {}; // as the route does
         await insertAttachment(exec, {
-          id: crypto.randomUUID(), ledgerId: target.ledgerId, transactionId: target.entryId, kind: 'image',
+          id, ledgerId: target.ledgerId, transactionId: target.entryId, kind: 'image',
           relPath: `attachments/x/${file.name}`, mimeType: 'image/jpeg', byteSize: 1, sha256: 'x', originalFilename: file.name,
         });
         return {};
@@ -67,6 +71,7 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     }
     return undefined;
   });
+  connect();
 
   const state = (): Promise<ProjectedState> => projectState(exec);
   return {
@@ -75,6 +80,14 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     state,
     /** Have a write go wrong; null to stop. */
     breaks(rule: typeof trouble) { trouble = rule; },
+    /** Writes wait; returns what lets them go on. */
+    hold(): () => void {
+      let go = () => {};
+      gate = new Promise((resolve) => { go = resolve; });
+      return () => { gate = null; go(); };
+    },
+    /** Answer again, after a test cut the line with its own `dom.serve`. */
+    connect,
     /** The state can't be read. */
     offline(on: boolean) { offline = on; },
     /** Do something from another tab: the screen under test doesn't hear of it. */

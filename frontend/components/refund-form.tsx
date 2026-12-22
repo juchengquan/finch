@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Grid, Wallet } from '@/components/icons';
@@ -9,12 +9,14 @@ import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-shee
 import { FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce, type FormWork } from '@/components/use-leave-guard';
+import { HiddenAmount } from '@/components/hidden-amount';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/lib/currency';
 import { localToday } from '@/lib/local-today';
 import { r2 } from '@/lib/round';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore, type Tx } from '@/lib/store';
+import type { NewTransaction } from '@/lib/store/transactions/actions';
 import { amountText, cleanAmount } from '@/lib/transaction-edit';
 
 /** Books money coming back from a purchase: a new transaction, linked to it, that
@@ -39,7 +41,8 @@ function Body({ purchase: tx, leave, onDone, onWork }: {
   const t = useTranslations('txn.refundForm');
   const tCommon = useTranslations('common');
   const errorText = useErrorText();
-  const { native } = useMoney();
+  const { native, privacy } = useMoney();
+  const [revealed, setRevealed] = useState(false);
   const pathOf = useCategoryPath();
   const account = useFinanceStore((s) => s.accounts.find((a) => a.id === tx.account));
   const add = useFinanceStore((s) => s.addTransactionWithAttachments);
@@ -53,13 +56,18 @@ function Body({ purchase: tx, leave, onDone, onWork }: {
   const [entryId] = useState(() => newId('e'));
   const value = parseFloat(amount);
 
-  useFormWork(onWork, amount !== initial, busy);
+  // What a try without an answer sent. Until there is one, ✓ sends exactly that again
+  // and the amount can't be changed: it may be booked already.
+  const sent = useRef<NewTransaction | null>(null);
+  const [unsure, setUnsure] = useState(false);
+
+  useFormWork(onWork, unsure || amount !== initial, busy, unsure);
 
   const save = useOnce(async () => {
     if (!(value > 0)) return setError(t('amountError'));
     setError(null);
     setBusy(true);
-    const result = await add({
+    sent.current ??= {
       merchant: t('merchant', { merchant: tx.merchant }),
       category: tx.category,
       // For the row on screen until the server answers; it works out the real base.
@@ -74,9 +82,14 @@ function Body({ purchase: tx, leave, onDone, onWork }: {
       ledgerId: tx.ledgerId,
       kind: 'refund',
       refundedTransactionId: tx.id,
-    }, [], entryId);
+    };
+    const result = await add(sent.current, [], entryId);
     setBusy(false);
-    if (!result.created) return setError(errorText(result.error));
+    if (!result.created) {
+      setUnsure(!!result.unknown);
+      if (!result.unknown) sent.current = null;
+      return setError(result.unknown ? t('noAnswer') : errorText(result.error));
+    }
     toast.success(t('saved'), { description: native(value, currency) });
     onDone();
   });
@@ -87,19 +100,22 @@ function Body({ purchase: tx, leave, onDone, onWork }: {
       <div className={FORM_BODY} inert={busy}>
         {error && <FormAlert>{error}</FormAlert>}
         <FormCard>
-          <FormTextRow
-            icon={Banknote}
-            tone="amount"
-            label={t('amount')}
-            value={amount}
-            data-autofocus
-            inputMode="decimal"
-            placeholder="0"
-            className="tabular-nums"
-            onChange={(e) => setAmount(cleanAmount(e.target.value))}
-            trailing={<span className="text-muted-foreground text-[15px]">{currency}</span>}
-            note={value > spent + halfMinorUnit(currency) && <RowNote tone="warning">{t('over', { amount: native(spent, currency) })}</RowNote>}
-          />
+          {privacy && !revealed ? <HiddenAmount label={t('amount')} onShow={() => setRevealed(true)} /> : (
+            <FormTextRow
+              icon={Banknote}
+              tone="amount"
+              label={t('amount')}
+              value={amount}
+              data-autofocus
+              readOnly={unsure}
+              inputMode="decimal"
+              placeholder="0"
+              className="tabular-nums"
+              onChange={(e) => setAmount(cleanAmount(e.target.value))}
+              trailing={<span className="text-muted-foreground text-[15px]">{currency}</span>}
+              note={value > spent + halfMinorUnit(currency) && <RowNote tone="warning">{t('over', { amount: native(spent, currency) })}</RowNote>}
+            />
+          )}
           <FormRow icon={Wallet} tone="account" label={t('account')}>{account?.name ?? '—'}</FormRow>
           <FormRow icon={Grid} tone="category" label={t('category')}>{pathOf(tx.category) ?? tCommon('uncategorized')}</FormRow>
         </FormCard>

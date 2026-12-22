@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowD, ArrowU, Banknote, Bell, Calendar, Note, Sync } from '@/components/icons';
@@ -74,6 +74,11 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const [wrong, setWrong] = useState<Field[]>([]);
   /** The transaction is saved; only these receipts are left. */
   const [saved, setSaved] = useState<{ entryId: string } | null>(null);
+  // What a try without an answer sent. Until there is one, ✓ sends exactly that again
+  // and nothing can be changed: it may be booked already.
+  const sent = useRef<(() => Promise<void>) | null>(null);
+  const [unsure, setUnsure] = useState(false);
+  const locked = saved !== null || unsure;
 
   const income = type === 'income';
   const transfer = type === 'transfer';
@@ -108,7 +113,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || typedReceived !== undefined
     || when !== startedAt || (pickedCategory !== undefined && pickedCategory !== defaultCategory)
     || (pickedAccount !== undefined && pickedAccount !== own[0]?.id) || pickedTo !== undefined;
-  useFormWork(onWork, saved ? files.length > 0 : dirty, saving);
+  useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
 
   const name = merchant?.name ?? '';
   const term = name.trim().toLowerCase();
@@ -131,9 +136,11 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
     [transfer, name, value, saved, saving, transactions, activeId, accountId, when],
   );
 
-  const failed = (reason: unknown) => {
+  const failed = ({ error, unknown = false }: { error?: unknown; unknown?: boolean }) => {
     setSaving(false);
-    setError(t('failed', { reason: errorText(reason) }));
+    setUnsure(unknown);
+    if (!unknown) sent.current = null;
+    setError(unknown ? t('noAnswer') : t('failed', { reason: errorText(error) }));
   };
 
   const saveTransfer = async () => {
@@ -147,7 +154,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
       note: note.trim() || undefined,
     };
     const result = await (between ? createInterledgerTransfer(input, entryId) : createTransfer(input, entryId));
-    if (!result.ok) return failed(result.error);
+    if (!result.ok) return failed(result);
     toast.success(t('toasts.transferCreated'), {
       description: t('toasts.transferDescription', { from: account!.name, to: to!.name, amount: native(value, currency) }),
     });
@@ -174,7 +181,8 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
       verifyMerchantId: merchant?.verifyId,
     }, files, entryId);
     const plan = receiptSavePlan(result);
-    if (plan.kind === 'keepOpen') return failed(result.error);
+    if (plan.kind === 'keepOpen') return failed(result);
+    setUnsure(false);
     toast.success(t(income ? 'toasts.incomeAdded' : 'toasts.expenseAdded'), {
       description: t('toasts.txnDescription', { merchant: title, amount: native(value, currency) }),
     });
@@ -209,7 +217,9 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
     setWrong(problems);
     if (problems.length > 0) return;
     setSaving(true);
-    await (transfer ? saveTransfer() : saveTransaction());
+    // This drawing's function, so it sends this drawing's values however often.
+    sent.current ??= transfer ? saveTransfer : saveTransaction;
+    await sent.current();
   });
 
   const fix = (field: Field) => setWrong((w) => w.filter((f) => f !== field));
@@ -247,7 +257,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
             items={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
             value={type}
             onChange={(next) => { setType(next); setWrong([]); setError(null); }}
-            disabled={saving || saved !== null}
+            disabled={saving || locked}
             className="p-0.5"
             itemClassName={FORM_BAR_PILL}
           />
@@ -260,7 +270,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
       <div className={FORM_BODY} aria-busy={saving} inert={saving}>
         {error && <FormAlert>{error}</FormAlert>}
 
-        {recents.length > 0 && !saved && (
+        {recents.length > 0 && !locked && (
           <div>
             <h3 className="text-muted-foreground mb-1.5 px-4 text-[13px] font-semibold">{t('recent')}</h3>
             {/* To the edges, so it is seen to go on. */}
@@ -286,8 +296,9 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
           </div>
         )}
 
-        {/* Once the transaction is saved only its receipts can still change here. */}
-        <div className="flex flex-col gap-3" inert={saved !== null}>
+        {/* Once the transaction is saved only its receipts can still change here; while it
+            may be, nothing can. */}
+        <div className="flex flex-col gap-3" inert={locked}>
           {transfer ? (
             <FormCard>
               <AccountRow
@@ -354,7 +365,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
             </FormAlert>
           )}
         </div>
-        <FormCard>
+        <FormCard inert={unsure}>
           {!transfer && <ReceiptsRow files={files} onFiles={setFiles} />}
           {!saved && <FormTextRow icon={Note} label={t('fields.note')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('fields.notePlaceholder')} />}
         </FormCard>

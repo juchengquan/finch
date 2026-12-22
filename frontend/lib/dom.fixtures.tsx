@@ -148,6 +148,24 @@ export function setupDom() {
     }
   });
 
+  const draw = async (element: React.ReactElement, { pathname = '/', params = {} }: RenderOptions = {}) => {
+    await act(async () => {
+      root!.render(
+        <AppRouterContext.Provider value={router as never}>
+          <PathnameContext.Provider value={pathname}>
+            <PathParamsContext.Provider value={params}>
+              {/* Outside the app's I18nProvider only so a missing one can't hide. */}
+              <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
+                <Providers>{element}</Providers>
+              </NextIntlClientProvider>
+            </PathParamsContext.Provider>
+          </PathnameContext.Provider>
+        </AppRouterContext.Provider>,
+      );
+    });
+    await flush();
+  };
+
   const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
   const router = {
     push: (href: string) => { visits.push(href); },
@@ -191,28 +209,16 @@ export function setupDom() {
         ...over,
       } as never);
     },
-    async render(element: React.ReactElement, { pathname = '/', params = {} }: RenderOptions = {}) {
+    async render(element: React.ReactElement, options?: RenderOptions) {
       unmount();
       const container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
-      await act(async () => {
-        root!.render(
-          <AppRouterContext.Provider value={router as never}>
-            <PathnameContext.Provider value={pathname}>
-              <PathParamsContext.Provider value={params}>
-                {/* Outside the app's I18nProvider only so a missing one can't hide. */}
-                <NextIntlClientProvider locale="en" messages={en} timeZone="UTC">
-                  <Providers>{element}</Providers>
-                </NextIntlClientProvider>
-              </PathParamsContext.Provider>
-            </PathnameContext.Provider>
-          </AppRouterContext.Provider>,
-        );
-      });
-      await flush();
+      await draw(element, options);
       return container as HTMLElement;
     },
+    /** Draw again in the same place, at another address: what is open stays. */
+    rerender: (element: React.ReactElement, options?: RenderOptions) => draw(element, options),
     /** Type into a field. */
     async type(el: Element, value: string) {
       const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!;
@@ -222,9 +228,9 @@ export function setupDom() {
       });
       await flush();
     },
-    async key(key: string, el: Element = document.activeElement ?? document.body) {
+    async key(key: string, el: Element = document.activeElement ?? document.body, init: KeyboardEventInit = {}) {
       await act(async () => {
-        el.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }) as unknown as Event);
+        el.dispatchEvent(new win.KeyboardEvent('keydown', { key, bubbles: true, cancelable: true, ...init } as never) as unknown as Event);
       });
       await flush();
     },

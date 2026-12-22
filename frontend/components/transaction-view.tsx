@@ -3,7 +3,7 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowD, ArrowU, Banknote, Calendar, Check, Eye, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
+import { ArrowD, ArrowU, Banknote, Calendar, Check, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
 import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { RefundForm } from '@/components/refund-form';
@@ -14,7 +14,7 @@ import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
-  FORM_INPUT, FormActionRow, FormCard, FormControlRow, FormPickRow, FormRow, FormTextRow, RowNote,
+  FORM_INPUT, FormActionRow, FormCard, FormControlRow, FormRow, FormTextRow, RowNote,
 } from '@/components/ui/form-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -22,6 +22,7 @@ import { Switch } from '@/components/ui/switch';
 import { useErrorText } from '@/components/use-error-text';
 import { useHydrated } from '@/components/use-hydrated';
 import { useFormWork, useOnce, type FormWork, type Leaving } from '@/components/use-leave-guard';
+import { HiddenAmount } from '@/components/hidden-amount';
 import { useMoney } from '@/components/use-money';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { findTransaction, useTransaction, type LiveTransaction } from '@/components/use-transaction';
@@ -81,7 +82,7 @@ export function TransactionView(props: TransactionViewProps) {
 
 /** What a save that did not go through left behind. */
 type Failure =
-  | { kind: 'edit'; error: unknown }
+  | { kind: 'edit'; error: unknown; unknown?: boolean }
   | { kind: 'receipts'; names: string[]; savedRest: boolean };
 
 function OpenTransaction({
@@ -130,7 +131,7 @@ function OpenTransaction({
   const wrong = checks > 0 ? problems(d, snapshot) : [];
   const edit = (edits: Parameters<typeof change>[2]) => setDraft(change(d, snapshot, edits));
 
-  useFormWork(onWork, dirty, busy);
+  useFormWork(onWork, dirty, busy, failure?.kind === 'edit' && failure.unknown);
 
   const actions = txnDetailActions(tx);
   const transfer = isTransfer(tx);
@@ -163,7 +164,7 @@ function OpenTransaction({
           entryId, tags: after.tx.tags, attachmentIds: after.receipts.map((r) => r.id),
         });
         if (!after || left) {
-          setFailure({ kind: 'edit', error: result.error });
+          setFailure({ kind: 'edit', error: result.error, unknown: result.unknown });
           setBusy(false);
           return;
         }
@@ -293,7 +294,7 @@ function OpenTransaction({
         {failure?.kind === 'edit' && (
           <FormAlert>
             {/* Without an answer it isn't known. What is still unsaved is what differs. */}
-            {failure.error instanceof TypeError ? t('failure.noAnswer') : t('failure.edit', { reason: errorText(failure.error) })}
+            {failure.unknown ? t('failure.noAnswer') : t('failure.edit', { reason: errorText(failure.error) })}
           </FormAlert>
         )}
         {failure?.kind === 'receipts' && (
@@ -373,6 +374,7 @@ function OpenTransaction({
             <MerchantRow value={now.merchant} onChange={(merchant) => edit({ merchant })} />
             {kind === 'refund' && (
               <RefundOfRow
+                refund={entryId}
                 ledgerId={ledgerId}
                 amount={Math.abs(tx.amount)}
                 value={now.refundOf}
@@ -518,11 +520,6 @@ function toggleTag(d: TxDraft, live: readonly string[], showing: readonly string
   const [addTags, removeTags] = [d.addTags, d.removeTags].map((list) => list.filter((x) => x !== id));
   if (on === live.includes(id)) (on ? removeTags : addTags).push(id);
   return { ...d, addTags, removeTags };
-}
-
-function HiddenAmount({ label, onShow }: { label: string; onShow: () => void }) {
-  const t = useTranslations('txn');
-  return <FormPickRow icon={Banknote} tone="amount" label={label} value={t('hiddenAmount')} trailing={<Eye size={16} aria-hidden className="text-muted-foreground" />} aria-haspopup={undefined} onClick={onShow} />;
 }
 
 function Section({ title, children }: { title: string; children: ReactNode }) {

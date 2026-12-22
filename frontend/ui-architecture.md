@@ -192,6 +192,9 @@ function BudgetForm({ leave, onDone, onWork }) {
   action built on `trySync`, which makes no toast and reads the ledger again after a
   failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
   finishes the first try instead of booking a second one.
+- **No answer** (`result.unknown`) means it may be saved. Say that, not "not saved";
+  pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
+  send exactly the same again, as `add-expense-form.tsx` does.
 - Focus goes to the form itself, so a phone's keyboard stays down; mark a field
   `data-autofocus` where the form is for typing it.
 
@@ -211,16 +214,19 @@ its row's id or its entry's. There is one view for every kind and no separate ed
 - **The page beside it stays in use.** Pressing another row shows that one instead;
   any other press does what it always does and closes the panel. With unsaved changes
   the press is held back until the person has answered, then carried out
-  (`components/use-page-presses.ts`). Only the page counts, the element with
+  (`components/use-page-presses.ts`). The open transaction's row is marked
+  (`useOpenEntry`; `TransactionRow` does it by itself). Only the page counts, the element with
   `data-slot="page-shell"`. Code that navigates by itself wraps it in
-  `leaveTransaction(() => router.push(…))`, as ⌘K does.
+  `leaveTransaction(() => router.push(…))`, as ⌘K does; that also asks for a
+  transaction that is the page itself.
 - **The draft** (`lib/transaction-edit.ts`) holds only what was edited. Everything else
   is read from the store, so a change made in another tab shows up by itself. When the
   same field changed on both sides the view asks which one stays.
 - **Saving** is one server action, `editTransaction`: all of it or nothing. It sends
   only changed fields, and with them the values they were changed from (`expect`); the
   server refuses the save when one of those is different by now. Receipts follow, one
-  upload each; the ones that fail stay in the view and ✓ tries just those again.
+  upload each, under an id of its own; the ones that fail stay in the view and ✓ tries
+  just those again.
 
 ## Columns: a list and what is opened from it
 

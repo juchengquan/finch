@@ -6,12 +6,13 @@ import en from '@/messages/en.json';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import type { AddType } from '@/components/add-expense-form';
 import { localToday } from '@/lib/local-today';
+import { useFinanceStore } from '@/lib/store';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
 
 const dom = setupDom();
-const { sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach } = formTester(dom);
+const { missing, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach } = formTester(dom);
 const t = en.add;
 
 function Opener({ type }: { type?: AddType }) {
@@ -79,7 +80,7 @@ test('income is positive, and starts in no spending category when there are inco
 describe('transfers', () => {
   test('in one currency there is one amount', async () => {
     const { server, added } = await start('transfer');
-    expect(() => input(t.fields.received)).toThrow();
+    expect(missing(() => input(t.fields.received))).toBe(true);
     await dom.type(input(t.fields.sent), '50');
     await save();
     expect(server.writes).toEqual(['createTransfer']);
@@ -141,19 +142,72 @@ describe('a save that fails never books twice', () => {
     });
   }
 
-  test('the answer lost and the ledger out of reach: the retry finds it is there', async () => {
+  for (const [type, label] of [['expense', t.fields.amount], ['transfer', t.fields.sent]] as const) {
+    test(`${type}: without any answer it says it may be saved, holds on to what was sent, and \u2713 finds out`, async () => {
+      quiet();
+      const { server, added } = await start(type);
+      await dom.type(input(label), '50');
+      server.breaks(() => 'lost');
+      server.offline(true); // reading the state again fails too
+      await save();
+      expect(alerts()).toBe(t.noAnswer);
+      expect(alerts()).not.toContain('Not saved');
+      // Nothing in it can be changed now: the books may have the old values.
+      expect(input(label).closest('[inert]')).toBeTruthy();
+      expect(input(t.fields.note).closest('[inert]')).toBeTruthy();
+      expect((button(t.types.income, sheet()) as HTMLButtonElement).disabled).toBe(true);
+      await close();
+      expect(document.body.textContent).toContain(en.form.unsaved.unsure);
+      await dom.click(button(en.form.unsaved.keep));
+      server.offline(false);
+      server.breaks(null);
+      await save();
+      expect(sheets()).toHaveLength(0);
+      expect(new Set((await added()).map((x) => x.entryId)).size).toBe(1);
+      const [first, second] = dom.calls.filter((c) => c.action === server.writes[0]);
+      expect(second).toEqual(first);
+    });
+  }
+
+  test('the retry sends what the first try sent, also when the rate it was worked out from has changed', async () => {
+    quiet();
+    const { server, added } = await start('transfer', (s) =>
+      s.elsewhere('createAccount', { id: 'eur', ledgerId: 'personal', name: 'Euro Wallet', type: 'cash', currency: 'EUR', openingBalance: 0 }));
+    await choose(t.fields.from, 'Chase');
+    await choose(t.fields.to, 'Euro Wallet');
+    await dom.type(input(t.fields.sent), '100');
+    const first = input(t.fields.received).value;
+    server.breaks(() => 'lost');
+    server.offline(true);
+    await save();
+    expect(alerts()).toBe(t.noAnswer);
+    server.breaks(null);
+    server.offline(false);
+    await server.elsewhere('setExchangeRate', { date: localToday(), currency: 'EUR', rate: 2 });
+    await React.act(async () => { useFinanceStore.setState({ exchangeRates: (await server.state()).exchangeRates } as never); });
+    await dom.flush();
+    await save();
+    expect(sheets()).toHaveLength(0);
+    expect((await added()).map((x) => x.nativeAmount).sort()).toEqual([-100, Number(first)]);
+  });
+
+  test('an answer after all, and it was refused: the form can be changed again', async () => {
     quiet();
     const { server, added } = await start();
     await dom.type(input(t.fields.amount), '50');
-    server.breaks(() => 'lost');
-    server.offline(true); // reading the state again fails too
+    server.breaks(() => 'refused');
+    // The request got lost on the way there, and nothing was booked.
+    dom.serve(() => { throw new TypeError('Failed to fetch'); });
     await save();
-    expect(alerts()).toContain("finch didn't answer");
-    server.offline(false);
+    expect(alerts()).toBe(t.noAnswer);
+    server.connect();
+    await save();
+    expect(alerts()).toBe('Not saved. Refused by the test');
+    expect(input(t.fields.amount).closest('[inert]')).toBeNull();
     server.breaks(null);
+    await dom.type(input(t.fields.amount), '60');
     await save();
-    expect(sheets()).toHaveLength(0);
-    expect(await added()).toHaveLength(1);
+    expect((await added()).map((x) => x.nativeAmount)).toEqual([-60]);
   });
 
   test('a receipt that fails is retried against the saved transaction', async () => {

@@ -52,5 +52,5 @@ export function txSnapshot(tx: Tx, other?: Tx | null): TxSnapshot {
 
 /** The keys whose expected value is not the current one. */
 export function changedKeys(expect: Partial<TxSnapshot>, now: TxSnapshot): SnapshotKey[] {
-  return (Object.keys(expect) as SnapshotKey[]).filter((k) => k in now && expect[k] !== now[k]);
+  return (Object.keys(expect) as SnapshotKey[]).filter((k) => expect[k] !== now[k]);
 }

@@ -20,6 +20,8 @@ export interface FormWork {
   dirty: boolean;
   /** A save is on its way. */
   busy: boolean;
+  /** A save got no answer, so what is typed may be saved already. */
+  unsure?: boolean;
 }
 
 const IDLE: FormWork = { dirty: false, busy: false };
@@ -60,7 +62,7 @@ export function useLeaveGuard({ open, onLeave, onGiveUp = onLeave, page = false 
   const latest = useRef(IDLE);
   const onWork = useCallback((next: FormWork) => {
     latest.current = next;
-    setWork((w) => (w.dirty === next.dirty && w.busy === next.busy ? w : next));
+    setWork((w) => (w.dirty === next.dirty && w.busy === next.busy && w.unsure === next.unsure ? w : next));
   }, []);
   const now = useRef({ onLeave, onGiveUp });
   useEffect(() => { now.current = { onLeave, onGiveUp }; });
@@ -105,7 +107,7 @@ export function useLeaveGuard({ open, onLeave, onGiveUp = onLeave, page = false 
       <DialogContent showCloseButton={false} className="sm:max-w-sm">
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t('description')}</DialogDescription>
+          <DialogDescription>{t(work.unsure ? 'unsure' : 'description')}</DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <Button variant="outline" onClick={() => setAsking(null)}>{t('keep')}</Button>
@@ -126,8 +128,8 @@ export function useLeaveGuard({ open, onLeave, onGiveUp = onLeave, page = false 
 }
 
 /** Tell the guard around this form what leaving it would interrupt. */
-export function useFormWork(onWork: (work: FormWork) => void, dirty: boolean, busy: boolean): void {
-  useLayoutEffect(() => onWork({ dirty, busy }), [onWork, dirty, busy]);
+export function useFormWork(onWork: (work: FormWork) => void, dirty: boolean, busy: boolean, unsure = false): void {
+  useLayoutEffect(() => onWork({ dirty, busy, unsure }), [onWork, dirty, busy, unsure]);
   useLayoutEffect(() => () => onWork(IDLE), [onWork]);
 }
 

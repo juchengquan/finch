@@ -6,4 +6,6 @@
 export const TRANSACTION_ERROR_CODES = {
   transferLegEdit: 'error.entry.transferLegEdit',
   splitLegEdit: 'error.entry.splitLegEdit',
+  purchaseGone: 'error.refund.purchaseGone',
+  refundOfItself: 'error.refund.ofItself',
 } as const;
