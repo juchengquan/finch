@@ -165,9 +165,10 @@ test('ColumnFrame: the list is the same list while items open, switch and close,
   expect(detail.scrollTop).toBe(0);
   el.querySelector('button')!.focus();
   await act(() => go(null));
-  expect(document.activeElement).toBe(b);
+  // By identity, as a boolean: a failed toBe prints the whole element, fibers and all.
+  expect(document.activeElement === b).toBe(true);
   expect(mounts).toBe(1);
-  expect(el.querySelectorAll('a')[1]).toBe(b);
+  expect(el.querySelectorAll('a')[1] === b).toBe(true);
 });
 
 test('ColumnFrame: the open row is brought into view when it changes, arrives late, or the list appears', async () => {
@@ -233,7 +234,7 @@ test('ColumnFrame: the open row is brought into view when it changes, arrives la
     await change({ openId: 'c', rows: ['a', 'b'] });
     el.querySelector('button')!.focus();
     await change({ openId: null, rows: ['a', 'b'] });
-    expect(document.activeElement).toBe(list);
+    expect(document.activeElement === list).toBe(true);
   } finally {
     proto.scrollIntoView = original.scroll;
     proto.getClientRects = original.rects;
