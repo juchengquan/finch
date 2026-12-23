@@ -133,8 +133,12 @@ test('a read that never answers stops after the last pause, and the bar stays', 
     calls += 1;
     throw new TypeError('Failed to fetch');
   }) as unknown as typeof fetch;
-  await expect(fetchState()).rejects.toThrow('Failed to fetch');
-  expect(calls).toBe(3);
+  // Bounded: an uncapped retry would never come back.
+  const end = await Promise.race([
+    fetchState().then(() => 'answered', (err: Error) => `failed: ${err.message}`),
+    Bun.sleep(2000).then(() => 'still trying'),
+  ]);
+  expect([end, calls]).toEqual(['failed: Failed to fetch', 3]);
   expect(useReach.getState().away).toBe(true);
   // The next answer of any kind takes it back.
   globalThis.fetch = (async () => new Response(JSON.stringify({ transactions: [] }), { status: 200 })) as unknown as typeof fetch;
