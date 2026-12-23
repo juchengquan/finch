@@ -210,7 +210,8 @@ function BudgetForm({ leave, onDone, onWork }) {
 - **Back** takes one step: while a form is open there is an extra history entry
   (`lib/back-guard.ts`). To go to another page from an open form, close it with
   `leave({ then: () => router.push(…) })`; pushing straight away would race with
-  taking that entry off.
+  taking that entry off. An open picker (`PickerFrame`) has an entry of its own: Back
+  closes it before the form is asked about.
 - **A save** waits for the server and keeps the form open when it fails. Use a store
   action built on `trySync`, which makes no toast and reads the ledger again after a
   failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
