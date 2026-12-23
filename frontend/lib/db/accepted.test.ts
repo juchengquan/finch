@@ -62,10 +62,13 @@ describe('an amount', () => {
 
   test('is judged on an edit as well, in the currency it is in', async () => {
     const id = await add();
+    await act('setExchangeRate', { date: '2026-07-01', currency: 'IDR', rate: 0.00006 });
     const edit = (patch: Record<string, unknown>) => ['updateTransaction', { id, patch }] as const;
     await refused([
       [...edit({ amount: 0 }), ZERO], [...edit({ amount: -0.001 }), ZERO], [...edit({ amount: NaN }), INVALID], [...edit({ amount: -2e12 }), LARGE],
       [...edit({ amount: -0.4, currency: 'JPY' }), ZERO],
+      // 120 million on the account, but more rupiah than can be kept to their cent.
+      [...edit({ amount: -2e12, currency: 'IDR' }), LARGE],
       ['editTransaction', { id, patch: { amount: -0.004 } }, ZERO], ['editTransaction', { id, patch: { amount: -2e12 } }, LARGE],
     ]);
   });
@@ -77,11 +80,15 @@ describe('an amount', () => {
     await act('createInterledgerTransfer', far);
     const idOf = async (kind: string) => String((await sql('SELECT id FROM entries WHERE kind = ? LIMIT 1', [kind]))[0].id);
     const [mine, pair] = [await idOf('transfer'), await idOf('interledger')];
+    await account('yen', 'JPY');
+    await act('createTransfer', { ...move, toAccountId: 'yen', toAmount: 700, date: '2026-07-11' });
+    const [{ id: exchange }] = await sql("SELECT id FROM entries WHERE kind = 'transfer' AND date = '2026-07-11'");
     const [sent, received] = ['error.transfer.amountGt0', 'error.transfer.receivedGt0'];
     await refused([
       ['createTransfer', { ...move, fromAmount: 0 }, sent], ['createTransfer', { ...move, fromAmount: 0.004 }, sent], ['createTransfer', { ...move, fromAmount: 2e12 }, LARGE],
       ['createInterledgerTransfer', { ...far, fromAmount: 2e12 }, LARGE], ['createInterledgerTransfer', { ...far, toAmount: 2e12 }, LARGE], ['createInterledgerTransfer', { ...far, toAmount: 0 }, received],
       ['updateTransfer', { id: mine, patch: { fromAmount: 0 } }, sent], ['updateTransfer', { id: mine, patch: { fromAmount: 2e12 } }, LARGE],
+      ['updateTransfer', { id: exchange, patch: { fromAmount: 2e12, toAmount: 700 } }, LARGE], ['updateTransfer', { id: exchange, patch: { fromAmount: 5, toAmount: 2e14 } }, LARGE],
       ['updateInterledgerTransfer', { id: pair, patch: { fromAmount: 2e12 } }, LARGE], ['updateInterledgerTransfer', { id: pair, patch: { toAmount: 0 } }, received],
     ]);
   });
@@ -193,7 +200,7 @@ describe('a day and a time', () => {
       ['updateInterledgerTransfer', { id: pair, patch: { date: '2026-02-30' } }, DATE], ['updateInterledgerTransfer', { id: pair, patch: { time: '25:00' } }, TIME],
       ['createScheduled', { ...item, startDate: '2026-02-30' }, DATE], ['createScheduled', { ...item, endDate: '2027-02-29' }, DATE],
       ['updateScheduled', { id: 's', patch: { startDate: '2026-02-30' } }, DATE], ['updateScheduled', { id: 's', patch: { endDate: 'soon' } }, DATE],
-      ['postScheduled', { templateId: 's', date: '2027-02-29' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', occurrenceDate: '2027-1-1' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', time: '25:00' }, TIME],
+      ['postScheduled', { templateId: 's', date: '2027-02-29', occurrenceDate: '2027-01-01' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', occurrenceDate: '2027-1-1' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', time: '25:00' }, TIME],
       ['createBudget', { ...limit, startDate: '2026-02-30' }, DATE], ['createBudget', { ...limit, endDate: '2026-02-30' }, DATE], ['createBudget', { ...limit, startTime: '25:00' }, TIME], ['createBudget', { ...limit, endTime: '25:00' }, TIME],
       ['updateBudget', { id: 'b', patch: { endDate: '2026-02-30' } }, DATE], ['updateBudget', { id: 'b', patch: { startDate: '' } }, DATE], ['updateBudget', { id: 'b', patch: { endTime: '25:00' } }, TIME],
       ['updateBudgetCycle', { id: 'b', patch: { ...cycle, startDate: '2026-02-30' } }, 'error.budget.dateFormat'], ['updateBudgetCycle', { id: 'b', patch: { ...cycle, startTime: '99:99' } }, 'error.budget.timeFormat'],
