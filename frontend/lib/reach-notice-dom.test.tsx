@@ -2,7 +2,9 @@
 
 import { afterEach, expect, test } from 'bun:test';
 import { act } from 'react';
+import { NoticeBanner } from '@/components/notice-banner';
 import { ReachNotice } from '@/components/reach-notice';
+import { NOTICE_HEIGHT_VAR } from '@/components/shell-metrics';
 import { UpdateNotice } from '@/components/update-notice';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
@@ -14,6 +16,8 @@ import { setupDom } from './dom.fixtures';
 const dom = setupDom();
 afterEach(() => { _setWaitsForTests(null); useOutdated.setState({ outdated: false }); });
 
+/** What the page below keeps clear. Nothing has a height here, so a notice that is up gives 0px. */
+const room = () => document.documentElement.style.getPropertyValue(NOTICE_HEIGHT_VAR);
 const shown = () => document.querySelector('[data-slot="reach-notice"]') !== null;
 
 test('nothing while the server answers', async () => {
@@ -47,10 +51,30 @@ test('over an open dialog, and not hidden from a screen reader by it', async () 
   }
 });
 
-test('one notice at a time: that finch was updated goes first', async () => {
+test('one notice at a time: that finch was updated goes first, and keeps its height when the bar goes', async () => {
   await dom.render(<><ReachNotice /><UpdateNotice /></>);
   await act(async () => { useReach.getState().lost(); useOutdated.setState({ outdated: true }); });
   expect([shown(), document.querySelectorAll('[data-slot="update-notice"]').length]).toEqual([false, 1]);
+  await act(async () => useReach.getState().back());
+  expect([document.querySelectorAll('[data-slot="update-notice"]').length, room()]).toEqual([1, '0px']);
+  await act(async () => useOutdated.setState({ outdated: false }));
+  expect(room()).toBe('');
+});
+
+test('two banners at once: the page keeps clear of the one that is left', async () => {
+  const proto = window.HTMLElement.prototype;
+  const own = Object.getOwnPropertyDescriptor(proto, 'offsetHeight')!;
+  Object.defineProperty(proto, 'offsetHeight', { configurable: true, get(this: HTMLElement) { return Number(this.textContent) || 0; } });
+  try {
+    await dom.render(<><NoticeBanner>40</NoticeBanner><NoticeBanner>70</NoticeBanner></>);
+    expect(room()).toBe('70px');
+    await dom.rerender(<><NoticeBanner>40</NoticeBanner></>);
+    expect(room()).toBe('40px');
+    await dom.rerender(<></>);
+    expect(room()).toBe('');
+  } finally {
+    Object.defineProperty(proto, 'offsetHeight', own);
+  }
 });
 
 // With the real pauses: a form stays busy, and holds Back, until this resolves.

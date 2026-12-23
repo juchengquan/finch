@@ -172,6 +172,29 @@ const CASES: Record<string, Case> = {
   },
 };
 
+test('deleting a holding: asked once, and the question stays until the answer is there', async () => {
+  let answer!: (r: Response) => void;
+  const answered = new Promise<Response>((resolve) => { answer = resolve; });
+  dom.serve((path) => (path === 'mutate' ? answered : undefined));
+  dom.setStore(STORE);
+  await dom.click(named(await holdings(), h.deleteAria.replace('{symbol}', 'VTI')));
+  const confirm = named(dialog(), en.common.delete);
+  await React.act(async () => { confirm.click(); confirm.click(); });
+  await dom.flush();
+  const buttons = () => [en.common.cancel, en.common.delete].map((name) => named(dialog(), name).disabled);
+  expect(buttons()).toEqual([true, true]);
+  await dom.key('Escape');
+  await dom.back();
+  expect([dialogs().length, window.history.state?.finchGuard !== undefined]).toEqual([1, true]);
+  answer(new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
+  await dom.flush();
+  expect(buttons()).toEqual([false, false]);
+  // It takes its history entry off a moment later, and that one only.
+  await dom.flush();
+  expect([window.history.state?.finchGuard, dom.address()]).toEqual([undefined, '/']);
+  expect(dom.calls.filter((c) => c.action === 'deleteHolding').length).toBe(1);
+});
+
 test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answer is there', async (name) => {
   const { open, field, value, fill, submit, action } = CASES[name];
   let answer!: (r: Response) => void;

@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLedger } from '@/components/ledger-provider';
+import { backIsFree } from '@/components/use-hold-back';
 
 /**
  * Keeps the open item (an account, a budget, a scheduled item) and the active
@@ -21,9 +22,12 @@ export function useFollowLedger(item: { id: string; ledgerId: string } | undefin
   const agreed = useRef<string | null>(null);
   useEffect(() => {
     if (!id || !ledgerId) return;
+    let here = true;
     if (ledgerId === activeId) agreed.current = id;
-    else if (agreed.current === id) router.replace(listHref);
+    // Another ledger may be on because it was just made, in a dialog that held Back.
+    else if (agreed.current === id) void backIsFree().then(() => { if (here) router.replace(listHref); });
     else followLedger(ledgerId);
+    return () => { here = false; };
   }, [id, ledgerId, activeId, followLedger, router, listHref]);
   return ledgerId === activeId;
 }

@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -64,6 +64,8 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const [editTarget, setEditTarget] = useState<Holding | null>(null);
   const [priceTarget, setPriceTarget] = useState<Holding | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Holding | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
 
   return (
     <Card className="overflow-hidden p-0">
@@ -185,12 +187,20 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
         description={t('deleteDialog.description')}
         confirmLabel={tCommon('delete')}
         destructive
+        busy={deleting}
         onConfirm={async () => {
-          if (!deleteTarget) return;
-          const res = await deleteHolding(deleteTarget.id);
-          if (!res.ok) return;
-          toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
-          setDeleteTarget(null);
+          if (!deleteTarget || deletingRef.current) return;
+          deletingRef.current = true;
+          setDeleting(true);
+          try {
+            const res = await deleteHolding(deleteTarget.id);
+            if (!res.ok) return;
+            toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
+            setDeleteTarget(null);
+          } finally {
+            deletingRef.current = false;
+            setDeleting(false);
+          }
         }}
       />
     </Card>

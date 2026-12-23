@@ -64,6 +64,7 @@ import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
 import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { useDayWords } from '@/components/use-day-words';
+import { backIsFree } from '@/components/use-hold-back';
 import { useItemGone } from '@/components/use-item-gone';
 import { useReconcileSession } from '@/components/use-reconcile-session';
 import { useSearchNames } from '@/components/use-search-names';
@@ -377,7 +378,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       if (!res.ok) return;
       toast.success(t('archiveDialog.archivedToast'), { description: name });
       // Not a page to come Back to.
-      router.replace('/accounts');
+      void backIsFree().then(() => router.replace('/accounts'));
     } finally {
       archivingRef.current = false;
       setArchiving(false);

@@ -123,12 +123,17 @@ export function StoreHydration() {
       return true;
     };
 
+    /** The first load, a save, is on its way; and it was answered. */
+    let opening = true;
+    let saved = false;
     const sync = async (force = false) => {
       if (inFlight && !force) return;
       inFlight = true;
+      const beside = opening;
       try {
         const state = await fetchState();
-        loaded(state);
+        // Read beside the first save, and answered after it: it can be from before that save.
+        if (!(beside && saved)) loaded(state);
       } catch (err) {
         if (!noticed(err)) console.error('Could not load state from server', err);
       } finally {
@@ -137,7 +142,6 @@ export function StoreHydration() {
       }
     };
 
-    let opening = true;
     fallbackId = setTimeout(() => {
       fallbackId = undefined;
       if (cancelled) return;
@@ -156,6 +160,7 @@ export function StoreHydration() {
       let failed = false;
       try {
         const state = await mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        saved = true;
         loaded(state);
       } catch (err) {
         failed = true;
