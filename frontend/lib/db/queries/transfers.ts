@@ -5,6 +5,7 @@
 
 import type { Exec } from '../core/repo';
 import { rebuildEntry, deleteEntry, resolveEntryRef } from '../core/entries';
+import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
 import { hasRateOnOrBefore, ledgerBaseCurrency } from './rates';
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSFER_ERROR_CODES } from '@/lib/db/domain/transfers/errors';
@@ -128,6 +129,9 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
   const [entry] = await exec('SELECT ledger_id, date, time, notes, kind FROM entries WHERE id = ?', [entryId]);
   if (!entry) return;
 
+  if (patch.date !== undefined) checkDate(patch.date, entry.date);
+  checkTime(patch.time, entry.time);
+
   // A split purchase now legally carries ≥2 account legs too (the invariant
   // this function was built on — "≥2 account legs means transfer" — no longer
   // holds). Refuse rather than silently rebuilding the entry down to two legs,
@@ -198,6 +202,9 @@ export async function updateTransfer(exec: Exec, groupId: string, patch: Transfe
     if (!(newFromNative > 0) || !(newToNative > 0)) {
       throw new I18nError(TRANSFER_ERROR_CODES.amountGt0, {}, 'Transfer amount must be greater than 0');
     }
+
+    checkAmount(newFromNative, fromCurrency);
+    checkAmount(newToNative, toCurrency);
 
     // Preserve pinned rates: new base = old base × (new native / old native).
     const oldFromBase = Math.abs(Number(fromLeg.amount_base));

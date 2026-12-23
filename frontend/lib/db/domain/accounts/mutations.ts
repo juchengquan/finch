@@ -3,6 +3,7 @@ import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { isAccountType } from '@/lib/account-types';
+import { checkAmount, checkDate } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits } from '@/lib/round';
 import { deleteEntry, postOpening } from '../../core/entries';
@@ -26,14 +27,18 @@ export const handlers = {
     if (!name) throw new I18nError('error.required.accountName', {}, 'Account name is required');
     const type = str(args.type || 'savings');
     if (!isAccountType(type)) throw new I18nError('error.account.unknownType', { type }, `Unknown account type "${type}"`);
+    const currency = str(args.currency || 'SGD');
+    const openingBalance = Number(args.openingBalance ?? 0);
+    checkAmount(openingBalance, currency, { zero: true });
+    if (args.openingDate) checkDate(args.openingDate);
     await qCreateAccount(exec, {
       id: str(args.id || newId('acct')),
       ledgerId,
       name,
       type,
-      currency: str(args.currency || 'SGD'),
+      currency,
       groupId: args.groupId ? str(args.groupId) : null,
-      openingBalance: Number(args.openingBalance ?? 0),
+      openingBalance,
       openingDate: args.openingDate ? str(args.openingDate) : null,
       color: args.color ? str(args.color) : null,
       includeInNetWorth: args.includeInNetWorth == null ? undefined : Number(args.includeInNetWorth) ? 1 : 0,
@@ -63,10 +68,12 @@ export const handlers = {
     if (!Number.isFinite(amount)) throw new I18nError('error.invalidArgs', {}, 'Invalid arguments for this action');
     const [acct] = await exec('SELECT ledger_id, currency FROM accounts WHERE id = ?', [id]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+    checkAmount(amount, String(acct.currency), { zero: true });
     const ledgerId = String(acct.ledger_id);
     const entryId = `open-${id}`;
     const [existing] = await exec('SELECT date FROM entries WHERE id = ?', [entryId]);
     const existingDate = existing?.date == null ? null : String(existing.date);
+    if (args.date) checkDate(args.date, existingDate);
     if (existingDate != null) await deleteEntry(exec, entryId);
     if (roundToMinorUnits(amount, String(acct.currency)) !== 0) {
       // An explicit date wins; otherwise keep the opening entry's date, and

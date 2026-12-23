@@ -33,11 +33,11 @@ test('accounts: list, net worth, balance series, edit', async () => {
   expect(accts.length).toBe(4); // chk, sav, cc, inv
   const cc = accts.find((a) => a.id === 'cc')!;
   expect(cc.groupName).toBe('Credit Cards');
-  expect(cc.includeInNetWorth).toBe(0); // credit_card type excluded by default
+  expect(cc.includeInNetWorth).toBe(1); // every type counts, a card too, as in FinchCore
 
-  // Net worth excludes the credit card group (-842.18), so it's assets only.
+  // What is owed on the card is taken off.
   const nw = await netWorth(exec, 'personal');
-  expect(nw).toBeCloseTo(4218.5 + 8120 + 21430, 2);
+  expect(nw).toBeCloseTo(4218.5 + 8120 + 21430 - 842.18, 2);
 
   // Display columns are seeded from data/accounts.json.
   expect(cc.name).toBe('Amex Gold');

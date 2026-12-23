@@ -34,6 +34,9 @@ export interface AccountRow {
    *  `null` while the account is active. Powers the "Archived <date>" subtitle
    *  on the ghost-row variant in the Accounts list. */
   archivedAt: string | null;
+  /** Set (always true) on an archived account that still has holdings. They are left out
+   *  of the state with it, so nothing else says that it can't be deleted. */
+  archivedHoldings?: true;
   /** The details below are described on AccountPatch. The server always sends them;
    *  null is "not set". */
   notes?: string | null;

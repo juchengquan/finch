@@ -1,5 +1,9 @@
+import { createHash } from 'node:crypto';
 import { test, expect } from 'bun:test';
+import { MINOR_UNIT_EXCEPTIONS } from './currency';
+import { FALLBACK_USD_PER_UNIT } from './fx';
 import {
+  ALL_CURRENCY_CODES,
   currenciesInUse,
   effectiveTrackedCurrencies,
   normalizeTrackedCurrencies,
@@ -29,4 +33,13 @@ test('trackedAfterActivating: the whole list with the new one, or nothing to wri
   expect(trackedAfterActivating('CHF', ['EUR', 'KRW'])).toEqual(['CHF', 'EUR', 'KRW']);
   expect(trackedAfterActivating('EUR', ['EUR'])).toBeNull();
   expect(trackedAfterActivating('USD', ['EUR'])).toBeNull();
+});
+
+test('every currency offered: the very list of FinchCore’s Currencies.iso', () => {
+  // The hash is that of the Swift list, joined by spaces. Change both apps together.
+  expect(createHash('sha256').update(ALL_CURRENCY_CODES.join(' ')).digest('hex'))
+    .toBe('b58ef3c755ff8d0d421d7f48411449d3650ed66bdf452849e399a48f483c01fb');
+  expect([...new Set(ALL_CURRENCY_CODES)].sort()).toEqual([...ALL_CURRENCY_CODES]);
+  // Whatever finch knows about a currency is about one it offers.
+  for (const code of [...Object.keys(MINOR_UNIT_EXCEPTIONS), ...Object.keys(FALLBACK_USD_PER_UNIT)]) expect(ALL_CURRENCY_CODES).toContain(code);
 });

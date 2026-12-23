@@ -10,6 +10,7 @@ import {
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
+import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
@@ -106,6 +107,9 @@ export const handlers = {
       ? { templateId: str(args.sourceTemplateId), date: str(args.occurrenceDate ?? args.date) }
       : undefined;
     if (await alreadyAdded(exec, args.id, { ...saidTransfer(args), scheduled })) return;
+    checkDate(args.date);
+    if (args.time) checkTime(args.time);
+    if (args.occurrenceDate) checkDate(args.occurrenceDate);
     await refuseUnlessOpen(exec, { ...args, date: str(args.date), accountId: str(args.fromAccountId) });
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
@@ -126,6 +130,8 @@ export const handlers = {
 
     const fromCurrency = String(from.currency);
     const toCurrency = String(to.currency);
+    checkAmount(fromAmount, fromCurrency, { zero: true });
+    if (explicitToAmount != null) checkAmount(explicitToAmount, toCurrency, { zero: true });
     // As STORED (#937): 0.004 USD or 0.4 JPY rounds to 0 and would move nothing,
     // and the iPhone refuses it. 0.005 USD and 0.5 JPY still pass, as 0.01 and 1.
     if (!(roundToMinorUnits(fromAmount, fromCurrency) > 0)) {
@@ -163,6 +169,8 @@ export const handlers = {
 
   createInterledgerTransfer: async (exec, args: Args['createInterledgerTransfer']) => {
     if (await alreadyAdded(exec, args.id, saidTransfer(args))) return;
+    checkDate(args.date);
+    checkTime(args.time);
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     if (fromId === toId) {
@@ -187,12 +195,14 @@ export const handlers = {
     let toAmount: number;
     if (args.toAmount != null) {
       toAmount = Math.abs(Number(args.toAmount));
-      if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
-        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
-      }
     } else {
       toAmount = (await convertToBase(exec, fromAmount, from.currency, to.currency, str(args.date))).amountBase;
     }
+    if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+    }
+    checkAmount(fromAmount, from.currency);
+    checkAmount(toAmount, to.currency);
 
     const input: InterledgerTransferInput = { ...args, date: str(args.date) };
     const outId = await postHalf(exec, from, to, -fromAmount, input, args.id);
@@ -211,6 +221,7 @@ export const handlers = {
       entryId: string;
       ledgerId: string;
       date: string;
+      time: unknown;
       accountId: string;
       currency: string;
       amount: number;
@@ -218,7 +229,7 @@ export const handlers = {
     const halves: Half[] = [];
     for (const entryId of ids) {
       const [r] = await exec(
-        `SELECT e.ledger_id, e.date, p.account_id, p.amount, a.currency
+        `SELECT e.ledger_id, e.date, e.time, p.account_id, p.amount, a.currency
            FROM entries e
            JOIN postings p ON p.entry_id = e.id AND p.account_id IS NOT NULL
            JOIN accounts a ON a.id = p.account_id
@@ -230,6 +241,7 @@ export const handlers = {
         entryId,
         ledgerId: String(r.ledger_id),
         date: String(r.date),
+        time: r.time,
         accountId: String(r.account_id),
         currency: String(r.currency),
         amount: Number(r.amount),
@@ -240,6 +252,8 @@ export const handlers = {
     if (!out || !inc) {
       throw new I18nError(TRANSFER_ERROR_CODES.notInterledger, {}, 'Not a cross-ledger transfer');
     }
+    if (patch.date != null) checkDate(patch.date, out.date);
+    checkTime(patch.time, out.time);
     const oldFrom = Math.abs(out.amount);
     const oldTo = inc.amount;
     const newFrom = patch.fromAmount != null ? Math.abs(Number(patch.fromAmount)) : oldFrom;
@@ -260,6 +274,15 @@ export const handlers = {
       newTo = oldFrom > 0
         ? roundToMinorUnits((newFrom * oldTo) / oldFrom, inc.currency)
         : oldTo;
+    }
+
+    // Unless an amount was given, both are what is stored.
+    if (patch.fromAmount != null || patch.toAmount != null) {
+      if (!(roundToMinorUnits(newTo, inc.currency) > 0)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+      }
+      checkAmount(newFrom, out.currency);
+      checkAmount(newTo, inc.currency);
     }
 
     for (const [half, signed] of [

@@ -125,7 +125,7 @@ async function refresh(auto: boolean, { now, transport }: RateDeps): Promise<Ref
   }
   // Also when some are missing: asking again in an hour wouldn't find more.
   remember({ lastUpdated: now().toISOString(), lastFailed: null });
-  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, missing }, rates, asked };
+  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, held: plan.held, missing }, rates, asked };
 }
 
 /** The rates are stored by now, so failing to note it mustn't look like a failure. */

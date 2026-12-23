@@ -54,3 +54,61 @@ test('pending rows, refunds, transfers and other ledgers do not count', () => {
     expect(detect(monthly('X', -10, over))).toEqual([]);
   }
 });
+
+// ---- The thresholds, a step on each side, as Selectors.swift has them ----
+
+const ymd = (day: number) => new Date(day * 86_400_000).toISOString().slice(0, 10);
+const START = Date.parse('2024-01-01') / 86_400_000;
+/** Charges with these gaps between them, looked at `later` days after the last. */
+const spaced = (gaps: number[], { amounts = [], later = 0 }: { amounts?: number[]; later?: number } = {}) => {
+  let day = START;
+  const days = [day, ...gaps.map((gap) => (day += gap))];
+  return detect(days.map((d, i) => charge('Shop', -(amounts[i] ?? 10), ymd(d))), [], ymd(day + later))[0];
+};
+
+test('which gap is which cadence, and what it comes to a month', () => {
+  const cadences = Object.fromEntries([5, 6, 8, 9, 11, 12, 16, 17, 25, 26, 35, 36, 79, 80, 100, 101, 349, 350, 380, 381]
+    .map((gap) => { const r = spaced([gap, gap]); return [gap, r ? `${r.cadence} ${r.monthlyEstimate}` : null]; }));
+  expect(cadences).toEqual({
+    5: null, 6: 'weekly 42.86', 8: 'weekly 42.86', 9: null, 11: null, 12: 'biweekly 21.43', 16: 'biweekly 21.43', 17: null,
+    25: null, 26: 'monthly 10', 35: 'monthly 10', 36: null, 79: null, 80: 'quarterly 3.33', 100: 'quarterly 3.33', 101: null,
+    349: null, 350: 'yearly 0.83', 380: 'yearly 0.83', 381: null,
+  });
+});
+
+test('the usual gap is the median, in whole days; the next date is that far on', () => {
+  expect(spaced([8, 7])).toMatchObject({ cadence: 'weekly', nextEstimatedDate: ymd(START + 15 + 7) });
+  expect(spaced([30, 31, 28])).toMatchObject({ nextEstimatedDate: ymd(START + 89 + 30) });
+  // Two on one day have no gap between them, and are two charges.
+  expect(spaced([30, 0, 30])).toMatchObject({ occurrences: 4, cadence: 'monthly' });
+});
+
+test('one gap may be 40% off the usual one, not more', () => {
+  expect([42, 43, 18, 17].map((odd) => !!spaced([30, 30, odd]))).toEqual([true, false, true, false]);
+});
+
+test('it is over once 1.6 of the usual gaps have passed', () => {
+  expect([48, 49].map((later) => !!spaced([30, 30], { later }))).toEqual([true, false]);
+  // 11.2 days, cut to 11.
+  expect([11, 12].map((later) => !!spaced([7, 7], { later }))).toEqual([true, false]);
+});
+
+test('amounts that vary by 35% of their mean are too different', () => {
+  // The deviation of 10 − d, 10 and 10 + d is d × √(2/3).
+  expect([4.28, 4.29].map((d) => !!spaced([30, 30], { amounts: [10 - d, 10, 10 + d] }))).toEqual([true, false]);
+  expect(spaced([30, 30], { amounts: [9, 10, 12] })).toMatchObject({ averageAmount: 10.33 });
+});
+
+test('two charges are not enough, and the dearest a month comes first, equals by name', () => {
+  expect(spaced([30])).toBeUndefined();
+  const out = detect([...monthly('Zoo', -5), ...monthly('Gym', -40), ...monthly('Ads', -5)]);
+  expect(out.map((r) => r.merchantName)).toEqual(['Gym', 'Ads', 'Zoo']);
+});
+
+test('one merchant under two spellings is one, under its last name; a linked one goes by the link', () => {
+  const [a, b, c] = ['2026-04-03', '2026-05-03', '2026-06-03'];
+  expect(detect([charge('NETFLIX', -9, a), charge(' netflix ', -9, b), charge('Netflix', -9, c)])[0]).toMatchObject({ id: 'm:netflix', merchantName: 'Netflix', occurrences: 3 });
+  const linked = (name: string, date: string) => charge(name, -9, date, { counterpartyId: 'cp1' });
+  expect(detect([linked('A', a), linked('B', b), linked('C', c)])[0]).toMatchObject({ id: 'cp:cp1', merchantName: 'C' });
+  expect(detect([charge('', -9, a), charge(' ', -9, b), charge('', -9, c)])).toEqual([]);
+});

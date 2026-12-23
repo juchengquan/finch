@@ -146,7 +146,9 @@ test('a native skip in app_state counts as history', async () => {
 
 test('a time after the start day is kept', async () => {
   const exec = await seededAndAudited();
-  await create(exec, { startDate: '2026-03-15T09:30' });
+  await create(exec);
+  // As an old web build stored it; no request can send that now.
+  await exec("UPDATE scheduled_templates SET start_date = '2026-03-15T09:30' WHERE id = 'ins'");
   await post(exec, '2026-06-01');
   await repairQuarterlyStartDays(exec);
   expect((await row(exec)).start).toBe('2026-06-01T09:30');

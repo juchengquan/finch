@@ -30,6 +30,14 @@ import { applyRules, evaluateCondition } from '@/lib/rules/engine';
 import type { Action, Condition, Leaf, Rule, SplitTemplate } from '@/lib/rules/types';
 import type { Tx } from '@/lib/store';
 
+/** A new rule with its condition and its action filled in, so that a refusal is about
+ *  what a test changes and not about the blanks a new draft starts with. */
+const filledDraft = () => ({
+  ...draftFromRule(null),
+  condition: { field: 'merchant', op: 'contains', value: 'target' } as Condition,
+  actions: [{ type: 'set_category', categoryId: 'food' }] as Action[],
+});
+
 // ---------------------------------------------------------------------------
 // Path editing
 // ---------------------------------------------------------------------------
@@ -323,12 +331,12 @@ test('one precision everywhere: 33.33 / 66.66 shows 99.99 and is refused; 33.33 
   expect(splitPercent(off[1])).toBe(66.66);
   expect(splitTotalPercent(off)).toBe(99.99);
   expect(isSplitBalanced(off)).toBe(false);
-  expect(draftError({ ...draftFromRule(null), actions: [{ type: 'split', splits: off }] })).toBe('splitNotBalanced');
+  expect(draftError({ ...filledDraft(), actions: [{ type: 'split', splits: off }] })).toBe('splitNotBalanced');
 
   const on = [{ fraction: fractionFromPercent(33.33), categoryId: 'food' }, { fraction: fractionFromPercent(66.67), categoryId: 'shop' }];
   expect(splitTotalPercent(on)).toBe(100);
   expect(isSplitBalanced(on)).toBe(true);
-  expect(draftError({ ...draftFromRule(null), actions: [{ type: 'split', splits: on }] })).toBeNull();
+  expect(draftError({ ...filledDraft(), actions: [{ type: 'split', splits: on }] })).toBeNull();
 
   // Thirds typed to two decimals balance at 33.33 + 33.33 + 33.34.
   const thirds = [33.33, 33.33, 33.34].map((p) => ({ fraction: fractionFromPercent(p), categoryId: 'food' }));
@@ -365,7 +373,7 @@ test('appendSplit never adds a 0% row', () => {
 });
 
 test('a 0-fraction split row is refused on save', () => {
-  const base = draftFromRule(null);
+  const base = filledDraft();
   const withZero = {
     ...base,
     actions: [{ type: 'split' as const, splits: [{ fraction: 1, categoryId: 'food' }, { fraction: 0, categoryId: 'shop' }] }],
@@ -374,7 +382,7 @@ test('a 0-fraction split row is refused on save', () => {
 });
 
 test('the default Split action cannot be saved until every row has a category', () => {
-  const base = draftFromRule(null);
+  const base = filledDraft();
   const draft = { ...base, actions: [defaultAction('split')] };
   expect(draftError(draft)).toBe('splitNeedsCategory');
   const filled = {
@@ -392,7 +400,7 @@ test('an existing one-row or uncategorized split saves unchanged until it is edi
   expect(draftError(opened, legacyRule)).toBeNull();
   expect(draftError({ ...opened, name: 'New name' }, legacyRule)).toBeNull();
   // Also allowed when the new condition is edited but the split is not.
-  const recond = { ...opened, condition: defaultLeaf('note') };
+  const recond = { ...opened, condition: { field: 'note', op: 'contains', value: 'weekly' } as Condition };
   expect(draftError(recond, legacyRule)).toBeNull();
   // Editing the split itself (here: changing its description) brings validation in.
   const edited = {
@@ -401,7 +409,7 @@ test('an existing one-row or uncategorized split saves unchanged until it is edi
   };
   expect(draftError(edited, legacyRule)).toBe('splitNeedsTwo');
   // On a new rule the same split is refused outright.
-  expect(draftError({ ...draftFromRule(null), actions: [legacySplit] }, null)).toBe('splitNeedsTwo');
+  expect(draftError({ ...filledDraft(), actions: [legacySplit] }, null)).toBe('splitNeedsTwo');
   // Removing an earlier action shifts the split's index but does not edit it.
   const shiftedRule: Rule = { ...existingRule, actions: [{ type: 'mark_reviewed' }, legacySplit] };
   const shifted = { ...draftFromRule(shiftedRule), actions: [legacySplit] };
@@ -409,7 +417,7 @@ test('an existing one-row or uncategorized split saves unchanged until it is edi
 });
 
 test('draftError catches the saves that would do nothing', () => {
-  const base = draftFromRule(null);
+  const base = filledDraft();
   expect(draftError(base)).toBeNull();
   expect(draftError({ ...base, condition: { all: [] } })).toBe('noConditions');
   expect(draftError({ ...base, actions: [] })).toBe('noActions');
@@ -419,7 +427,7 @@ test('draftError catches the saves that would do nothing', () => {
     actions: [{ type: 'split', splits: [{ fraction: 0.5, categoryId: null }, { fraction: 0.2, categoryId: null }] }],
   })).toBe('splitNotBalanced');
   // A nested empty group blocks the save.
-  const emp: Condition = { all: [defaultLeaf('merchant'), { any: [] }] };
+  const emp: Condition = { all: [base.condition, { any: [] }] };
   expect(draftError({ ...base, condition: emp })).toBe('emptyGroup');
 });
 
@@ -434,9 +442,50 @@ test('leaving "between" leaves one number behind, so the rule still compares', (
 });
 
 test('an amount condition with the wrong shape of value is not saved', () => {
-  const draft = (condition: unknown) => ({ ...draftFromRule(null), condition: { all: [condition as Leaf] } });
+  const draft = (condition: unknown) => ({ ...filledDraft(), condition: { all: [condition as Leaf] } });
   expect(draftError(draft({ field: 'amount', op: 'gt', value: [10, 20] }))).toBe('amountValue');
   expect(draftError(draft({ field: 'amount', op: 'between', value: 10 }))).toBe('amountValue');
   expect(draftError(draft({ field: 'amount', op: 'gt', value: 10 }))).toBeNull();
   expect(draftError(draft({ field: 'amount', op: 'between', value: [10, 20] }))).toBeNull();
+});
+
+test('a new rule left as it opens is refused, and so is every blank condition', () => {
+  expect(draftError(draftFromRule(null))).toBe('conditionText');
+  const withLeaf = (leaf: unknown) => draftError({ ...filledDraft(), condition: { all: [filledDraft().condition, { any: [leaf as Leaf] }] } });
+  // Every condition as the builder adds it: the ones without a usable default are refused.
+  expect(Object.fromEntries((['merchant', 'amount', 'account_id', 'category_id', 'counterparty_id', 'currency', 'date_dow', 'date_dom', 'kind', 'tag_id', 'note'] as const)
+    .map((field) => [field, withLeaf(defaultLeaf(field))]))).toEqual({
+    merchant: 'conditionText', note: 'conditionText', account_id: 'conditionPick', category_id: 'conditionPick',
+    counterparty_id: 'conditionPick', tag_id: 'conditionPick', date_dow: 'conditionDays',
+    amount: null, currency: null, date_dom: null, kind: null,
+  });
+  // Blanks that look like something: spaces, an empty pick in a list, an emptied currency.
+  expect(withLeaf({ field: 'merchant', op: 'contains', value: '   ' })).toBe('conditionText');
+  expect(withLeaf({ field: 'account_id', op: 'in', value: ['chk', ''] })).toBe('conditionPick');
+  expect(withLeaf({ field: 'currency', op: 'is', value: '' })).toBe('conditionCurrency');
+  // "Is empty" needs no value.
+  expect(withLeaf({ field: 'category_id', op: 'is_null' })).toBeNull();
+  expect(withLeaf({ field: 'counterparty_id', op: 'is_null' })).toBeNull();
+});
+
+test('every action needs what it sets', () => {
+  const withAction = (action: Action) => draftError({ ...filledDraft(), actions: [{ type: 'mark_reviewed' }, action] });
+  expect(withAction(defaultAction('set_category'))).toBe('actionCategory');
+  expect(withAction(defaultAction('set_counterparty'))).toBe('actionCounterparty');
+  expect(withAction(defaultAction('add_tag'))).toBe('actionTag');
+  expect(withAction(defaultAction('remove_tag'))).toBe('actionTag');
+  expect(withAction(defaultAction('set_merchant'))).toBe('actionMerchant');
+  expect(withAction(defaultAction('set_note'))).toBe('actionNote');
+  expect(withAction(defaultAction('set_kind'))).toBeNull();
+  expect(withAction(defaultAction('mark_reviewed'))).toBeNull();
+});
+
+test('a blank condition of an older rule may stay while it is renamed, but a second one is new', () => {
+  const blankNote: Leaf = { field: 'note', op: 'contains', value: '' };
+  const old: Rule = { ...existingRule, condition: { all: [blankNote] }, actions: [{ type: 'mark_reviewed' }] };
+  const opened = draftFromRule(old);
+  expect(draftError({ ...opened, name: 'Renamed' }, old)).toBeNull();
+  expect(draftError({ ...opened, condition: { all: [blankNote, blankNote] } }, old)).toBe('conditionText');
+  // Moved into a group it is still the stored one.
+  expect(draftError({ ...opened, condition: { any: [{ not: blankNote }] } }, old)).toBeNull();
 });

@@ -32,10 +32,11 @@ export function RateControls() {
     if (r?.kind === 'failed') return [t('unreachable')];
     if (r?.kind === 'skipped') return [t('noneOn')];
     if (r?.kind !== 'done') return [];
-    const { written, kept, missing } = r;
+    const { written, kept, held, missing } = r;
     return [
       written > 0 ? t('updated', { count: written }) : t('nothingNew'),
       ...(kept > 0 ? [t('kept', { count: kept })] : []),
+      ...(held.length > 0 ? [t(held.length > 5 ? 'heldMany' : 'held', { count: held.length, codes: held.slice(0, 5).join(', ') })] : []),
       ...(missing.length > 0 ? [t(missing.length > 5 ? 'missingMany' : 'missing', { count: missing.length, codes: missing.slice(0, 5).join(', ') })] : []),
     ];
   }

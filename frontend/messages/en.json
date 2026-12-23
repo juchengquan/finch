@@ -2260,6 +2260,8 @@
       "updated": "Updated {count, plural, one {# rate} other {# rates}}.",
       "nothingNew": "Nothing new.",
       "kept": "{count, plural, one {Kept a rate you typed.} other {Kept # rates you typed.}}",
+      "held": "{count, plural, one {Didn't use the new rate for {codes}: it is too far from the last one. If it is right, type it in yourself.} other {Didn't use the new rates for {codes}: they are too far from the last ones. If they are right, type them in yourself.}}",
+      "heldMany": "Didn't use the new rates for {codes} and others ({count} in all): they are too far from the last ones. If they are right, type them in yourself.",
       "missing": "No rate found for {codes}.",
       "missingMany": "No rate found for {codes} and others ({count} in all).",
       "noneOn": "No currency is on besides the US dollar, so there is nothing to get.",
@@ -2422,7 +2424,9 @@
       "minTwo": "Splits require at least two rows",
       "multiAccount": "A purchase paid from several accounts takes a single category",
       "noAccount": "A transaction needs an account",
-      "sumMismatch": "Split amounts must sum to the transaction total"
+      "sumMismatch": "Split amounts must sum to the transaction total",
+      "zeroPart": "Each part of a split needs an amount",
+      "signMismatch": "All parts of a split must go the same way as the transaction"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",
@@ -2442,6 +2446,17 @@
       "invalidContribution": "Invalid contribution amount",
       "timeFormat": "startTime must be HH:mm"
     },
+    "amount": {
+      "invalid": "Enter the amount as a number",
+      "tooLarge": "That is more than finch can keep exactly. The most is {max, number} {currency}.",
+      "zero": "This amount comes to 0 {currency}. Enter a larger one."
+    },
+    "date": {
+      "invalid": "\"{date}\" is not a real date"
+    },
+    "time": {
+      "invalid": "\"{time}\" is not a time of day"
+    },
     "adjust": {
       "targetRequired": "Enter a target balance"
     },
@@ -2454,8 +2469,11 @@
       "unknownType": "Unknown account type \"{type}\"",
       "splitTypeUnknown": "Unknown type \"{type}\"",
       "splitFreqUnknown": "Unknown frequency \"{freq}\"",
+      "otherLedger": "Account belongs to a different ledger",
       "hasTransactions": "Account has transactions — archive it instead",
       "inUse": "Account is in use by a scheduled item — archive it instead",
+      "inBudget": "The budget \"{name}\" is on this account — take it off there, or archive the account instead",
+      "inRule": "A rule names this account — change the rule, or archive the account instead",
       "hasHoldings": "Account has holdings — delete them or archive the account instead"
     },
     "holding": {

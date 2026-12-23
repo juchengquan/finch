@@ -30,12 +30,13 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
+import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { alreadyAdded } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
 import { undoable } from '../_app/undo-delete';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, isSplitPart, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -94,13 +95,6 @@ export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]
   return count;
 }
 
-/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
-function isCalendarDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
 export const handlers = {
   addTransaction: async (exec, { newTags, splits: parts, ...args }: Args['addTransaction']) => {
     const splits = parts?.length ? parts : undefined;
@@ -118,12 +112,13 @@ export const handlers = {
       scheduled: args.sourceTemplateId ? { templateId: args.sourceTemplateId, date: args.occurrenceDate ?? args.date } : undefined,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
-    await refuseUnlessOpen(exec, args);
+    checkDate(args.date);
+    checkTime(args.time);
+    if (args.occurrenceDate != null) checkDate(args.occurrenceDate);
+    // Several accounts are all in one ledger (`postEntry`), so the first tells.
+    await refuseUnlessOpen(exec, { ...args, accountId: args.accountId ?? args.accounts?.[0]?.accountId });
     if (splits && args.accounts?.length) {
       throw new I18nError('error.split.multiAccount', {}, 'A purchase paid from several accounts takes a single category');
-    }
-    if (splits?.some((part) => !(Math.abs(part.amount) > 0))) {
-      throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
     }
     await keepPickedMerchant(exec, args.merchant, args);
     const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, categoryId, tagIds } as unknown as AddInput));
@@ -153,14 +148,18 @@ export const handlers = {
   },
   adjustAccountBalance: async (exec, args: Args['adjustAccountBalance']) => {
     const accountId = str(args.accountId);
+    const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
     // The amount isn't said: it was worked out from the balance of that moment.
-    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date: str(args.date), time: args.time, note: args.note, kind: 'adjustment' })) {
+    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date, time: args.time, note: args.note, kind: 'adjustment' })) {
       return { skippedLocked: 0, entryId: args.id };
     }
+    checkDate(date);
+    if (args.time) checkTime(args.time);
     const target = Number(args.targetBalance);
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
     const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+    checkAmount(target, String(acct.currency), { zero: true });
     // In the account's currency, to its own precision (#926).
     const delta = roundToMinorUnits(target - Number(acct.current_balance), String(acct.currency));
     const source = args.source === 'reconcile' ? 'reconcile' : 'manual';
@@ -169,7 +168,7 @@ export const handlers = {
       ledgerId: String(acct.ledger_id),
       accountId,
       delta,
-      date: args.date ? str(args.date) : new Date().toISOString().slice(0, 10),
+      date,
       time: args.time ? str(args.time) : undefined,
       note: args.note ? str(args.note) : undefined,
       source,
@@ -257,7 +256,8 @@ export const handlers = {
     // stays byte-identical for everyone who never sets a time.
     const rawTime = args.statementTime ? str(args.statementTime) : '';
     const statementTime = rawTime && rawTime !== '00:00' ? rawTime : null;
-    if (statementTime && !/^\d{2}:\d{2}$/.test(statementTime)) {
+    checkDate(statementDate);
+    if (statementTime && !(isTimeOfDay(statementTime) && statementTime.length === 5)) {
       throw new I18nError('error.reconcile.timeFormat', {}, 'statementTime must be HH:mm');
     }
     const doPostAdjustment = args.postAdjustment === true;
@@ -276,6 +276,7 @@ export const handlers = {
       // The gap is stored, so it is rounded to the account currency's own
       // precision (#926); the cleared sum only loses its float dust.
       const cleared = roundSum(Number(sum.s));
+      checkAmount(statementBalance, String(acct.currency), { zero: true });
       const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
       // The ledger may have moved since the caller worked out the gap it showed
       // (another tab, a sync). Save what was agreed to, or nothing.
@@ -583,6 +584,18 @@ export const handlers = {
             ? String(acctLeg.orig_currency) : String(acctLeg.currency);
           const splitTarget = Math.abs(hasTyped
             ? Number(acctLeg.orig_amount) : Number(acctLeg.amount));
+          const whole = Number(hasTyped ? acctLeg.orig_amount : acctLeg.amount);
+          for (const { amount } of splits) {
+            checkAmount(amount, splitCcy, { zero: true });
+            if (!isSplitPart(amount, splitCcy)) {
+              throw new I18nError('error.split.zeroPart', {}, 'Each part of a split needs an amount');
+            }
+          }
+          // Either plain sizes, or signed as the whole is. Anything else says that some of it
+          // went the other way, which a split can't hold: that is a refund, on its own.
+          if (splits.some((sp) => sp.amount < 0) && !(whole < 0 && splits.every((sp) => sp.amount < 0))) {
+            throw new I18nError('error.split.signMismatch', {}, 'The parts of a split go the same way as the whole');
+          }
           const splitTotal = splits.reduce((acc, sp) => acc + Math.abs(sp.amount), 0);
           const [ledger] = await exec(
             'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',

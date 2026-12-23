@@ -22,11 +22,12 @@ function Buttons({ item }: { item?: ScheduledTemplate }) {
   return <button type="button" onClick={() => (item ? openEdit(item) : openCreate())}>open</button>;
 }
 /** The form: new, or for the item `args` makes. */
-async function form(args?: Record<string, unknown>, prepare?: (s: Server) => Promise<unknown>) {
+async function form(args?: Record<string, unknown>, prepare?: (s: Server) => Promise<unknown>, stored?: (s: Server) => Promise<unknown>) {
   const server = await ledgerServer(dom);
   await server.exec('DELETE FROM scheduled_templates');
   await prepare?.(server);
   if (args) await server.elsewhere('createScheduled', { id: 'it', ledgerId: 'personal', name: 'Gym', type: 'expense', amount: 45, frequency: 'monthly', dayOfMonth: 15, accountId: 'chk', startDate: '2026-12-15', ...args });
+  await stored?.(server);
   await server.load();
   const item = async () => (await server.state()).scheduled.at(-1)!;
   const page = await dom.render(<ScheduledFormProvider><Buttons item={args && await item()} /></ScheduledFormProvider>, { pathname: '/scheduled' });
@@ -112,7 +113,8 @@ describe('Auto-post', () => {
 
 describe('the until date', () => {
   test('one with a time from another app is shown, kept by another edit, and can be cleared', async () => {
-    const { item } = await form({ endDate: '2027-06-30T23:59' });
+    // Only in ledgers from before: the server takes a plain day now.
+    const { item } = await form({}, undefined, (s) => s.exec("UPDATE scheduled_templates SET end_date = '2027-06-30T23:59'"));
     expect(input(t.untilDate).value).toBe('2027-06-30');
     await dom.type(byId('sch-description'), 'In town');
     await save();

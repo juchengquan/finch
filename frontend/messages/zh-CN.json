@@ -2260,6 +2260,8 @@
       "updated": "已更新 {count} 个汇率。",
       "nothingNew": "没有新的汇率。",
       "kept": "保留了你输入的 {count} 个汇率。",
+      "held": "未采用 {codes} 的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
+      "heldMany": "未采用 {codes} 等 {count} 种货币的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
       "missing": "未找到 {codes} 的汇率。",
       "missingMany": "未找到 {codes} 等 {count} 种货币的汇率。",
       "noneOn": "除美元外没有开启任何货币，无需获取。",
@@ -2422,7 +2424,9 @@
       "minTwo": "拆分至少需要两行",
       "multiAccount": "由多个账户支付的消费只能使用一个类别",
       "noAccount": "交易需要一个账户",
-      "sumMismatch": "拆分金额必须等于交易总额"
+      "sumMismatch": "拆分金额必须等于交易总额",
+      "zeroPart": "拆分的每一部分都需要金额",
+      "signMismatch": "拆分的各部分必须与交易方向一致"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
@@ -2442,6 +2446,17 @@
       "invalidContribution": "无效的贡献金额",
       "timeFormat": "startTime 必须为 HH:mm"
     },
+    "amount": {
+      "invalid": "请输入数字金额",
+      "tooLarge": "金额过大，finch 无法精确保存。最大为 {max, number} {currency}。",
+      "zero": "该金额折合为 0 {currency}。请输入更大的金额。"
+    },
+    "date": {
+      "invalid": "「{date}」不是有效日期"
+    },
+    "time": {
+      "invalid": "「{time}」不是有效时间"
+    },
     "adjust": {
       "targetRequired": "请输入目标余额"
     },
@@ -2454,8 +2469,11 @@
       "unknownType": "未知账户类型 \"{type}\"",
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
+      "otherLedger": "账户属于其他账本",
       "hasTransactions": "账户已有交易——请改为归档",
       "inUse": "账户正被计划项使用——请改为归档",
+      "inBudget": "预算「{name}」包含此账户——请先从预算中移除，或改为归档",
+      "inRule": "有规则使用此账户——请先修改规则，或改为归档",
       "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"
     },
     "holding": {
