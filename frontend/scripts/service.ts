@@ -85,7 +85,7 @@ async function main(action: string | undefined, args: string[]): Promise<void> {
   const before = loaded() && existsSync(plistPath(home)) ? readFileSync(plistPath(home), 'utf8') : null;
   const url = `http://127.0.0.1:${service.port}`;
   const portTaken = await fetch(url).then(() => true, () => false);
-  const why = refusal(service, { ownPort: before && portOf(before), portTaken, dataGiven: args.includes('--data') });
+  const why = refusal(service, { ownPort: before === null ? null : portOf(before), portTaken, dataGiven: args.includes('--data') });
   if (why) throw new Error(`service: not installed: ${why}`);
 
   mkdirSync(join(home, 'Library', 'Logs', 'finch'), { recursive: true });
