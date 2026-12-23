@@ -13,6 +13,7 @@ import { useLedger } from '@/components/ledger-provider';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { MonthFigures, MonthHeader } from '@/components/month-header';
 import { PendingButtons, PendingFeedRow, useOtherLedgerNote, usePendingActions, type PendingActions } from '@/components/pending-row';
+import { TransactionsCalendar, useCalendarView, ViewSwitch } from '@/components/transactions-calendar';
 import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow, type RowSelection } from '@/components/transaction-row';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -34,9 +35,10 @@ import { useSearchNames } from '@/components/use-search-names';
 import { useStored } from '@/components/use-stored';
 import { useToday } from '@/components/use-today';
 import {
-  ACTIVITY_SORTS, activityFeed, activityRows, filterActivity, filterCount, needsReview,
+  ACTIVITY_SORTS, activityFeed, activityRows, filterActivity, filterCount, needsReview, sortActivity,
   type ActivityFeed, type ActivityRow, type ActivitySort, type FilterDict,
 } from '@/lib/activity';
+import { rowsAt } from '@/lib/month-cash';
 import { monthHeading } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
@@ -48,6 +50,8 @@ const PAGE = 200;
 /** "Mark all reviewed" asks first from this many rows, as on iOS: some of them are out
  *  of sight by then, and nothing takes it back all at once. */
 const ASK_FROM = 10;
+
+const totalOf = (row: ActivityRow) => row.total;
 
 export default function ActivityPage() {
   const t = useTranslations('activity');
@@ -62,6 +66,7 @@ export default function ActivityPage() {
 function Activity() {
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
+  const tCalendar = useTranslations('transactionsCalendar');
   const { activeId } = useLedger();
   const today = useToday();
   const transactions = useFinanceStore((s) => s.transactions);
@@ -116,11 +121,19 @@ function Activity() {
   const limit = paging.of === shownFor ? paging.limit : PAGE;
   const feed = useMemo(() => activityFeed(rows, limit, today, { sort, byMonth }), [rows, limit, today, sort, byMonth]);
 
-  // Picking rows is about one ledger, and about the rows the filter shows: nothing out
-  // of sight is ever changed.
+  const { view, setView, place } = useCalendarView();
+  const inCalendar = view === 'calendar';
+  // Pending rows are among the others there, as on iOS.
+  const listed = useMemo(
+    () => (inCalendar ? sortActivity(rowsAt(rows, { month: place.month, day: place.day }), sort) : rows),
+    [inCalendar, rows, place.month, place.day, sort],
+  );
+
+  // Picking rows is about one ledger, and about the rows the filter and the calendar
+  // show: nothing out of sight is ever changed.
   const [picking, setPicking] = useState<{ ledgerId: string; keys: ReadonlySet<string> } | null>(null);
   const picks = picking?.ledgerId === activeId ? picking.keys : null;
-  const picked = picks ? rows.filter((row) => picks.has(row.key)) : [];
+  const picked = picks ? listed.filter((row) => picks.has(row.key)) : [];
   const pick = (keys: Iterable<string>) => setPicking({ ledgerId: activeId, keys: new Set(keys) });
   const selectionOf = (row: ActivityRow): RowSelection | undefined => picks ? {
     on: picks.has(row.key),
@@ -143,9 +156,11 @@ function Activity() {
     if ((await markAllReviewed(activeId, { entryIds: [...new Set(entries)] })).ok) toast.success(t('markedReviewedToast', { count }));
   };
 
+  const nothing = <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />;
   return (
     <PageBody>
-      <div className="mb-3 flex items-center gap-2">
+      <div className="mb-3 flex flex-wrap items-center gap-2">
+        <ViewSwitch value={view} onChange={setView} />
         <SearchField
           value={draft.query}
           onChange={(query) => change({ query })}
@@ -170,15 +185,19 @@ function Activity() {
             <HeaderButton aria-label={tCommon('moreActions')}><Dots size={18} /></HeaderButton>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-52">
-            <DropdownMenuItem disabled={picks !== null || rows.length === 0} onClick={() => pick([])}><Check size={14} />{t('select')}</DropdownMenuItem>
+            <DropdownMenuItem disabled={picks !== null || listed.length === 0} onClick={() => pick([])}><Check size={14} />{t('select')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!searching} onClick={() => setSaving(true)}><Bookmark size={14} />{t('saveSearch')}</DropdownMenuItem>
             <DropdownMenuSeparator />
             <DropdownMenuLabel className="text-muted-foreground text-xs">{t('sort.label')}</DropdownMenuLabel>
             {ACTIVITY_SORTS.map((order) => (
               <DropdownMenuCheckboxItem key={order} checked={sort === order} onCheckedChange={() => setSort(order)}>{t(`sort.${order}`)}</DropdownMenuCheckboxItem>
             ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuCheckboxItem checked={byMonth} onCheckedChange={(on) => setGrouping(on ? null : 'off')}>{t('groupByMonth')}</DropdownMenuCheckboxItem>
+            {!inCalendar && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuCheckboxItem checked={byMonth} onCheckedChange={(on) => setGrouping(on ? null : 'off')}>{t('groupByMonth')}</DropdownMenuCheckboxItem>
+              </>
+            )}
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
@@ -200,7 +219,8 @@ function Activity() {
         onClear={filtersOn > 0 ? clearFilters : undefined}
       />
 
-      {review && rows.length > 0 && (
+      {/* Not beside a calendar: it would mark other months' rows, out of sight. */}
+      {review && !inCalendar && rows.length > 0 && (
         <div className="mb-4 flex items-center justify-between gap-2 px-4">
           <span className="text-muted-foreground text-[13px]">{t('reviewCount', { count: rows.length })}</span>
           <Button variant="ghost" size="sm" className="text-primary -mr-3" onClick={() => (rows.length < ASK_FROM ? markReviewed() : setAsking(true))}>
@@ -210,16 +230,28 @@ function Activity() {
       )}
 
       <div data-pending-home tabIndex={-1} role="group" aria-label={t('title')} className="outline-none">
-        {rows.length === 0 ? (
-          <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />
-        ) : (
+        {inCalendar ? (
+          <TransactionsCalendar
+            rows={rows}
+            listed={listed}
+            amountOf={totalOf}
+            place={place}
+            about={tCalendar(searching || review ? 'about.filtered' : 'about.all')}
+            beside
+            empty={nothing}
+          >
+            {(row) => (row.pending
+              ? <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />
+              : <PostedRow key={row.key} row={row} selection={selectionOf(row)} />)}
+          </TransactionsCalendar>
+        ) : rows.length === 0 ? nothing : (
           <Feed feed={feed} order={t(`sort.${sort}`)} selectionOf={selectionOf} actions={actions} />
         )}
       </div>
       {actions.prompt}
       {bulk.prompt}
 
-      {feed.remaining > 0 && (
+      {!inCalendar && feed.remaining > 0 && (
         <Button variant="secondary" className="mt-5 h-10 w-full rounded-xl" onClick={() => setPaging({ of: shownFor, limit: limit + PAGE })}>
           {t('showMore', { total: feed.remaining })}
         </Button>
@@ -228,9 +260,9 @@ function Activity() {
       {picks && (
         <PickingBar
           picked={picked}
-          total={rows.length}
+          total={listed.length}
           actions={bulk}
-          onPickAll={() => pick(rows.map((row) => row.key))}
+          onPickAll={() => pick(listed.map((row) => row.key))}
           onDone={stopPicking}
         />
       )}
@@ -357,10 +389,14 @@ function PendingLink() {
   return <Link href="/pending" className="focus-ring text-primary rounded-sm text-[13px] font-medium no-underline hover:underline">{t('openPending')}</Link>;
 }
 
+function PostedRow({ row, selection }: { row: ActivityRow; selection?: RowSelection }) {
+  return <TransactionRow tx={row.tx} legs={row.legs} selection={selection} showAccount="wide" showReview />;
+}
+
 function FeedList({ feed, order, selectionOf, actions }: FeedProps) {
   const t = useTranslations('activity');
   const posted = (rows: ActivityRow[]) => (
-    <ListCard>{rows.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showAccount="wide" showReview />)}</ListCard>
+    <ListCard>{rows.map((row) => <PostedRow key={row.key} row={row} selection={selectionOf(row)} />)}</ListCard>
   );
   return (
     <>

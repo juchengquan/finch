@@ -141,6 +141,8 @@ anything. Don't write card classes, row borders or section labels by hand.
 | A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells; `actions` puts buttons in its status column. Only from 1024px: use the list below that |
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe`; `current` on the open one in a column list; `hoverActions` for quick icon buttons that a ⋯ menu in `trailing` offers too |
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
+| A month with figures on its days | `MonthCalendar` (`components/month-calendar.tsx`): the pickers, Today, two totals and the grid, with a name for each day. It knows nothing of what the figures mean: `days`, `labels`, `about` and `note` say it, and the rows under it are the caller's. `currency` when they are in an account's own |
+| Transactions as a calendar | `TransactionsCalendar`, `useCalendarView` and `ViewSwitch` (see "A calendar of transactions") |
 | A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts totals the `ActivityRow`s of `lib/activity.ts`, in which the two sides of a transfer cancel, and passes no currency. `net` adds what is left of the two; `MonthFigures` is the totals alone, for a table |
 | Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape, `trailing` for the row's own controls, `onPress` when it opens a dialog); `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
@@ -366,6 +368,7 @@ any of them out in a component.
   after a save that needs it (`needsRunAfter`). A date it had no exchange rate for is in
   the item's `refused`, and named above the list and on the item's page until it is
   posted or skipped. `scheduledGroups` makes the list.
+- **The calendar** is `MonthCalendar` with the scheduled dates in it and under it.
 - **Money:** `monthCash` gives each day's and the month's in and out: what is
   *scheduled*, posted or not, in the ledger's base at each date's own rate. Transfers,
   skipped dates and amounts that vary are in neither; an item without a rate is named.
@@ -437,6 +440,40 @@ account a transaction touches. Don't count the store's rows.
   refunds. "Confirm due" uses one the user picked or typed, not a suggestion. A transfer
   is confirmed as it is. Half of a transfer between ledgers says that the other ledger
   changes too (`useOtherLedgerNote`).
+
+## A calendar of transactions
+
+Activity and an account's page have a List | Calendar switch. The calendar is made from
+the rows the list would show, so it follows the search and every filter by itself.
+
+- **`transactionMonth`** (`lib/month-cash.ts`) gives the days and the month's totals from
+  those rows and the function the list totals them by. A day counts as on iOS: by
+  direction, so a refund is money in, and with pending rows. The month's two totals are the
+  list's month header, which counts posted rows only. The line under them says so, and how
+  many pending rows the days count besides.
+- **The rows** are those of `rowsAt`: the picked day's, or the whole month's. Pending rows
+  are among them, with their buttons. Select and Sort act on these rows. "Mark all
+  reviewed" and "Group by month" are for the list only, and so is reconciling.
+- **`useCalendarView`** belongs in the page itself, so the month and the day outlive opening
+  a transaction. The device doesn't remember any of it, as on iOS.
+
+## Accounts
+
+- **The form** sends only what differs from what it started with, null for what was
+  cleared. A card's days and limit are sent only while the type is a card, and are kept
+  when it changes. Icon and colour aren't in it, so what iOS stored stays.
+- **A card's next payment and what is left of its limit** come from `lib/credit-card.ts`.
+  A day past the end of a month is its last day.
+- **Net worth** counts open accounts with `includeInNetWorth`; use `netWorthTotals` and
+  its neighbours in `lib/select.ts`, never a sum of your own. A group's subtotal counts
+  all of the group.
+- **Delete** is offered only when `accountUnused` (`lib/account-unused.ts`); otherwise
+  archive. An opening balance goes with the account. The server refuses an account with
+  transactions, holdings or scheduled items by itself. Something new that names accounts
+  must be added to `accountUnused`.
+- **The order** is a `sort_order` column, unlike the budgets': `AccountsReorder` keeps the
+  moves to itself and writes once, when it goes away, only the rows whose place changed
+  (`accountOrderChanges`, `lib/order.ts`).
 
 ## Settings and its lists
 

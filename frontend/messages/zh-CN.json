@@ -560,19 +560,13 @@
       "noAccount": "请先添加一个账户,计划项才有地方入账。"
     },
     "calendar": {
-      "month": "月份",
-      "year": "年份",
-      "prevMonth": "上一月",
-      "nextMonth": "下一月",
-      "today": "今天",
       "in": "计划入账",
       "out": "计划支出",
       "unrated": "未计入,缺少汇率:{names}",
       "dayItems": "{count, plural, =0 {无计划} other {# 项}}",
       "daySkipped": "已跳过 {count} 项",
       "nothingOnDay": "当日无计划",
-      "nothingInMonth": "本月无计划",
-      "wholeMonth": "整月"
+      "nothingInMonth": "本月无计划"
     },
     "list": {
       "ended": "已结束",
@@ -1285,7 +1279,23 @@
       "searchPlaceholder": "搜索交易",
       "noMatches": "没有匹配的交易",
       "noTransactions": "暂无交易",
-      "showMore": "显示更多（还剩 {total} 条）"
+      "showMore": "显示更多（还剩 {total} 条）",
+      "delete": "删除",
+      "deleteDialog": {
+        "title": "删除 {name}?",
+        "description": "没有交易、持仓、定期项目、预算或规则使用它。只会删除账户本身。此操作不可撤销。",
+        "withOpening": "没有交易、持仓、定期项目、预算或规则使用它。账户及其期初余额 {amount} 将被删除。此操作不可撤销。",
+        "deletedToast": "账户已删除"
+      },
+      "last4": "尾号 {digits}",
+      "limit": {
+        "left": "额度 {limit}，剩余 {amount}",
+        "over": "超出额度 {limit} 达 {amount}",
+        "credit": "额度 {limit}，溢缴 {amount}"
+      },
+      "nextPayment": "还款日 {date}",
+      "statementDay": "每月 {day} 日出账单",
+      "notInNetWorth": "不计入净资产"
     },
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
@@ -1293,7 +1303,7 @@
       "delete": "删除"
     },
     "filter": {
-      "aria": "筛选账户",
+      "aria": "列表选项",
       "includeArchived": "显示已归档账户"
     },
     "unarchive": {
@@ -1339,8 +1349,28 @@
       "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。",
       "errors": {
         "name": "请输入名称",
-        "openingBalance": "请输入期初余额"
-      }
+        "openingBalance": "请输入期初余额",
+        "creditLimit": "请输入信用额度"
+      },
+      "notSet": "未设置",
+      "optional": "可选",
+      "dayOfMonth": "每月 {day} 日",
+      "statementDay": "账单日",
+      "dueDay": "还款日",
+      "shortMonths": "遇到天数不足的月份，按当月最后一天计算。",
+      "creditLimit": "信用额度 · {currency}",
+      "institution": "银行",
+      "last4": "后四位",
+      "notes": "备注",
+      "includeInNetWorth": "计入净资产"
+    },
+    "reorder": {
+      "start": "排序",
+      "hint": "用箭头移动账户和分组。位于分组边缘的账户会继续移到相邻分组。",
+      "noGroup": "未分组",
+      "toGroup": "将{name}移到{group}",
+      "outOfGroup": "将{name}移出分组",
+      "empty": "无账户"
     }
   },
   "merchants": {
@@ -2414,7 +2444,8 @@
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
       "hasTransactions": "账户已有交易——请改为归档",
-      "inUse": "账户正被定期项目使用——请改为归档"
+      "inUse": "账户正被定期项目使用——请改为归档",
+      "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"
     },
     "holding": {
       "sharesGt0": "股数必须大于 0",
@@ -2485,5 +2516,31 @@
       "purchaseGone": "该退款对应的消费已不存在",
       "ofItself": "一笔交易不能是自己的退款"
     }
+  },
+  "monthCalendar": {
+    "month": "月份",
+    "year": "年份",
+    "prevMonth": "上一月",
+    "nextMonth": "下一月",
+    "today": "今天",
+    "wholeMonth": "整月"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "视图",
+      "list": "列表",
+      "calendar": "日历"
+    },
+    "about": {
+      "all": "仅统计已入账的交易。你自己账户之间的转账不计入。",
+      "filtered": "仅统计符合搜索和筛选的已入账交易。",
+      "account": "仅统计此账户已入账的交易，包括转账。",
+      "searched": "仅统计此账户中符合搜索的已入账交易。"
+    },
+    "pending": "各日金额另含 {count} 笔待处理交易。",
+    "dayCount": "{count, plural, =0 {无交易} other {# 笔交易}}",
+    "nothingOnDay": "当日无交易",
+    "nothingInMonth": "本月无交易",
+    "showMore": "显示更多（还剩 {total} 条）"
   }
 }

@@ -560,19 +560,13 @@
       "noAccount": "Add an account first, so there is somewhere for it to go."
     },
     "calendar": {
-      "month": "Month",
-      "year": "Year",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "today": "Today",
       "in": "Scheduled in",
       "out": "Scheduled out",
       "unrated": "Not counted, no exchange rate: {names}",
       "dayItems": "{count, plural, =0 {nothing scheduled} one {# item} other {# items}}",
       "daySkipped": "{count} skipped",
       "nothingOnDay": "Nothing on this day",
-      "nothingInMonth": "Nothing scheduled this month",
-      "wholeMonth": "Whole month"
+      "nothingInMonth": "Nothing scheduled this month"
     },
     "list": {
       "ended": "Ended",
@@ -1285,7 +1279,23 @@
       "searchPlaceholder": "Search transactions",
       "noMatches": "No matching transactions",
       "noTransactions": "No transactions yet",
-      "showMore": "Show more ({total} left)"
+      "showMore": "Show more ({total} left)",
+      "delete": "Delete",
+      "deleteDialog": {
+        "title": "Delete {name}?",
+        "description": "No transaction, holding, scheduled item, budget or rule uses it. Only the account itself is deleted. This can't be undone.",
+        "withOpening": "No transaction, holding, scheduled item, budget or rule uses it. The account and its opening balance of {amount} are deleted. This can't be undone.",
+        "deletedToast": "Account deleted"
+      },
+      "last4": "Ends in {digits}",
+      "limit": {
+        "left": "{amount} of {limit} left",
+        "over": "{amount} over the {limit} limit",
+        "credit": "{limit} limit, {amount} in credit"
+      },
+      "nextPayment": "Payment due {date}",
+      "statementDay": "Statement on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "notInNetWorth": "Not in net worth"
     },
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
@@ -1293,7 +1303,7 @@
       "delete": "Delete"
     },
     "filter": {
-      "aria": "Filter accounts",
+      "aria": "List options",
       "includeArchived": "Include archived accounts"
     },
     "unarchive": {
@@ -1339,8 +1349,28 @@
       "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again.",
       "errors": {
         "name": "Enter a name",
-        "openingBalance": "Enter an opening balance"
-      }
+        "openingBalance": "Enter an opening balance",
+        "creditLimit": "Enter a credit limit"
+      },
+      "notSet": "Not set",
+      "optional": "Optional",
+      "dayOfMonth": "{day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "statementDay": "Statement day",
+      "dueDay": "Payment due day",
+      "shortMonths": "In a shorter month, that is its last day.",
+      "creditLimit": "Credit limit · {currency}",
+      "institution": "Bank",
+      "last4": "Last 4 digits",
+      "notes": "Note",
+      "includeInNetWorth": "Include in net worth"
+    },
+    "reorder": {
+      "start": "Reorder",
+      "hint": "Move accounts and groups with the arrows. An account at the edge of its group moves on into the next one.",
+      "noGroup": "No group",
+      "toGroup": "Move {name} to {group}",
+      "outOfGroup": "Move {name} out of its group",
+      "empty": "No accounts"
     }
   },
   "merchants": {
@@ -2414,7 +2444,8 @@
       "splitTypeUnknown": "Unknown type \"{type}\"",
       "splitFreqUnknown": "Unknown frequency \"{freq}\"",
       "hasTransactions": "Account has transactions — archive it instead",
-      "inUse": "Account is in use by a scheduled item — archive it instead"
+      "inUse": "Account is in use by a scheduled item — archive it instead",
+      "hasHoldings": "Account has holdings — delete them or archive the account instead"
     },
     "holding": {
       "sharesGt0": "Shares must be greater than 0",
@@ -2485,5 +2516,31 @@
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
     }
+  },
+  "monthCalendar": {
+    "month": "Month",
+    "year": "Year",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "wholeMonth": "Whole month"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "View",
+      "list": "List",
+      "calendar": "Calendar"
+    },
+    "about": {
+      "all": "Posted transactions. Transfers between your accounts count in neither.",
+      "filtered": "Posted transactions that match the search and filters.",
+      "account": "Posted transactions of this account, transfers included.",
+      "searched": "Posted transactions of this account that match the search."
+    },
+    "pending": "{count, plural, one {The days also count # pending one.} other {The days also count # pending ones.}}",
+    "dayCount": "{count, plural, =0 {no transactions} one {# transaction} other {# transactions}}",
+    "nothingOnDay": "Nothing on this day",
+    "nothingInMonth": "Nothing in this month",
+    "showMore": "Show more ({total} left)"
   }
 }

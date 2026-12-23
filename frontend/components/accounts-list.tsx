@@ -1,15 +1,17 @@
 'use client';
 
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { AccountsReorder } from '@/components/accounts-reorder';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { Amount } from '@/components/ui/amount';
 import { GroupCard } from '@/components/ui/group-card';
 import { HeaderButton } from '@/components/ui/header-button';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Filter, List, Plus, Tags, Wallet } from '@/components/icons';
+import { Check, Dots, List, Plus, Swap, Tags, Wallet } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { RowActions } from '@/components/row-actions';
 import { ReconcileSeal } from '@/components/reconcile-status';
@@ -19,7 +21,7 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
 import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
@@ -106,6 +108,14 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
   const [showArchived, setShowArchived] = useState(false);
+  // The ledger being put in order. Another ledger ends it, which saves it.
+  const [reordering, setReordering] = useState<string | null>(null);
+  if (reordering !== null && reordering !== activeId) setReordering(null);
+  /** Done goes away with it, and gives the focus back to the menu it was started from. */
+  const endReorder = () => {
+    flushSync(() => setReordering(null));
+    [...document.querySelectorAll<HTMLElement>('[data-list-options]')].find((el) => el.getClientRects().length > 0)?.focus();
+  };
   const { isOpen, setOpen } = useClosedGroups('accounts', activeId);
   const hydrated = useHydrated();
 
@@ -159,15 +169,17 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     </>
   );
 
-  const filterMenu = (
+  const optionsMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <HeaderButton aria-label={t('filter.aria')}><Filter size={18} /></HeaderButton>
+        <HeaderButton data-list-options aria-label={t('filter.aria')}><Dots size={18} /></HeaderButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuCheckboxItem checked={showArchived} onCheckedChange={(v) => setShowArchived(!!v)}>
           {t('filter.includeArchived')}
         </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={ledgerAccounts.length === 0} onClick={() => setReordering(activeId)}><Swap size={14} />{t('reorder.start')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -175,9 +187,11 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const header = (
     <ScreenHeader
       title={t('title')}
-      trailing={
+      trailing={reordering ? (
+        <HeaderButton variant="default" aria-label={tCommon('done')} title={tCommon('done')} autoFocus onClick={endReorder}><Check size={18} /></HeaderButton>
+      ) : (
         <>
-          {filterMenu}
+          {optionsMenu}
           <SearchButton />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -186,7 +200,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
           </DropdownMenu>
         </>
-      }
+      )}
     />
   );
 
@@ -210,9 +224,11 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
         <SectionHeader
           className="-mb-1 max-md:hidden"
           title={t('allAccounts')}
-          action={
+          action={reordering ? (
+            <Button size="sm" autoFocus onClick={endReorder}><Check size={14} />{tCommon('done')}</Button>
+          ) : (
             <>
-              {filterMenu}
+              {optionsMenu}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline">
@@ -223,7 +239,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
                 <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
               </DropdownMenu>
             </>
-          }
+          )}
         />
 
         <ListCard>
@@ -249,13 +265,15 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
           />
         )}
 
-        {!ungrouped.empty && (
+        {reordering && <AccountsReorder ledgerId={activeId} />}
+
+        {!reordering && !ungrouped.empty && (
           <ListCard>
             <AccountRows {...ungrouped} selectedId={selectedId} onUnarchive={handleUnarchive} />
           </ListCard>
         )}
 
-        {ledgerGroups.map((g) => {
+        {!reordering && ledgerGroups.map((g) => {
           const rows = rowsOf(g.id);
           return (
             <GroupCard

@@ -36,6 +36,7 @@ export const handlers = {
       openingBalance: Number(args.openingBalance ?? 0),
       openingDate: args.openingDate ? str(args.openingDate) : null,
       color: args.color ? str(args.color) : null,
+      includeInNetWorth: args.includeInNetWorth == null ? undefined : Number(args.includeInNetWorth) ? 1 : 0,
       icon: args.icon ? str(args.icon) : null,
       notes: args.notes ? str(args.notes) : null,
       statementDay: args.statementDay == null ? null : Number(args.statementDay),

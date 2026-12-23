@@ -176,7 +176,7 @@ export type ActivitySort = (typeof ACTIVITY_SORTS)[number];
 
 /** Rows that come newest first, in another order. By size within each month, the months
  *  newest first, or over the whole list; of equal size the newest is first. */
-function sorted(rows: ActivityRow[], sort: ActivitySort, byMonth: boolean): ActivityRow[] {
+export function sortActivity(rows: ActivityRow[], sort: ActivitySort, byMonth = false): ActivityRow[] {
   if (sort === 'newest') return rows;
   if (sort === 'oldest') return [...rows].reverse();
   const size = (r: ActivityRow) => Math.abs(r.tx.amount) * (sort === 'largest' ? -1 : 1);
@@ -206,7 +206,7 @@ export function activityFeed(
   { sort = 'newest', byMonth = true }: { sort?: ActivitySort; byMonth?: boolean } = {},
 ): ActivityFeed {
   const pending = (kind: 'due' | 'upcoming') => rows.filter((r) => r.pending && pendingKindOf(r.tx, today) === kind);
-  const posted = sorted(rows.filter((r) => !r.pending), sort, byMonth);
+  const posted = sortActivity(rows.filter((r) => !r.pending), sort, byMonth);
   return {
     due: pending('due'),
     upcoming: pending('upcoming'),
