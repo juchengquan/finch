@@ -260,3 +260,32 @@ test('the category a merchant usually has is offered', async () => {
   await dom.click(button('Use suggested category Subscriptions'));
   expect(field('Category').textContent).toContain('Subscriptions');
 });
+
+test('a receipt picked before the type became a transfer goes with it, also when it has to be sent again', async () => {
+  quiet();
+  const { server, added } = await start();
+  await dom.type(input(t.fields.amount), '50');
+  await attach('a.jpg', 'b.jpg');
+  await dom.click(button(t.types.transfer, sheet()));
+  server.breaks((w) => (w === 'upload:b.jpg' ? 'refused' : undefined));
+  await save();
+  expect(alerts()).toContain('b.jpg');
+  server.breaks(null);
+  await dom.click(button(t.retryReceipts, sheet()));
+  expect(sheets()).toHaveLength(0);
+  const { attachments } = await server.state();
+  const legs = await added();
+  expect(legs.map((x) => x.nativeAmount)).toEqual([-50, 50]);
+  expect(attachments.map((a) => a.originalFilename)).toEqual(['a.jpg', 'b.jpg']);
+  expect(attachments.every((a) => legs.some((x) => x.id === a.transactionId))).toBe(true);
+});
+
+test('while it is split the type is locked, as in the transaction view', async () => {
+  await start();
+  const types = () => (['expense', 'income', 'transfer'] as const).map((id) => (button(t.types[id], sheet()) as HTMLButtonElement).disabled);
+  await dom.type(input(t.fields.amount), '50');
+  await dom.click(button(en.txn.actions.split, sheet()));
+  expect(types()).toEqual([true, true, true]);
+  await dom.click(button(en.txn.split.remove, sheet()));
+  expect(types()).toEqual([false, false, false]);
+});

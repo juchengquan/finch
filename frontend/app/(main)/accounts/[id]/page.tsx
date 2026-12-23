@@ -16,6 +16,7 @@ import { TransactionRow } from '@/components/transaction-row';
 import { Archive, Check, Dots, Edit, Plus, Sliders, Trash, Wallet } from '@/components/icons';
 import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
 import { EmptyState } from '@/components/empty-state';
+import { HideAmount } from '@/components/hidden-amount';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { MonthHeader } from '@/components/month-header';
 import { PendingButtons, usePendingActions } from '@/components/pending-row';
@@ -42,10 +43,9 @@ import {
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/lib/currency';
-import { convertAmountAtDate } from '@/lib/transaction-edit';
+import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { accountTypeLabel } from '@/lib/account-types';
 import { accountUnused } from '@/lib/account-unused';
 import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
@@ -61,6 +61,7 @@ import { localDateTime, localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { useDayWords } from '@/components/use-day-words';
 import { useItemGone } from '@/components/use-item-gone';
 import { useReconcileSession } from '@/components/use-reconcile-session';
@@ -131,6 +132,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const deleteAccount = useFinanceStore((s) => s.deleteAccount);
   const unused = useFinanceStore((s) => accountUnused(s, accountId));
   const words = useDayWords();
+  const typeLabel = useAccountTypeLabel();
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
@@ -379,7 +381,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
   // What else the account is and is worth, quietly under the header.
   const facts = [
-    `${accountTypeLabel(type)} · ${currency}`,
+    `${typeLabel(type)} · ${currency}`,
     bank !== '' && bank,
     creditLimit !== null && use !== null && t(`limit.${use.state}`, { amount: native(use.amount, currency), limit: native(creditLimit, currency) }),
     card?.dueDay != null && today !== null && t('nextPayment', { date: words.day(nextMonthDay(card.dueDay, today)) }),
@@ -467,19 +469,21 @@ function AccountDetail({ account }: { account: AccountRow }) {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 px-4 py-3.5">
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="recon-balance" className="text-muted-foreground text-xs">
-                  {t('reconcileCard.statementBalance', { currency })}
-                </Label>
-                <Input
-                  id="recon-balance"
-                  type="number"
-                  inputMode="decimal"
-                  value={statementBalance}
-                  onChange={(e) => updateSession({ statementBalance: e.target.value })}
-                  className="h-8 text-right text-[13px]"
-                />
-              </Field>
+              <HideAmount label={t('reconcileCard.statementBalance', { currency })} className="col-span-2">
+                <Field className="flex flex-col gap-1.5">
+                  <Label htmlFor="recon-balance" className="text-muted-foreground text-xs">
+                    {t('reconcileCard.statementBalance', { currency })}
+                  </Label>
+                  <Input
+                    id="recon-balance"
+                    inputMode="text"
+                    autoComplete="off"
+                    value={statementBalance}
+                    onChange={(e) => updateSession({ statementBalance: cleanBalance(e.target.value) })}
+                    className="h-8 text-right text-[13px]"
+                  />
+                </Field>
+              </HideAmount>
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="recon-date" className="text-muted-foreground text-xs">{t('reconcileCard.asOf')}</Label>
                 <Input
@@ -711,17 +715,19 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <label data-slot="label" className={labelClassName}>{t('adjustDialog.currentBalance')}</label>
               <div className="text-muted-foreground text-sm">{native(balance, currency)}</div>
             </div>
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
-              <Input
-                id="adjust-target"
-                type="number"
-                inputMode="decimal"
-                value={adjustTarget}
-                onChange={(e) => setAdjustTarget(e.target.value)}
-                autoFocus
-              />
-            </Field>
+            <HideAmount label={t('adjustDialog.targetBalance')}>
+              <Field className="flex flex-col gap-1.5">
+                <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
+                <Input
+                  id="adjust-target"
+                  inputMode="text"
+                  autoComplete="off"
+                  value={adjustTarget}
+                  onChange={(e) => setAdjustTarget(cleanBalance(e.target.value))}
+                  autoFocus
+                />
+              </Field>
+            </HideAmount>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="adjust-when">{t('adjustDialog.when')}</Label>
               <Input
@@ -759,17 +765,19 @@ function AccountDetail({ account }: { account: AccountRow }) {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
-              <Input
-                id="opening-amount"
-                type="number"
-                inputMode="decimal"
-                value={openingAmount}
-                onChange={(e) => setOpeningAmount(e.target.value)}
-                autoFocus
-              />
-            </Field>
+            <HideAmount label={t('openingDialog.amount', { currency })}>
+              <Field className="flex flex-col gap-1.5">
+                <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
+                <Input
+                  id="opening-amount"
+                  inputMode="text"
+                  autoComplete="off"
+                  value={openingAmount}
+                  onChange={(e) => setOpeningAmount(cleanBalance(e.target.value))}
+                  autoFocus
+                />
+              </Field>
+            </HideAmount>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="opening-date">{t('openingDialog.dateOptional')}</Label>
               <Input

@@ -382,7 +382,8 @@ function MerchantLine({ match, merchant, picked, newName, onType, onPick, onOthe
   const candidates = match.kind === 'ambiguous' ? match.candidates : [];
 
   if (!picked && match.kind === 'none') {
-    return (
+    const guesses = match.guesses ?? [];
+    const line = (
       <div className="flex items-center gap-1.5">
         <span className="shrink-0">{t('saveAs')}</span>
         <input
@@ -397,6 +398,21 @@ function MerchantLine({ match, merchant, picked, newName, onType, onPick, onOthe
         <button type="button" onClick={onOther} className={cn(CHIP, 'border-border text-muted-foreground hover:text-foreground shrink-0 border-dashed')}>
           <Search size={10} aria-hidden />{t('other')}
         </button>
+      </div>
+    );
+    if (guesses.length === 0) return line;
+    return (
+      <div className="flex flex-col gap-1.5">
+        {line}
+        <div role="group" aria-label={t('didYouMean')} className="flex flex-wrap items-center gap-1.5">
+          <span aria-hidden>{t('didYouMean')}</span>
+          {guesses.map((c) => (
+            <ToggleChip key={c.id} size="sm" pressed={false} onPressedChange={() => onPick({ kind: 'existing', id: c.id, name: c.name })}>
+              <span className="truncate">{c.name}</span>
+              {!c.verified && unverified}
+            </ToggleChip>
+          ))}
+        </div>
       </div>
     );
   }

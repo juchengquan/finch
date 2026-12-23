@@ -721,6 +721,7 @@
       "updated": "Scheduled item updated",
       "deleted": "Scheduled item deleted",
       "posted": "Scheduled item posted",
+      "postedPending": "Added, waiting to be confirmed",
       "skipped": "Occurrence skipped",
       "unskipped": "Occurrence is due again"
     },
@@ -856,14 +857,6 @@
       "fx": "Exchange rates",
       "interledger": "Other ledgers"
     },
-    "netWorthByType": {
-      "cash": "Cash",
-      "savings": "Savings",
-      "investment": "Investment",
-      "creditCard": "Credit card",
-      "fx": "FX",
-      "virtual": "Virtual"
-    },
     "breakdown": {
       "monthLabel": "Month",
       "categoriesCount": "{count, plural, one {# category} other {# categories}}",
@@ -920,8 +913,8 @@
     "filterPanel": {
       "from": "From",
       "to": "To",
-      "minAmount": "Min amount",
-      "maxAmount": "Max amount",
+      "minAmount": "Min amount ({currency})",
+      "maxAmount": "Max amount ({currency})",
       "direction": "Money in or out",
       "status": "Pending or posted",
       "statuses": {
@@ -1180,6 +1173,14 @@
   },
   "accounts": {
     "title": "Accounts",
+    "types": {
+      "cash": "Cash",
+      "savings": "Savings",
+      "investment": "Investment",
+      "credit_card": "Credit card",
+      "fx": "FX",
+      "virtual": "Virtual"
+    },
     "allAccounts": "All accounts",
     "allTransactions": "Transactions",
     "netWorth": "Net worth",
@@ -1459,6 +1460,7 @@
   "pendingRow": {
     "merchantLabel": "Merchant:",
     "pickMerchant": "Pick a merchant:",
+    "didYouMean": "Did you mean:",
     "saveAs": "Save as:",
     "saveAsPlaceholder": "Merchant name",
     "saveAsAria": "New merchant name",
@@ -2342,6 +2344,8 @@
   },
   "error": {
     "syncFailed": "Couldn't save that change",
+    "maybeSaved": "That change may have been saved",
+    "checkFirst": "finch didn't answer. Check before you do it again.",
     "required": {
       "id": "id is required",
       "name": "Name is required",

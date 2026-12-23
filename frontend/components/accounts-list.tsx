@@ -243,9 +243,10 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
         />
 
         <ListCard>
-          <dl className="flex justify-between gap-4 px-4 py-3">
+          {/* One under the other when both don't fit beside each other. */}
+          <dl className="flex flex-wrap justify-between gap-x-4 gap-y-2 px-4 py-3">
             {([['netWorth', totals.netWorth], ['liabilities', totals.liabilities]] as const).map(([key, value]) => (
-              <div key={key} className="last:text-right">
+              <div key={key} className="last:ml-auto last:text-right">
                 <dt className="text-muted-foreground text-[13px]">{t(key)}</dt>
                 <dd><Amount value={value} className="text-[17px] font-semibold whitespace-nowrap" /></dd>
               </div>

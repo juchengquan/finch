@@ -8,8 +8,11 @@ import { ChevD, ChevU } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { GroupCard } from '@/components/ui/group-card';
 import { ListCard, ListRow } from '@/components/ui/list-card';
+import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { accountOrderChanges, accountSections, currentSections, moveAccount, moveAccountGroup, type AccountSection } from '@/lib/order';
 import { useFinanceStore } from '@/lib/store';
+
+const openAccounts = (all: readonly AccountRow[], ledgerId: string) => all.filter((a) => a.ledgerId === ledgerId && a.isActive !== false);
 
 /** Up and down, side by side. Not `disabled` where there is no further to go: that would
  *  take the focus away from whoever moves a row there with the keyboard. */
@@ -44,8 +47,8 @@ function Arrows({ id, labels, can, onMove }: {
  * The accounts list while it is put in order: arrows on each account and each group. An
  * account at the edge of its group goes on into the next one.
  *
- * Every move is a write per row, so nothing is written until this goes away: by Done, or
- * by leaving the page or the ledger.
+ * Nothing is written until this goes away: by Done, by leaving the page or the ledger, or
+ * when the window is hidden, reloaded or closed.
  */
 export function AccountsReorder({ ledgerId }: { ledgerId: string }) {
   const t = useTranslations('accounts.reorder');
@@ -53,7 +56,7 @@ export function AccountsReorder({ ledgerId }: { ledgerId: string }) {
   const allAccounts = useFinanceStore((s) => s.accounts);
   const allGroups = useFinanceStore((s) => s.accountGroups);
   const saveAccountOrder = useFinanceStore((s) => s.saveAccountOrder);
-  const accounts = useMemo(() => allAccounts.filter((a) => a.ledgerId === ledgerId && a.isActive !== false), [allAccounts, ledgerId]);
+  const accounts = useMemo(() => openAccounts(allAccounts, ledgerId), [allAccounts, ledgerId]);
   const groups = useMemo(() => allGroups.filter((g) => g.ledgerId === ledgerId), [allGroups, ledgerId]);
 
   const [draft, setDraft] = useState<AccountSection[] | null>(null);
@@ -66,12 +69,28 @@ export function AccountsReorder({ ledgerId }: { ledgerId: string }) {
   useEffect(() => {
     save.current = () => {
       if (!draft) return;
-      const changes = accountOrderChanges(sections, groups, accounts);
+      // As the store has them now: this can run twice before anything is drawn again.
+      const store = useFinanceStore.getState();
+      const accounts = openAccounts(store.accounts, ledgerId);
+      const groups = store.accountGroups.filter((g) => g.ledgerId === ledgerId);
+      const changes = accountOrderChanges(currentSections(draft, accountSections(groups, accounts)), groups, accounts);
       if (changes.groups.length + changes.accounts.length > 0) void saveAccountOrder(changes);
     };
   });
   // Before the list is drawn again, or it would show the old order for a moment.
   useLayoutEffect(() => () => save.current(), []);
+  // A reload or the end of the installed app takes nothing down first. Both events:
+  // not every Safari sends the first when a page is left.
+  useEffect(() => {
+    const onHide = () => { if (document.visibilityState === 'hidden') save.current(); };
+    const onLeave = () => save.current();
+    document.addEventListener('visibilitychange', onHide);
+    window.addEventListener('pagehide', onLeave);
+    return () => {
+      document.removeEventListener('visibilitychange', onHide);
+      window.removeEventListener('pagehide', onLeave);
+    };
+  }, []);
 
   // A row that went to another place, or another card, has lost the focus on the way.
   const root = useRef<HTMLDivElement>(null);

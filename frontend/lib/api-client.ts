@@ -64,6 +64,7 @@ export async function mutateWithOutcome(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: mutateBody(action, args, opts),
+    keepalive: opts?.keepalive,
   });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);

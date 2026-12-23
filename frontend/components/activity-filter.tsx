@@ -11,6 +11,7 @@ import { Card } from '@/components/ui/list-card';
 import { Field, Label } from '@/components/ui/label';
 import { PillGroup } from '@/components/ui/pill-group';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
+import { useMoney } from '@/components/use-money';
 import { NO_FILTER, type ActivityFilter } from '@/lib/activity';
 import { useFinanceStore } from '@/lib/store';
 
@@ -31,6 +32,7 @@ export const draftOf = (f: Omit<ActivityFilter, 'review'>): FilterDraft => ({
   toDate: f.toDate,
   minAmount: f.minAmount?.toString() ?? '',
   maxAmount: f.maxAmount?.toString() ?? '',
+  amountCurrency: f.amountCurrency,
 });
 
 export const NO_DRAFT = draftOf(NO_FILTER);
@@ -70,6 +72,10 @@ export function ActivityFilterPanel({ id, draft, onChange }: {
   const t = useTranslations('activity');
   const tPicker = useTranslations('picker');
   const { activeId } = useLedger();
+  const { display, base } = useMoney();
+  // Limits are typed in the currency the list prints. Once there is one it stays in its
+  // own, so a saved search means what it did whatever the list prints by then.
+  const amountCurrency = draft.minAmount || draft.maxAmount ? draft.amountCurrency ?? base : display;
   // Archived ones too: their history is still there to be found.
   const accounts = useAccountOptions(activeId, { archived: true });
   const categories = useCategoryOptions(activeId, false);
@@ -85,7 +91,7 @@ export function ActivityFilterPanel({ id, draft, onChange }: {
         id={`filter-${key}`}
         {...(placeholder ? { type: 'number', inputMode: 'decimal', min: '0', placeholder } : { type: 'date' })}
         value={draft[key]}
-        onChange={(e) => onChange({ [key]: e.target.value })}
+        onChange={(e) => onChange({ [key]: e.target.value, ...(placeholder && { amountCurrency }) })}
         className="max-md:h-10 max-md:px-2"
       />
     </Field>
@@ -113,8 +119,8 @@ export function ActivityFilterPanel({ id, draft, onChange }: {
         <div className="grid grid-cols-2 gap-3 md:grid-cols-4">
           {field('fromDate', t('filterPanel.from'))}
           {field('toDate', t('filterPanel.to'))}
-          {field('minAmount', t('filterPanel.minAmount'), '0')}
-          {field('maxAmount', t('filterPanel.maxAmount'), '∞')}
+          {field('minAmount', t('filterPanel.minAmount', { currency: amountCurrency }), '0')}
+          {field('maxAmount', t('filterPanel.maxAmount', { currency: amountCurrency }), '∞')}
         </div>
       </Card>
       <div className="grid items-start gap-3 md:grid-cols-2">

@@ -147,9 +147,10 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
   const day = moment.slice(0, 10);
   // What is dated after today hasn't happened, so it starts pending and counts once it is
   // confirmed. By the day, as on iOS: tonight's dinner is today. A status picked by hand
-  // stays, whatever the date does then.
+  // stays, whatever the date does then. Posting a scheduled date is the exception: it is
+  // booked as posted however far off the date is, as plain Post does.
   const today = useToday();
-  const usualStatus: TxStatus = today !== null && day > today ? 'pending' : 'confirmed';
+  const usualStatus: TxStatus = !scheduled && today !== null && day > today ? 'pending' : 'confirmed';
   const status = pickedStatus ?? usualStatus;
 
   const charge = transfer || !account ? null : accountCharge(value, currency, account.currency, day, rates);
@@ -205,6 +206,8 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     setError(unknown ? t('noAnswer') : t('failed', { reason: errorText(error) }));
   };
 
+  const scheduledDone = () => tScheduled(status === 'pending' ? 'toasts.postedPending' : 'toasts.posted');
+
   /** The date it fulfils. The server refuses it when that was posted or skipped since. */
   const link = scheduled && { sourceTemplateId: scheduled.templateId, occurrenceDate: scheduled.date };
 
@@ -222,10 +225,14 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     };
     const result = await (between ? createInterledgerTransfer(input, entryId) : createTransfer(input, entryId));
     if (!result.ok) return failed(result);
-    toast.success(scheduled ? tScheduled('toasts.posted') : t('toasts.transferCreated'), {
+    setUnsure(false);
+    toast.success(scheduled ? scheduledDone() : t('toasts.transferCreated'), {
       description: t('toasts.transferDescription', { from: account!.name, to: to!.name, amount: native(value, currency) }),
     });
-    onDone();
+    // Between ledgers they are with the side the money left from.
+    const { failed: left } = await uploadAttachments(entryId, files);
+    if (left.length > 0) receiptsLeft(entryId, left.map((f) => f.file));
+    else onDone();
   };
 
   const saveTransaction = async () => {
@@ -261,7 +268,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     const plan = receiptSavePlan(result);
     if (plan.kind === 'keepOpen') return failed(result);
     setUnsure(false);
-    toast.success(scheduled ? tScheduled('toasts.posted') : t(`toasts.${type === 'transfer' ? 'expense' : type}Added`), {
+    toast.success(scheduled ? scheduledDone() : t(`toasts.${type === 'transfer' ? 'expense' : type}Added`), {
       description: t('toasts.txnDescription', { merchant: title, amount: native(value, currency) }),
     });
     if (plan.kind === 'retry') receiptsLeft(plan.entryId, plan.failed);
@@ -353,7 +360,8 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
             items={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
             value={type}
             onChange={(next) => { setType(next); setWrong([]); setError(null); }}
-            disabled={saving || locked}
+            // The parts of a split are in categories of its type, as in the transaction view.
+            disabled={saving || locked || splits !== null}
             className="p-0.5"
             itemClassName={FORM_BAR_PILL}
           />
@@ -510,7 +518,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
           )}
         </div>
         <FormCard inert={unsure}>
-          {!transfer && <ReceiptsRow files={files} onFiles={setFiles} />}
+          <ReceiptsRow files={files} onFiles={setFiles} />
           {!saved && <FormTextRow icon={Note} label={t('fields.note')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('fields.notePlaceholder')} />}
         </FormCard>
       </div>

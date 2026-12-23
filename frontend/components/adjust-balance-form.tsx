@@ -13,6 +13,7 @@ import { useMoney } from '@/components/use-money';
 import type { AddStart } from '@/lib/add-start';
 import { halfMinorUnit } from '@/lib/currency';
 import { localDateTime } from '@/lib/local-today';
+import { cleanBalance } from '@/lib/transaction-edit';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 
@@ -85,10 +86,9 @@ export function AdjustBalanceForm({ start, leave, onDone, onWork }: {
               label={t('targetBalance')}
               value={target}
               data-autofocus
-              // Not `decimal`: a phone's number pad has no minus.
               inputMode="text"
               className="tabular-nums"
-              onChange={(e) => { setTarget(e.target.value.replace(/[^0-9.-]/g, '')); setWrong(false); }}
+              onChange={(e) => { setTarget(cleanBalance(e.target.value)); setWrong(false); }}
               error={wrong && t('targetError')}
               trailing={<span className="text-muted-foreground text-[15px]">{currency}</span>}
               note={account && Number.isFinite(value) && <RowNote>{native(value - account.balance, currency, { signed: true })}</RowNote>}

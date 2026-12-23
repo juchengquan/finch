@@ -8,7 +8,7 @@ import type { Tx } from '@/lib/store';
 import { makeTx } from './dom.fixtures';
 import { txSnapshot } from './transaction-snapshot';
 import {
-  EMPTY_DRAFT, buildEdit, change, changeAccount, changeKind, changeRefundOf, cleanAmount, conflicts,
+  EMPTY_DRAFT, buildEdit, change, changeAccount, changeKind, changeRefundOf, cleanAmount, cleanBalance, conflicts,
   convertAmountAtDate, convertOnAccountChange, isDirty, keepMine, problems,
   settle, shown, takeTheirs, type TxDraft,
 } from './transaction-edit';
@@ -126,6 +126,7 @@ describe('money rules (#1014)', () => {
   test('what an amount field takes', () => {
     expect(cleanAmount('1,234.50 USD')).toBe('1234.50');
     expect(cleanAmount('1.2.3')).toBe('1.23');
+    expect(['-', ' -1,234.5', '12-3', '--5'].map(cleanBalance)).toEqual(['-', '-1234.5', '123', '-5']);
   });
 });
 
