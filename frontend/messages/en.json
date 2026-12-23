@@ -1862,6 +1862,11 @@
     },
     "appearance": {
       "theme": "Theme",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "Same as device"
+      },
       "language": "Language",
       "english": "English",
       "chinese": "中文(简体)"
@@ -2115,9 +2120,6 @@
       "description": "That day has one already: {rate}.",
       "confirm": "Replace"
     }
-  },
-  "themeToggle": {
-    "aria": "Toggle theme"
   },
   "shell": {
     "brand": "Finch",

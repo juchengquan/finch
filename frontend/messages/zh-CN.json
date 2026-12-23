@@ -1862,6 +1862,11 @@
     },
     "appearance": {
       "theme": "主题",
+      "themes": {
+        "light": "浅色",
+        "dark": "深色",
+        "system": "跟随系统"
+      },
       "language": "语言",
       "english": "English",
       "chinese": "中文(简体)"
@@ -2115,9 +2120,6 @@
       "description": "当天已有汇率:{rate}。",
       "confirm": "替换"
     }
-  },
-  "themeToggle": {
-    "aria": "切换主题"
   },
   "shell": {
     "brand": "Finch",
