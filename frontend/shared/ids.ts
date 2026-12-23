@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/ids.ts — the ID generator for every row the engine
+// shared/ids.ts — the ID generator for every row the engine
 // mints (e.g. when the client doesn't pass one).
 //
 // `prefix-<ms timestamp, base36>-<12 random hex>`, the same shape as

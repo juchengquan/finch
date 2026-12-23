@@ -1,7 +1,5 @@
-// lib/db/domain/categories/types.ts — public row + input/patch shapes for
-// the categories domain. Keep this file free of SQL imports — it should be
-// safe to import from any layer (UI components, route handlers, app_state)
-// without pulling in the DB driver.
+// shared/types/categories.ts — a category as the server projects it, and the inputs that make or
+// change one.
 
 export interface CategoryRow {
   id: string;

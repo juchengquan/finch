@@ -109,7 +109,7 @@ export function rowParts(
  * The figure a row prints and its currency, or no currency for one in the
  * ledger's base, which the caller shows in the display currency:
  *   display – what the row counts for in every total
- *   typed   – what was entered, which is what a rule compares (lib/rules/engine.ts)
+ *   typed   – what was entered, which is what a rule compares (shared/rules/engine.ts)
  *   account – what it moved its account by, which is what the balance adds up
  */
 export function rowAmount(tx: Tx, amountIn: AmountIn, accountCurrency: string | undefined): { value: number; currency?: string } {

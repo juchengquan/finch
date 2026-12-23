@@ -31,7 +31,7 @@ import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-sta
 const TYPES = ['expense', 'income', 'transfer'];
 const freshId = () => `sch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
-// Quarterly and yearly recur on the start date's day, not dayOfMonth (lib/recurrence.ts).
+// Quarterly and yearly recur on the start date's day, not dayOfMonth (shared/recurrence.ts).
 const recursOnStartDay = (frequency: string) => frequency === 'quarterly' || frequency === 'yearly';
 const startDayOf = (startDate: string | undefined) => Number((startDate ?? '').slice(8, 10)) || 0;
 
@@ -486,7 +486,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                     onChange={(v) => setDraft({ ...draft, weekDay: v })}
                   />
                 ) : draft.frequency === 'monthly' && (
-                  // Quarterly and yearly recur on the start date's day (lib/recurrence.ts),
+                  // Quarterly and yearly recur on the start date's day (shared/recurrence.ts),
                   // and daily on every one.
                   <FormTextRow
                     id="sch-day"

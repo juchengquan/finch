@@ -16,7 +16,7 @@ import { selectInChunks } from '../core/in-chunks';
 export async function listTransfers(exec: Exec, ledgerId: string): Promise<Transfer[]> {
   // Transfer entries: kind='transfer' with ≥2 account legs in the ledger, and
   // this ledger's half of each transfer between ledgers (#904): kind
-  // 'interledger', one account leg. Mirrors selectTransfers in lib/select.ts.
+  // 'interledger', one account leg. Mirrors selectTransfers in shared/select.ts.
   const entryRows = await exec(
     `SELECT e.id, e.date, e.time, e.notes, e.kind, e.description
        FROM entries e

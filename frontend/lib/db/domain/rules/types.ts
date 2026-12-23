@@ -4,7 +4,7 @@
 // in the DB driver.
 //
 // The richer shapes (`Rule`, `NewRule`, `Condition`, `Action`) live in
-// `@/lib/rules/types` and are imported directly from there. Only
+// `@/shared/types/rules`. Only
 // `RulePatchInput` — the editable subset on existing rules — lives here,
 // because the dispatcher's `updateRule` action consumes it.
 

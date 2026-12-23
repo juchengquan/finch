@@ -1,7 +1,5 @@
-// lib/db/domain/accounts/types.ts — public row + input/patch shapes for the
-// accounts domain. Keep this file free of SQL imports — it should be safe to
-// import from any layer (UI components, route handlers, app_state) without
-// pulling in the DB driver.
+// shared/types/accounts.ts — an account as the server projects it, and the inputs that make or
+// change one.
 
 export interface AccountRow {
   id: string;

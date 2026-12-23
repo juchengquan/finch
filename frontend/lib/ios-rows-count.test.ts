@@ -1,6 +1,6 @@
 // How transfers between ledgers and grid purchases count in totals (#904). Each
 // test is one of the owner's decisions, run on the rows the parity fixtures use
-// (lib/select.fixtures.ts), so the web side of each fixture is pinned here too.
+// (shared/select.fixtures.ts), so the web side of each fixture is pinned here too.
 //
 // The `personal` May: pay 500, a plain Market 30 (food), a grid purchase of 100
 // (60 food on a1 + 40 transport on a2), a transfer out to the Family ledger

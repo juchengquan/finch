@@ -1,6 +1,6 @@
 // frontend/lib/store/_shared/ids.ts — small ID generator for the
-// per-domain action creators. The long form IS the backend's
-// `lib/db/domain/_shared/ids.ts` (PR 4 Task 1).
+// per-domain action creators. The long form IS the backend's:
+// `shared/ids.ts`.
 //
 // Long form: ${prefix}-${base36-timestamp}-${12-hex-random-suffix}
 //   Used for createX actions where a collision is theoretically possible.

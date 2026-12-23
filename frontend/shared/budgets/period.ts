@@ -4,7 +4,7 @@
 // chronologically by simple lex compare, so the caller can use ordinary
 // `<` / `>` to ask "did this period end before that one?" without parsing.
 //
-// Windows are derived from `cycleWindow` in lib/select.ts so the rollover loop
+// Windows are derived from `cycleWindow` in shared/select.ts so the rollover loop
 // and `budgetProgress` see exactly the same period bounds — a single source of
 // truth avoids the trap of computing different from/to pairs for the same
 // budget on different code paths.

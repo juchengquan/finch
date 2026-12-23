@@ -283,7 +283,7 @@ async function iosLinksByEntry(
 /**
  * List transactions for a ledger with optional search / filters.
  *
- * This is NOT a mirror of `selectTransactions` (lib/select.ts): they share
+ * This is NOT a mirror of `selectTransactions` (shared/select.ts): they share
  * `ListOptions`, but one queries the DB and the other filters a projected
  * `Tx[]`, and they differ on purpose. Known divergences:
  *   - search: FTS5 MATCH over `entries_fts` (description + notes; prefix-AND

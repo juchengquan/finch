@@ -1,5 +1,5 @@
 // One currency's exchange rates, as Currencies & rates shows them. A rate is stored as
-// US dollars per unit (lib/fx.ts); people read whichever direction is above one.
+// US dollars per unit (shared/fx.ts); people read whichever direction is above one.
 
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import { HUB_CURRENCY } from '@/shared/fx';

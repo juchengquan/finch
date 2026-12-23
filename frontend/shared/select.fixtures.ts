@@ -1,10 +1,10 @@
-// frontend/lib/select.fixtures.ts — the deterministic parity oracle.
+// shared/select.fixtures.ts — the deterministic parity oracle.
 //
 // Single source of truth for the Phase-1.0 selector parity fixtures. Consumed by
 // `scripts/export-fixtures.ts`, which computes each case's `expected` by running
 // the REAL web selector on `input` — so every emitted fixture is correct-by-
 // construction against the web oracle, and the Swift port must reproduce it.
-// (Phase 1.5 will also iterate CASES from lib/select.test.ts.)
+// (Phase 1.5 will also iterate CASES from shared/select.test.ts.)
 //
 // FIXED ids only — NO Math.random() — so the fixtures are deterministic.
 import type { Tx } from '@/shared/types/transactions';
@@ -32,7 +32,7 @@ export type SelectorName =
   // Phase 1.5 — batch 4 (holdings / FX)
   | 'holdingsForAccount' | 'holdingValue' | 'holdingGainLoss'
   | 'holdingsValueForAccount' | 'investmentAccountTotal' | 'unrealizedFx'
-  // lib/fx.ts — the display side's latest rate per currency
+  // shared/fx.ts — the display side's latest rate per currency
   | 'latestRateMap'
   // #885 — the kind readers that had no fixture: the what-if baseline, the
   // rules engine's conditions, and the insight cards (lib/insights.ts)
@@ -50,7 +50,7 @@ export interface SelectorCase {
   input: Record<string, unknown>;
 }
 
-// ---- deterministic builders (fixed ids; mirror lib/select.test.ts shapes) ----
+// ---- deterministic builders (fixed ids; mirror shared/select.test.ts shapes) ----
 const txOf = (over: Partial<Tx>): Tx => ({
   id: 'tx', merchant: 'm', category: 'food', amount: -10, account: 'a1',
   date: '2026-05-01', pending: false, ledgerId: 'personal', ...over,

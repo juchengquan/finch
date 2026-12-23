@@ -1,7 +1,5 @@
-// lib/db/domain/budgets/types.ts — public row + input/patch shapes for the
-// budgets domain. Keep this file free of SQL imports — it should be safe to
-// import from any layer (UI components, route handlers, app_state) without
-// pulling in the DB driver.
+// shared/types/budgets.ts — a budget as the server projects it, and the inputs that make or
+// change one.
 
 export type BudgetType = 'expense' | 'income';
 

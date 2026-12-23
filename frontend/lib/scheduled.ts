@@ -2,8 +2,8 @@
 // state each date is in, and what a month adds up to. Pure, so the list, the calendar
 // and an item's page can't disagree, and none of them works a date out itself.
 //
-// The dates are the engine's (lib/recurrence.ts) and the rules for what is still owed
-// are the ones Post follows (lib/select.ts). Mirrors the native `ScheduledCaption`,
+// The dates are the engine's (shared/recurrence.ts) and the rules for what is still owed
+// are the ones Post follows (shared/select.ts). Mirrors the native `ScheduledCaption`,
 // `ScheduledListVC` and `ScheduledCalendarView`; differences are noted where they are.
 
 import { convertAtDate } from '@/shared/fx';

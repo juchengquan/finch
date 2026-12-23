@@ -102,6 +102,8 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages
 | `app/*` | `components/*` | ✓ (pages compose features) |
 | `app/*` | `components/ui/*` | ✓ (pages compose primitives) |
 | `app/*` | `lib/store/*` | ✓ (pages read state, call actions) |
+| pages, `components/*`, `lib/store/*` | `shared/*` | ✓ (the rules and types the server uses too) |
+| pages, `components/*`, `lib/store/*` | `lib/db/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
 
 ## Icon pattern (PR 1)
 
@@ -143,7 +145,7 @@ anything. Don't write card classes, row borders or section labels by hand.
 | Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
 | A month with figures on its days | `MonthCalendar` (`components/month-calendar.tsx`): the pickers, Today, two totals and the grid, with a name for each day. It knows nothing of what the figures mean: `days`, `labels`, `about` and `note` say it, and the rows under it are the caller's. `currency` when they are in an account's own |
 | Transactions as a calendar | `TransactionsCalendar`, `useCalendarView` and `ViewSwitch` (see "A calendar of transactions") |
-| A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`lib/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts totals the `ActivityRow`s of `lib/activity.ts`, in which the two sides of a transfer cancel, and passes no currency. `net` adds what is left of the two; `MonthFigures` is the totals alone, for a table |
+| A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`shared/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts totals the `ActivityRow`s of `lib/activity.ts`, in which the two sides of a transfer cancel, and passes no currency. `net` adds what is left of the two; `MonthFigures` is the totals alone, for a table |
 | Any other row | `ListRow`; `ListLinkRow` when it opens a page (`badge` after the name, `current` on the open one in a column list, `children` for a row of another shape, `trailing` for the row's own controls, `onPress` when it opens a dialog); `SettingsRow` in `SettingsSection` for settings |
 | A card of rows | `ListCard`, or `GroupCard` when the group folds (`useClosedGroups('budgets', ledgerId)` remembers the closed ones per ledger, on the device) |
 | A card of anything else | `Card` |
@@ -395,7 +397,7 @@ any of them out in a component.
 - **Money:** `monthCash` gives each day's and the month's in and out: what is
   *scheduled*, posted or not, in the ledger's base at each date's own rate. Transfers,
   skipped dates and amounts that vary are in neither; an item without a rate is named.
-  What one date books is `bookedShares` (`lib/scheduled-shares.ts`), which the server
+  What one date books is `bookedShares` (`shared/scheduled-shares.ts`), which the server
   posts from too: income split 60/30 books 90% of its amount.
 - **State and actions** are in `ScheduledProvider`, in the section's layout: the
   calendar's month and day, and `post`, `change`, `skip`, `unskip` and `remove`. Every
@@ -492,15 +494,15 @@ the rows the list would show, so it follows the search and every filter by itsel
 - **A card's next payment and what is left of its limit** come from `lib/credit-card.ts`.
   A day past the end of a month is its last day.
 - **Net worth** counts open accounts with `includeInNetWorth`; use `netWorthTotals` and
-  its neighbours in `lib/select.ts`, never a sum of your own. A group's subtotal counts
+  its neighbours in `shared/select.ts`, never a sum of your own. A group's subtotal counts
   all of the group.
-- **Delete** is offered only when `accountUnused` (`lib/account-unused.ts`); otherwise
+- **Delete** is offered only when `accountUnused` (`shared/account-unused.ts`); otherwise
   archive. An opening balance goes with the account. The server refuses an account with
   transactions, holdings or scheduled items by itself. Something new that names accounts
   must be added to `accountUnused`.
 - **The order** is a `sort_order` column, unlike the budgets': `AccountsReorder` keeps the
   moves to itself and writes once, when it goes away, only the rows whose place changed
-  (`accountOrderChanges`, `lib/order.ts`).
+  (`accountOrderChanges`, `shared/order.ts`).
 
 ## Settings and its lists
 
@@ -521,7 +523,7 @@ the rows the list would show, so it follows the search and every filter by itsel
   `useReturnToRow` in its list put you back on the row you came from.
 - **Another ledger's figures:** `useLedgerFigures` and `useMoney().convert`, printed with
   `Amount currency=…`. `Amount` without a currency is always about the active ledger.
-- **Currencies:** every one finch offers is in `ALL_CURRENCY_CODES` (`lib/currencies.ts`,
+- **Currencies:** every one finch offers is in `ALL_CURRENCY_CODES` (`shared/currencies.ts`,
   the same list as FinchCore's); a ledger file can hold others. Print amounts through
   `lib/data.ts`, never from a table of symbols. Which ones are switched on, and switching
   one on, is `useTrackedCurrencies`: while nobody has chosen it is those in use, and

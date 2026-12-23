@@ -58,10 +58,10 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    // Files OUTSIDE lib/db/ (i.e. the route layer, the lib/ helpers, the
-    // components): they may import types from lib/db/domain/<x>/types and
-    // read queries from lib/db/domain/<x>/queries, but they may NOT
-    // import from lib/db/domain/<x>/mutations (the internal surface).
+    // Files OUTSIDE lib/db/. The screens import nothing from it at all
+    // (lib/boundary.test.ts). The server's other files (the route layer, its
+    // lib/ helpers) may read queries from lib/db/domain/<x>/queries, but they
+    // may NOT import from lib/db/domain/<x>/mutations (the internal surface).
     // The wire-level @/lib/db/mutate.applyMutation is the public entry
     // point for mutations.
     //
@@ -75,7 +75,7 @@ const eslintConfig = defineConfig([
         patterns: [
           {
             group: ["@/lib/db/domain/*/mutations"],
-            message: "External code cannot import from per-domain mutations. Use the wire-level @/lib/db/mutate.applyMutation or import types from ./types.",
+            message: "External code cannot import from per-domain mutations. Use the wire-level @/lib/db/mutate.applyMutation; shared types are in @/shared/types.",
           },
         ],
       }],

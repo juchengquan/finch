@@ -1,5 +1,5 @@
 // Shared by the /api/mutate route and the browser client, like
-// lib/locked-skipped.ts: how many a counting action did something to:
+// shared/locked-skipped.ts: how many a counting action did something to:
 // the rows a copy inserted, the picked transactions a bulk action changed.
 // The body of a mutation response is always the projected state, so the count
 // travels beside it in a header rather than changing that shape.

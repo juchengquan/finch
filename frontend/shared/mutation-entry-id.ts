@@ -1,5 +1,5 @@
 // Shared by the /api/mutate route and the browser client, like
-// lib/mutation-count.ts: the id of the entry an add action created. The body
+// shared/mutation-count.ts: the id of the entry an add action created. The body
 // of a mutation response is always the projected state, so the id travels
 // beside it in a header rather than changing that shape. The native app's
 // engine returns the same id from its add call.

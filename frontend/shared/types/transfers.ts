@@ -1,7 +1,5 @@
-// lib/db/domain/transfers/types.ts — public row + input/patch shapes for the
-// transfers domain. Keep this file free of SQL imports — it should be safe
-// to import from any layer (UI components, route handlers, app_state)
-// without pulling in the DB driver.
+// shared/types/transfers.ts — a transfer as the server projects it, and the inputs that make or
+// change one.
 
 export interface Transfer {
   id: string; // entry id (was transfer_group_id)

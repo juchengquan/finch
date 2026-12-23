@@ -1,7 +1,5 @@
-// lib/db/domain/tags/types.ts — public row + input/patch shapes for the tags
-// domain. Keep this file free of SQL imports — it should be safe to import
-// from any layer (UI components, route handlers, app_state) without pulling
-// in the DB driver.
+// shared/types/tags.ts — a tag as the server projects it, and the inputs that make or
+// change one.
 
 export interface Tag {
   id: string;

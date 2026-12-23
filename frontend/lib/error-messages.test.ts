@@ -30,7 +30,7 @@ function stripComments(src: string): string {
 
 function collectCodes(): Set<string> {
   const codes = new Set<string>();
-  // Only the server's error surface: lib/db + lib/i18n-error.ts. UI code may
+  // Only the server's error surface: lib/db + shared/i18n-error.ts. UI code may
   // mention error keys in comments or handling branches.
   const files = [
     ...sourceFiles(join(ROOT, 'lib/db')),

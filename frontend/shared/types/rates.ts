@@ -1,5 +1,4 @@
-// What the server says about automatic exchange rates. Types only: the client imports
-// them without pulling in the server's modules.
+// What the server says about automatic exchange rates. Types only.
 
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 

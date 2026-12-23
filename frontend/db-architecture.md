@@ -16,17 +16,16 @@ Plain DB access. No business logic, no knowledge of any specific domain.
 | `schema.ts` | Canonical `SCHEMA`, `SCHEMA_VERSION`, `MIGRATIONS`, `migrate()`, `applySchema()` |
 | `entries.ts` | Posting logic, `recomputeAccountFromPostings`, `auditLedger`, `rebuildEntry` |
 | `entries-schema.ts` | The schema DDL for entries / postings / entry_attachments / entries_fts |
-| `repo.ts` | `Exec`, `Row`, `SqlBind`, `PersistState`, `ProjectedState` |
+| `repo.ts` | `Exec`, `Row`, `SqlBind` (`ProjectedState`, what the server answers with, is in `shared/types/state.ts`) |
 | `seed.ts` | `seedReference`, `insertTransactions`, `seedTransactionTags` |
 | `server.ts` | `getServerDb`, `withWrite`, `getCachedAudit`, `importDbBytes`, `exportDbBytes` |
 | `paths.ts` | File path resolution for attachments |
 | `sealed-entry.ts` | The two-phase sealed-insert helpers (`insertSealedEntry`, `appendResidueIfNeeded`) |
 | `checksum.ts` | Checksum for pack import/export |
 | `pack.ts` | Pack format (`.finch` files) |
-| `storage.ts` | File storage abstraction |
 | `test-utils.ts` | `bareDb`, `freshDb`, `seededDb`, `seededAndAudited` (the test harness) |
 
-The `I18nError` class and the wire-format helpers (`fromWireError`, `toWireError`) live one level up at `lib/i18n-error.ts` — they're shared with the client (`lib/api-client.ts`) and the route handler (`app/api/mutate/route.ts`), so they sit outside the DB engine.
+The `I18nError` class and the wire-format helpers (`fromWireError`, `toWireError`) live outside it, in `shared/i18n-error.ts` — they're shared with the client (`lib/api-client.ts`) and the route handler (`app/api/mutate/route.ts`), so they sit outside the DB engine.
 
 **Cannot import from `domain/*`.**
 
@@ -34,7 +33,7 @@ The `I18nError` class and the wire-format helpers (`fromWireError`, `toWireError
 
 One folder per first-class domain. Each folder is self-contained. There are 14 first-class domains: `accounts/`, `accountGroups/`, `transactions/`, `budgets/`, `budgetGroups/`, `categories/`, `counterparties/`, `tags/`, `rules/`, `scheduled/`, `transfers/`, `holdings/`, `attachments/`, `ledgers/`.
 
-> **Note:** `accountGroups/` and `budgetGroups/` are first-class domains with their own `queries.ts` / `mutations.ts` / `types.ts` — they are *not* merged into `accounts/` or `budgets/`.
+> **Note:** `accountGroups/` and `budgetGroups/` are first-class domains with their own `queries.ts`, and their types in `shared/types/` — they are *not* merged into `accounts/` or `budgets/`.
 
 | Domain | What it owns |
 |---|---|
@@ -53,15 +52,16 @@ One folder per first-class domain. Each folder is self-contained. There are 14 f
 | `attachments/` | Attachment rows + file resolution; I18nError codes |
 | `ledgers/` | Ledger rows + recomputeAmountBases; I18nError codes |
 
-The actual SQL (`q*` functions) lives in `lib/db/queries/<x>.ts` — a sibling of `core/`. Each per-domain `domain/<x>/queries.ts` is a thin re-export shim that adds the type re-exports:
+The actual SQL (`q*` functions) lives in `lib/db/queries/<x>.ts` — a sibling of `core/`. Each per-domain `domain/<x>/queries.ts` is a thin re-export shim:
 
 ```ts
 // lib/db/domain/accounts/queries.ts
 export * from '@/lib/db/queries/accounts';
-export type { AccountRow, AccountPatch, NewAccount } from './types';
 ```
 
-External consumers should import from `lib/db/domain/<x>/queries` (the shim), not from `lib/db/queries/<x>` (the engine-internal file). The shim is the public read-API surface.
+The row, patch and input types are in `shared/types/<x>.ts`, imported straight from there by both sides. A domain keeps a `types.ts` only for shapes no screen uses (`attachments`, `rules`, `scheduled`, `transactions`), and its shim re-exports those.
+
+The rest of the server (routes, `lib/rates`, `lib/report`) should import from `lib/db/domain/<x>/queries` (the shim), not from `lib/db/queries/<x>` (the engine-internal file). The shim is the public read-API surface.
 
 **`errors.ts` is optional.** Domains that throw I18nErrors have one (e.g. `accounts`, `transactions`, `budgets`, `categories`, `transfers`, `attachments`, `ledgers`). Domains whose handlers only do SQL and never throw (`tags`, `counterparties`, `holdings`, `rules`, `accountGroups`, `budgetGroups`) omit it.
 
@@ -71,9 +71,9 @@ Per-domain folder structure (when fully populated):
 
 ```
 domain/<x>/
-├── queries.ts        # re-exports from lib/db/queries/<x>.ts + type re-exports
+├── queries.ts        # re-exports from lib/db/queries/<x>.ts
 ├── queries.test.ts   # tests for queries (4 domains have these)
-├── types.ts          # row + patch + input shapes (no SQL imports)
+├── types.ts          # shapes only the server uses (no SQL imports) — optional; the rest is in shared/types/<x>.ts
 ├── errors.ts         # I18nError code constants (as const) — optional
 ├── mutations.ts      # per-action handlers (a `handlers` map keyed by ActionName) — optional
 └── mutations.test.ts # tests for the per-action handlers (7 domains have these)
@@ -81,8 +81,8 @@ domain/<x>/
 
 Plus two escape hatches:
 
-- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `ids.ts` (newId), `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds), `accepted.ts` (which amounts, days and times a request may bring; what is stored already is never judged), `caller-id.ts` (alreadyAdded: an add that is sent again), `open-occurrence.ts` (whether a scheduled date can still be posted, for Post and for an add linked to it), `picked-merchant.ts` (keepPickedMerchant), `undo-offer.ts` (the delete that can still be undone, below). Any domain can import from these.
-- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts` + `system.types.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`), `fetched-rates` (which currencies `lib/rates/` fetches, and storing the answer: written past the dispatcher, so not counted as a user's change). Not first-class domains. `edit-transaction.ts` is the transaction view's one save (`editTransaction`): it composes the handlers of `transactions/`, `transfers/` and `tags/` in one savepoint, and refuses to write over a value that changed since the view read it. `edit-transaction-args.ts` reads the request strictly: anything it doesn't understand is refused with `error.invalidArgs`. `undo-delete.ts` reads what a delete takes and puts it back (below). The `_app/mutations.ts` file owns the other mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
+- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds), `accepted.ts` (which amounts, days and times a request may bring; what is stored already is never judged), `caller-id.ts` (alreadyAdded: an add that is sent again), `open-occurrence.ts` (whether a scheduled date can still be posted, for Post and for an add linked to it), `picked-merchant.ts` (keepPickedMerchant), `undo-offer.ts` (the delete that can still be undone, below). Any domain can import from these.
+- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`), `fetched-rates` (which currencies `lib/rates/` fetches, and storing the answer: written past the dispatcher, so not counted as a user's change). Not first-class domains. `edit-transaction.ts` is the transaction view's one save (`editTransaction`): it composes the handlers of `transactions/`, `transfers/` and `tags/` in one savepoint, and refuses to write over a value that changed since the view read it. `edit-transaction-args.ts` reads the request strictly: anything it doesn't understand is refused with `error.invalidArgs`. `undo-delete.ts` reads what a delete takes and puts it back (below). The `_app/mutations.ts` file owns the other mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
 
 Plus the central types file:
 
@@ -96,7 +96,7 @@ Plus the central types file:
 
 ### The route layer (outside `lib/db/`)
 
-`app/api/mutate/route.ts` calls `applyMutation(exec, action, args)`. It catches errors and uses `toWireError` (from `lib/i18n-error.ts`) to serialize I18nError to the wire shape. No other route file imports from `lib/db/`.
+`app/api/mutate/route.ts` calls `applyMutation(exec, action, args)`. It catches errors and uses `toWireError` (from `shared/i18n-error.ts`) to serialize I18nError to the wire shape. No other route file imports from `lib/db/`.
 
 ## Undo after a delete
 
@@ -117,7 +117,7 @@ too; one that deletes them along with something else (a ledger, a reset) doesn't
   again by `withWrite`, with the transactions in it.
 - **One offer at a time**, in memory (`domain/_shared/undo-offer.ts`), for `UNDO_HOLD_MS`.
   `withWrite` ends it after any write that counted as a user's change, except `KEEPS_UNDO`
-  (`lib/undo.ts`: a reviewed or cleared mark), and after any write that added or removed
+  (`shared/undo.ts`: a reviewed or cleared mark), and after any write that added or removed
   entries. So a scheduled run ends it only when it booked something, and fetched exchange
   rates don't. Opening the ledger again ends it too: that is an import, a restore or a restart.
 - **Refused** with `error.undo.stale` when the token isn't the open offer's, or when an id is
@@ -143,11 +143,15 @@ The native engine's `TransactionUndo` is the model; nothing of the offer is in t
 | `domain/<x>/` | `domain/_app/` | ✓ |
 | `domain/<x>/` | `domain/_args.ts` | ✓ |
 | `domain/<x>/` | sibling domain `domain/<y>/` | ⚠ — 5 known cross-domain deps use direct `queries` imports today (`accounts → accountGroups`, `transactions → attachments`, `budgets → budgetGroups`, `rules → counterparties`, `scheduled → counterparties`); a future PR introduces `domain/<x>/_deps.ts` re-exports to formalize this |
-| `app/*`, `lib/*`, `components/*` | `lib/db/domain/<x>/types` | ✓ (type imports) |
-| `app/*`, `lib/*`, `components/*` | `lib/db/domain/<x>/queries` | ✓ (read queries are public) |
-| `app/*`, `lib/*`, `components/*` | `lib/db/domain/<x>/mutations` | ✗ — use the wire-level `@/lib/db/mutate.applyMutation` instead |
-| `app/*`, `lib/*`, `components/*` | `lib/db/core/*` | ✓ |
-| `app/*`, `lib/*`, `components/*` | `lib/db/mutate.ts` | ✓ (the public entry point) |
+| `lib/db/*` | `shared/*` | ✓ |
+| `app/api/*` and the server's `lib/` files | `lib/db/domain/<x>/queries` | ✓ (read queries are public) |
+| `app/api/*` and the server's `lib/` files | `lib/db/domain/<x>/mutations` | ✗ — use the wire-level `@/lib/db/mutate.applyMutation` instead |
+| `app/api/*` and the server's `lib/` files | `lib/db/core/*` | ✓ |
+| `app/api/*` and the server's `lib/` files | `lib/db/mutate.ts` | ✓ (the public entry point) |
+| the server | pages, `components/*`, `lib/store/*` | ✗, types too |
+| pages, `components/*`, `lib/store/*` and the screens' `lib/` files | `lib/db/*`, `app/api/*` | ✗, types too: what both sides use is in `shared/` |
+
+The last two rows are held by `lib/boundary.test.ts`, which reads every import.
 
 ## Wire shape (preserved bit-for-bit from the pre-refactor code)
 
@@ -175,14 +179,14 @@ Response (plain Error — an internal fault), status 500:
 
 Scenario: add a `mergeTags(sourceId, targetId)` action that reassigns all transactions from `sourceId` to `targetId` and deletes the source. Tags currently has no `errors.ts` and no `mutations.test.ts`, so this example also shows how a domain graduates from a "SQL-only" shape to the full shape.
 
-1. **Add the args type** to `domain/tags/types.ts`:
+1. **Add the args type** to `shared/types/tags.ts`:
    ```ts
    export interface MergeTagsArgs { sourceId: string; targetId: string; }
    ```
 
 2. **Add the row to the central Args map** in `domain/_args.ts`:
    ```ts
-   import type { MergeTagsArgs, ... } from './tags/types';
+   import type { MergeTagsArgs, ... } from '@/shared/types/tags';
 
    export type Args = {
      // ...existing entries...
@@ -210,7 +214,7 @@ Scenario: add a `mergeTags(sourceId, targetId)` action that reassigns all transa
 
 5. **Add the handler** in `domain/tags/mutations.ts`:
    ```ts
-   import { I18nError } from '@/lib/i18n-error';
+   import { I18nError } from '@/shared/i18n-error';
    import { TAG_ERROR_CODES } from './errors';
    import { qMergeTags } from './queries';
 

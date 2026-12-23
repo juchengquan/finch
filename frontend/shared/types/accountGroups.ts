@@ -1,7 +1,5 @@
-// lib/db/domain/accountGroups/types.ts — public row + input/patch shapes for
-// the account groups domain. Keep this file free of SQL imports — it should
-// be safe to import from any layer (UI components, route handlers, app_state)
-// without pulling in the DB driver.
+// shared/types/accountGroups.ts — an account group as the server projects it, and the inputs that make or
+// change one.
 
 export interface AccountGroupRow {
   id: string;

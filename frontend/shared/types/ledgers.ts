@@ -1,7 +1,5 @@
-// lib/db/domain/ledgers/types.ts — public row + input/patch shapes for the
-// ledgers domain. Keep this file free of SQL imports — it should be safe to
-// import from any layer (UI components, route handlers, app_state) without
-// pulling in the DB driver.
+// shared/types/ledgers.ts — a ledger as the server projects it, and the inputs that make or
+// change one.
 
 export interface LedgerRow {
   id: string;
