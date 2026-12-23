@@ -225,10 +225,14 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     };
     const result = await (between ? createInterledgerTransfer(input, entryId) : createTransfer(input, entryId));
     if (!result.ok) return failed(result);
+    setUnsure(false);
     toast.success(scheduled ? scheduledDone() : t('toasts.transferCreated'), {
       description: t('toasts.transferDescription', { from: account!.name, to: to!.name, amount: native(value, currency) }),
     });
-    onDone();
+    // Between ledgers they are with the side the money left from.
+    const { failed: left } = await uploadAttachments(entryId, files);
+    if (left.length > 0) receiptsLeft(entryId, left.map((f) => f.file));
+    else onDone();
   };
 
   const saveTransaction = async () => {
@@ -513,7 +517,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
           )}
         </div>
         <FormCard inert={unsure}>
-          {!transfer && <ReceiptsRow files={files} onFiles={setFiles} />}
+          <ReceiptsRow files={files} onFiles={setFiles} />
           {!saved && <FormTextRow icon={Note} label={t('fields.note')} value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('fields.notePlaceholder')} />}
         </FormCard>
       </div>
