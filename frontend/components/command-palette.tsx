@@ -43,7 +43,7 @@ import { usePrivacy } from '@/lib/use-privacy';
 // under one key (React warned about the duplicate). `id` is the result key.
 const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string | LucideIcon; keywords: string[] }[] = [
   { id: 'accounts', labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
-  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['transactions', 'feed'] },
+  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['activity', 'feed', 'history'] },
   { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'target', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
   { id: 'insights', labelKey: 'insights', href: '/insights', icon: 'chart', keywords: ['analytics', 'reports'] },
   { id: 'scheduled', labelKey: 'scheduled', href: '/scheduled', icon: 'calendar', keywords: ['bills', 'upcoming', 'subscriptions', 'templates'] },

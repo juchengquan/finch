@@ -729,7 +729,7 @@
   },
   "activity": {
     "showMore": "Show more ({total} left)",
-    "title": "Activity",
+    "title": "Transactions",
     "searchAria": "Search transactions",
     "searchPlaceholder": "Search transactions",
     "filters": {
@@ -978,7 +978,7 @@
   "accounts": {
     "title": "Accounts",
     "allAccounts": "All accounts",
-    "allTransactions": "All Transactions",
+    "allTransactions": "Transactions",
     "netWorth": "Net worth",
     "liabilities": "Liabilities",
     "selectAccount": "Select an account",
@@ -1919,7 +1919,7 @@
     "budgets": "Budgets",
     "scheduled": "Scheduled",
     "insights": "Insights",
-    "activity": "Activity",
+    "activity": "Transactions",
     "reports": "Reports",
     "goals": "Goals",
     "add": "Add",

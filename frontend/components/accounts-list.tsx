@@ -88,7 +88,7 @@ interface GroupDraft {
 }
 const EMPTY_GROUP_DRAFT: GroupDraft = { id: null, name: '' };
 
-/** The list on /accounts, and beside an open account: net worth, All Transactions,
+/** The list on /accounts, and beside an open account: net worth, Transactions (phones),
  *  accounts without a group, then the groups. The same order as on iOS. */
 export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const { toBase } = useMoney();
@@ -236,7 +236,8 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             ))}
           </dl>
           <NoRateNote ledgerId={activeId} base={active.base} className="px-4 py-2" />
-          <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} />
+          {/* A phone's way there; wider screens have it in the sidebar. */}
+          <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} className="md:hidden" />
         </ListCard>
 
         {ledgerAccounts.length === 0 && (
