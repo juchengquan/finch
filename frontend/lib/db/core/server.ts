@@ -35,6 +35,17 @@ import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from 
 import type { Exec, ProjectedState } from './repo';
 import { I18nError } from '@/lib/i18n-error';
 import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
+import {
+  commitUndo,
+  discardUndo,
+  expireUndo,
+  planUndo,
+  sweepUndo,
+  undoMark,
+  type UndoOffer,
+  type UndoPlan,
+} from '../domain/_shared/undo-offer';
+import { UNDO_HOLD_MS } from '@/lib/undo';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -211,6 +222,7 @@ async function open(): Promise<ServerDb> {
     throw err;
   }
 
+  await sweepUndo(exec, full);
   return { exec, driver, file: full };
 }
 
@@ -623,17 +635,23 @@ export function _setAfterCommitHookForTests(fn: (() => void) | null): void {
 export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
+    let undo: UndoPlan;
     await db.exec('BEGIN');
     try {
+      const before = await undoMark(db.exec);
       await fn(db.exec);
       await rollBudgetsIfDue(db.exec, todayUtc());
       await bumpUpdated(db.exec);
+      undo = await planUndo(db.exec, db.file, before);
       await db.exec('COMMIT');
     } catch (err) {
       await db.exec('ROLLBACK').catch(() => {});
       discardAttachmentCleanup(db.exec);
+      discardUndo(db.exec);
       throw err;
     }
+    const offer = await commitUndo(db.exec, db.file, undo);
+    if (offer) endUndoLater(offer, db.file);
     try {
       afterCommitHook?.();
       return projectState(db.exec);
@@ -643,6 +661,19 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
       await flushAttachmentCleanup(db.exec);
     }
   });
+}
+
+/** End an Undo offer once its time is up. It never opens the ledger for that: closed
+ *  meanwhile, opening it ends the offer. */
+function endUndoLater(offer: UndoOffer, file: string): void {
+  const timer = setTimeout(() => {
+    serialize(async () => {
+      const db = await proc.db?.catch(() => null);
+      await expireUndo(offer, file, db?.exec ?? null);
+    }).catch((err: unknown) => console.error('Could not end an undo offer', err));
+  }, UNDO_HOLD_MS);
+  // It must not keep the process running.
+  timer.unref();
 }
 
 // Auto-backup configuration. Backups are siblings of the live DB file with

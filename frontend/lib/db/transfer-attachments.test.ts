@@ -49,9 +49,14 @@ async function addReceipt(entryId: string, ledgerId: string, name: string): Prom
   return abs;
 }
 
+/** Any other change ends the Undo offer, and with it the receipts it held on to. */
+const changeSomethingElse = () => withWrite(async (exec) => {
+  await applyMutation(exec, 'createTag', { ledgerId: 'personal', name: `tag ${Math.random()}` });
+});
+
 const exists = (abs: string) => fs.access(abs).then(() => true, () => false);
 
-test('deleteTransfer removes the receipt files too, after the transaction commits', async () => {
+test('deleteTransfer removes the receipt files too, once it can no longer be undone', async () => {
   await getServerDb();
   await withWrite(async (exec) => {
     await applyMutation(exec, 'createTransfer', {
@@ -69,6 +74,8 @@ test('deleteTransfer removes the receipt files too, after the transaction commit
   });
 
   expect(await withDb(async ({ exec }) => exec('SELECT id FROM entry_attachments'))).toHaveLength(0);
+  expect(await exists(abs)).toBe(true);
+  await changeSomethingElse();
   expect(await exists(abs)).toBe(false);
 });
 
@@ -94,6 +101,8 @@ test('deleteInterledgerTransfer removes receipts from both halves', async () => 
   });
 
   expect(await withDb(async ({ exec }) => exec('SELECT id FROM entry_attachments'))).toHaveLength(0);
+  for (const abs of files) expect(await exists(abs)).toBe(true);
+  await changeSomethingElse();
   for (const abs of files) expect(await exists(abs)).toBe(false);
 });
 
@@ -134,6 +143,11 @@ test('deleting a transaction, a receipt or a ledger, and a reset: a rollback kee
     })).rejects.toThrow('boom');
     expect([action, await exists(abs)]).toEqual([action, true]);
     await withWrite(async (exec) => { await applyMutation(exec, action, args); });
+    if (action === 'deleteTransaction') {
+      // It can still be undone.
+      expect([action, await exists(abs)]).toEqual([action, true]);
+      await changeSomethingElse();
+    }
     expect([action, await exists(abs)]).toEqual([action, false]);
     if (action === 'deleteLedger') await withWrite(async (exec) => { await applyMutation(exec, 'reset', {}); });
   }

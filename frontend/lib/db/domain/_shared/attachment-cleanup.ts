@@ -11,7 +11,7 @@ import type { Exec } from '../../core/repo';
  *  row pointing at it again, and a future vacuum can sweep it. The opposite
  *  order (unlink first, then delete) would risk a phantom DB row pointing
  *  at a missing file. RECEIPT_PHOTOS_PLAN §3.3. */
-async function unlinkAttachmentFiles(relPaths: string[]): Promise<void> {
+export async function unlinkAttachmentFiles(relPaths: string[]): Promise<void> {
   if (!relPaths.length) return;
   for (const rel of relPaths) {
     const abs = resolveAttachmentPath(rel);

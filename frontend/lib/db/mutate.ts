@@ -16,7 +16,9 @@
 import type { Exec } from './core/repo';
 import type { Args, ActionName } from './domain/_args';
 import { I18nError } from '@/lib/i18n-error';
+import { KEEPS_UNDO } from '@/lib/undo';
 import { countingUserChange } from './core/timeline';
+import { keepUndoOffer } from './domain/_shared/undo-offer';
 import {
   assertLedgerDeletable,
   assertLedgerRebaseable,
@@ -97,10 +99,12 @@ export async function applyMutation(
   // The handler alone is measured: not the guard (it only reads), and not the
   // rollover and updated_at stamp withWrite runs after it.
   const run = (): Promise<void | MutationOutcome> => handler(exec, args as never);
+  if (KEEPS_UNDO.includes(action)) keepUndoOffer(exec);
   const outcome = origin === 'user' ? await countingUserChange(exec, run) : await run();
   return {
     skippedLocked: outcome?.skippedLocked ?? 0,
     ...(outcome?.count !== undefined ? { count: outcome.count } : {}),
     ...(outcome?.entryId !== undefined ? { entryId: outcome.entryId } : {}),
+    ...(outcome?.undo !== undefined ? { undo: outcome.undo } : {}),
   };
 }

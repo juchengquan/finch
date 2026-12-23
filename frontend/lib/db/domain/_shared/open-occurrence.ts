@@ -6,14 +6,14 @@ import type { Exec } from '../../core/repo';
 import type { ScheduledTemplate } from '@/lib/store';
 import { I18nError } from '@/lib/i18n-error';
 import { occurrencesUpTo } from '@/lib/recurrence';
-import { getAppState } from '../../queries/appState';
+import { getAppState, setAppState } from '../../queries/appState';
 import { getScheduled } from '../scheduled/queries';
 
 // Skipped occurrences: app_state 'scheduledSkips', { templateId: [date, …] },
 // keys and dates sorted. The native app wrote it first (FinchCore
 // `ScheduledSkips`); the web now honours and records it too, so a cancelled
 // occurrence stays cancelled instead of being generated again on the next load.
-export const SKIPS_KEY = 'scheduledSkips';
+const SKIPS_KEY = 'scheduledSkips';
 
 export async function loadSkips(exec: Exec): Promise<Record<string, string[]>> {
   const raw = await getAppState(exec, SKIPS_KEY);
@@ -31,6 +31,12 @@ export async function loadSkips(exec: Exec): Promise<Record<string, string[]>> {
   } catch {
     return {}; // a malformed blob must not stop generation
   }
+}
+
+export async function saveSkips(exec: Exec, map: Record<string, string[]>): Promise<void> {
+  const sorted: Record<string, string[]> = {};
+  for (const k of Object.keys(map).sort()) sorted[k] = [...map[k]].sort();
+  await setAppState(exec, SKIPS_KEY, JSON.stringify(sorted));
 }
 
 /** How many rows a template has booked, pending or confirmed — what an

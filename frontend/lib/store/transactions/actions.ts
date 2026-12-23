@@ -11,6 +11,7 @@
 
 import { newId } from '../_shared/ids';
 import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
+import { closeUndo } from '../undo-offer';
 import { localToday } from '@/lib/local-today';
 import { isDuePending } from '@/lib/select';
 import type { SetState, GetState } from '../_shared/types';
@@ -147,6 +148,7 @@ export async function addOnce(action: string, args: Record<string, unknown>, ent
 async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
   applyServerState(await uploadAttachment(transactionId, file, receiptId(file)));
+  closeUndo();
 }
 
 /** The id a picked file gets as a receipt, the same however often it is sent. */
@@ -286,10 +288,15 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     return syncMutation('reconcileAccount', { accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment });
   },
 
-  deleteTransaction: (id: string): void => {
+  // Every delete's answer can carry `undo`: hand it to `useUndoToast`.
+  deleteTransaction: (id: string): Promise<SyncResult> => {
     set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
-    syncMutation('deleteTransaction', { id });
+    return syncMutation('deleteTransaction', { id });
   },
+
+  /** Put back what a delete took, by the token in its answer. Safe to send again. The
+   *  caller tells a refusal. */
+  undoDelete: (token: string): Promise<SyncResult> => trySync('undoDelete', { token }),
 
   /** Several at once, all or nothing; `count` in the answer is how many were still
    *  there. Not optimistic: the rows go when they are gone. Occurrences are skipped as

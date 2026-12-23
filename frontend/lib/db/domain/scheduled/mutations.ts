@@ -24,9 +24,9 @@ import {
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';
 import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
-import { setAppState } from '../../queries/appState';
-import { loadSkips, refuseUnlessPostable, SKIPS_KEY } from '../_shared/open-occurrence';
+import { loadSkips, refuseUnlessPostable, saveSkips } from '../_shared/open-occurrence';
 import { deleteTransactionsWhole } from '../transactions/mutations';
+import { undoable } from '../_app/undo-delete';
 import { resolveEntryRef } from '../../core/entries';
 import type { MutationOutcome } from '../../core/locked-entries';
 
@@ -83,12 +83,6 @@ async function refusedForNoRate(post: () => Promise<unknown>): Promise<boolean> 
     if (!(e instanceof I18nError && e.code === 'error.fx.noRate')) throw e;
     return true;
   }
-}
-
-async function saveSkips(exec: Exec, map: Record<string, string[]>): Promise<void> {
-  const sorted: Record<string, string[]> = {};
-  for (const k of Object.keys(map).sort()) sorted[k] = [...map[k]].sort();
-  await setAppState(exec, SKIPS_KEY, JSON.stringify(sorted));
 }
 
 function templateOf(r: Row): ScheduledTemplate {
@@ -153,7 +147,7 @@ export const handlers = {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
       throw new I18nError('error.invalidArgs', {}, 'deleteTransactionSkippingOccurrence requires today as YYYY-MM-DD');
     }
-    await deleteSkippingOccurrences(exec, [str(args.id)], today);
+    return undoable(exec, [str(args.id)], () => deleteSkippingOccurrences(exec, [str(args.id)], today));
   },
   // The rows picked on the Transactions page, in one write: the server wraps every
   // action in a transaction, so a refusal leaves all of them.
@@ -162,7 +156,8 @@ export const handlers = {
     if (!Array.isArray(args.ids) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) {
       throw new I18nError('error.invalidArgs', {}, 'deleteTransactions requires ids as a list and today as YYYY-MM-DD');
     }
-    return { skippedLocked: 0, count: await deleteSkippingOccurrences(exec, args.ids.map(str), today) };
+    const ids = args.ids.map(str);
+    return undoable(exec, ids, () => deleteSkippingOccurrences(exec, ids, today));
   },
   createScheduled: async (exec, args: Args['createScheduled']) => {
     const name = str(args.name).trim();

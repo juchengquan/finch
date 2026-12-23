@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { CategoryPicker } from '@/components/form-pickers';
 import { Check, Grid, Trash, X, type LucideIcon } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
+import { useUndoToast } from '@/components/use-undo-toast';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { actionIds, recategorizableIds, shownInPart, type ActivityRow } from '@/lib/activity';
@@ -59,15 +60,16 @@ export function useBulkActions(onDone: () => void): BulkActions {
   const bulkRecategorize = useFinanceStore((s) => s.bulkRecategorize);
   const confirmEntries = useFinanceStore((s) => s.confirmEntries);
   const deleteTransactions = useFinanceStore((s) => s.deleteTransactions);
+  const undoToast = useUndoToast();
 
   const [busy, setBusy] = useState(false);
-  const run = async (write: () => Promise<SyncResult>, say: (count: number | undefined) => void) => {
+  const run = async (write: () => Promise<SyncResult>, say: (count: number | undefined, undo: string | undefined) => void) => {
     if (busy) return;
     setBusy(true);
     const result = await write();
     setBusy(false);
     if (!result.ok) return;
-    say(result.count);
+    say(result.count, result.undo);
     onDone();
   };
   const ledgerNames = (halves: Tx[]) => [...new Set(halves.map((half) => ledgers.find((l) => l.id === half.ledgerId)?.name ?? ''))].filter(Boolean).join(', ');
@@ -119,10 +121,11 @@ export function useBulkActions(onDone: () => void): BulkActions {
   const doRemove = () => {
     if (!question) return;
     const named = question.rows.flatMap(actionIds);
-    void run(() => deleteTransactions(named), (count) => {
+    void run(() => deleteTransactions(named), (count, undo) => {
       deleted.current = true;
       setAsking(false);
-      toast.success(t('deletedToast', { count: changed(question.rows, named, count) }));
+      const gone = changed(question.rows, named, count);
+      undoToast({ message: t('deletedToast', { count: gone }), count: gone, undo });
     });
   };
   const prompt = (

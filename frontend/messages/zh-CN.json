@@ -906,7 +906,7 @@
       "deletedToast": "已删除 {count} 笔交易",
       "deleteDialog": {
         "title": "删除 {count} 笔交易?",
-        "description": "交易及其票据将被永久删除。此操作不可撤销。",
+        "description": "交易及其票据将被删除。删除后几秒内可以撤销。",
         "betweenLedgers": "其中 {count} 笔是跨账本转账,「{ledgers}」中的另一半也会一并删除。",
         "inPart": "其中 {count} 笔因筛选只显示了一部分,整笔转账或消费都会被删除。",
         "oneCard": "其中 {count} 笔只是一笔消费中的一张卡,其他卡的记录会保留。"
@@ -1483,7 +1483,7 @@
     "otherLedger": "确认或作废这一笔,「{ledger}」中的另一半也会一并处理。",
     "voidDialog": {
       "title": "作废 {name}?",
-      "description": "这笔待处理的交易会被删除,无法撤销。",
+      "description": "这笔待处理的交易会被删除。删除后几秒内可以撤销。",
       "otherLedger": "「{ledger}」中的另一半也会一并删除。"
     }
   },
@@ -1899,7 +1899,7 @@
     },
     "deleteDialog": {
       "title": "删除该交易?",
-      "description": "{merchant} · {amount} 将被永久删除。此操作不可撤销。",
+      "description": "{merchant} · {amount} 将被删除。删除后几秒内可以撤销。",
       "transferHint": "转账的两条记录将一并删除。",
       "interledgerHint": "另一个账本中的对应分录也会一并删除。",
       "interledgerOrphanHint": "这是跨账本转账的一侧。",
@@ -2169,6 +2169,12 @@
   "ui": {
     "dialogClose": "关闭",
     "colorAria": "颜色 {color}"
+  },
+  "undo": {
+    "action": "撤销",
+    "done": "已恢复 {count} 笔交易",
+    "failed": "无法撤销",
+    "retry": "重试"
   },
   "common": {
     "cancel": "取消",
@@ -2506,6 +2512,9 @@
     "unknownAction": "未知操作: {action}",
     "attachment": {
       "invalidKind": "无效的附件类型：{kind}"
+    },
+    "undo": {
+      "stale": "已无法撤销:此后有其他更改,或时间已过。"
     },
     "noAnswer": "finch 没有响应。请确认它正在运行,然后重试。",
     "transaction": {

@@ -14,7 +14,6 @@ import {
 } from './queries';
 import {
   getAttachmentFile,
-  getAttachmentRelPathsForTransaction,
   deleteAttachment,
 } from '../attachments/queries';
 import {
@@ -34,6 +33,7 @@ import { nowIso } from '../_shared/clock';
 import { alreadyAdded } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
+import { undoable } from '../_app/undo-delete';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
@@ -72,6 +72,8 @@ async function invalidateForEntry(exec: Exec, id: string): Promise<void> {
  * (Decision 20).
  *
  * Balances and budget carry-overs are worked out once, after the last one.
+ *
+ * Only inside `undoable`, which has read what goes, and sees to the receipts' files.
  */
 export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]): Promise<number> {
   const touched: (Touched | null)[] = [];
@@ -84,9 +86,7 @@ export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]
     const pair = await interledgerPair(exec, ref.entryId);
     for (const entryId of pair.length ? pair : [ref.entryId]) {
       touched.push(await txTouches(exec, entryId));
-      const receipts = await getAttachmentRelPathsForTransaction(exec, entryId);
       await deleteEntry(exec, entryId, { deferRecompute: accounts });
-      deferAttachmentCleanup(exec, receipts);
     }
   }
   for (const id of accounts) await recomputeAccountFromPostings(exec, id);
@@ -391,9 +391,9 @@ export const handlers = {
     await invalidateRollover(exec, touched);
     return { skippedLocked: 0, count };
   },
-  deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
-    await deleteTransactionsWhole(exec, [str(args.id)]);
-    return;
+  deleteTransaction: (exec, args: Args['deleteTransaction']) => {
+    const ids = [str(args.id)];
+    return undoable(exec, ids, () => deleteTransactionsWhole(exec, ids));
   },
   removeAttachment: async (exec, args: Args['removeAttachment']) => {
     const id = str(args.id);

@@ -12,6 +12,7 @@ import { TransactionRow, type RowSelection } from '@/components/transaction-row'
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { useLookups } from '@/components/use-lookups';
+import { useUndoToast } from '@/components/use-undo-toast';
 import { actionIds, type ActivityRow } from '@/lib/activity';
 import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
 import { kindOf } from '@/lib/select';
@@ -82,6 +83,8 @@ export function usePendingActions(): PendingActions {
   const confirmPending = useFinanceStore((s) => s.confirmPending);
   const confirmPendingWithMatch = useFinanceStore((s) => s.confirmPendingWithMatch);
   const cancelPending = useFinanceStore((s) => s.cancelPending);
+  const deleteTransactions = useFinanceStore((s) => s.deleteTransactions);
+  const undoToast = useUndoToast();
   const verifyCounterparty = useFinanceStore((s) => s.verifyCounterparty);
 
   const heldUntil = useRef(0);
@@ -159,8 +162,15 @@ export function usePendingActions(): PendingActions {
     hold();
     voided.current = true;
     setAsking(false);
-    const done = await writeRow(row, async () => (await Promise.all(actionIds(row).map(cancelPending))).every((r) => r.ok));
-    if (done) toast(t('toasts.voided', { name: nameOf(row) }));
+    const ids = actionIds(row);
+    let undo: string | undefined;
+    const done = await writeRow(row, async () => {
+      // Several entries in one write, so that one Undo brings all of them back.
+      const result = await (ids.length > 1 ? deleteTransactions(ids) : cancelPending(ids[0]));
+      if (result.ok) undo = result.undo;
+      return result.ok;
+    });
+    if (done) undoToast({ message: t('toasts.voided', { name: nameOf(row) }), count: 1, undo, say: toast });
   };
   const other = question && otherLedger(question.row.tx);
   const prompt = (
