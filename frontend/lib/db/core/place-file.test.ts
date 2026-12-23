@@ -1,37 +1,38 @@
-// Naming a finished file: a link where the drive has them, a synced copy where it
-// doesn't. The drive is faked, since the Mac's own disk always has links.
+// Naming a finished file: a link where the drive has them, and where it doesn't
+// (ExFAT, some network drives) a name reserved empty with the synced partial renamed
+// over it. The drive is faked, except for the last tests, which use a real folder.
 
 import { expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { placeFile, type PlaceOps } from './place-file';
+import { placeFile, realPlace, type PlaceOps } from './place-file';
 
 const errno = (code: string) => Object.assign(new Error(code), { code });
 
-/** Records what was asked of it; `link` and `copy` do what `link`/`copy` say. */
-function fake(behaviour: { link?: () => Promise<void>; copy?: () => Promise<void> } = {}): PlaceOps & { done: string[] } {
+/** Records what was asked of it; each op does what `behaviour` says. */
+function fake(behaviour: { link?: () => Promise<void>; reserve?: () => Promise<void>; rename?: () => Promise<void> } = {}): PlaceOps & { done: string[] } {
   const done: string[] = [];
   return {
     done,
     link: async () => { done.push('link'); await behaviour.link?.(); },
-    copy: async () => { done.push('copy'); await behaviour.copy?.(); },
+    reserve: async () => { done.push('reserve'); await behaviour.reserve?.(); },
+    rename: async () => { done.push('rename'); await behaviour.rename?.(); },
     remove: async () => { done.push('remove'); },
-    sync: async () => { done.push('sync'); },
   };
 }
 
-test('a link when the drive has them: nothing is copied', async () => {
+test('a link when the drive has them: nothing is copied or renamed', async () => {
   const ops = fake();
   await placeFile('partial', 'named', ops);
   expect(ops.done).toEqual(['link']);
 });
 
-test('a drive without links gets a synced copy instead', async () => {
+test('a drive without links reserves the name empty, then renames the synced partial over it', async () => {
   for (const code of ['ENOTSUP', 'EOPNOTSUPP', 'EPERM', 'ENOSYS']) {
     const ops = fake({ link: async () => { throw errno(code); } });
     await placeFile('partial', 'named', ops);
-    expect({ code, done: ops.done }).toEqual({ code, done: ['link', 'copy', 'sync'] });
+    expect({ code, done: ops.done }).toEqual({ code, done: ['link', 'reserve', 'rename'] });
   }
 });
 
@@ -41,7 +42,7 @@ test('a name that is taken is not overwritten', async () => {
   expect(ops.done).toEqual(['link']);
 });
 
-test('any other failure is the failure, not a reason to copy', async () => {
+test('any other failure is the failure, not a reason for the drive without links', async () => {
   for (const code of ['EACCES', 'ENOSPC', 'EIO']) {
     const ops = fake({ link: async () => { throw errno(code); } });
     await expect(placeFile('partial', 'named', ops)).rejects.toMatchObject({ code });
@@ -49,16 +50,20 @@ test('any other failure is the failure, not a reason to copy', async () => {
   }
 });
 
-test('a copy that fails leaves nothing under the name', async () => {
-  const ops = fake({ link: async () => { throw errno('ENOTSUP'); }, copy: async () => { throw errno('ENOSPC'); } });
-  await expect(placeFile('partial', 'named', ops)).rejects.toMatchObject({ code: 'ENOSPC' });
-  expect(ops.done).toEqual(['link', 'copy', 'remove']);
+test('a reservation that fails removes nothing: the name may not be this call’s', async () => {
+  for (const code of ['EEXIST', 'EACCES', 'ENOSPC']) {
+    const ops = fake({ link: async () => { throw errno('ENOTSUP'); }, reserve: async () => { throw errno(code); } });
+    await expect(placeFile('partial', 'named', ops)).rejects.toMatchObject({ code });
+    expect(ops.done).toEqual(['link', 'reserve']);
+  }
 });
 
-test('a copy that finds the name taken removes nothing', async () => {
-  const ops = fake({ link: async () => { throw errno('ENOTSUP'); }, copy: async () => { throw errno('EEXIST'); } });
-  await expect(placeFile('partial', 'named', ops)).rejects.toMatchObject({ code: 'EEXIST' });
-  expect(ops.done).toEqual(['link', 'copy']);
+test('a rename that fails removes the empty reservation this call made', async () => {
+  for (const code of ['ENOSPC', 'EIO']) {
+    const ops = fake({ link: async () => { throw errno('ENOTSUP'); }, rename: async () => { throw errno(code); } });
+    await expect(placeFile('partial', 'named', ops)).rejects.toMatchObject({ code });
+    expect(ops.done).toEqual(['link', 'reserve', 'rename', 'remove']);
+  }
 });
 
 test('on a real folder the file is there under its name, and the name is never taken twice', async () => {
@@ -70,6 +75,27 @@ test('on a real folder the file is there under its name, and the name is never t
     await placeFile(from, to);
     expect(await fs.readFile(to, 'utf8')).toBe('hello');
     await expect(placeFile(from, to)).rejects.toMatchObject({ code: 'EEXIST' });
+  } finally {
+    await fs.rm(dir, { recursive: true, force: true });
+  }
+});
+
+test('on a real folder without links the partial is moved into the reserved name, and an existing file is left alone', async () => {
+  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-place-'));
+  try {
+    const ops: PlaceOps = { ...realPlace, link: async () => { throw errno('ENOTSUP'); } };
+    const from = path.join(dir, 'partial');
+    const to = path.join(dir, 'named');
+    await fs.writeFile(from, 'hello');
+    await placeFile(from, to, ops);
+    expect(await fs.readFile(to, 'utf8')).toBe('hello');
+    await expect(fs.stat(from)).rejects.toMatchObject({ code: 'ENOENT' });
+    // A second file does not overwrite the name, and stays where it was.
+    const other = path.join(dir, 'other');
+    await fs.writeFile(other, 'other');
+    await expect(placeFile(other, to, ops)).rejects.toMatchObject({ code: 'EEXIST' });
+    expect(await fs.readFile(to, 'utf8')).toBe('hello');
+    expect(await fs.readFile(other, 'utf8')).toBe('other');
   } finally {
     await fs.rm(dir, { recursive: true, force: true });
   }

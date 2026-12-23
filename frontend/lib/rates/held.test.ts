@@ -23,11 +23,13 @@ test('one day per date, newest kept, and the same date replaces what it had', ()
   expect(h.EUR).toEqual([day('2027-03-01', 1.3), day('2027-03-02', 1.2)]);
 });
 
-test('a day more than 30 days ago is forgotten, and so is one after tomorrow', () => {
+test('a day more than 90 days ago is forgotten, and so is one after tomorrow', () => {
   const h: HeldRates = {
     EUR: [day('2027-01-29', 1.25), day('2027-01-30', 1.25), day('2027-03-02', 1.25), day('2027-03-03', 1.25)],
     JPY: [day('2099-01-01', 0.006)],
   };
-  // The 30th of January is 30 days before the 1st of March.
-  expect(pruneHeld(h, '2027-03-01')).toEqual({ EUR: [day('2027-01-30', 1.25), day('2027-03-02', 1.25)] });
+  // The 30th of January is 91 days before the 1st of May: the 31st is 90 days before.
+  expect(pruneHeld(h, '2027-05-01')).toEqual({ EUR: [day('2027-03-02', 1.25), day('2027-03-03', 1.25)] });
+  const held: HeldRates = { EUR: [day('2027-01-30', 1.25), day('2027-01-31', 1.25)] };
+  expect(pruneHeld(held, '2027-05-01')).toEqual({ EUR: [day('2027-01-31', 1.25)] });
 });

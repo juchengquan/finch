@@ -21,8 +21,10 @@ export type HeldRates = Record<string, HeldRate[]>;
 export const MAX_JUMP = 3;
 /** Different fetched days that must agree before a held rate is believed. */
 const AGREEING_DAYS = 3;
-/** A held rate older than this says nothing about today's. */
-const HELD_DAYS = 30;
+/** A held rate older than this says nothing about today's. As long as the last rate
+ *  stays comparable (fetched-rates.ts, 90 days), so three held days add up even when
+ *  finch is opened less than twice a month. */
+const HELD_DAYS = 90;
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
