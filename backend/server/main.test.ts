@@ -173,12 +173,16 @@ describe('the backend program', () => {
     }
   }, 60_000);
 
-  test('refuses a ledger folder that is not there', async () => {
+  test('refuses a ledger folder that is not there, or is a file', async () => {
     const dir = await temp();
     const missing = path.join(dir, 'no-such-folder');
-    const res = Bun.spawnSync([nodeCommand(), file], { cwd: dir, env: { PATH: process.env.PATH ?? '', FINCH_DB_DIR: missing }, stdout: 'pipe', stderr: 'pipe' });
-    expect([res.exitCode, res.stderr.toString()]).toEqual([1, 'backend: there is no ledger folder at ' + missing + '\n']);
-    expect(await fs.readdir(dir)).toEqual([]);
+    const aFile = path.join(dir, 'a-file');
+    await fs.writeFile(aFile, 'not a folder');
+    for (const folder of [missing, aFile]) {
+      const res = Bun.spawnSync([nodeCommand(), file], { cwd: dir, env: { PATH: process.env.PATH ?? '', FINCH_DB_DIR: folder }, stdout: 'pipe', stderr: 'pipe' });
+      expect([folder, res.exitCode, res.stderr.toString()]).toEqual([folder, 1, `backend: there is no ledger folder at ${folder}\n`]);
+    }
+    expect(await fs.readdir(dir)).toEqual(['a-file']);
   }, 60_000);
 
   test('refuses a FINCH_PORT that is not a port', async () => {

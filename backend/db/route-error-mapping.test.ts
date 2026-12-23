@@ -2,7 +2,8 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { _resetServerDbForTests, beginStopping, exportDbBytes, getServerDb } from './core/server';
+import { openDb } from './core/driver';
+import { _resetServerDbForTests, _setProbeBusyTimeoutForTests, beginStopping, exportDbBytes, getServerDb } from './core/server';
 
 let dir: string;
 let originalDir: string | undefined;
@@ -14,11 +15,11 @@ beforeEach(async () => {
   dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-route-errors-'));
   process.env.FINCH_DB_DIR = dir;
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
-  _resetServerDbForTests();
+  await _resetServerDbForTests();
 });
 
 afterEach(async () => {
-  _resetServerDbForTests();
+  await _resetServerDbForTests();
   if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
   else process.env.FINCH_DB_DIR = originalDir;
   if (originalInterval === undefined) delete process.env.FINCH_BACKUP_MIN_INTERVAL_MS;
@@ -48,7 +49,7 @@ test('import route: a known refusal keeps its message, a server fault is a gener
   // An unexpected fault (here: the data dir cannot be created) must not leak
   // its raw error text or absolute path, and must answer 500 not 400.
   process.env.FINCH_DB_DIR = '/dev/null/finch-nope';
-  _resetServerDbForTests();
+  await _resetServerDbForTests();
   const fault = await POST(importRequest(bytes, 'ledger.sqlite3'));
   expect(fault.status).toBe(500);
   const faultText = await fault.text();
@@ -89,7 +90,7 @@ test('upgrade-anyway route: refusal verbatim, server fault as a generic 500', as
   });
 
   process.env.FINCH_DB_DIR = '/dev/null/finch-nope';
-  _resetServerDbForTests();
+  await _resetServerDbForTests();
   const fault = await POST();
   expect(fault.status).toBe(500);
   const text = await fault.text();
@@ -124,4 +125,36 @@ test('a read refused by a stop is error.shuttingDown, 503', async () => {
   beginStopping();
   const res = await GET();
   expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([503, 'error.shuttingDown']);
+});
+
+test('ledger-notice route: a stop is answered error.shuttingDown, not a plain 500', async () => {
+  await getServerDb();
+  const { POST } = await import('@/backend/api/ledger-notice/route');
+  beginStopping();
+  const res = await POST();
+  expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([503, 'error.shuttingDown']);
+});
+
+test('ledger-notice route: it opens no ledger, so a busy or refused one changes nothing', async () => {
+  const { POST } = await import('@/backend/api/ledger-notice/route');
+  const ledger = path.join(dir, 'finch.sqlite3');
+  await getServerDb();
+  await _resetServerDbForTests();
+  // Busy: another program holds it.
+  const holder = await openDb(ledger);
+  holder.exec('PRAGMA locking_mode = EXCLUSIVE');
+  holder.exec('BEGIN IMMEDIATE');
+  holder.exec("UPDATE db_metadata SET app_version = 'held'");
+  holder.exec('COMMIT');
+  try {
+    expect([(await POST()).status, await (await POST()).json()]).toEqual([200, { notice: null }]);
+  } finally {
+    holder.close();
+  }
+  await _resetServerDbForTests();
+  // Refused: this build can't read it.
+  const db = await openDb(ledger);
+  db.prepare("UPDATE db_metadata SET min_reader_version = '9999-01-01T00:00:00Z'").run();
+  db.close();
+  expect([(await POST()).status, await (await POST()).json()]).toEqual([200, { notice: null }]);
 });

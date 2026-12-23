@@ -10,7 +10,7 @@
 // under `bun test` would make no automatic backups.
 
 import http from 'node:http';
-import { existsSync } from 'node:fs';
+import { statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { send, toRequest, TooLarge } from './node';
@@ -90,7 +90,7 @@ async function main(): Promise<void> {
   if (!folder) giveUp('FINCH_DB_DIR is not set: give the folder of the ledger');
   // finch makes a ledger where it finds none; here that would look as if everything was
   // gone, and leave a new one beside the old folder's name (owner decision, 2026-12-23).
-  if (!existsSync(folder)) giveUp(`there is no ledger folder at ${folder}`);
+  if (!statSync(folder, { throwIfNoEntry: false })?.isDirectory()) giveUp(`there is no ledger folder at ${folder}`);
   const port = portFromEnv();
   // This file is in backend/dist (built) or backend/server, both beside backend/report.
   setReportFontFolder(path.join(import.meta.dirname, '../report/fonts'));

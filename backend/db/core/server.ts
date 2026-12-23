@@ -119,6 +119,8 @@ interface ProcessDb {
   stopping?: boolean;
   /** The program closes the ledger on a stop signal itself (ownShutdown). */
   shutdownOwner?: boolean;
+  /** The last open that found the ledger busy, until one succeeds: for /api/health. */
+  lastBusy?: { code: string; message: string } | null;
 }
 
 const PROCESS_DB = Symbol.for('finch.db.process');
@@ -264,9 +266,15 @@ export function getServerDb(): Promise<ServerDb> {
   if (!proc.db) {
     const opening = open();
     proc.db = opening;
-    opening.catch((err: unknown) => {
-      if (proc.db === opening && !(err instanceof LedgerRefusedError)) proc.db = null;
-    });
+    opening.then(
+      () => {
+        proc.lastBusy = null;
+      },
+      (err: unknown) => {
+        if (err instanceof LedgerBusyError) proc.lastBusy = { code: err.code, message: err.message };
+        if (proc.db === opening && !(err instanceof LedgerRefusedError)) proc.db = null;
+      },
+    );
   }
   return proc.db;
 }
@@ -309,15 +317,16 @@ async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
 }
 
 /** Test-only: drop the cached connection so the next getServerDb() reopens
- *  against (possibly-changed) FINCH_DB_DIR. Never call from app code. */
-export function _resetServerDbForTests(): void {
-  if (proc.db) {
-    proc.db.then((d) => d.driver.close()).catch(() => {});
-  }
+ *  against (possibly-changed) FINCH_DB_DIR, waiting for it to close. Never call
+ *  from app code. */
+export async function _resetServerDbForTests(): Promise<void> {
+  const cached = proc.db;
   proc.db = null;
   proc.exclusive = false;
   proc.stopping = false;
   proc.shutdownOwner = false;
+  proc.lastBusy = null;
+  await cached?.then((d) => d.driver.close()).catch(() => {});
 }
 
 // ---------------------------------------------------------------------------
@@ -479,7 +488,7 @@ export function closeLedger(): Promise<void> {
 /** The live ledger, as this process has it, for /api/health: it opens nothing, and says
  *  nothing of the ledger's contents. */
 export async function ledgerStatus(): Promise<HealthResponse['ledger']> {
-  if (proc.db === null) return { state: 'notOpen' };
+  if (proc.db === null) return proc.lastBusy ? { state: 'busy', ...proc.lastBusy } : { state: 'notOpen' };
   try {
     await proc.db;
     return { state: 'open' };
