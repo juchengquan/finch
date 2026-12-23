@@ -12,7 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
-import { noAnswer, retryDelays, useReach } from '@/lib/reach';
+import { isGatewayError, retryDelays, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -28,7 +28,9 @@ type Request<K extends ApiRoute> =
   & ('form' extends keyof Api[K] ? { form: ApiForm<K> } : unknown)
   /** Empty ones are left out. */
   & ('query' extends keyof Api[K] ? { query?: { [Q in ApiQuery<K>]?: string } } : unknown)
-  & Pick<RequestInit, 'keepalive' | 'cache'>;
+  & Pick<RequestInit, 'keepalive' | 'cache'>
+  /** A read that isn't tried again: someone waits for what it says now. */
+  & { once?: boolean };
 
 /** The answer: its JSON and its headers are the described ones. */
 export interface ApiResponse<K extends ApiRoute> extends Omit<Response, 'json' | 'headers'> {
@@ -43,12 +45,13 @@ interface Sent {
   form?: Record<string, string | File | undefined>;
   keepalive?: boolean;
   cache?: RequestCache;
+  once?: boolean;
 }
 
 /** Ask the server. An error is an answer too: look at `ok`, and `responseError` makes it
  *  an Error. Rejects only when no answer came. */
 export async function callApi<K extends ApiRoute>(route: K, request: Request<K>): Promise<ApiResponse<K>> {
-  const { params = {}, query = {}, body, form, keepalive, cache } = request as Sent;
+  const { params = {}, query = {}, body, form, keepalive, cache, once = false } = request as Sent;
   const method = route.slice(0, route.indexOf(' '));
   const path = apiPath(route, params);
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
@@ -67,36 +70,33 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
     for (const [part, value] of Object.entries(form)) if (value !== undefined) sent.append(part, value);
   }
 
-  const res = await reading(() => fetch(`${BASE_PATH}${path}${search && `?${search}`}`, { method, headers, body: sent, keepalive, cache }), method === 'GET' || method === 'HEAD');
+  const url = `${BASE_PATH}${path}${search && `?${search}`}`;
+  const res = await reading(() => fetch(url, { method, headers, body: sent, keepalive, cache }), { read: method === 'GET', once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
 }
 
-/** The answer, trying again while none comes: a read only (a save is never sent twice
- *  by itself), with growing pauses (lib/reach.ts), and no longer than the last of them.
- *  Says in the reach store whether the server can be reached. */
-async function reading(ask: () => Promise<Response>, read: boolean): Promise<Response> {
+/** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
+ *  save never is. Without one after that, this is what the last try gave, and whether the
+ *  server can be reached is noted for the bar. */
+async function reading(ask: () => Promise<Response>, { read, once }: { read: boolean; once: boolean }): Promise<Response> {
   const { lost, back } = useReach.getState();
+  const pauses = read && !once ? retryDelays : [];
   for (let attempt = 0; ; attempt++) {
-    const again = attempt < retryDelays.length;
-    try {
-      const res = await ask();
-      // A gateway in front of the server couldn't reach it: no answer either.
-      if (read && again && noAnswer(undefined, res.status)) {
-        lost();
-        await res.body?.cancel();
-      } else {
-        back();
-        return res;
-      }
-    } catch (err) {
-      if (!read || !again || !noAnswer(err)) {
-        if (read && noAnswer(err)) lost();
-        throw err;
-      }
-      lost();
+    // Only what `fetch` itself throws is looked at here, so a TypeError is its "no connection".
+    const got = await ask().catch((err: unknown) => ({ err }));
+    if (!('err' in got) && !isGatewayError(got.status)) {
+      back();
+      return got;
     }
-    await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+    const noAnswer = !('err' in got) || got.err instanceof TypeError;
+    if (read && noAnswer) lost();
+    if (!noAnswer || attempt >= pauses.length) {
+      if ('err' in got) throw got.err;
+      return got;
+    }
+    if (!('err' in got)) await got.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
   }
 }
 
@@ -107,10 +107,10 @@ export async function ask<K extends ApiRoute>(route: K, request: Request<K>): Pr
   return res;
 }
 
-export async function fetchState(): Promise<ProjectedState> {
+export async function fetchState({ once }: { once?: boolean } = {}): Promise<ProjectedState> {
   // Keeps the server's code: a ledger finch refused (409) carries the message
   // StoreHydration shows.
-  return (await ask('GET /api/state', { cache: 'no-store' })).json();
+  return (await ask('GET /api/state', { cache: 'no-store', once })).json();
 }
 
 /** The one-time notice after finch recovered a ledger an older finch had opened

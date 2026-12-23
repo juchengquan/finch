@@ -122,7 +122,8 @@ async function sendQuietly<A extends ActionName>(action: A, ...sending: Sending<
   } catch (error) {
     // For a ledger that won't open, which has a notice of its own.
     window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
-    const read = await fetchState().then((state) => { applyServerState(state); return true; }, () => false);
+    // Once: the form waits for this to say that the save failed. StoreHydration goes on trying.
+    const read = await fetchState({ once: true }).then((state) => { applyServerState(state); return true; }, () => false);
     const { status } = error as { status?: number };
     // A fault can come after the write went through; then only the ledger tells.
     return { ok: false, error, unknown: status === undefined || (status >= 500 && !read) };

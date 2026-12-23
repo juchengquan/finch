@@ -54,7 +54,7 @@ async function uploadReceipts(
     } catch (error) {
       // The receipt may be there with only the answer lost.
       const { fetchState } = await import('@/lib/api-client');
-      await fetchState().then(applyServerState, () => {});
+      await fetchState({ once: true }).then(applyServerState, () => {});
       if (get().attachments.some((a) => a.id === receiptId(file))) uploaded += 1;
       else failed.push({ file, error });
     }

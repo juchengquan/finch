@@ -11,7 +11,7 @@ import {
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
-import { whenReachableAgain } from '@/lib/reach';
+import { useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { failureToast } from '@/components/failure-toast';
@@ -63,6 +63,7 @@ export function StoreHydration() {
   );
   const [upgrading, setUpgrading] = useState(false);
   const outdated = useOutdated((s) => s.outdated);
+  const away = useReach((s) => s.away);
   // The effect's reload, for the Upgrade anyway button.
   const syncRef = useRef<(force?: boolean) => void>(() => {});
   // Read through a ref so the effect below runs once, not on every locale change.
@@ -242,8 +243,9 @@ export function StoreHydration() {
       </div>
     </div>
   );
-  // One banner at a time: a page from before an update of finch has to be loaded again first.
-  if (onLedgerFilePage) return outdated ? null : <NoticeBanner>{body}</NoticeBanner>;
+  // One banner at a time: a page from before an update of finch has to be loaded again first,
+  // and what the server said last waits until it can be reached.
+  if (onLedgerFilePage) return outdated || away ? null : <NoticeBanner>{body}</NoticeBanner>;
   return (
     <div role="alert" className="bg-background/95 fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="border-border bg-card max-w-md rounded-xl border p-5 shadow-sm">{body}</div>

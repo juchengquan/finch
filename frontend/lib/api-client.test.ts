@@ -2,7 +2,7 @@ import { afterEach, beforeEach, test, expect } from 'bun:test';
 import { API_VERSION } from '@/shared/api/version';
 import { callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
 import { isOutdated, useOutdated } from './outdated';
-import { _setWaitsForTests, useReach } from './reach';
+import { _setWaitsForTests, useReach, whenReachableAgain } from './reach';
 
 let realFetch: typeof fetch;
 beforeEach(() => {
@@ -166,4 +166,37 @@ test('a 502 is no answer, a 503 is the server’s own', async () => {
   }) as unknown as typeof fetch;
   const res = await callApi('GET /api/state', {});
   expect([calls, res.status]).toEqual([2, 503]);
+});
+
+test('a gateway error to the end is no answer: the bar stays, and it is still asked again', async () => {
+  for (const status of [502, 504]) {
+    _setWaitsForTests({ retryDelaysMs: [0], askAgainMs: 20 });
+    let asked = 0;
+    const stop = whenReachableAgain(() => asked++);
+    let calls = 0;
+    globalThis.fetch = (async () => { calls += 1; return new Response('Bad Gateway', { status }); }) as unknown as typeof fetch;
+    expect(await fetchState().catch((err: { status?: number }) => err.status)).toBe(status);
+    expect([calls, useReach.getState().away]).toEqual([2, true]);
+    // Nor does a save that gets one take the bar away.
+    expect(await mutate('createTag', { name: 'x' }).catch((err: { status?: number }) => err.status)).toBe(status);
+    expect([calls, useReach.getState().away]).toEqual([3, true]);
+    await Bun.sleep(50);
+    expect(asked).toBeGreaterThanOrEqual(1);
+    stop();
+  }
+});
+
+test('any other failure is thrown at once, and is not the server being away', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0, 0] });
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; throw new DOMException('stopped', 'AbortError'); }) as unknown as typeof fetch;
+  await expect(fetchState()).rejects.toThrow('stopped');
+  expect([calls, useReach.getState().away]).toEqual([1, false]);
+});
+
+test('a read asked for once isn’t tried again', async () => {
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+  await expect(fetchState({ once: true })).rejects.toThrow('Failed to fetch');
+  expect([calls, useReach.getState().away]).toEqual([1, true]);
 });
