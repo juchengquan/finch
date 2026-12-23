@@ -77,7 +77,7 @@ export const handlers = {
       legs: args.accounts?.length
         ? args.accounts
         : [{ accountId: args.accountId, amount: args.amount, currency: args.currency }],
-      date: args.date, time: args.time, note: args.note, merchant: args.merchant,
+      date: args.date, time: args.time, note: args.note, status: args.status, merchant: args.merchant,
       kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null, tagIds,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };

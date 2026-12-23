@@ -7,12 +7,14 @@ import { ArrowD, ArrowU, Banknote, Bell, Calendar, Note, Sync } from '@/componen
 import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { useLedger } from '@/components/ledger-provider';
+import { StatusRow, type TxStatus } from '@/components/status-row';
 import { ReceiptsRow } from '@/components/transaction-attachments';
 import { FORM_INPUT, FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { useMoney } from '@/components/use-money';
+import { useToday } from '@/components/use-today';
 import { receiptSavePlan } from '@/lib/attachments/pending';
 import { categoryOptions } from '@/lib/category-options';
 import { localDateTime } from '@/lib/local-today';
@@ -75,6 +77,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   /** What arrived; undefined follows the amount sent. */
   const [typedReceived, setReceived] = useState<string>();
   const [when, setWhen] = useState(startedAt);
+  const [pickedStatus, setStatus] = useState<TxStatus>();
   const [note, setNote] = useState('');
   const [pickedTags, setPickedTags] = useState<string[]>([]);
   /** Tags typed here that don't exist yet; saved with the transaction. */
@@ -115,6 +118,12 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   // A cleared date field falls back to now.
   const moment = when || localDateTime();
   const day = moment.slice(0, 10);
+  // What is dated after today hasn't happened, so it starts pending and counts once it is
+  // confirmed. By the day, as on iOS: tonight's dinner is today. A status picked by hand
+  // stays, whatever the date does then.
+  const today = useToday();
+  const usualStatus: TxStatus = today !== null && day > today ? 'pending' : 'confirmed';
+  const status = pickedStatus ?? usualStatus;
 
   // The other side of a transfer starts at what the rate for that day gives, in view
   // and open to change: what is on screen is what is booked.
@@ -125,7 +134,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
 
   const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || tagIds.length > 0 || newTags.length > 0 || typedReceived !== undefined
     || when !== startedAt || category !== startCategory
-    || (pickedAccount !== undefined && pickedAccount !== startAccount?.id) || pickedTo !== undefined;
+    || (pickedAccount !== undefined && pickedAccount !== startAccount?.id) || pickedTo !== undefined || status !== usualStatus;
   useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
 
   const name = merchant?.name ?? '';
@@ -165,6 +174,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       date: day,
       time: moment.slice(11, 16) || undefined,
       note: note.trim() || undefined,
+      status,
     };
     const result = await (between ? createInterledgerTransfer(input, entryId) : createTransfer(input, entryId));
     if (!result.ok) return failed(result);
@@ -188,7 +198,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       date: day,
       time: moment.slice(11, 16) || undefined,
       note: note.trim(),
-      pending: false,
+      pending: status === 'pending',
       ledgerId: activeId,
       createMerchant: merchant?.create,
       verifyMerchantId: merchant?.verifyId,
@@ -381,6 +391,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
               />
             </FormCard>
           )}
+          <FormCard><StatusRow value={status} onChange={setStatus} /></FormCard>
           {between && <p className="text-muted-foreground px-4 text-[13px] leading-snug">{t('betweenHint')}</p>}
           {duplicate && (
             <FormAlert tone="warning">

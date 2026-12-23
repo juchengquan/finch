@@ -218,6 +218,8 @@ export type Args = {
     date: string;
     time?: string;
     note?: string | null;
+    /** Confirmed when left out. */
+    status?: 'pending' | 'confirmed';
     sourceTemplateId?: string;
     occurrenceDate?: string;
     /** As `AddInput.id`. */

@@ -24,6 +24,8 @@ export interface TransferInput {
    *  omitted the legs carry a null time (e.g. scheduled posts). */
   time?: string;
   note?: string;
+  /** Confirmed when left out. */
+  status?: 'pending' | 'confirmed';
 }
 
 export const transfersInitial = {} as const;

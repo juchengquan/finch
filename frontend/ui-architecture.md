@@ -189,6 +189,7 @@ function BudgetForm({ leave, onDone, onWork }) {
 | A text, amount or date field | `FormTextRow`; `error` puts the message under it |
 | A field that opens a picker | `AccountRow`, `CategoryRow`, `MerchantRow`, `TagRow` (`components/form-pickers.tsx`), or your own `FormPickRow` with a `SearchPicker` |
 | A switch or a segmented control | `FormControlRow` |
+| Posted or pending | `StatusRow` (`components/status-row.tsx`) |
 | A value that can't be changed | `FormRow` |
 | Something to do (split, delete) | `FormActionRow` |
 | What went wrong with a save | `FormAlert`, with `useErrorText` for the reason |

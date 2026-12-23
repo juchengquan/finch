@@ -11,6 +11,7 @@ export interface AddSaid {
   date: string;
   time?: string | null;
   note?: string | null;
+  status?: string;
   /** Of a purchase: a rule may have changed these on the way in, so they are only
    *  compared when none did. */
   kind?: string;
@@ -48,6 +49,7 @@ export async function alreadyAdded(exec: Exec, id: string | undefined, said: Add
       && (leg.amount === undefined || sameStoredAmount(leg.amount, Number(legs[i].amount), String(legs[i].currency))))
     && text(entry.date) === said.date
     && text(entry.time) === text(said.time)
+    && (said.status === undefined || said.status === entry.status)
     && await hasTags(exec, id, said.tagIds)
     && (entry.applied_rule_ids != null || await sameWords(exec, id, entry, said));
   if (!same) {

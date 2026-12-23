@@ -3,12 +3,13 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowD, ArrowU, Banknote, Calendar, Check, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
+import { ArrowD, ArrowU, Banknote, Calendar, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
 import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { RefundForm } from '@/components/refund-form';
 import { RefundOfRow } from '@/components/refund-of-row';
 import { SplitEditor, firstSplit } from '@/components/split-editor';
+import { StatusRow } from '@/components/status-row';
 import { ReceiptsRow } from '@/components/transaction-attachments';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Amount } from '@/components/ui/amount';
@@ -400,22 +401,7 @@ function OpenTransaction({
         )}
 
         <FormCard>
-          <FormControlRow
-            icon={Check}
-            label={t('fields.status')}
-            control={between && !tx.pending ? (
-              <span className="text-muted-foreground text-[15px]">{t('status.confirmed')}</span>
-            ) : (
-              <PillGroup
-                aria-label={t('fields.status')}
-                items={(['confirmed', 'pending'] as const).map((id) => ({ id, label: t(`status.${id}`) }))}
-                value={now.status}
-                onChange={(status) => edit({ status })}
-                className="p-0.5"
-                itemClassName="px-3 py-1 text-[13px]"
-              />
-            )}
-          />
+          <StatusRow value={now.status} onChange={between && !tx.pending ? undefined : (status) => edit({ status })} />
           {now.status === 'confirmed' && (
             <FormControlRow
               icon={Seal}

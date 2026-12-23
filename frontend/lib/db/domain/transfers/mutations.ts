@@ -105,7 +105,7 @@ const saidTransfer = (args: Args['createTransfer'] | Args['createInterledgerTran
     // Left out, it was worked out by the server.
     { accountId: str(args.toAccountId), amount: args.toAmount == null ? undefined : Math.abs(Number(args.toAmount)) },
   ],
-  date: str(args.date), time: args.time, note: args.note,
+  date: str(args.date), time: args.time, note: args.note, status: args.status,
 });
 
 export const handlers = {
@@ -154,6 +154,7 @@ export const handlers = {
       date,
       time,
       note,
+      status: args.status,
       sourceTemplateId,
       occurrenceDate,
     });
