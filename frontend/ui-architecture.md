@@ -211,6 +211,10 @@ function BudgetForm({ leave, onDone, onWork }) {
 - **No answer** (`result.unknown`) means it may be saved. Say that, not "not saved";
   pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
   send exactly the same again, as `add-expense-form.tsx` does.
+- **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
+  (`components/add-expense-dialog.tsx`). What it starts with is not an unsaved change. The
+  + in the shell and in ⌘K use `useAddFromHere`, which starts on the account whose page is
+  open. Nothing else is guessed: no category until one is picked.
 - Focus goes to the form itself, so a phone's keyboard stays down; mark a field
   `data-autofocus` where the form is for typing it.
 
@@ -364,7 +368,8 @@ account a transaction touches. Don't count the store's rows.
   transfer, which then counts in the totals, as on iOS.
 - **What acts on many rows acts on what the filter shows**, never on more: "Mark all
   reviewed" names its entries, and a picked row that a filter hides is not counted.
-- **Confirming and voiding** go through `usePendingActions`, once per page, with
+- **Confirming and voiding**, also on an account's page, go through `usePendingActions`,
+  once per page, with
   `PendingButtons`; draw its `prompt`, which asks before voiding. Give the page the rows of
   `shown(transactions)`: a purchase of several entries stays off it until every one is
   written, so nobody sees or confirms half of it. A double press never reaches the row
