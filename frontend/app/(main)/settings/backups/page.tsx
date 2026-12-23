@@ -108,7 +108,9 @@ export default function BackupsPage() {
         </SettingsSection>
 
         {backupFailedAt && (
-          <FormAlert>{t('failed', { date: new Date(backupFailedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}</FormAlert>
+          <div className="mb-6">
+            <FormAlert>{t('failed', { date: new Date(backupFailedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}</FormAlert>
+          </div>
         )}
 
         <SettingsSection title={t('restore.section')} hint={t('restore.hint')}>
