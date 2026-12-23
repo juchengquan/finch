@@ -2,6 +2,7 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
+import { checkAmount } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { editBudgetWithRollover } from '@/lib/budgets/rollover';
@@ -28,6 +29,17 @@ type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void
 
 const str = (v: unknown) => String(v);
 
+const currencyOf = async (exec: Exec, ledgerId: unknown) =>
+  String((await exec('SELECT base_currency FROM ledgers WHERE id = ?', [str(ledgerId)]))[0]?.base_currency ?? 'USD');
+
+/** A limit that is being changed. The one it has may be sent back as it is. */
+async function checkNewLimit(exec: Exec, id: string, amount: unknown): Promise<void> {
+  if (amount === undefined) return;
+  const [b] = await exec('SELECT ledger_id, amount, pending_amount FROM budgets WHERE id = ?', [id]);
+  if (!b || [b.amount, b.pending_amount].includes(Number(amount))) return;
+  checkAmount(Number(amount), await currencyOf(exec, b.ledger_id));
+}
+
 export const handlers = {
   createBudget: async (exec, args: Args['createBudget']) => {
     const ledgerId = str(args.ledgerId || 'personal');
@@ -36,6 +48,7 @@ export const handlers = {
     const type: BudgetType = str(args.type) === 'income' ? 'income' : 'expense';
     const amount = Number(args.amount);
     if (!(amount > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    checkAmount(amount, await currencyOf(exec, ledgerId));
     const strList = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).map(str) : []);
     await withDedupMessage(() => qCreateBudget(exec, {
       id: str(args.id || newId('bgt')),
@@ -67,6 +80,7 @@ export const handlers = {
     const patch = withTrimmedName(args.patch as BudgetPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.budgetName', {}, 'Budget name is required');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    await checkNewLimit(exec, str(args.id), patch.amount);
     const patchKeys = Object.keys(patch).filter(
       (k) => (patch as Record<string, unknown>)[k] !== undefined && Object.hasOwn(BUDGET_PATCH_COLUMNS, k),
     );
@@ -91,6 +105,7 @@ export const handlers = {
     // plain 'HH:mm' string comparison.
     if (patch.startTime != null && !/^\d{2}:\d{2}$/.test(String(patch.startTime))) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    await checkNewLimit(exec, str(args.id), patch.amount);
     await withDedupMessage(() => qUpdateBudgetCycle(exec, str(args.id), patch));
   },
   clearPendingAmount: (exec, args: Args['clearPendingAmount']) =>

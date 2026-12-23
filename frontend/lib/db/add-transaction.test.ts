@@ -141,7 +141,7 @@ test('an account or a category of another ledger, or none that is there, is refu
   await leavesNothing({ accountId: 'nope' }, 'error.notFound.account');
   await leavesNothing({ categoryId: 'f-kids' }, 'error.category.otherLedger');
   await leavesNothing({ splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'nope', amount: -20 }] }, 'error.notFound.category');
-  await leavesNothing({ accountId: undefined, accounts: [{ accountId: 'chk', amount: -30 }, { accountId: 'f-dbs', amount: 0 }] }, 'error.account.otherLedger');
+  await leavesNothing({ accountId: undefined, amount: -10 - 13, accounts: [{ accountId: 'chk', amount: -10 }, { accountId: 'f-dbs', amount: -13 }], currency: undefined }, 'error.split.accountsMismatch');
   const id = await add();
   const before = await dump();
   expect(await refusal('updateTransaction', { id, patch: { account: 'f-dbs' } })).toBe('error.account.otherLedger');

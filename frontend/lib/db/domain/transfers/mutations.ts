@@ -10,6 +10,7 @@ import {
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
+import { checkAmount } from '../_shared/accepted';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
@@ -126,6 +127,8 @@ export const handlers = {
 
     const fromCurrency = String(from.currency);
     const toCurrency = String(to.currency);
+    checkAmount(fromAmount, fromCurrency, { zero: true });
+    if (explicitToAmount != null) checkAmount(explicitToAmount, toCurrency, { zero: true });
     // As STORED (#937): 0.004 USD or 0.4 JPY rounds to 0 and would move nothing,
     // and the iPhone refuses it. 0.005 USD and 0.5 JPY still pass, as 0.01 and 1.
     if (!(roundToMinorUnits(fromAmount, fromCurrency) > 0)) {
@@ -187,12 +190,14 @@ export const handlers = {
     let toAmount: number;
     if (args.toAmount != null) {
       toAmount = Math.abs(Number(args.toAmount));
-      if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
-        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
-      }
     } else {
       toAmount = (await convertToBase(exec, fromAmount, from.currency, to.currency, str(args.date))).amountBase;
     }
+    if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+    }
+    checkAmount(fromAmount, from.currency);
+    checkAmount(toAmount, to.currency);
 
     const input: InterledgerTransferInput = { ...args, date: str(args.date) };
     const outId = await postHalf(exec, from, to, -fromAmount, input, args.id);
@@ -260,6 +265,15 @@ export const handlers = {
       newTo = oldFrom > 0
         ? roundToMinorUnits((newFrom * oldTo) / oldFrom, inc.currency)
         : oldTo;
+    }
+
+    // Unless an amount was given, both are what is stored.
+    if (patch.fromAmount != null || patch.toAmount != null) {
+      if (!(roundToMinorUnits(newTo, inc.currency) > 0)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+      }
+      checkAmount(newFrom, out.currency);
+      checkAmount(newTo, inc.currency);
     }
 
     for (const [half, signed] of [

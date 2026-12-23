@@ -2438,6 +2438,11 @@
       "invalidContribution": "Invalid contribution amount",
       "timeFormat": "startTime must be HH:mm"
     },
+    "amount": {
+      "invalid": "Enter the amount as a number",
+      "tooLarge": "That is more than finch can keep exactly. The most is {max, number} {currency}.",
+      "zero": "This amount comes to 0 {currency}. Enter a larger one."
+    },
     "adjust": {
       "targetRequired": "Enter a target balance"
     },

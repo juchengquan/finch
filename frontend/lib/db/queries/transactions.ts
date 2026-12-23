@@ -13,6 +13,7 @@ import {
 } from '../core/entries';
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
+import { checkAmount } from '@/lib/db/domain/_shared/accepted';
 import { newId } from '@/lib/db/domain/_shared/ids';
 import { nowIso } from '@/lib/db/domain/_shared/clock';
 import type {
@@ -434,12 +435,14 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     for (const s of shares) {
       const [a] = await exec('SELECT currency FROM accounts WHERE id = ?', [s.accountId]);
       if (!a) throw new I18nError('error.notFound.account', {}, 'Account not found');
+      checkAmount(s.amount, String(a.currency));
       totalBase += (await convertToBase(exec, s.amount, String(a.currency), base, input.date)).amountBase;
     }
     // With no single account there is no account currency to default to, so an
     // omitted `currency` means the amount is already in the ledger base. The Add
     // sheet sends `currency` explicitly for a split.
     const statedCurrency = input.currency ?? base;
+    checkAmount(input.amount, statedCurrency);
     const statedBase = (await convertToBase(exec, input.amount, statedCurrency, base, input.date)).amountBase;
     // totalBase and statedBase are N+1 figures (N shares + the stated total), each
     // allowed half the base currency's smallest unit (#758). That holds for a
@@ -490,12 +493,15 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
   const [acct] = await exec('SELECT currency FROM accounts WHERE id = ?', [accountId]);
   const acctCcy = String(acct?.currency ?? 'USD');
   const inputCcy = input.currency ?? acctCcy;
+  checkAmount(input.amount, inputCcy);
 
   if (inputCcy !== acctCcy) {
     // Foreign-currency entry: convert native → account currency then → ledger base.
     const [l] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [input.ledgerId]);
     const ledgerBase = String(l?.base_currency ?? acctCcy);
     const convToAcct = await convertToBase(exec, input.amount, inputCcy, acctCcy, input.date);
+    // One yen may be nothing in the account's dollars.
+    checkAmount(convToAcct.amountBase, acctCcy);
     const convToBase2 = await convertToBase(exec, convToAcct.amountBase, acctCcy, ledgerBase, input.date);
     const { entryId } = await postEntry(exec, {
       id: input.id,
@@ -691,6 +697,12 @@ export async function updateTransaction(
   const nativeTypedAmount = patch.amount !== undefined ? patch.amount : Number(oldAcctLeg.amount);
   const patchCcy = patch.currency ?? (patch.account !== undefined ? newAcctCcy : String(oldAcctLeg.currency));
 
+  // Only a figure this edit brings is judged, here and below: a stored one that would be
+  // refused today may come back with the rest of the form, its sign turned by a new type.
+  if (patch.amount !== undefined && ![oldTypedAmount, Number(oldAcctLeg.amount)].some((n) => Math.abs(n) === Math.abs(patch.amount!))) {
+    checkAmount(patch.amount, patchCcy);
+  }
+
   // A full-form save restates every field, money included. When the money
   // values are the row's current ones and account/date did not move, keep the
   // locked figure and rate instead of re-deriving them — a category-only edit
@@ -757,6 +769,8 @@ export async function updateTransaction(
     origAmount = oldAcctLeg.orig_amount == null ? null : Number(oldAcctLeg.orig_amount);
     origCurrency = oldAcctLeg.orig_currency == null ? null : String(oldAcctLeg.orig_currency);
   }
+
+  if (!sameStoredAmount(Math.abs(nativeAmount), Math.abs(Number(oldAcctLeg.amount)), newAcctCcy)) checkAmount(nativeAmount, newAcctCcy);
 
   // The category legs, less the fx rounding leg a base change can leave: that is a
   // residue, not a category. Counted, it made a plain purchase read as a split, and

@@ -2438,6 +2438,11 @@
       "invalidContribution": "无效的贡献金额",
       "timeFormat": "startTime 必须为 HH:mm"
     },
+    "amount": {
+      "invalid": "请输入数字金额",
+      "tooLarge": "金额过大，finch 无法精确保存。最大为 {max, number} {currency}。",
+      "zero": "该金额折合为 0 {currency}。请输入更大的金额。"
+    },
     "adjust": {
       "targetRequired": "请输入目标余额"
     },

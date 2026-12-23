@@ -30,6 +30,7 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
+import { checkAmount } from '../_shared/accepted';
 import { alreadyAdded } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
@@ -163,6 +164,7 @@ export const handlers = {
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
     const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+    checkAmount(target, String(acct.currency), { zero: true });
     // In the account's currency, to its own precision (#926).
     const delta = roundToMinorUnits(target - Number(acct.current_balance), String(acct.currency));
     const source = args.source === 'reconcile' ? 'reconcile' : 'manual';
@@ -278,6 +280,7 @@ export const handlers = {
       // The gap is stored, so it is rounded to the account currency's own
       // precision (#926); the cleared sum only loses its float dust.
       const cleared = roundSum(Number(sum.s));
+      checkAmount(statementBalance, String(acct.currency), { zero: true });
       const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
       // The ledger may have moved since the caller worked out the gap it showed
       // (another tab, a sync). Save what was agreed to, or nothing.

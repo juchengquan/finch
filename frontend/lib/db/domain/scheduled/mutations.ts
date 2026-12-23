@@ -1,6 +1,7 @@
 import type { Exec, Row } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
+import { checkAmount } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { nowIso } from '../_shared/clock';
 import { txTouches } from '../_shared/tx-touches';
@@ -33,6 +34,14 @@ import type { MutationOutcome } from '../../core/locked-entries';
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
+
+/** An item's amount, in the currency of the account it leaves or arrives on; none when it
+ *  varies. */
+async function checkItemAmount(exec: Exec, amount: number | null, accountId: string): Promise<void> {
+  if (amount === null) return;
+  const [account] = await exec('SELECT currency FROM accounts WHERE id = ?', [accountId]);
+  checkAmount(amount, String(account?.currency ?? 'USD'));
+}
 
 // start_time is 'HH:mm' or NULL (unspecified). The form sends '' to clear it,
 // so an empty value normalizes to NULL rather than being stored as ''. Anything
@@ -170,18 +179,21 @@ export const handlers = {
     }
     const accountId = str(args.accountId ?? '').trim();
     if (!accountId) throw new I18nError('error.required.account', {}, 'An account is required');
+    const amount = args.amount == null || args.amount === '' ? null : Number(args.amount);
+    const fromAccountId = type === 'transfer' && args.fromAccountId ? str(args.fromAccountId).trim() : null;
+    await checkItemAmount(exec, amount, fromAccountId ?? accountId);
     await qCreateScheduled(exec, {
       id: str(args.id || newId('sch')),
       ledgerId: str(args.ledgerId || 'personal'),
       name,
       description: args.description ? str(args.description).trim() : null,
       type,
-      amount: args.amount == null || args.amount === '' ? null : Number(args.amount),
+      amount,
       frequency,
       dayOfMonth: Number(args.dayOfMonth) || 1,
       weekDay: args.weekDay != null ? Number(args.weekDay) : null,
       accountId,
-      fromAccountId: type === 'transfer' && args.fromAccountId ? str(args.fromAccountId).trim() : null,
+      fromAccountId,
       autoPost: args.autoPost ? 1 : 0,
       color: args.color ? str(args.color) : null,
       category: args.category ? str(args.category) : null,
@@ -202,6 +214,11 @@ export const handlers = {
     }
     if ('fromAccountId' in patch) {
       patch.fromAccountId = patch.fromAccountId == null ? null : str(patch.fromAccountId).trim() || null;
+    }
+    const [now] = await exec('SELECT amount, account_id, from_account_id, start_date, end_date FROM scheduled_templates WHERE id = ?', [str(args.id)]);
+    // The form sends every field back, so what is stored is taken as it is.
+    if (now && patch.amount != null && patch.amount !== now.amount) {
+      await checkItemAmount(exec, patch.amount, str(patch.fromAccountId ?? now.from_account_id ?? patch.accountId ?? now.account_id));
     }
     if ('installmentTotal' in patch) {
       patch.installmentTotal = parseInstallmentTotal(patch.installmentTotal);
