@@ -1505,7 +1505,10 @@
     },
     "searchFor": "搜索{what}",
     "currency": {
-      "search": "搜索货币"
+      "search": "搜索货币",
+      "placeholder": "选择货币",
+      "yours": "你的货币",
+      "others": "其他货币"
     }
   },
   "txn": {
@@ -1965,7 +1968,7 @@
       "rateLabel": "汇率(1 {currency} = ? USD)",
       "source": "来源"
     },
-    "intro": "已开启的货币会出现在选择器中，并获取汇率。打开一种货币可查看历史汇率。",
+    "intro": "已开启的货币在选择货币时排在前面。网页版尚不会自动获取汇率，请自行添加。打开一种货币可查看历史汇率。",
     "hub": "所有汇率均以其为基准",
     "trackAria": "使用 {currency}",
     "noRate": "无汇率",

@@ -37,22 +37,35 @@ export interface CurrencyListing {
 }
 
 /** Every currency there is anything to say about: the hub first, then by code. That
- *  is the ones finch knows, plus any the ledger file tracks or has rates for (iOS
- *  offers more). Turning one off never moves its row. */
+ *  is the ones finch offers, plus any other the ledger file tracks or has rates for.
+ *  Turning one off never moves its row. */
 export function currencyListings(known: readonly string[], tracked: readonly string[], rates: readonly ExchangeRate[]): CurrencyListing[] {
   const codes = new Set([...known, ...tracked, ...rates.map((r) => r.currency)]);
   codes.delete(HUB_CURRENCY);
+  const on = new Set(tracked);
+  // Once through the rates, not once per currency: there can be years of them.
+  const latest = new Map<string, ExchangeRate>();
+  for (const r of rates) {
+    if (r.source === 'derived') continue;
+    const prev = latest.get(r.currency);
+    if (!prev || r.date > prev.date) latest.set(r.currency, r);
+  }
   return [HUB_CURRENCY, ...[...codes].sort()].map((code) => ({
     code,
-    tracked: code === HUB_CURRENCY || tracked.includes(code),
-    latest: rateHistory(rates, code)[0] ?? null,
+    tracked: code === HUB_CURRENCY || on.has(code),
+    latest: latest.get(code) ?? null,
   }));
 }
 
+// Making one is slow, and a picker names 155 currencies at a time.
+const names = new Map<string, Intl.DisplayNames>();
+
 /** A currency's name in the reader's language: "Japanese Yen". */
 export function currencyName(code: string, locale: string): string {
+  let inLocale = names.get(locale);
+  if (!inLocale) names.set(locale, (inLocale = new Intl.DisplayNames([locale], { type: 'currency' })));
   try {
-    return new Intl.DisplayNames([locale], { type: 'currency' }).of(code) ?? code;
+    return inLocale.of(code) ?? code;
   } catch {
     return code; // not a currency code
   }
