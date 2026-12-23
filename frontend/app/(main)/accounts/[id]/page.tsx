@@ -75,7 +75,7 @@ export default function AccountDetailPage() {
   const hydrated = useHydrated();
   const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
   const ledgerReady = useFollowLedger(account, '/accounts');
-  const gone = useItemGone(accountId, hydrated && !!account, '/accounts');
+  const gone = useItemGone(accountId, !!account, '/accounts');
 
   // Until the first server load the store is empty or the seed: a deep link would
   // paint Not Found, or the seed's figures.
