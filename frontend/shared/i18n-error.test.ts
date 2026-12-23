@@ -5,7 +5,7 @@ import {
   fromWireError,
   isI18nWireError,
   type ErrorWithI18n,
-} from '@/lib/i18n-error';
+} from '@/shared/i18n-error';
 
 test('I18nError: constructs with code, params, and English fallback', () => {
   const err = new I18nError('error.budget.amountGt0', { name: 'Groceries' }, 'Budget amount must be greater than 0');

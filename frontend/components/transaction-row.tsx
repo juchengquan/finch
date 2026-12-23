@@ -16,7 +16,7 @@ import { useRowLinkLabel } from '@/components/use-row-link';
 import { useToday } from '@/components/use-today';
 import { amountKindFor, type AmountKind } from '@/lib/amount';
 import { memoLast } from '@/lib/memo-last';
-import { anomalyScore, kindOf, merchantStats, whenLabel } from '@/lib/select';
+import { anomalyScore, kindOf, merchantStats, whenLabel } from '@/shared/select';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import {
   generatedTexts, rowAmount, rowDateLabel, rowParts, rowTitle, transferPeers, type AmountIn, type RowWords,

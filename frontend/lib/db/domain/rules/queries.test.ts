@@ -9,7 +9,7 @@ import {
 } from '@/lib/db/domain/rules/queries';
 import { freshDb as freshTestDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
-import type { Condition, Action } from '@/lib/rules/types';
+import type { Condition, Action } from '@/shared/types/rules';
 
 async function freshDb(): Promise<Exec> {
   const { exec } = await freshTestDb();

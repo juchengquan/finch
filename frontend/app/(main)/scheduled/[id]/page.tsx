@@ -22,7 +22,7 @@ import { useScheduledWords } from '@/components/use-scheduled-words';
 import { amountKindFor } from '@/lib/amount';
 import { postBlock, scheduledItem, whenDue } from '@/lib/scheduled';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
-import { activeSkips, upcomingOccurrences } from '@/lib/select';
+import { activeSkips, upcomingOccurrences } from '@/shared/select';
 import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
 import { cn } from '@/lib/utils';
 

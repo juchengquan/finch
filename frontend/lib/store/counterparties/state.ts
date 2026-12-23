@@ -2,7 +2,7 @@
 // of the initial state. Pure data; the action creators (added in Task 4)
 // live in counterparties/actions.ts.
 
-import type { Counterparty } from '@/lib/db/domain/counterparties/types';
+import type { Counterparty } from '@/shared/types/counterparties';
 
 export const counterpartiesInitial = {
   counterparties: [] as Counterparty[],

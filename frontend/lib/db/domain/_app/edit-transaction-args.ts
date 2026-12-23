@@ -3,7 +3,7 @@
 // `expect` would check nothing.
 
 import type { TransactionEdit } from '../transactions/types';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 type Check = (value: unknown) => boolean;
 

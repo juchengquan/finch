@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chart, CreditCard, Grid, Landmark, Note, Wallet } from '@/components/icons';
-import { PICKABLE_ACCOUNT_TYPES } from '@/lib/account-types';
+import { PICKABLE_ACCOUNT_TYPES } from '@/shared/account-types';
 import { CurrencyPicker, ChoiceRow } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
@@ -15,14 +15,14 @@ import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce } from '@/components/use-leave-guard';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { localToday } from '@/lib/local-today';
-import { roundToMinorUnits } from '@/lib/round';
+import { localToday } from '@/shared/local-today';
+import { roundToMinorUnits } from '@/shared/round';
 import { cleanAmount, cleanBalance } from '@/lib/transaction-edit';
 import { trySync } from '@/lib/store/hydrate';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { AccountPatch, AccountRow, NewAccount } from '@/lib/db/domain/accounts/types';
+import type { AccountPatch, AccountRow, NewAccount } from '@/shared/types/accounts';
 
 /** The descriptive fields as they are typed; '' is "not set". */
 const detailsOf = (account?: AccountRow) => ({

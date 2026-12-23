@@ -17,14 +17,14 @@ import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce } from '@/components/use-leave-guard';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/lib/budgets/period';
+import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/shared/budgets/period';
 import { budgetEditPatch, budgetEnd } from '@/lib/budgets/form-patch';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { newId } from '@/lib/store/_shared/ids';
 import { trySync } from '@/lib/store/hydrate';
 import { useFinanceStore } from '@/lib/store';
 import { cleanAmount } from '@/lib/transaction-edit';
-import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
+import type { BudgetRow, BudgetType } from '@/shared/types/budgets';
 
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as const;
 

@@ -2,7 +2,7 @@ import { NextResponse } from 'next/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 import { rateStatus, refreshRates } from '@/lib/rates/refresh';
 import { writeRateSettings } from '@/lib/rates/settings-file';
-import type { RefreshAnswer } from '@/lib/rates/types';
+import type { RefreshAnswer } from '@/shared/types/rates';
 
 // Automatic exchange rates (lib/rates/). The server asks the services, never the browser.
 //

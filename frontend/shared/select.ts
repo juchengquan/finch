@@ -3,19 +3,19 @@
 // store (which mirrors the server DB) instead of a second in-browser query DB.
 
 import type { Tx, TxSplit, ScheduledTemplate } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 import type { ListOptions } from '@/lib/db/domain/transactions/types';
-import type { Transfer } from '@/lib/db/domain/transfers/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { Transfer } from '@/shared/types/transfers';
+import type { BudgetRow } from '@/shared/types/budgets';
+import type { Holding } from '@/shared/types/holdings';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
-import type { AccountType } from '@/lib/account-types';
-import { occurrencesUpTo } from '@/lib/recurrence';
+import type { AccountType } from '@/shared/account-types';
+import { occurrencesUpTo } from '@/shared/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
-import { r2, roundSum, roundTo, roundToMinorUnits } from '@/lib/round';
-import { minorUnits } from '@/lib/currency';
-import { convertAtDate } from '@/lib/fx';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import { r2, roundSum, roundTo, roundToMinorUnits } from '@/shared/round';
+import { minorUnits } from '@/shared/currency';
+import { convertAtDate } from '@/shared/fx';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 const ledgerOf = (t: Tx) => t.ledgerId ?? 'personal';
 const templateLedgerOf = (t: ScheduledTemplate) => t.ledgerId ?? 'personal';

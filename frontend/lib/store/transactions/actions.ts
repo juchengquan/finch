@@ -12,8 +12,8 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { closeUndo } from '../undo-offer';
-import { localToday } from '@/lib/local-today';
-import { isDuePending } from '@/lib/select';
+import { localToday } from '@/shared/local-today';
+import { isDuePending } from '@/shared/select';
 import type { SetState, GetState } from '../_shared/types';
 import type { PickedMerchant } from '@/lib/db/domain/_shared/picked-merchant';
 import type { TransactionEdit } from '@/lib/db/domain/transactions/types';

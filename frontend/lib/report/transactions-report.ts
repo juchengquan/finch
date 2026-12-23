@@ -11,8 +11,8 @@
 import { PdfDocument, PdfPage, PAGE_HEIGHT, PAGE_WIDTH } from './pdf';
 import { measureText, FontWeight } from './font';
 import { fill, reportLabels, normalizeReportLocale, ReportLabels } from './labels';
-import { minorUnits } from '@/lib/currency';
-import { roundToMinorUnits } from '@/lib/round';
+import { minorUnits } from '@/shared/currency';
+import { roundToMinorUnits } from '@/shared/round';
 import type { ReportSummaryRow, TransactionsReport } from '@/lib/db/domain/_app/report.types';
 
 const MARGIN = 42;

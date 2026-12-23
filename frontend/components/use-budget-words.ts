@@ -4,8 +4,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useMoney } from '@/components/use-money';
 import { useNow } from '@/components/use-today';
 import { budgetDaysLeft, budgetPeriod, budgetPhase, endsBefore } from '@/lib/budgets/summary';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import type { BudgetProgress, CycleWindow } from '@/lib/select';
+import type { BudgetRow } from '@/shared/types/budgets';
+import type { BudgetProgress, CycleWindow } from '@/shared/select';
 
 /** "Dec 31, 2026". */
 export const fullDay = (ymd: string, locale: string) =>

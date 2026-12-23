@@ -34,7 +34,7 @@ import { placeFile } from './place-file';
 import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { today } from '../domain/_shared/clock';
 import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
 import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
@@ -48,7 +48,7 @@ import {
   type UndoOffer,
   type UndoPlan,
 } from '../domain/_shared/undo-offer';
-import { UNDO_HOLD_MS } from '@/lib/undo';
+import { UNDO_HOLD_MS } from '@/shared/undo';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary

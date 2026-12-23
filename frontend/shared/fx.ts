@@ -2,7 +2,7 @@
 // server-side queries/rates.ts logic for client-side display). Pure functions
 // — `useMoney` calls these against the projected store rates.
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 /** The universal pivot currency. exchange_rates.rate is always vs this. */
 export const HUB_CURRENCY = 'USD';

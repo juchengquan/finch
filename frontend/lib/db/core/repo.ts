@@ -1,17 +1,17 @@
 import type { Tx, ScheduledTemplate } from '@/lib/store';
 
-import type { AccountRow } from '../domain/accounts/types';
-import type { AccountGroupRow } from '../domain/accountGroups/types';
-import type { BudgetRow } from '../domain/budgets/types';
-import type { BudgetGroupRow } from '../domain/budgetGroups/types';
-import type { CategoryRow } from '../domain/categories/types';
-import type { Counterparty } from '../domain/counterparties/types';
-import type { LedgerRow } from '../domain/ledgers/types';
-import type { ExchangeRate } from '../domain/_app/system.types';
-import type { Tag } from '../domain/tags/types';
-import type { Holding } from '../domain/holdings/types';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { AccountGroupRow } from '@/shared/types/accountGroups';
+import type { BudgetRow } from '@/shared/types/budgets';
+import type { BudgetGroupRow } from '@/shared/types/budgetGroups';
+import type { CategoryRow } from '@/shared/types/categories';
+import type { Counterparty } from '@/shared/types/counterparties';
+import type { LedgerRow } from '@/shared/types/ledgers';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import type { Tag } from '@/shared/types/tags';
+import type { Holding } from '@/shared/types/holdings';
 import type { Attachment } from '../domain/attachments/types';
-import type { Rule } from '@/lib/rules/types';
+import type { Rule } from '@/shared/types/rules';
 
 // A minimal async query interface so the same logic works against the in-memory
 // sqlite (oo1.DB) on the server and in tests.

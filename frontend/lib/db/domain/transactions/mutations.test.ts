@@ -5,7 +5,7 @@ import type { Exec } from '@/lib/db/core/repo';
 import { flushAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { convertToBase } from '@/lib/db/queries/rates';
 import { recomputeAccount, listAccounts } from '@/lib/db/queries/accounts';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { auditLedger } from '@/lib/db/core/entries';
 import {
   addTransaction, updateTransaction, confirmPendingWithMerchant,
@@ -1486,7 +1486,7 @@ test('editing the amount of a split keeps its categories and their proportions',
 });
 
 test('scaleSplitLegs keeps proportions and puts the cent remainder on the largest leg', async () => {
-  const { scaleSplitLegs } = await import('@/lib/split-allocation');
+  const { scaleSplitLegs } = await import('@/shared/split-allocation');
   expect(scaleSplitLegs([60, 40], 120, 'USD')).toEqual([72, 48]);
   const thirds = scaleSplitLegs([1, 1, 1], 10, 'USD');
   expect(thirds.reduce((a, b) => a + b, 0)).toBeCloseTo(10, 10);

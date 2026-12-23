@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { NextRequest } from 'next/server';
-import { CONFIGURED_BASE_PATH } from '@/lib/base-path';
+import { CONFIGURED_BASE_PATH } from '@/shared/base-path';
 import { proxy } from '@/proxy';
 
 // The production proxy rewrites Tailscale's stripped path back under the base

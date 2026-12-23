@@ -7,11 +7,11 @@
 // `ctx.weekdayName`, so the caller decides the language.
 
 import type { Tx } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { BudgetRow } from '@/shared/types/budgets';
 import { budgetPhase } from '@/lib/budgets/summary';
-import { roundTo } from '@/lib/round';
-import { budgetProgress, byPurchase, kindOf, monthlySpending, netWorthSeries, spendingByCategory } from '@/lib/select';
+import { roundTo } from '@/shared/round';
+import { budgetProgress, byPurchase, kindOf, monthlySpending, netWorthSeries, spendingByCategory } from '@/shared/select';
 
 type Params = Record<string, string | number>;
 

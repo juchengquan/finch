@@ -19,7 +19,7 @@ import { useItemGone } from '@/components/use-item-gone';
 import { useOpenedFrom } from '@/components/use-return-to-row';
 import { useToday } from '@/components/use-today';
 import { filedAmountOf, filedTotals, filedTransactions, type FiledKind } from '@/lib/filed';
-import { counterpartyTxCounts, monthFeed, pendingKindOf } from '@/lib/select';
+import { counterpartyTxCounts, monthFeed, pendingKindOf } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 
 /** Months are drawn up to this many rows, and as many again on each "Show more". */

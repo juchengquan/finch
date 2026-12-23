@@ -2,7 +2,7 @@
 // (store, pickers). USD is the hub: every rate is quoted against it and it is
 // never itself "tracked".
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 /** Every currency finch offers, hub included: the active ISO 4217 codes, sorted. The
  *  same list as FinchCore's `Currencies.iso`; change both together. A ledger file can

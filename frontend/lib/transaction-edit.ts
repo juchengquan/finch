@@ -8,13 +8,13 @@
 // when the edit began: when the live value has moved since, that is a conflict,
 // and the person picks which one stays.
 
-import { minorUnits } from '@/lib/currency';
-import { convertAtDate, rateToHubAt } from '@/lib/fx';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
-import { scaleSplitLegs, splitEditorState } from '@/lib/split-allocation';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import { minorUnits } from '@/shared/currency';
+import { convertAtDate, rateToHubAt } from '@/shared/fx';
+import { roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { scaleSplitLegs, splitEditorState } from '@/shared/split-allocation';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import type { TransactionEdit } from '@/lib/db/domain/transactions/types';
-import type { SnapshotKey, TxSnapshot } from '@/lib/transaction-snapshot';
+import type { SnapshotKey, TxSnapshot } from '@/shared/transaction-snapshot';
 
 export type EditableKind = 'expense' | 'income' | 'refund';
 

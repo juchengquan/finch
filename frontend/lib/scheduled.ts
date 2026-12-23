@@ -6,14 +6,14 @@
 // are the ones Post follows (lib/select.ts). Mirrors the native `ScheduledCaption`,
 // `ScheduledListVC` and `ScheduledCalendarView`; differences are noted where they are.
 
-import { convertAtDate } from '@/lib/fx';
-import { occurrencesUpTo } from '@/lib/recurrence';
-import { roundToMinorUnits } from '@/lib/round';
-import { bookedShares } from '@/lib/scheduled-shares';
+import { convertAtDate } from '@/shared/fx';
+import { occurrencesUpTo } from '@/shared/recurrence';
+import { roundToMinorUnits } from '@/shared/round';
+import { bookedShares } from '@/shared/scheduled-shares';
 import {
   activeSkips, generatesItself, missedFloor, planComplete, remainingPlanSlots, resumeOccurrence, scheduledCurrencyLookup, skippedOn,
   type ScheduledFxOptions, type ScheduledFxSkip,
-} from '@/lib/select';
+} from '@/shared/select';
 import type { ScheduledTemplate } from '@/lib/store';
 
 /** What the dates are read against: what was posted (`scheduledPostedMap`), what was

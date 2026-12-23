@@ -13,9 +13,9 @@ import { FORM_INPUT, FormCard, FormRow, RowNote } from '@/components/ui/form-row
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
-import { HUB_CURRENCY } from '@/lib/fx';
-import { localToday } from '@/lib/local-today';
-import { MANUAL_SOURCE, quoteTerms, rateFieldText, rateQuote, usdPerUnit } from '@/lib/rate-entry';
+import { HUB_CURRENCY } from '@/shared/fx';
+import { localToday } from '@/shared/local-today';
+import { MANUAL_SOURCE, quoteTerms, rateFieldText, rateQuote, usdPerUnit } from '@/shared/rate-entry';
 import { currencyName, rateHistory, rateText, readsInverted } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
 import { trySync } from '@/lib/store/hydrate';

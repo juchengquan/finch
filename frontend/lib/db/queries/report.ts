@@ -8,7 +8,7 @@
 // visible, flagged as pending in the report.
 
 import type { Exec, Row } from '../core/repo';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 import type {
   ReportFilter,
   ReportLedger,

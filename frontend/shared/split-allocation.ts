@@ -9,8 +9,8 @@
 // the transaction's own currency) so non-divisible splits round-trip without
 // drifting or losing a yen.
 
-import { halfMinorUnit, minorUnits } from '@/lib/currency';
-import { roundToMinorUnits } from '@/lib/round';
+import { halfMinorUnit, minorUnits } from '@/shared/currency';
+import { roundToMinorUnits } from '@/shared/round';
 
 export function allocateByLargestRemainder(
   weights: readonly number[],

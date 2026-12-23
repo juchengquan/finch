@@ -2,9 +2,9 @@
 // itself through the write path's lookup.
 
 import { expect, test } from 'bun:test';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import { convertAtDate } from './fx';
-import { quoteTerms, rateFieldText, rateQuote, usdPerUnit } from './rate-entry';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import { convertAtDate } from '@/shared/fx';
+import { quoteTerms, rateFieldText, rateQuote, usdPerUnit } from '@/shared/rate-entry';
 
 const rates: ExchangeRate[] = [
   { date: '2026-05-01', currency: 'EUR', rate: 1.1, source: 'ECB' },

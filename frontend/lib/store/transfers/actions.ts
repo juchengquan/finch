@@ -9,7 +9,7 @@
 
 import { syncMutation, type SyncResult } from '../hydrate';
 import { addOnce } from '../transactions/actions';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import type { SetState, GetState } from '../_shared/types';
 import type { TransferInput } from './state';
 

@@ -5,9 +5,9 @@
 // (`budgetFigures`), so the card and the list can't disagree.
 
 import type { Tx } from '@/lib/store';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import { budgetProgress, type BudgetProgress, type CycleWindow } from '@/lib/select';
-import { roundSum, roundTo, roundToMinorUnits } from '@/lib/round';
+import type { BudgetRow } from '@/shared/types/budgets';
+import { budgetProgress, type BudgetProgress, type CycleWindow } from '@/shared/select';
+import { roundSum, roundTo, roundToMinorUnits } from '@/shared/round';
 
 /** The periods a budget repeats over, in the order a tie is decided: monthly, then
  *  the shorter one. */

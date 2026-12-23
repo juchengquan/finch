@@ -2,7 +2,7 @@
 // state. Pure data; the action creators (added in Task 4) live in
 // rules/actions.ts.
 
-import type { Rule } from '@/lib/rules/types';
+import type { Rule } from '@/shared/types/rules';
 
 export const rulesInitial = {
   rules: [] as Rule[],

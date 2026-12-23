@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { occurrenceDaysInMonth, occurrencesUpTo } from '@/lib/recurrence';
+import { occurrenceDaysInMonth, occurrencesUpTo } from '@/shared/recurrence';
 import type { ScheduledTemplate } from '@/lib/store';
 
 const T = (o: Partial<ScheduledTemplate>): ScheduledTemplate => ({

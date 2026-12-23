@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { cycleWindow, budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@/lib/select';
+import { cycleWindow, budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@/shared/select';
 import type { Tx } from '@/lib/store';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { BudgetRow } from '@/shared/types/budgets';
 
 const tx = (p: Partial<Tx> & { amount: number; date: string }): Tx => ({
   id: Math.random().toString(36).slice(2),

@@ -11,12 +11,12 @@ import {
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { NOTICE_HEIGHT_VAR } from '@/components/shell-metrics';
 import { useErrorText } from '@/components/use-error-text';
 import { markHydrated } from '@/components/use-hydrated';
-import type { ErrorWithI18n } from '@/lib/i18n-error';
+import type { ErrorWithI18n } from '@/shared/i18n-error';
 
 // The store starts from seed data so server and first-client render match.
 // After mount we load the authoritative state from the server database and

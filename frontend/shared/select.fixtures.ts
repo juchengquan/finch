@@ -8,9 +8,9 @@
 //
 // FIXED ids only — NO Math.random() — so the fixtures are deterministic.
 import type { Tx, ScheduledTemplate } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { BudgetRow } from '@/shared/types/budgets';
+import type { Holding } from '@/shared/types/holdings';
 
 /** The Phase-1.0 selectors (see _CANONICAL_WEB_FACTS.md §E) + the Phase-1.5
  *  selectors as they are ported batch-by-batch. */

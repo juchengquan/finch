@@ -10,13 +10,13 @@ import { test, expect, describe } from 'bun:test';
 import {
   monthlyCashflow, budgetProgress, selectTransfers, netWorthExplained,
   weeklyDigest, suggestCategory, byPurchase, recentExpenses,
-} from '@/lib/select';
+} from '@/shared/select';
 import { generateInsights } from '@/lib/insights';
 import {
   IOS_ROWS, IOS_ACCOUNTS, IOS_CATEGORIES, INSIGHT_ROWS,
   GRID_2X2, SPLIT_PURCHASE, GRID_SPLIT_AND_SINGLE, GRID_SMALLER_FIRST,
-} from '@/lib/select.fixtures';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+} from '@/shared/select.fixtures';
+import type { BudgetRow } from '@/shared/types/budgets';
 import type { Tx } from '@/lib/store';
 
 const budget = (over: Partial<BudgetRow>): BudgetRow => ({

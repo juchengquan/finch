@@ -2,11 +2,11 @@
 // what happens when the transaction changes underneath it.
 
 import { describe, expect, test } from 'bun:test';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import { rateToHubAt } from '@/lib/fx';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import { rateToHubAt } from '@/shared/fx';
 import type { Tx } from '@/lib/store';
 import { makeTx } from './dom.fixtures';
-import { txSnapshot } from './transaction-snapshot';
+import { txSnapshot } from '@/shared/transaction-snapshot';
 import {
   EMPTY_DRAFT, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, cleanBalance, conflicts,
   convertAmountAtDate, convertOnAccountChange, isDirty, keepMine, problems,

@@ -1,7 +1,7 @@
 // Read queries for the exchange-rates surface (Settings › Currencies & rates).
 
 import type { Exec } from '../core/repo';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 export async function listExchangeRates(exec: Exec): Promise<ExchangeRate[]> {
   const rows = await exec('SELECT date, currency, rate, source FROM exchange_rates ORDER BY date');

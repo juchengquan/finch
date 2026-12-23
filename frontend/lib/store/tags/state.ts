@@ -2,7 +2,7 @@
 // state. Pure data; the action creators (added in Task 4) live in
 // tags/actions.ts.
 
-import type { Tag } from '@/lib/db/domain/tags/types';
+import type { Tag } from '@/shared/types/tags';
 
 export const tagsInitial = {
   tags: [] as Tag[],

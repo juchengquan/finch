@@ -2,7 +2,7 @@
 // manual-order and tracked-currency app_state keys. These are native-first
 // keys (no schema column): the native app and the web share them in one DB.
 import { getAppState, setAppState } from '../_app/appState';
-import { normalizeTrackedCurrencies } from '@/lib/currencies';
+import { normalizeTrackedCurrencies } from '@/shared/currencies';
 import type { Exec } from '../../core/repo';
 
 export const BUDGET_ORDER_KEY = 'budgetOrderByLedger';

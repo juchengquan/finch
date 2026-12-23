@@ -6,7 +6,7 @@ import { useCurrency } from '@/components/use-currency';
 import { useFinanceStore } from '@/lib/store';
 import { plainAmount, plainAmountShort } from '@/lib/amount';
 import { fmtNative, fmtNativeShort } from '@/lib/data';
-import { latestRateMap, convertViaRates } from '@/lib/fx';
+import { latestRateMap, convertViaRates } from '@/shared/fx';
 import { usePrivacy, MONEY_MASK } from '@/lib/use-privacy';
 
 // Amounts are stored in the active ledger's base currency. `useMoney` converts

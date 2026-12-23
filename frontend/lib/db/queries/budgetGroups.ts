@@ -3,7 +3,7 @@
 // budgets' group_id to NULL via the schema FK (ON DELETE SET NULL).
 
 import type { Exec } from '../core/repo';
-import type { BudgetGroupRow, NewBudgetGroup, BudgetGroupPatch } from '@/lib/db/domain/budgetGroups/types';
+import type { BudgetGroupRow, NewBudgetGroup, BudgetGroupPatch } from '@/shared/types/budgetGroups';
 
 /** List groups; pass a ledgerId to scope, or omit for all ledgers. */
 export async function listBudgetGroups(exec: Exec, ledgerId?: string): Promise<BudgetGroupRow[]> {

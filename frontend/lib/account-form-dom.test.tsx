@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import * as React from 'react';
 import { AccountFormDialog } from '@/components/account-form';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';

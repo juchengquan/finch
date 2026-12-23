@@ -22,7 +22,7 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { scheduledGroups } from '@/lib/scheduled';
-import { monthHeading } from '@/lib/select';
+import { monthHeading } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 

@@ -26,8 +26,8 @@ import {
   updateAt,
   wrapInGroup,
 } from '@/lib/rules/builder';
-import { applyRules, evaluateCondition } from '@/lib/rules/engine';
-import type { Action, Condition, Leaf, Rule, SplitTemplate } from '@/lib/rules/types';
+import { applyRules, evaluateCondition } from '@/shared/rules/engine';
+import type { Action, Condition, Leaf, Rule, SplitTemplate } from '@/shared/types/rules';
 import type { Tx } from '@/lib/store';
 
 /** A new rule with its condition and its action filled in, so that a refusal is about

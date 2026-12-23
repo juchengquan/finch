@@ -8,7 +8,7 @@
 // `RulePatchInput` — the editable subset on existing rules — lives here,
 // because the dispatcher's `updateRule` action consumes it.
 
-import type { Condition, Action } from '@/lib/rules/types';
+import type { Condition, Action } from '@/shared/types/rules';
 
 export interface RulePatchInput {
   name?: string | null;

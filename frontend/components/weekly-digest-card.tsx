@@ -7,7 +7,7 @@ import { useLookups } from '@/components/use-lookups';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/components/use-money';
 import { dayRange } from '@/lib/month-label';
-import { weeklyDigest } from '@/lib/select';
+import { weeklyDigest } from '@/shared/select';
 
 /** Sunday-night recap: the last full week's spending against the week before and a
  *  typical one, its top categories, and the biggest single hit. */

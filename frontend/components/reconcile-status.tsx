@@ -5,7 +5,7 @@ import { Check, Seal } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 import { reconcileAge } from '@/lib/reconcile';
 
 /** The mark beside an account's name or balance: green once it has been reconciled,

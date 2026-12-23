@@ -3,7 +3,7 @@ import { createRule } from '@/lib/db/domain/rules/queries';
 import { insertTxRow } from '@/lib/db/domain/transactions/queries';
 import { seededDb } from '../db/core/test-utils';
 import type { Exec } from '../db/core/repo';
-import type { Action, Condition } from '@/lib/rules/types';
+import type { Action, Condition } from '@/shared/types/rules';
 
 async function seeded(): Promise<Exec> {
   const { exec } = await seededDb();

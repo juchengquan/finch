@@ -8,8 +8,8 @@ import { ChevD, ChevU } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { GroupCard } from '@/components/ui/group-card';
 import { ListCard, ListRow } from '@/components/ui/list-card';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import { accountOrderChanges, accountSections, currentSections, moveAccount, moveAccountGroup, type AccountSection } from '@/lib/order';
+import type { AccountRow } from '@/shared/types/accounts';
+import { accountOrderChanges, accountSections, currentSections, moveAccount, moveAccountGroup, type AccountSection } from '@/shared/order';
 import { useFinanceStore } from '@/lib/store';
 
 const openAccounts = (all: readonly AccountRow[], ledgerId: string) => all.filter((a) => a.ledgerId === ledgerId && a.isActive !== false);

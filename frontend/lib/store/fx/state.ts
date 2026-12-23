@@ -2,7 +2,7 @@
 // the initial state. Pure data; the action creators (added in Task 4)
 // live in fx/actions.ts.
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 export const fxInitial = {
   exchangeRates: [] as ExchangeRate[],

@@ -4,8 +4,8 @@ import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { Amount } from '@/components/ui/amount';
 import { SectionHeader } from '@/components/ui/section-header';
-import { roundSum } from '@/lib/round';
-import { monthHeading, type MonthSection } from '@/lib/select';
+import { roundSum } from '@/shared/round';
+import { monthHeading, type MonthSection } from '@/shared/select';
 
 interface MonthTotals extends Omit<MonthSection, 'txns' | 'month'> {
   currency?: string;

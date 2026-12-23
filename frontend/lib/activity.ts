@@ -5,8 +5,8 @@
 import { expandDescendants } from '@/lib/db/domain/categories/queries';
 import {
   byPurchase, kindOf, merchantResolver, monthFeed, pendingKindOf, txMatchesQuery, type MonthSection, type SearchNames,
-} from '@/lib/select';
-import { roundSum } from '@/lib/round';
+} from '@/shared/select';
+import { roundSum } from '@/shared/round';
 import type { Tx } from '@/lib/store';
 
 /** One transaction as a list shows it. */

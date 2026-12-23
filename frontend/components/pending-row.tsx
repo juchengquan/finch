@@ -15,7 +15,7 @@ import { useLookups } from '@/components/use-lookups';
 import { useUndoToast } from '@/components/use-undo-toast';
 import { actionIds, type ActivityRow } from '@/lib/activity';
 import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
-import { kindOf } from '@/lib/select';
+import { kindOf } from '@/shared/select';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import type { SyncResult } from '@/lib/store/hydrate';
 import { noRepeat } from '@/lib/no-repeat';

@@ -4,8 +4,8 @@
 // without pulling in the DB driver.
 
 import type { Tx } from '@/lib/store';
-import type { TxSnapshot } from '@/lib/transaction-snapshot';
-import type { TransferPatch } from '../transfers/types';
+import type { TxSnapshot } from '@/shared/transaction-snapshot';
+import type { TransferPatch } from '@/shared/types/transfers';
 import type { PickedMerchant } from '../_shared/picked-merchant';
 import type { OccurrenceLink } from '../_shared/open-occurrence';
 

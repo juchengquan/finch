@@ -6,7 +6,7 @@ import * as React from 'react';
 import en from '@/messages/en.json';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { Toaster } from '@/components/ui/sonner';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';

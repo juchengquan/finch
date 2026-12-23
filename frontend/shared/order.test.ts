@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyIdOrder, currentSections, ledgerBudgetList, moveAmongVisible } from './order';
+import { applyIdOrder, currentSections, ledgerBudgetList, moveAmongVisible } from '@/shared/order';
 
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
 

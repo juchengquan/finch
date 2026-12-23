@@ -2,7 +2,7 @@
 // initial state. Pure data; the action creators (added in Task 4) live
 // in holdings/actions.ts.
 
-import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { Holding } from '@/shared/types/holdings';
 
 export const holdingsInitial = {
   holdings: [] as Holding[],

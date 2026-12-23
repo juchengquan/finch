@@ -1,7 +1,7 @@
 // What the server says about automatic exchange rates. Types only: the client imports
 // them without pulling in the server's modules.
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 
 /** GET /api/rates. */
 export interface RateStatus {

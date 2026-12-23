@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import type { SearchNames } from '@/lib/select';
+import type { SearchNames } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 
 /** The names a search looks in besides the merchant: of a row's categories and tags. */

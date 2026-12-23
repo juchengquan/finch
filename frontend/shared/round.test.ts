@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { r2 } from './round';
+import { r2 } from '@/shared/round';
 
 test('r2 rounds a half-cent away from zero on both sides, as FinchCore and SQLite ROUND do', () => {
   expect(r2(-10.125)).toBe(-10.13); // Math.round alone gives -10.12

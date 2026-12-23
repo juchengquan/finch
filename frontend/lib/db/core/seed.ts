@@ -25,7 +25,7 @@ import tagsData from '@/data/tags.json';
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import holdingsData from '@/data/holdings.json';
-import { r2, roundToMinorUnits } from '@/lib/round';
+import { r2, roundToMinorUnits } from '@/shared/round';
 
 const SEED_TS = '2026-05-26T00:00:00';
 const SEED_DATE = '2026-05-26';

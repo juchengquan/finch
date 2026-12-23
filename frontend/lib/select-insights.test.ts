@@ -2,7 +2,7 @@
 // that every card counting the same thing gets the same number.
 
 import { test, expect, describe } from 'bun:test';
-import { UNCATEGORIZED, incomeCategoryFlow, monthlySpending, savingsRate, spendingByCategory, topCategoryDeltas } from '@/lib/select';
+import { UNCATEGORIZED, incomeCategoryFlow, monthlySpending, savingsRate, spendingByCategory, topCategoryDeltas } from '@/shared/select';
 import { generateInsights } from '@/lib/insights';
 import { makeTx } from '@/lib/dom.fixtures';
 import type { Tx } from '@/lib/store';

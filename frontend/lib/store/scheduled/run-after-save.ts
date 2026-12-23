@@ -1,4 +1,4 @@
-import { occurrencesUpTo } from '@/lib/recurrence';
+import { occurrencesUpTo } from '@/shared/recurrence';
 import type { ScheduledTemplate } from './state';
 
 /** Whether the generator has to run now that this write is saved, and not only on the

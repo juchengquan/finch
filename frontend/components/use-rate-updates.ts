@@ -2,7 +2,7 @@
 
 import { create } from 'zustand';
 import { apiFetch, responseError } from '@/lib/api-client';
-import type { RateStatus, RefreshAnswer, RefreshResult } from '@/lib/rates/types';
+import type { RateStatus, RefreshAnswer, RefreshResult } from '@/shared/types/rates';
 import { applyServerState, mutationsSettled } from '@/lib/store/hydrate';
 
 // Automatic exchange rates as this tab knows them. The server does the fetching and the

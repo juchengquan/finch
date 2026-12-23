@@ -2,7 +2,7 @@
 // actually changed. The server stages an amount-only edit on a recurring budget
 // (pending_amount → applied at the next period boundary); sending every field
 // made every save a multi-field patch, so that rule never fired.
-import type { BudgetPatch, BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
+import type { BudgetPatch, BudgetRow, BudgetType } from '@/shared/types/budgets';
 
 export interface BudgetFormValues {
   name: string;

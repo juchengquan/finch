@@ -7,8 +7,8 @@
 // evaluates) rather than a lossy flat form: anything the editor does not
 // understand is still carried through a save unchanged.
 
-import { applyRules, evaluateCondition } from '@/lib/rules/engine';
-import type { Action, Condition, Leaf, Rule, RulePatch, SplitTemplate, TxKind } from '@/lib/rules/types';
+import { applyRules, evaluateCondition } from '@/shared/rules/engine';
+import type { Action, Condition, Leaf, Rule, RulePatch, SplitTemplate, TxKind } from '@/shared/types/rules';
 import type { Tx } from '@/lib/store';
 
 export type ConditionPath = readonly number[];

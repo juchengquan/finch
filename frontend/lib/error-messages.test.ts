@@ -34,7 +34,7 @@ function collectCodes(): Set<string> {
   // mention error keys in comments or handling branches.
   const files = [
     ...sourceFiles(join(ROOT, 'lib/db')),
-    join(ROOT, 'lib/i18n-error.ts'),
+    join(ROOT, 'shared/i18n-error.ts'),
   ];
   for (const file of files) {
     const src = stripComments(readFileSync(file, 'utf8'));

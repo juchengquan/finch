@@ -2,10 +2,10 @@
 // too), a status, another currency; and the same request sent again after a lost answer.
 
 import { describe, expect, test } from 'bun:test';
-import { splitEditorState } from '@/lib/split-allocation';
+import { splitEditorState } from '@/shared/split-allocation';
 import { projectState } from './state';
 import { EXPENSE, ledgerFile } from './ledger-file.fixtures';
-import { newId } from './domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { withDb } from './core/server';
 
 const ledger = ledgerFile();

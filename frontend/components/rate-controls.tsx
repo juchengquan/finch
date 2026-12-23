@@ -10,7 +10,7 @@ import { Switch } from '@/components/ui/switch';
 import { useErrorText } from '@/components/use-error-text';
 import { loadRateStatus, refreshRatesNow, setAutoRates, useRateUpdates } from '@/components/use-rate-updates';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
-import type { RefreshResult } from '@/lib/rates/types';
+import type { RefreshResult } from '@/shared/types/rates';
 import { useFinanceStore } from '@/lib/store';
 import { mutationsSettled } from '@/lib/store/hydrate';
 

@@ -2,13 +2,13 @@ import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
-import { newId } from '../_shared/ids';
+import { I18nError } from '@/shared/i18n-error';
+import { newId } from '@/shared/ids';
 import {
   updateTag as qUpdateTag,
   deleteTag as qDeleteTag,
 } from './queries';
-import type { TagPatch } from './types';
+import type { TagPatch } from '@/shared/types/tags';
 import { repointBudgetFilter, repointTagRuleActions } from '../_shared/merge-refs';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;

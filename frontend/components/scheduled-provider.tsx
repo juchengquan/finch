@@ -11,9 +11,9 @@ import { useMoney } from '@/components/use-money';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { useToday } from '@/components/use-today';
 import { scheduledStart } from '@/lib/add-start';
-import { localDateTime } from '@/lib/local-today';
+import { localDateTime } from '@/shared/local-today';
 import { balanceChanges, postBlock, postsFromForm, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
-import { scheduledCurrencyLookup, scheduledPostedMap } from '@/lib/select';
+import { scheduledCurrencyLookup, scheduledPostedMap } from '@/shared/select';
 import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
 import type { SyncResult } from '@/lib/store/hydrate';
 

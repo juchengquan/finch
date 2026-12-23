@@ -6,9 +6,9 @@ import { CategoryPicker, useCategoryPath } from '@/components/form-pickers';
 import { Plus, Trash, X } from '@/components/icons';
 import { useMoney } from '@/components/use-money';
 import { FORM_INPUT, FormActionRow, FormCard } from '@/components/ui/form-row';
-import { minorUnits } from '@/lib/currency';
-import { roundToMinorUnits } from '@/lib/round';
-import { splitEditorState } from '@/lib/split-allocation';
+import { minorUnits } from '@/shared/currency';
+import { roundToMinorUnits } from '@/shared/round';
+import { splitEditorState } from '@/shared/split-allocation';
 import { cleanAmount, type SplitRow } from '@/lib/transaction-edit';
 import { cn } from '@/lib/utils';
 

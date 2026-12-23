@@ -6,9 +6,9 @@
 // See plans/done/BUDGET_CYCLES_PLAN.md for the design.
 
 import type { Exec } from '../db/core/repo';
-import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from './period';
-import { roundToMinorUnits } from '@/lib/round';
-import { minorUnits } from '@/lib/currency';
+import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from '@/shared/budgets/period';
+import { roundToMinorUnits } from '@/shared/round';
+import { minorUnits } from '@/shared/currency';
 import { today as todayHere } from '../db/domain/_shared/clock';
 
 interface BudgetRow {

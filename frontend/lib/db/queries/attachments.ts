@@ -14,7 +14,7 @@
 
 import type { Exec } from '../core/repo';
 import { resolveEntryRef } from '../core/entries';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { ATTACHMENT_ERROR_CODES } from '@/lib/db/domain/attachments/errors';
 import type { Attachment, AttachmentFile, InsertAttachmentParams } from '@/lib/db/domain/attachments/types';
 

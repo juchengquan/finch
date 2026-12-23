@@ -7,7 +7,7 @@ import { Amount } from '@/components/ui/amount';
 import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { useAccountTypeLabel } from '@/components/use-account-type-label';
-import { netWorthByAccountType, netWorthTotals } from '@/lib/select';
+import { netWorthByAccountType, netWorthTotals } from '@/shared/select';
 
 /** What net worth is made of now, by type of account: a bar for each type that holds
  *  something, the other way for what is owed. */

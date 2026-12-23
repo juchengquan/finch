@@ -1,5 +1,5 @@
 import { test, expect, spyOn } from 'bun:test';
-import { newId, withIdSource, countingIds } from './ids';
+import { newId, withIdSource, countingIds } from '@/shared/ids';
 
 // Within one millisecond the timestamp separates nothing, so the random suffix
 // is the only defence against a duplicate PRIMARY KEY. Seeding writes many ids

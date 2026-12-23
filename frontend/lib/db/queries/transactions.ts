@@ -11,10 +11,10 @@ import {
   recomputeAccountFromPostings,
   type EntryKind,
 } from '../core/entries';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
 import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
-import { newId } from '@/lib/db/domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { nowIso } from '@/lib/db/domain/_shared/clock';
 import type {
   ListOptions,
@@ -22,10 +22,10 @@ import type {
   NewTxRow,
   TransactionPatch,
 } from '@/lib/db/domain/transactions/types';
-import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
-import { halfMinorUnit, minorUnits } from '@/lib/currency';
+import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { halfMinorUnit, minorUnits } from '@/shared/currency';
 import { selectInChunks } from '../core/in-chunks';
-import { allocateByLargestRemainder, scaleSplitLegs } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, scaleSplitLegs } from '@/shared/split-allocation';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
  *  Each run of unicode letters/numbers becomes a case-folded prefix term

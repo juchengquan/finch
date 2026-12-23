@@ -4,7 +4,7 @@
 // them. Follows the native app's `TxRow` (ActivityTab.swift).
 
 import type { Tx } from '@/lib/store';
-import { kindOf, rowKindWord, timeLabel } from '@/lib/select';
+import { kindOf, rowKindWord, timeLabel } from '@/shared/select';
 
 /** The ways a row can print its figure (TransactionRow's `amountIn`). */
 export type AmountIn = 'display' | 'typed' | 'account';

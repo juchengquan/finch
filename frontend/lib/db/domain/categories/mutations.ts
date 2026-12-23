@@ -2,15 +2,15 @@ import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
-import { newId } from '../_shared/ids';
+import { I18nError } from '@/shared/i18n-error';
+import { newId } from '@/shared/ids';
 import {
   updateCategory as qUpdateCategory,
   deleteCategory as qDeleteCategory,
   type CategoryPatch,
 } from './queries';
 import { assertCanBeParent, assertSubtreeFitsUnder, categoryDepth, isInSubtreeOf, subtreeDepth } from './_depth';
-import { MAX_CATEGORY_DEPTH } from './types';
+import { MAX_CATEGORY_DEPTH } from '@/shared/types/categories';
 import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
 import { editCategoriesWithRollover } from '@/lib/budgets/rollover';
 

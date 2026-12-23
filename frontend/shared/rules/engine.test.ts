@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
-import { applyRules, evaluateCondition } from '@/lib/rules/engine';
-import type { Action, Condition, Leaf, Rule, TxKind } from '@/lib/rules/types';
+import { applyRules, evaluateCondition } from '@/shared/rules/engine';
+import type { Action, Condition, Leaf, Rule, TxKind } from '@/shared/types/rules';
 import type { Tx } from '@/lib/store';
 
 const tx = (over: Partial<Tx>): Tx => ({

@@ -3,8 +3,8 @@
 // other way round, "1 EUR = ___ KRW", as banks and receipts write it. Pure; the same
 // arithmetic as the native app's `FxManualQuote` (FxManualRate.swift).
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import { HUB_CURRENCY, storedRateToHubAt } from '@/lib/fx';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import { HUB_CURRENCY, storedRateToHubAt } from '@/shared/fx';
 
 /** The source of a rate someone typed. Neither app's automatic rates overwrite one. */
 export const MANUAL_SOURCE = 'manual';

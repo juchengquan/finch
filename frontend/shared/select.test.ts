@@ -1,10 +1,10 @@
 import { test, expect } from 'bun:test';
-import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, timeLabel, whenLabel, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/lib/select";
-import type { Holding } from '@/lib/db/domain/holdings/types';
-import type { ForecastActivityFilter } from '@/lib/select';
+import { balanceSeries, netWorthSeries, categorySpend, monthlySpending, monthlyCashflow, topCategoryDeltas, dailySpending, netWorthByMonth, netWorthByAccountType, netWorthExplained, selectTransactions, monthForecast, incomeCategoryFlow, unrealizedFx, holdingValue, holdingGainLoss, holdingsForAccount, holdingsValueForAccount, accountShowsHoldings, investmentAccountTotal, suggestCategory, recentExpenses, findDuplicate, accountForecast, scheduledPostedMap, activeSkips, upcomingOccurrences, resumeOccurrence, merchantStats, anomalyScore, weeklyDigest, whatIfBaseline, budgetProgress, rowKindWord, timeLabel, whenLabel, attachmentsForTx, pendingKindOf, isDuePending, counterpartyTxCounts, skippedOn } from "@/shared/select";
+import type { Holding } from '@/shared/types/holdings';
+import type { ForecastActivityFilter } from '@/shared/select';
 import type { Tx, ScheduledTemplate } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { BudgetRow } from '@/shared/types/budgets';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
 
 const tx = (over: Partial<Tx>): Tx => ({

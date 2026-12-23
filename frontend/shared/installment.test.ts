@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { parseInstallmentTotal } from '@/lib/installment';
+import { parseInstallmentTotal } from '@/shared/installment';
 
 test('parseInstallmentTotal: null/empty/undefined → null (no plan)', () => {
   expect(parseInstallmentTotal(null)).toBeNull();

@@ -12,7 +12,7 @@ import { AddExpenseDialogProvider } from '@/components/add-expense-dialog';
 import { MerchantPickerDialogProvider } from '@/components/merchant-picker-dialog';
 import { CommandPaletteProvider } from '@/components/command-palette';
 import { Toaster } from '@/components/ui/sonner';
-import { BASE_PATH } from '@/lib/base-path';
+import { BASE_PATH } from '@/shared/base-path';
 import { SIDEBAR_SCRIPT } from '@/lib/sidebar-state';
 
 // The variable font (no `weight` list): one file covers every weight. Geist has

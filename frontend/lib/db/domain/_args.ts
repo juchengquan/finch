@@ -9,26 +9,26 @@
 // drift surfaces as a tsc error when the dispatcher is added in PR 4.
 
 import type { AddInput, TransactionEdit, TransactionPatch } from './transactions/types';
-import type { AccountPatch, NewAccount } from './accounts/types';
-import type { AccountGroupPatch, NewAccountGroup } from './accountGroups/types';
-import type { AccountOrderChanges } from '@/lib/order';
+import type { AccountPatch, NewAccount } from '@/shared/types/accounts';
+import type { AccountGroupPatch, NewAccountGroup } from '@/shared/types/accountGroups';
+import type { AccountOrderChanges } from '@/shared/order';
 import type {
   BudgetCyclePatch,
   BudgetPatch,
-} from './budgets/types';
-import type { BudgetGroupPatch } from './budgetGroups/types';
-import type { CategoryPatch } from './categories/types';
+} from '@/shared/types/budgets';
+import type { BudgetGroupPatch } from '@/shared/types/budgetGroups';
+import type { CategoryPatch } from '@/shared/types/categories';
 import type {
   CounterpartyPatch,
   NewCounterparty,
-} from './counterparties/types';
-import type { HoldingPatch, NewHolding } from './holdings/types';
-import type { LedgerPatch, NewLedgerInput } from './ledgers/types';
+} from '@/shared/types/counterparties';
+import type { HoldingPatch, NewHolding } from '@/shared/types/holdings';
+import type { LedgerPatch, NewLedgerInput } from '@/shared/types/ledgers';
 import type { RulePatchInput } from './rules/types';
 import type { ScheduledPatch } from './scheduled/types';
-import type { TagPatch } from './tags/types';
-import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './transfers/types';
-import type { Action, Condition } from '@/lib/rules/types';
+import type { TagPatch } from '@/shared/types/tags';
+import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from '@/shared/types/transfers';
+import type { Action, Condition } from '@/shared/types/rules';
 
 export type Args = {
   // --- transactions (13) ---

@@ -11,7 +11,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { useDayWords } from '@/components/use-day-words';
 import { useToday } from '@/components/use-today';
 import { transactionMonth } from '@/lib/month-cash';
-import { monthHeading } from '@/lib/select';
+import { monthHeading } from '@/shared/select';
 import { cn } from '@/lib/utils';
 
 const VIEWS = ['list', 'calendar'] as const;

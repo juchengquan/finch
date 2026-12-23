@@ -2,7 +2,7 @@
 // React-free, so the rules are testable; components/primitives.tsx draws them.
 
 import { currencyStyle } from '@/lib/data';
-import { roundTo } from '@/lib/round';
+import { roundTo } from '@/shared/round';
 
 export interface AxisScale {
   /** The bottom and top of the plot. Zero is always between them. */

@@ -7,7 +7,7 @@
 // English defaults from `DEFAULT_DICT` when no dict is passed. So do the names:
 // a rule stores ids, and the dictionary says what they are called.
 
-import type { Action, Condition, Leaf, SplitTemplate } from '@/lib/rules/types';
+import type { Action, Condition, Leaf, SplitTemplate } from '@/shared/types/rules';
 
 const DEFAULT_DICT = {
   weekdays: ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'],

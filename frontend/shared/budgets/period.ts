@@ -9,7 +9,7 @@
 // truth avoids the trap of computing different from/to pairs for the same
 // budget on different code paths.
 
-import { cycleWindow } from '@/lib/select';
+import { cycleWindow } from '@/shared/select';
 
 export type Frequency = 'daily' | 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 

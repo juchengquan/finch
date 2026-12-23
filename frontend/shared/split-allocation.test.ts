@@ -3,7 +3,7 @@
 // a sum with the same per-split line.
 
 import { test, expect } from 'bun:test';
-import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/shared/split-allocation';
 
 test('allocates base magnitudes by largest remainder', () => {
   // ¥333 / ¥667 into $6.50: raw $2.1645 / $4.3355 → $2.16 / $4.34.

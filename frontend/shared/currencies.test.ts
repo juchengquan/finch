@@ -1,14 +1,14 @@
 import { createHash } from 'node:crypto';
 import { test, expect } from 'bun:test';
-import { MINOR_UNIT_EXCEPTIONS } from './currency';
-import { FALLBACK_USD_PER_UNIT } from './fx';
+import { MINOR_UNIT_EXCEPTIONS } from '@/shared/currency';
+import { FALLBACK_USD_PER_UNIT } from '@/shared/fx';
 import {
   ALL_CURRENCY_CODES,
   currenciesInUse,
   effectiveTrackedCurrencies,
   normalizeTrackedCurrencies,
   trackedAfterActivating,
-} from './currencies';
+} from '@/shared/currencies';
 
 test('normalizeTrackedCurrencies: trims, uppercases, drops USD and empties, de-dupes, sorts', () => {
   expect(normalizeTrackedCurrencies([' eur ', 'JPY', 'eur', 'USD', '', ' gbp'])).toEqual(['EUR', 'GBP', 'JPY']);

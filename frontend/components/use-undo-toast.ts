@@ -6,7 +6,7 @@ import { toast, type ExternalToast } from 'sonner';
 import { useErrorText } from '@/components/use-error-text';
 import { useFinanceStore } from '@/lib/store';
 import { undoShown } from '@/lib/store/undo-offer';
-import { UNDO_KEYBOARD_MS, UNDO_MAX_MS, UNDO_MS } from '@/lib/undo';
+import { UNDO_KEYBOARD_MS, UNDO_MAX_MS, UNDO_MS } from '@/shared/undo';
 
 /** Marks the toast in the page, for `swallowLateTaps`. */
 const UNDO_TOAST = 'finch-undo-toast';

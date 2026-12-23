@@ -19,7 +19,7 @@ import { useMoney } from '@/components/use-money';
 import { useUndoToast } from '@/components/use-undo-toast';
 import { RowActions } from '@/components/row-actions';
 import { useFinanceStore } from '@/lib/store';
-import { selectTransfers } from '@/lib/select';
+import { selectTransfers } from '@/shared/select';
 
 /** Every transfer of the ledger, also the halves of those with another ledger. Adding
  *  and editing one use the same forms as any other transaction. */

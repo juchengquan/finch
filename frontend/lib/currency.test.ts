@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { FINEST_MINOR_UNITS, halfMinorUnit, minorUnits, MINOR_UNIT_EXCEPTIONS } from './currency';
-import { r2, roundSum, roundToMinorUnits } from './round';
+import { FINEST_MINOR_UNITS, halfMinorUnit, minorUnits, MINOR_UNIT_EXCEPTIONS } from '@/shared/currency';
+import { r2, roundSum, roundToMinorUnits } from '@/shared/round';
 import { fmtNative } from './data';
 
 describe('ISO 4217 minor units', () => {

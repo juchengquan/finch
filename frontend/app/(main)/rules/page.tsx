@@ -18,10 +18,10 @@ import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { describeAction, describeActions, describeCondition } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
-import { applyRules } from '@/lib/rules/engine';
+import { applyRules } from '@/shared/rules/engine';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
 import { cn } from '@/lib/utils';
-import type { Rule } from '@/lib/rules/types';
+import type { Rule } from '@/shared/types/rules';
 
 function useRelativeDays(): (iso: string | null) => string | null {
   const t = useTranslations('rules.relative');

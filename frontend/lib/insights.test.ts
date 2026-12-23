@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test';
 import { generateInsights, type InsightCtx } from '@/lib/insights';
 import type { Tx } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { BudgetRow } from '@/shared/types/budgets';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),

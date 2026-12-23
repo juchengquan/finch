@@ -38,10 +38,10 @@ import {
   ACTIVITY_SORTS, activityFeed, activityRows, filterActivity, filterCount, needsReview, sortActivity,
   type ActivityFeed, type ActivityRow, type ActivitySort, type FilterDict,
 } from '@/lib/activity';
-import { convertViaRates, latestRateMap } from '@/lib/fx';
+import { convertViaRates, latestRateMap } from '@/shared/fx';
 import { rowsAt } from '@/lib/month-cash';
-import { roundToMinorUnits } from '@/lib/round';
-import { monthHeading } from '@/lib/select';
+import { roundToMinorUnits } from '@/shared/round';
+import { monthHeading } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
 import { cn } from '@/lib/utils';

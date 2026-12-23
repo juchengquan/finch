@@ -9,9 +9,9 @@
 // avoid SSR window access) and on the store's `useFinanceStore`.
 
 import { endStaleSessions } from '@/lib/reconcile-session';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 import type { MutateOptions } from '@/lib/mutate-body';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { useFinanceStore } from './index';
 import { needsRunAfter } from './scheduled/run-after-save';
 import { sharedSlices } from './structural-share';

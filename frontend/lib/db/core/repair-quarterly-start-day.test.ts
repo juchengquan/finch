@@ -4,7 +4,7 @@ import { seededAndAudited } from './test-utils';
 import { migrate, FROZEN_VERSION } from './schema';
 import { legacyMonthStepOccurrences, repairQuarterlyStartDays } from './repair-quarterly-start-day';
 import { listScheduled } from '@/lib/db/queries/scheduled';
-import { occurrencesUpTo } from '@/lib/recurrence';
+import { occurrencesUpTo } from '@/shared/recurrence';
 import type { Exec } from './repo';
 
 // A quarterly or yearly template saved before #817 stores day_of_month = 1 and was

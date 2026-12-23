@@ -6,8 +6,8 @@
 
 import type { Exec } from '../../core/repo';
 import type { FetchedRate } from '@/lib/rates/fetch-rates';
-import { effectiveTrackedCurrencies, normalizeTrackedCurrencies } from '@/lib/currencies';
-import { MANUAL_SOURCE } from '@/lib/rate-entry';
+import { effectiveTrackedCurrencies, normalizeTrackedCurrencies } from '@/shared/currencies';
+import { MANUAL_SOURCE } from '@/shared/rate-entry';
 import { readTrackedCurrencies } from '../../state';
 import { agreeing, MAX_JUMP, noteHeld, pruneHeld, type HeldRates } from '@/lib/rates/held';
 import { setExchangeRate } from './system';

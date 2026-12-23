@@ -23,9 +23,9 @@ import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
 import type { RecurringCharge } from '@/lib/detect-recurring';
-import { parseInstallmentTotal } from '@/lib/installment';
-import { localToday } from '@/lib/local-today';
-import { roundToMinorUnits } from '@/lib/round';
+import { parseInstallmentTotal } from '@/shared/installment';
+import { localToday } from '@/shared/local-today';
+import { roundToMinorUnits } from '@/shared/round';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 
 const TYPES = ['expense', 'income', 'transfer'];

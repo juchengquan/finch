@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { _resetServerDbForTests, readState, withDb, withWrite } from '@/lib/db/core/server';
 import { readTimeline } from '@/lib/db/core/timeline';
-import { currenciesInUse, effectiveTrackedCurrencies } from '@/lib/currencies';
+import { currenciesInUse, effectiveTrackedCurrencies } from '@/shared/currencies';
 import { applyMutation } from '@/lib/db/mutate';
 import type { Transport } from './fetch-rates';
 import { _resetRatesForTests, outsideCallsAllowed, rateStatus, refreshRates } from './refresh';

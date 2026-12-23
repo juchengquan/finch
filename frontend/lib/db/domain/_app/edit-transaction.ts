@@ -17,10 +17,10 @@ import { handlers as transfers } from '../transfers/mutations';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import type { Tx } from '@/lib/store';
 import { checkEditFits, readEdit } from './edit-transaction-args';
-import { changedKeys, txSnapshot, type TxSnapshot } from '@/lib/transaction-snapshot';
+import { changedKeys, txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 
 const notFound = () => new I18nError('error.notFound.transaction', {}, 'Transaction not found');
 

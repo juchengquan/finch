@@ -5,7 +5,7 @@
 // overwrite the previous values.
 
 import type { Exec } from '../core/repo';
-import type { Holding, NewHolding, HoldingPatch } from '@/lib/db/domain/holdings/types';
+import type { Holding, NewHolding, HoldingPatch } from '@/shared/types/holdings';
 
 function rowToHolding(r: Record<string, unknown>): Holding {
   return {

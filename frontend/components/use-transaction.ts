@@ -1,10 +1,10 @@
 'use client';
 
 import { useMemo } from 'react';
-import { attachmentsForTx } from '@/lib/select';
+import { attachmentsForTx } from '@/shared/select';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
-import { txSnapshot, type TxSnapshot } from '@/lib/transaction-snapshot';
+import { txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 
 export interface LiveTransaction {
   tx: Tx;

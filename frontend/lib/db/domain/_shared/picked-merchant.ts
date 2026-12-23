@@ -3,7 +3,7 @@
 // verified. So neither is left behind when the transaction is refused.
 import type { Exec } from '../../core/repo';
 import { createCounterparty, resolveCounterpartyIdByName, verifyCounterparty } from '../counterparties/queries';
-import { newId } from './ids';
+import { newId } from '@/shared/ids';
 
 export interface PickedMerchant {
   /** Add the merchant's name to the merchants, if it isn't one yet. */

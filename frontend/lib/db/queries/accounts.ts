@@ -3,12 +3,12 @@
 
 import type { Exec } from '../core/repo';
 import { recomputeAccountFromPostings, postOpening, deleteEntry, resolveEntryRef } from '../core/entries';
-import { conditionNamesAccount } from '@/lib/account-unused';
-import { I18nError } from '@/lib/i18n-error';
+import { conditionNamesAccount } from '@/shared/account-unused';
+import { I18nError } from '@/shared/i18n-error';
 import { listBudgets } from './budgets';
 import { listRules } from './rules';
 import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
-import type { AccountRow, AccountPatch, NewAccount } from '@/lib/db/domain/accounts/types';
+import type { AccountRow, AccountPatch, NewAccount } from '@/shared/types/accounts';
 // convertToBase removed — opening_balance derivation now uses postOpening (entries layer)
 
 /**

@@ -56,7 +56,7 @@ import {
   type RuleDraft,
   type RulePrefill,
 } from '@/lib/rules/builder';
-import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
+import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/shared/types/rules';
 
 export type { RulePrefill } from '@/lib/rules/builder';
 

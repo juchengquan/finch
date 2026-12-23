@@ -23,8 +23,8 @@ import { listScheduled } from './queries/scheduled';
 import { listHoldings } from './queries/holdings';
 import { listAttachments } from './queries/attachments';
 import { getAppState } from './queries/appState';
-import { applyIdOrder } from '@/lib/order';
-import { normalizeTrackedCurrencies } from '@/lib/currencies';
+import { applyIdOrder } from '@/shared/order';
+import { normalizeTrackedCurrencies } from '@/shared/currencies';
 import type { Exec, PersistState, ProjectedState } from './core/repo';
 import type { Tx } from '@/lib/store';
 

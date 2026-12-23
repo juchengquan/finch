@@ -3,7 +3,7 @@
 // boundary — everything above it works with the typed Rule shape.
 
 import type { Exec } from '../core/repo';
-import type { Rule, NewRule, Condition, Action } from '@/lib/rules/types';
+import type { Rule, NewRule, Condition, Action } from '@/shared/types/rules';
 import type { RulePatchInput } from '@/lib/db/domain/rules/types';
 
 function parseCondition(raw: unknown): Condition {

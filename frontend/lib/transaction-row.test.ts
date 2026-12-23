@@ -6,7 +6,7 @@ import { generatedTexts, rowAmount, rowTitle, rowDateLabel, rowParts, transferPe
 import { freshDb } from '@/lib/db/core/test-utils';
 import { applyMutation } from '@/lib/db/mutate';
 import { projectState } from '@/lib/db/state';
-import { runningBalances, selectTransactions } from '@/lib/select';
+import { runningBalances, selectTransactions } from '@/shared/select';
 import { effectiveCategory } from '@/lib/category-style';
 import { DEFAULT_CATEGORY_HEX } from '@/lib/colors';
 import type { Tx } from '@/lib/store';

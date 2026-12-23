@@ -1,6 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import {
   ensureInterledgerCategory,
   interledgerPair,
@@ -13,14 +13,14 @@ import { convertToBase } from '../../queries/rates';
 import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
-import { newId } from '../_shared/ids';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import { newId } from '@/shared/ids';
+import { roundToMinorUnits, sameStoredAmount } from '@/shared/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
 import { deleteTransactionsWhole } from '../transactions/mutations';
 import { undoable } from '../_app/undo-delete';
 import type { MutationOutcome } from '../../core/locked-entries';
 import { TRANSFER_ERROR_CODES } from './errors';
-import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './types';
+import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from '@/shared/types/transfers';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 

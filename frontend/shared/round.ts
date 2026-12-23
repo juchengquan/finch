@@ -1,4 +1,4 @@
-import { FINEST_MINOR_UNITS, minorUnits } from './currency';
+import { FINEST_MINOR_UNITS, minorUnits } from '@/shared/currency';
 
 // Money rounding to cents, half AWAY from zero: -10.125 → -10.13, 10.125 → 10.13.
 //

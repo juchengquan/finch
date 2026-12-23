@@ -36,7 +36,7 @@ import {
   EMPTY_DRAFT, accountCharge, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, conflicts, editedKeys,
   isDirty, keepMine, problems, settle, shown, takeTheirs, type DraftProblem, type EditableKind, type TxDraft,
 } from '@/lib/transaction-edit';
-import type { SnapshotKey } from '@/lib/transaction-snapshot';
+import type { SnapshotKey } from '@/shared/transaction-snapshot';
 import { txnDetailActions } from '@/lib/txn-detail-actions';
 import { cn } from '@/lib/utils';
 

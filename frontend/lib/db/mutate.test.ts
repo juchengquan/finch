@@ -7,7 +7,7 @@ import { listTransfers } from '@/lib/db/queries/transfers';
 import { listBudgets } from '@/lib/db/queries/budgets';
 import { seededAndAudited } from './core/test-utils';
 import type { Exec } from './core/repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import type { ActionName } from './domain/_args';
 
 // `seededAndAudited` is the default — its afterEach hook runs auditLedger

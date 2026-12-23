@@ -9,7 +9,7 @@ import { applyMutation } from '@/lib/db/mutate';
 import { freshDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
 import { ensureSystemCategories, postEntry, postTransfer, rebuildEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 
 const N = "datetime('now')";
 

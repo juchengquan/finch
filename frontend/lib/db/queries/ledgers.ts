@@ -9,12 +9,12 @@
 // LEDGER_CRUD_PLAN — see §3 + §5 for the design.
 
 import type { Exec } from '../core/repo';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 import { convertToBase } from './rates';
 import { rebuildEntry, auditLedger, ensureSystemCategories, recomputeAccountFromPostings } from '../core/entries';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { LEDGER_ERROR_CODES } from '@/lib/db/domain/ledgers/errors';
-import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/lib/db/domain/ledgers/types';
+import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/shared/types/ledgers';
 
 /** List ledgers — projected so the UI can react when one's base flips.
  *  Includes live `accounts` + `txns` counts via subselects so the switcher

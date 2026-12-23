@@ -10,13 +10,13 @@ import type { Tx } from '@/lib/store';
 import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { listActiveRules } from '../queries/rules';
-import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
+import { applyRules, appliedRuleIdsWhere } from '@/shared/rules/engine';
 import { pruneRulePatch, ruleCounterparty, canRekind, RULED_KINDS } from './rule-refs';
-import { newId } from '../domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { nowIso } from '../domain/_shared/clock';
-import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
-import { I18nError } from '@/lib/i18n-error';
-import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/lib/currency';
+import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { I18nError } from '@/shared/i18n-error';
+import { balanceDigitsSql, halfMinorUnit, minorUnits } from '@/shared/currency';
 
 
 export type EntryKind = 'opening' | 'income' | 'expense' | 'transfer' | 'adjustment' | 'refund' | 'interledger';

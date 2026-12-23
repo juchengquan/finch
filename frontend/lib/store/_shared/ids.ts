@@ -7,7 +7,7 @@
 // Short form: ${prefix}-${base36-timestamp}
 //   Used when the server validates non-collision (e.g. updateAccount).
 
-import { newId as newLongId } from '@/lib/db/domain/_shared/ids';
+import { newId as newLongId } from '@/shared/ids';
 
 export function newId(prefix: string, opts?: { long?: boolean }): string {
   if (opts?.long === false) return `${prefix}-${Date.now().toString(36)}`;

@@ -2,9 +2,9 @@
 // putting accounts and groups in order.
 
 import { describe, expect, test } from 'bun:test';
-import { accountUnused } from '@/lib/account-unused';
-import { ACCOUNT_TYPE_VALUES } from '@/lib/account-types';
-import { accountOrderChanges, accountSections, moveAccount, moveAccountGroup, withAccountOrder, type AccountSection } from '@/lib/order';
+import { accountUnused } from '@/shared/account-unused';
+import { ACCOUNT_TYPE_VALUES } from '@/shared/account-types';
+import { accountOrderChanges, accountSections, moveAccount, moveAccountGroup, withAccountOrder, type AccountSection } from '@/shared/order';
 import { withDb } from './core/server';
 import { netWorth } from './queries/accounts';
 import { ledgerFile } from './ledger-file.fixtures';

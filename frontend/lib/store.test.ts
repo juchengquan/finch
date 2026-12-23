@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
-import { BASE_PATH } from '@/lib/base-path';
+import { BASE_PATH } from '@/shared/base-path';
 import { useFinanceStore } from '@/lib/store';
 
 // `syncMutation` short-circuits when `typeof window === 'undefined'`, so

@@ -1,11 +1,11 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
-import { isAccountType } from '@/lib/account-types';
+import { I18nError } from '@/shared/i18n-error';
+import { isAccountType } from '@/shared/account-types';
 import { checkAmount, checkDate } from '../_shared/accepted';
-import { newId } from '../_shared/ids';
-import { roundToMinorUnits } from '@/lib/round';
+import { newId } from '@/shared/ids';
+import { roundToMinorUnits } from '@/shared/round';
 import { deleteEntry, postOpening } from '../../core/entries';
 import {
   createAccount as qCreateAccount,

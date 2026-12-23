@@ -11,7 +11,7 @@ import type {
   Rule,
   RulePatch,
   SplitTemplate,
-} from '@/lib/rules/types';
+} from '@/shared/types/rules';
 
 // ---------------------------------------------------------------------------
 // Field readers — pure projections from Tx to the comparator's input. All amount

@@ -12,9 +12,9 @@
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import { syncMutation } from '../hydrate';
-import { applyIdOrder } from '@/lib/order';
+import { applyIdOrder } from '@/shared/order';
 import { endAllSessions } from '@/lib/reconcile-session';
-import { normalizeTrackedCurrencies } from '@/lib/currencies';
+import { normalizeTrackedCurrencies } from '@/shared/currencies';
 import type { SetState, GetState } from '../_shared/types';
 import type { Tx } from '../transactions/state';
 import type { ScheduledTemplate } from '../scheduled/state';

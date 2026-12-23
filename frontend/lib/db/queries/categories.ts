@@ -1,8 +1,8 @@
 // DB-backed category interactions: listing and per-category spend.
 
 import type { Exec } from '../core/repo';
-import { minorUnits } from '@/lib/currency';
-import type { CategoryRow, CategoryTreeNode, CategoryPatch, CategorySpend } from '@/lib/db/domain/categories/types';
+import { minorUnits } from '@/shared/currency';
+import type { CategoryRow, CategoryTreeNode, CategoryPatch, CategorySpend } from '@/shared/types/categories';
 
 /** List categories; pass a ledgerId to scope, or omit for all ledgers.
  *  Equity system rows (kind='equity') are excluded — they are hidden from

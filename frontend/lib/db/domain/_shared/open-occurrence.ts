@@ -4,8 +4,8 @@
 // can book a date the other would refuse.
 import type { Exec } from '../../core/repo';
 import type { ScheduledTemplate } from '@/lib/store';
-import { I18nError } from '@/lib/i18n-error';
-import { occurrencesUpTo } from '@/lib/recurrence';
+import { I18nError } from '@/shared/i18n-error';
+import { occurrencesUpTo } from '@/shared/recurrence';
 import { getAppState, setAppState } from '../../queries/appState';
 import { getScheduled } from '../scheduled/queries';
 

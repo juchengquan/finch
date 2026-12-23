@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { periodOf, periodRange, nextPeriod, prevPeriod, periodLabel, cycleLabel, type Frequency } from '@/lib/budgets/period';
+import { periodOf, periodRange, nextPeriod, prevPeriod, periodLabel, cycleLabel, type Frequency } from '@/shared/budgets/period';
 
 // Calendar-aligned anchor for the common cases.
 const ANCHOR = '2026-01-01';

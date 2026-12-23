@@ -13,8 +13,8 @@
 
 import type { Exec } from './repo';
 import { dedupHash } from './entries';
-import { roundToMinorUnits } from '@/lib/round';
-import { halfMinorUnit } from '@/lib/currency';
+import { roundToMinorUnits } from '@/shared/round';
+import { halfMinorUnit } from '@/shared/currency';
 
 
 export interface MoveLeg {

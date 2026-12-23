@@ -1,6 +1,6 @@
 // A credit card's payment day and limit, as the account's page says them.
 
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 
 const dayIn = (year: number, month: number, day: number): string => {
   const last = new Date(Date.UTC(year, month, 0)).getUTCDate();

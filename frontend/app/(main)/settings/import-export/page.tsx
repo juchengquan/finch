@@ -24,7 +24,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 
 export default function ImportExportPage() {
   const { download, downloadCsv, importFile } = useBackup();

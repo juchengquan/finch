@@ -7,10 +7,10 @@ import type { Exec } from '../core/repo';
 import { rebuildEntry, deleteEntry, resolveEntryRef } from '../core/entries';
 import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
 import { hasRateOnOrBefore, ledgerBaseCurrency } from './rates';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { TRANSFER_ERROR_CODES } from '@/lib/db/domain/transfers/errors';
-import type { Transfer, TransferPatch } from '@/lib/db/domain/transfers/types';
-import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
+import type { Transfer, TransferPatch } from '@/shared/types/transfers';
+import { roundToMinorUnits, sameStoredAmount } from '@/shared/round';
 import { selectInChunks } from '../core/in-chunks';
 
 export async function listTransfers(exec: Exec, ledgerId: string): Promise<Transfer[]> {

@@ -21,7 +21,7 @@
 import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import * as os from 'node:os';
-import { CASES, type SelectorCase } from '@/lib/select.fixtures';
+import { CASES, type SelectorCase } from '@/shared/select.fixtures';
 import {
   accountBalance, selectTransactions, categorySpend, budgetProgress,
   cycleWindow, budgetCycleHistory, merchantStats, anomalyScore, type MerchantStats,
@@ -32,17 +32,17 @@ import {
   netWorthByAccountType, selectTransfers, monthForecast, accountForecast,
   holdingsForAccount, holdingValue, holdingGainLoss, holdingsValueForAccount,
   investmentAccountTotal, unrealizedFx, whatIfBaseline, byPurchase,
-} from '@/lib/select';
-import { latestRateMap } from '@/lib/fx';
-import { evaluateCondition } from '@/lib/rules/engine';
-import type { Condition } from '@/lib/rules/types';
+} from '@/shared/select';
+import { latestRateMap } from '@/shared/fx';
+import { evaluateCondition } from '@/shared/rules/engine';
+import type { Condition } from '@/shared/types/rules';
 import { generateInsights, type Insight } from '@/lib/insights';
 import en from '@/messages/en.json';
 import { stageIosRowsScenario, stageMalformedInterledgerHalves } from '@/lib/db/core/ios-shaped';
 import { transactionsCsv } from '@/lib/db/queries/export';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import type { ScheduledTemplate } from '@/lib/store';
-import type { Holding } from '@/lib/db/domain/holdings/types';
+import type { Holding } from '@/shared/types/holdings';
 import { openDb, execFor, applyPragmaBootstrap } from '@/lib/db/core/driver';
 import { applyMutation } from '@/lib/db/mutate';
 import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/lib/db/core/schema';
@@ -50,12 +50,12 @@ import { buildPack } from '@/lib/db/core/pack';
 import { auditLedger, postSimple, ensureSystemCategories } from '@/lib/db/core/entries';
 import { projectState } from '@/lib/db/state';
 import { withFixedClock } from '@/lib/db/domain/_shared/clock';
-import { withIdSource, countingIds } from '@/lib/db/domain/_shared/ids';
+import { withIdSource, countingIds } from '@/shared/ids';
 import type { Exec } from '@/lib/db/core/repo';
 import type { Tx } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 import type { ListOptions } from '@/lib/db/domain/transactions/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { BudgetRow } from '@/shared/types/budgets';
 
 // The repo root: scripts/ lives at frontend/scripts, two levels down.
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
@@ -1045,7 +1045,7 @@ async function writeWriteParityFixture(out: string): Promise<void> {
 /** The ISO 4217 minor-units exceptions table, sorted for byte-stable output.
  *  CurrencyParityTests compares FinchCore's Swift copy against this file. */
 async function writeCurrencyFixture(out: string): Promise<void> {
-  const { MINOR_UNIT_EXCEPTIONS } = await import('../lib/currency');
+  const { MINOR_UNIT_EXCEPTIONS } = await import('@/shared/currency');
   const sorted = Object.fromEntries(
     Object.entries(MINOR_UNIT_EXCEPTIONS).sort(([a], [b]) => a.localeCompare(b)),
   );

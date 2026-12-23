@@ -1,7 +1,7 @@
 // Whether an account can be deleted outright instead of archived. The page offers Delete
 // by it, and the server refuses by the same rules (`deleteAccount`).
 
-import type { Condition } from '@/lib/rules/types';
+import type { Condition } from '@/shared/types/rules';
 import type { FinanceState } from '@/lib/store/state';
 
 type State = Pick<FinanceState, 'accounts' | 'transactions' | 'holdings' | 'scheduled' | 'budgets' | 'rules'>;

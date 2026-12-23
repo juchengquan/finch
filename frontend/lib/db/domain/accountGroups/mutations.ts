@@ -1,8 +1,8 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
-import { newId } from '../_shared/ids';
+import { I18nError } from '@/shared/i18n-error';
+import { newId } from '@/shared/ids';
 import {
   createAccountGroup as qCreateAccountGroup,
   updateAccountGroup as qUpdateAccountGroup,
@@ -10,7 +10,7 @@ import {
   assertAccountGroupInLedger,
 } from './queries';
 import { updateAccount as qUpdateAccount } from '../accounts/queries';
-import type { AccountGroupPatch } from './types';
+import type { AccountGroupPatch } from '@/shared/types/accountGroups';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 

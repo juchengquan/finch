@@ -9,11 +9,11 @@
 // would wait.
 
 import { withDb, withWrite } from '@/lib/db/core/server';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } from '@/lib/db/domain/_app/fetched-rates';
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
 import { readRateSettings, writeRateSettings } from './settings-file';
-import type { RateStatus, RefreshResult } from './types';
+import type { RateStatus, RefreshResult } from '@/shared/types/rates';
 
 /** iOS's "once a day": 20 hours, so that opening finch a little earlier than yesterday
  *  still counts as the next day, daylight saving or not. */

@@ -30,7 +30,7 @@
 
 import type { Exec } from './repo';
 import type { ScheduledTemplate } from '@/lib/store';
-import { occurrencesUpTo } from '@/lib/recurrence';
+import { occurrencesUpTo } from '@/shared/recurrence';
 
 const isYMD = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);
 const pad = (n: number, w = 2) => String(n).padStart(w, '0');

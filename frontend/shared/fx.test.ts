@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { latestRateMap, convertViaRates, rateToHubAt, convertAtDate, FALLBACK_USD_PER_UNIT } from '@/lib/fx';
+import { latestRateMap, convertViaRates, rateToHubAt, convertAtDate, FALLBACK_USD_PER_UNIT } from '@/shared/fx';
 
 const rates = [
   { date: '2026-05-13', currency: 'SGD', rate: 0.74570, source: 'ECB' },

@@ -6,7 +6,7 @@ import transferGroupsData from '@/data/transfer-groups.json';
 import counterpartiesData from '@/data/counterparties.json';
 import exchangeRatesData from '@/data/exchange-rates.json';
 import currenciesData from '@/data/currencies.json';
-import { minorUnits } from '@/lib/currency';
+import { minorUnits } from '@/shared/currency';
 
 // Static reference data used as a pre-hydration fallback by a handful of
 // screens. Everything else (monthly spending, cashflow, insights, MoM deltas)

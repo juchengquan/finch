@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { isOverwriteWarning, type ImportResult, type OverwriteOptions } from '@/components/sqlite-backup-provider';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import type { ErrorWithI18n } from '@/lib/i18n-error';
+import type { ErrorWithI18n } from '@/shared/i18n-error';
 
 /** What to tell the user when something about the ledger file failed. A refusal from
  *  the server (a backup finch can't import, a ledger it won't open) carries a message
