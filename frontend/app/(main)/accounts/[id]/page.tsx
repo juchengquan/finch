@@ -52,7 +52,7 @@ import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
 import { ReconcileSeal, ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
-import { localToday } from '@/lib/local-today';
+import { localDateTime, localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
@@ -151,6 +151,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const [confirmArchive, setConfirmArchive] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState('');
+  const [adjustWhen, setAdjustWhen] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
   const [openingOpen, setOpeningOpen] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('');
@@ -184,6 +185,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
   const openAdjust = () => {
     setAdjustTarget(String(balance));
+    setAdjustWhen(localDateTime());
     setAdjustNote('');
     setAdjustOpen(true);
   };
@@ -199,7 +201,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const submitOpening = () => {
     const amount = Number.parseFloat(openingAmount);
     if (!Number.isFinite(amount)) return void toast.error(t('openingDialog.amountError'));
-    setOpeningBalance(accountId, amount, openingDate || undefined);
+    // Without an opening entry there is no date to keep: today, by the user's calendar.
+    setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday()));
     // The handler removes the entry when the amount rounds to zero in the
     // account's currency (JPY 0.4), so the toast must judge it the same way.
     const removed = roundToMinorUnits(amount, currency) === 0;
@@ -289,7 +292,9 @@ function AccountDetail({ account }: { account: AccountRow }) {
       setAdjustOpen(false);
       return;
     }
-    adjustAccountBalance(accountId, target, adjustNote.trim() || undefined);
+    // A cleared field falls back to now.
+    const [date, time] = (adjustWhen || localDateTime()).split('T');
+    adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined });
     toast.success(t('adjustDialog.adjustedToast'), { description: `${name} → ${native(target, currency)}` });
     setAdjustOpen(false);
   };
@@ -616,6 +621,15 @@ function AccountDetail({ account }: { account: AccountRow }) {
                 value={adjustTarget}
                 onChange={(e) => setAdjustTarget(e.target.value)}
                 autoFocus
+              />
+            </Field>
+            <Field className="flex flex-col gap-1.5">
+              <Label htmlFor="adjust-when">{t('adjustDialog.when')}</Label>
+              <Input
+                id="adjust-when"
+                type="datetime-local"
+                value={adjustWhen}
+                onChange={(e) => setAdjustWhen(e.target.value)}
               />
             </Field>
             <Field className="flex flex-col gap-1.5">

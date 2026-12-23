@@ -274,7 +274,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
       sent.current ??= {
         id: newId, ledgerId: activeId, name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null,
         accountId: draft.accountId, fromAccountId: type === 'transfer' ? draft.fromAccountId : null,
-        autoPost: !!draft.autoPost, color: draft.color, category, startDate, startTime, endDate, maxExecutions,
+        autoPost: !!draft.autoPost, color: draft.color, category, startDate: startDate ?? localToday(), startTime, endDate, maxExecutions,
         installmentTotal,
       };
       const res = await trySync('createScheduled', sent.current);

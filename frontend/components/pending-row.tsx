@@ -73,7 +73,8 @@ function placeOfFocus(): (() => HTMLElement | null) | null {
   };
 }
 
-/** Confirming and voiding pending rows, once per page: Activity and Pending share it. */
+/** Confirming and voiding pending rows, once per page: Activity, Pending and an account's
+ *  page share it. */
 export function usePendingActions(): PendingActions {
   const t = useTranslations('pendingRow');
   const { acctById, catById } = useLookups();

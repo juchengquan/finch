@@ -221,7 +221,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     if (!sent.current) {
       sent.current = {
         id, ledgerId: activeId, groupId: groupId || null, name: n, type, amount: amt,
-        saved: income ? savedNum : 0, frequency, startDate, endDate: null,
+        saved: income ? savedNum : 0, frequency, startDate: startDate || localToday(), endDate: null,
         isRecurring: income ? 0 : recurring ? 1 : 0, rollover: rolloverInt,
         rolloverLimit: null, accountIds, categoryIds,
         tagIds: income ? tagIds : [], counterpartyIds: income ? counterpartyIds : [], warningPct: 80,

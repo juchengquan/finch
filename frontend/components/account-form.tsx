@@ -127,7 +127,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
     if (!sent.current) {
       const input: NewAccount = {
         id, ledgerId: activeId, name: n, type, currency, groupId: groupId || null,
-        openingBalance: openVal, openingDate: opening ? openingDate : undefined, color: null,
+        openingBalance: openVal, openingDate: opening ? openingDate || localToday() : undefined, color: null,
       };
       sent.current = { ...input };
     }

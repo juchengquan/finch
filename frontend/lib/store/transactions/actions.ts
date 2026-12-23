@@ -204,9 +204,10 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     failed: { file: File; error: unknown }[];
   }> => uploadReceipts(get, transactionId, files),
 
-  adjustAccountBalance: (accountId: string, targetBalance: number, note?: string): void => {
+  /** `date` and `time` are the user's own: left out, the server takes its UTC day. */
+  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): void => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
-    syncMutation('adjustAccountBalance', { accountId, targetBalance, note });
+    syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
   },
 
   bulkRecategorize: (ids: string[], categoryId: string | null): void => {
