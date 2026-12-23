@@ -846,7 +846,7 @@ test('markAllReviewed with entryIds marks those entries and no others', async ()
   expect(await reviewed()).toEqual(['Shown']);
 });
 
-test('deleteTransaction collects rel_paths via cascade and unlinks the files', async () => {
+test('deleteTransaction cascades to the receipt rows and leaves the files for Undo', async () => {
   const fs = await import('node:fs/promises');
   const path = await import('node:path');
   const os = await import('node:os');
@@ -883,11 +883,11 @@ test('deleteTransaction collects rel_paths via cascade and unlinks the files', a
 
     // Both rows cascaded away (entries CASCADE deletes entry_attachments).
     expect((await exec('SELECT id FROM entry_attachments WHERE entry_id = ?', [txId])).length).toBe(0);
-    // Both files unlinked, once the write is committed (withWrite flushes the queue).
+    // Not queued with the write: the files go when the Undo offer ends (undo-offer.ts).
     await flushAttachmentCleanup(exec);
     for (const rel of paths) {
       const abs = path.join(tmpRoot, rel);
-      expect(await fs.access(abs).then(() => true, () => false)).toBe(false);
+      expect(await fs.access(abs).then(() => true, () => false)).toBe(true);
     }
   } finally {
     if (prevDbDir === undefined) delete process.env.FINCH_DB_DIR;

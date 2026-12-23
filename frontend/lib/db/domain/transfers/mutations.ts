@@ -2,13 +2,11 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import {
-  deleteEntry,
   ensureInterledgerCategory,
   interledgerPair,
   postEntry,
   postTransfer,
   rebuildEntry,
-  resolveEntryRef,
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
@@ -17,12 +15,13 @@ import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
-import { getAttachmentRelPathsForTransaction } from '../attachments/queries';
-import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
+import { deleteTransactionsWhole } from '../transactions/mutations';
+import { undoable } from '../_app/undo-delete';
+import type { MutationOutcome } from '../../core/locked-entries';
 import { TRANSFER_ERROR_CODES } from './errors';
 import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './types';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
 
@@ -86,18 +85,10 @@ async function postHalf(
 }
 
 /** Delete both halves of the pair `id` belongs to (deleting either half must
- *  not leave an orphan). Not part of a pair: deletes just what `id` names.
- *  Receipts cascade with the entries, so collect their files first and queue
- *  them for removal after the transaction commits. */
-async function deletePair(exec: Exec, id: string): Promise<void> {
-  const ids = await interledgerPair(exec, id);
-  const relPaths: string[] = [];
-  for (const entryId of ids.length ? ids : [(await resolveEntryRef(exec, id))?.entryId ?? id]) {
-    relPaths.push(...(await getAttachmentRelPathsForTransaction(exec, entryId)));
-    await deleteEntry(exec, entryId);
-  }
-  deferAttachmentCleanup(exec, relPaths);
-}
+ *  not leave an orphan). Not part of a pair: deletes just what `id` names. A
+ *  transfer is a transaction, so it goes the way every other one does. */
+const deletePair = (exec: Exec, id: string): Promise<MutationOutcome> =>
+  undoable(exec, [id], () => deleteTransactionsWhole(exec, [id]));
 
 /** Both sides of a transfer, as an earlier try would have booked them. */
 const saidTransfer = (args: Args['createTransfer'] | Args['createInterledgerTransfer']): AddSaid => ({

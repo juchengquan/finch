@@ -61,6 +61,9 @@ export type Args = {
   };
   bulkRecategorize: { ids: string[]; categoryId: string | null };
   deleteTransaction: { id: string };
+  /** Put back what a delete took. `token` came with its answer (MutationOutcome.undo);
+   *  only the last delete's counts, and only while nothing else has changed. */
+  undoDelete: { token: string };
   removeAttachment: { id: string };
   confirmTransaction: { id: string };
   confirmPendingWithMerchant: {

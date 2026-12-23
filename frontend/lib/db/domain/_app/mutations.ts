@@ -3,9 +3,11 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { editTransaction } from './edit-transaction';
+import { restoreDeleted } from './undo-delete';
 import { setExchangeRate, deleteExchangeRate } from './system';
 import { setMobileTabIds, setDisplayCurrency } from '../_shared/mobile-tabs';
 import { mergeBackupConfig } from '../_shared/backup-config';
+import { takeUndo } from '../_shared/undo-offer';
 import { resetDb } from '../_shared/reset-tables';
 import { setBudgetOrder, setLedgerOrder, setTrackedCurrencies } from '../_shared/manual-order';
 
@@ -43,6 +45,10 @@ function assertOrderIds(ids: string[], known: Set<string>): void {
 
 export const handlers = {
   editTransaction,
+  undoDelete: async (exec, args: Args['undoDelete']) => {
+    const deleted = takeUndo(exec, args.token);
+    if (deleted) await restoreDeleted(exec, deleted);
+  },
   setExchangeRate: (exec, args: Args['setExchangeRate']) => {
     const date = str(args.date);
     const currency = str(args.currency).trim().toUpperCase();

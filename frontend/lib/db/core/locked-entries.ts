@@ -37,6 +37,9 @@ export interface MutationOutcome {
    *  sees, so this is the only way back to the row that was written. Absent
    *  for actions that create nothing. */
   entryId?: string;
+  /** What `undoDelete` takes to put back what this action deleted. Absent when it
+   *  deleted no transaction, or one that can't be put back. */
+  undo?: string;
 }
 
 /** Deleting a ledger deletes its half of every cross-ledger transfer and orphans
