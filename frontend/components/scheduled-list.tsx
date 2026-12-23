@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { SearchButton } from '@/components/command-palette';
+import { DetectedCharges } from '@/components/detected-charges';
 import { EmptyState } from '@/components/empty-state';
 import { Plus } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
@@ -60,12 +61,15 @@ export function ScheduledList({ selectedId }: { selectedId: string | null }) {
           action={<Button size="sm" variant="outline" aria-label={t('newAria')} onClick={openCreate}><Plus size={14} />{t('newButton')}</Button>}
         />
         {items.length === 0 ? (
-          <EmptyState
-            title={t.rich('empty.title', { ledger: () => <span className="text-foreground font-medium">{active.name}</span> })}
-            description={t(hasAccount ? 'empty.description' : 'empty.noAccount')}
-            action={hasAccount && <Button size="sm" onClick={openCreate}><Plus size={14} />{t('newAria')}</Button>}
-            className="px-6"
-          />
+          <>
+            <EmptyState
+              title={t.rich('empty.title', { ledger: () => <span className="text-foreground font-medium">{active.name}</span> })}
+              description={t(hasAccount ? 'empty.description' : 'empty.noAccount')}
+              action={hasAccount && <Button size="sm" onClick={openCreate}><Plus size={14} />{t('newAria')}</Button>}
+              className="px-6"
+            />
+            <DetectedCharges />
+          </>
         ) : (
           <>
             {refused.length > 0 && (
@@ -92,6 +96,7 @@ export function ScheduledList({ selectedId }: { selectedId: string | null }) {
                   </ListCard>
                 </section>
               ))}
+              <DetectedCharges />
             </div>
           </>
         )}
