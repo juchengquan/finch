@@ -110,6 +110,8 @@ bun run build && bun run start
 tailscale serve --bg --set-path /finch http://127.0.0.1:3000
 ```
 
+If other apps installed on an iPhone's home screen are served from the same host, give finch a port of its own: `tailscale serve --bg --https=8443 --set-path /finch http://127.0.0.1:3000`. On one address, closing and reopening one of them made iOS reload the others (seen 2026-12-23).
+
 ### How it works
 
 - `next.config.ts` sets `basePath: '/finch'` so Next.js prefixes all links and asset URLs.
