@@ -11,6 +11,7 @@
 import type { AddInput, TransactionEdit, TransactionPatch } from './transactions/types';
 import type { AccountPatch, NewAccount } from './accounts/types';
 import type { AccountGroupPatch, NewAccountGroup } from './accountGroups/types';
+import type { AccountOrderChanges } from '@/lib/order';
 import type {
   BudgetCyclePatch,
   BudgetPatch,
@@ -98,9 +99,10 @@ export type Args = {
   unarchiveAccount: { id: string };
   deleteAccount: { id: string };
 
-  // --- account groups (3) ---
+  // --- account groups (4) ---
   createAccountGroup: NewAccountGroup;
   updateAccountGroup: { id: string; patch: AccountGroupPatch };
+  setAccountOrder: AccountOrderChanges;
   deleteAccountGroup: { id: string };
 
   // --- budgets (5) ---

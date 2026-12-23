@@ -8,7 +8,7 @@
 // `AccountPatch` is re-used from the DB types since the shapes match.
 
 import { newId } from '../_shared/ids';
-import { syncInOrder, syncMutation, type SyncResult } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import { withAccountOrder, type AccountOrderChanges } from '@/lib/order';
 import type { SetState, GetState } from '../_shared/types';
 import type { AccountPatch } from '@/lib/db/domain/accounts/types';
@@ -66,17 +66,14 @@ export const accountActions = (set: SetState, get: GetState) => ({
     syncMutation('unarchiveAccount', { id });
   },
 
-  /** Put accounts and their groups in another order (`accountOrderChanges`). There is no
-   *  one action for it: each row that gets another place is a write, as on iOS. */
+  /** Put accounts and their groups in another order (`accountOrderChanges`). Sent so that
+   *  it arrives also when the page is on its way out. */
   saveAccountOrder: (changes: AccountOrderChanges): Promise<SyncResult> => {
     set((s) => {
       const { groups, accounts } = withAccountOrder(s.accountGroups, s.accounts, changes);
       return { accountGroups: groups, accounts };
     });
-    return syncInOrder([
-      ...changes.groups.map((args) => ({ action: 'updateAccountGroup', args })),
-      ...changes.accounts.map((args) => ({ action: 'updateAccount', args })),
-    ]);
+    return syncMutation('setAccountOrder', { ...changes }, { keepalive: true });
   },
 
   /** For good, with its opening balance. Offer it only when `accountUnused`. The row
