@@ -1,7 +1,7 @@
 // finch as a launchd agent: what is written for it, and installing it on a Mac that is played
 // here, with one ledger that must never be swapped for an empty one or opened twice.
 import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { install, parseArgs, readPlist, renderPlist, type Answer, type Machine, type Service } from '../scripts/service';
@@ -51,7 +51,7 @@ describe('installing', () => {
   let builds: Record<string, Answer>;
   let clock: number;
   let disabled: boolean;
-  let otherFinch: { pid: number; port: number }[];
+  let otherFinch: { pid: number; port: number; data: string }[];
   /** The ledgers that had two servers at once. */
   let shared: string[];
   /** The agent's server answers without holding the ledger open. */
@@ -156,17 +156,22 @@ describe('installing', () => {
     expect(await update(['--data', ledgers], { FINCH_DB_DIR: empty })).toMatchObject({ data: ledgers, env: {} });
   });
 
-  test('a finch started by hand that hasn’t opened its ledger is found too', async () => {
-    otherFinch = [{ pid: 55, port: 3091 }];
+  test('a finch started by hand that hasn’t opened its ledger is found too, without asking it', async () => {
+    otherFinch = [{ pid: 55, port: 3091, data: ledgers }];
     [file, running] = [null, null];
     others = [{ port: 3091, ledger: `${ledgers}/finch.sqlite3`, idle: true }];
-    expect(mac.holders(`${ledgers}/finch.sqlite3`)).toEqual([]);
-    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 55) serves this ledger: stop it first');
-    await expect(update(['--data', empty])).rejects.toThrow('there is no ledger');
-    [file, running] = [null, null];
-    others = [{ port: 3091, ledger: `${empty}/finch.sqlite3`, idle: true, why: 'made by a newer finch' }];
-    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 55) serves a ledger it cannot open');
-    expect([file, running]).toEqual([null, null]);
+    let asked = 0;
+    const answer = mac.answer; mac.answer = async (p) => { if (p === 3091) asked++; return answer(p); };
+    try {
+      await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 55) serves this ledger: stop it first');
+      expect(asked).toBe(0);
+      // A folder with no ledger yet: that finch would make one, it isn't ours, and it isn't asked.
+      otherFinch = [{ pid: 56, port: 3092, data: empty }];
+      others = [];
+      expect((await update(['--data', ledgers])).data).toBe(ledgers);
+      expect(existsSync(`${empty}/finch.sqlite3`)).toBe(false);
+      expect(asked).toBe(0);
+    } finally { mac.answer = answer; otherFinch = []; }
   });
 
   test('the installed agent’s ledger is gone, and it isn’t loaded: refused, the file kept', async () => {

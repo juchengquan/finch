@@ -42,10 +42,11 @@ export interface Machine {
   answer(port: number): Promise<Answer>;
   /** Processes that have this ledger open. */
   holders(ledger: string): number[];
-  /** Other finch servers answering on this machine: every listening port of node or bun, asked
-   *  what they serve. A server started by hand opens its ledger on the first request only, so
-   *  `holders` misses it. */
-  servers(except: number): Promise<{ pid: number; port: number }[]>;
+  /** Other finch servers answering on this machine: every listening port of a process whose
+   *  folder is a finch, with the ledger folder it was started with (`FINCH_DB_DIR`), where it can
+   *  be told. A server started by hand opens its ledger on the first request only, so `holders`
+   *  misses it; and it isn't asked, since finch makes a ledger where it finds none. */
+  servers(except: number): Promise<{ pid: number; port: number; data: string }[]>;
   sleep(ms: number): Promise<void>;
   now(): number;
 }
@@ -143,13 +144,10 @@ export async function install(m: Machine, tree: string, args: string[], env: Rec
     const by = m.holders(ledger);
     return failed(by.length > 0 ? `another program has the ledger open (process ${by.join(', ')}): stop it first` : `something else answers on port ${service.port}: stop it first`);
   }
-  // A finch started by hand that hasn't opened its ledger yet, or another finch on this one.
-  const servers = await m.servers(service.port);
-  const same = (await Promise.all(servers.map(async (s) => ({ p: s.pid, a: await m.answer(s.port) }))))
-    .filter(({ a }) => a.kind === 'reply' && (a.why !== undefined || (a.ledger !== undefined && real(a.ledger) === real(ledger))));
-  if (same.length > 0) {
-    return failed(`another finch (process ${same.map((s) => s.p).join(', ')}) serves ${same.some((s) => s.a.kind === 'reply' && s.a.why === undefined) ? 'this ledger' : 'a ledger it cannot open'}: stop it first`);
-  }
+  // A finch started by hand that hasn't opened its ledger yet, or another finch on this one. Told
+  // from its folder, never by asking: a finch with no ledger yet would make one.
+  const same = (await m.servers(service.port)).filter((s) => real(join(s.data, LEDGER)) === real(ledger) && existsSync(join(s.data, LEDGER)));
+  if (same.length > 0) return failed(`another finch (process ${same.map((s) => s.pid).join(', ')}) serves this ledger: stop it first`);
   if (!(await start(renderPlist(service, m.home), service))) {
     const said = last as Answer;
     return failed(`finch from ${tree} doesn't serve the ledger${said.kind === 'reply' && said.why ? `: ${said.why}` : said.kind === 'silent' ? ': it doesn\'t reply' : ''}`);
@@ -199,15 +197,17 @@ function thisMac(): Machine {
     holders: (ledger) => run('/usr/sbin/lsof', '-t', '--', ledger).out.split('\n').filter(Boolean).map(Number),
     servers: async (except) => {
       // Who listens on this machine, and from where.
-      const found: { pid: number; port: number }[] = [];
+      const found: { pid: number; port: number; data: string }[] = [];
       let pid = 0;
       for (const line of run('/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn').out.split('\n')) {
         if (line.startsWith('p')) pid = Number(line.slice(1));
-        const n = /^n(?:127\.0\.0\.1|\[::1\]|\*)?:(\d+)$/.exec(line);
+        const n = /^n.*:(\d+)$/.exec(line);
         if (!n || Number(n[1]) === except || found.some((f) => f.pid === pid && f.port === Number(n[1]))) continue;
         // Only a finch: its folder is called frontend and holds next.config.ts.
         const dir = run('/usr/sbin/lsof', '-a', '-p', String(pid), '-d', 'cwd', '-Fn').out.split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? '';
-        if (basename(dir) === 'frontend' && existsSync(join(dir, 'next.config.ts'))) found.push({ pid, port: Number(n[1]) });
+        if (basename(dir) !== 'frontend' || !existsSync(join(dir, 'next.config.ts'))) continue;
+        const env = /(?:^|\s)FINCH_DB_DIR=([^\s]+)(?:\s|$)/.exec(run('/bin/ps', 'eww', '-p', String(pid), '-o', 'command=').out)?.[1];
+        found.push({ pid, port: Number(n[1]), data: env ? resolve(env) : join(dir, '.data') });
       }
       return found;
     },
