@@ -2,6 +2,7 @@
 
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { Plus } from '@/components/icons';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { MobilePage, PageBody } from '@/components/mobile-page';
@@ -71,9 +72,7 @@ export default function TransfersPage() {
             leading={<CategoryGlyph kind="transfer" />}
             title={`${tg.fromName ?? '—'} → ${tg.toName ?? '—'}`}
             badges={tg.betweenLedgers && (
-              <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">
-                {t('row.betweenLedgers')}
-              </span>
+              <Badge>{t('row.betweenLedgers')}</Badge>
             )}
             subtitle={[
               tg.date.replace(/-/g, '/'),

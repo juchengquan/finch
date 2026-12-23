@@ -423,7 +423,7 @@ describe('the offer to make a rule', () => {
     expect(offers().map((x) => x.title)).toEqual(['Always file Whole Foods Market under Entertainment?']);
     await React.act(async () => { offers()[0].action.onClick(); });
     await dom.flush();
-    const names = [...document.querySelectorAll('[role="dialog"] input')].map((i) => (i as HTMLInputElement).value);
+    const names = [...document.querySelectorAll('[role$="dialog"] input')].map((i) => (i as HTMLInputElement).value);
     expect(names).toContain('Whole Foods Market → Entertainment');
   });
 

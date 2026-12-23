@@ -18,7 +18,7 @@ const button = (el: ParentNode, name: string) => {
   if (!found) throw new Error(`no button "${name}"`);
   return found;
 };
-const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+const dialog = () => document.body.querySelector<HTMLElement>('[role$="dialog"]')!;
 const type = (input: HTMLInputElement, value: string) => act(() => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
@@ -461,7 +461,7 @@ test('restoring asks, and asks again when it would lose changes', async () => {
   dom.refuse('error.importOverwrite.unknown');
   await dom.click(button(dialog(), 'Restore'));
   expect(dom.calls as unknown[]).toEqual([{ name: 'one.bak' }]);
-  const warning = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
+  const warning = [...document.querySelectorAll('[role$="dialog"]')].at(-1)!;
   expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
   await dom.click(button(warning, 'Replace anyway'));
   expect((dom.calls as unknown[]).at(-1)).toEqual({ name: 'one.bak', confirmOverwrite: true });
@@ -496,7 +496,7 @@ test('importing asks, and asks again when it would lose changes', async () => {
     await choose();
     await dom.click(button(dialog(), 'Import'));
     expect(imports.map((form) => [(form.get('file') as File).name, form.get('confirmOverwrite')])).toEqual([['mine.finch', null]]);
-    const warning = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
+    const warning = [...document.querySelectorAll('[role$="dialog"]')].at(-1)!;
     expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
     await dom.click(button(warning, 'Replace anyway'));
     expect(imports.map((form) => form.get('confirmOverwrite'))).toEqual([null, 'true']);

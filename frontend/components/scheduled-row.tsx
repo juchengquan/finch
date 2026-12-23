@@ -1,7 +1,8 @@
 'use client';
 
-import type { KeyboardEvent, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { CircleCheck, Clock, Dots, Edit, SkipForward, Trash, Undo } from '@/components/icons';
 import { useScheduledForm } from '@/components/scheduled-form-dialog';
@@ -16,10 +17,8 @@ import { amountKindFor } from '@/lib/amount';
 import { isOpen, postBlock, type Occurrence, type OccurrenceState, type ScheduledItem } from '@/lib/scheduled';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
 import type { ScheduledTemplate } from '@/lib/store';
+import { noRepeat } from '@/lib/no-repeat';
 import { cn } from '@/lib/utils';
-
-/** Holding Enter down presses a button over and over. */
-const noRepeat = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
 /** The dates an item's actions would act on: one date's own, or for the whole item the
  *  one it is next due (and the latest skip). Null for what can't be done. */
@@ -155,7 +154,6 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
   const kind = amountKindFor(template.type, template.amount ?? 0);
   const frequency = <span className="inline-block first-letter:uppercase">{words.frequency(template.frequency)}</span>;
   const time = startFieldsFromTemplate(template).startTime;
-  const chip = 'bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-xs leading-[18px]';
   const { installmentTotal: total, installmentPaid: paid = 0 } = template;
   const actions = occurrence ?? (due && { date: due.date, state: 'upcoming' as const });
   return (
@@ -176,10 +174,10 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
             // The first to go where the name needs the room: it wraps out of sight.
             <span className="flex h-[18px] min-w-0 shrink-[1000] flex-wrap overflow-hidden">
               <span aria-hidden className="h-[18px] w-px" />
-              <span className={chip}>{t('autoChip')}</span>
+              <Badge>{t('autoChip')}</Badge>
             </span>
           ) : null}
-          {total != null && <span className={cn(chip, paid >= total && 'bg-success/10 text-success')}>{paid}/{total}</span>}
+          {total != null && <Badge variant={paid >= total ? 'success' : 'default'}>{paid}/{total}</Badge>}
         </>
       }
       subtitle={occurrence ? (

@@ -3,6 +3,7 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { OptionSelect } from '@/components/ui/option-select';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,7 +15,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { CURRENCIES } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 
@@ -103,16 +103,7 @@ export function NewLedgerDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-base">{t('base')}</Label>
-              <Select value={base} onValueChange={setBase}>
-                <SelectTrigger id="new-ledger-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CURRENCY_CODES.map((c) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <OptionSelect id="new-ledger-base" value={base} onChange={setBase} options={CURRENCY_CODES} />
             </Field>
             <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-color">{t('color')}</Label>

@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { OptionSelect } from '@/components/ui/option-select';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -15,7 +17,6 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { localToday } from '@/lib/local-today';
 import { useFinanceStore } from '@/lib/store';
 
@@ -64,12 +65,7 @@ function AddRateForm({ currencies, onDone }: { currencies: string[]; onDone: () 
         <div className="grid grid-cols-2 gap-3">
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.currency')}</Label>
-            <Select value={draft.currency} onValueChange={(v) => setDraft({ ...draft, currency: v })} disabled={currencies.length === 1}>
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {currencies.map((c) => <SelectItem key={c} value={c}>{c}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <OptionSelect className="w-full" value={draft.currency} onChange={(currency) => setDraft({ ...draft, currency })} options={currencies} disabled={currencies.length === 1} />
           </Field>
           <Field className="flex flex-col gap-1.5">
             <Label htmlFor="rate-date">{t('dialog.date')}</Label>
@@ -91,12 +87,7 @@ function AddRateForm({ currencies, onDone }: { currencies: string[]; onDone: () 
         </Field>
         <Field className="flex flex-col gap-1.5">
           <Label>{t('dialog.source')}</Label>
-          <Select value={draft.source} onValueChange={(v) => setDraft({ ...draft, source: v })}>
-            <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-            <SelectContent>
-              {SOURCES.map((s) => <SelectItem key={s} value={s}>{s}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <OptionSelect className="w-full" value={draft.source} onChange={(source) => setDraft({ ...draft, source })} options={SOURCES} />
         </Field>
       </div>
       <DialogFooter>
@@ -130,21 +121,14 @@ export function DeleteRateDialog({
     onOpenChange(false);
   };
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <DialogHeader>
-          <DialogTitle>{t('deleteConfirm.title', { currency: rate?.currency ?? '' })}</DialogTitle>
-          <DialogDescription>
-            {t('deleteConfirm.description', { currency: rate?.currency ?? '', date: rate?.date ?? '' })}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <DialogClose asChild>
-            <Button variant="outline">{tCommon('cancel')}</Button>
-          </DialogClose>
-          <Button variant="destructive" onClick={confirm}>{tCommon('delete')}</Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={open}
+      onOpenChange={onOpenChange}
+      title={t('deleteConfirm.title', { currency: rate?.currency ?? '' })}
+      description={t('deleteConfirm.description', { currency: rate?.currency ?? '', date: rate?.date ?? '' })}
+      confirmLabel={tCommon('delete')}
+      destructive
+      onConfirm={confirm}
+    />
   );
 }

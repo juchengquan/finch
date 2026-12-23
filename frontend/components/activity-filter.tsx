@@ -1,12 +1,12 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 import { Input } from '@/components/ui/input';
 import { Card } from '@/components/ui/list-card';
 import { Field, Label } from '@/components/ui/label';
 import { PillGroup } from '@/components/ui/pill-group';
 import type { ActivityFilter } from '@/lib/activity';
-import { cn } from '@/lib/utils';
 
 /** The filter as it is being typed: "12." is not a number yet. */
 export type FilterDraft = Omit<ActivityFilter, 'minAmount' | 'maxAmount' | 'review'> & { minAmount: string; maxAmount: string };
@@ -73,18 +73,9 @@ export function ActivityFilterPanel({ id, draft, onChange, tags }: {
             {tags.map((tag) => {
               const on = draft.tagId === tag.id;
               return (
-                <button
-                  key={tag.id}
-                  type="button"
-                  aria-pressed={on}
-                  onClick={() => onChange({ tagId: on ? null : tag.id })}
-                  className={cn(
-                    'focus-ring h-8 max-w-full cursor-pointer truncate rounded-full px-3 text-[13px] transition-colors md:h-7',
-                    on ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground hover:bg-secondary/70',
-                  )}
-                >
-                  {tag.name}
-                </button>
+                <ToggleChip key={tag.id} pressed={on} onPressedChange={() => onChange({ tagId: on ? null : tag.id })}>
+                  <span className="truncate">{tag.name}</span>
+                </ToggleChip>
               );
             })}
           </div>

@@ -4,6 +4,8 @@ import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'reac
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
+import { OptionSelect } from '@/components/ui/option-select';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 import { ActivityFilterPanel, NO_DRAFT, readDraft, type FilterDraft } from '@/components/activity-filter';
 import { EmptyState } from '@/components/empty-state';
 import { Bookmark, Check, CircleCheck, Dots, Filter, X } from '@/components/icons';
@@ -12,8 +14,9 @@ import { MobilePage, PageBody } from '@/components/mobile-page';
 import { MonthFigures, MonthHeader } from '@/components/month-header';
 import { PendingButtons, PendingFeedRow, useOtherLedgerNote, usePendingActions, type PendingActions } from '@/components/pending-row';
 import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow, type RowSelection } from '@/components/transaction-row';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { HeaderButton } from '@/components/ui/header-button';
 import { Input } from '@/components/ui/input';
@@ -22,7 +25,6 @@ import { Card, ListCard } from '@/components/ui/list-card';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchField } from '@/components/ui/search-field';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
 import { useMediaQuery } from '@/components/use-media-query';
@@ -202,18 +204,14 @@ function Activity() {
 
       <SaveSearchDialog open={saving} onOpenChange={setSaving} filter={now} />
 
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent className="max-w-sm">
-          <DialogHeader>
-            <DialogTitle>{t('reviewDialog.title', { count: rows.length })}</DialogTitle>
-            <DialogDescription>{t('reviewDialog.description')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
-            <Button onClick={markReviewed}>{t('markAllReviewed')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={t('reviewDialog.title', { count: rows.length })}
+        description={t('reviewDialog.description')}
+        confirmLabel={t('markAllReviewed')}
+        onConfirm={markReviewed}
+      />
     </PageBody>
   );
 }
@@ -239,15 +237,10 @@ function Chips({ unreviewed, review, onReview, onApply, onClear }: {
   return (
     <div className="mb-4 flex flex-wrap items-center gap-1.5">
       {queue && (
-        <button
-          type="button"
-          aria-pressed={review}
-          onClick={onReview}
-          className={cn(CHIP, 'focus-ring cursor-pointer px-3', review ? 'bg-primary text-primary-foreground' : 'bg-secondary text-secondary-foreground')}
-        >
+        <ToggleChip pressed={review} onPressedChange={onReview}>
           <CircleCheck size={14} aria-hidden />
           {t('needsReview', { count: unreviewed })}
-        </button>
+        </ToggleChip>
       )}
       {saved.map((search) => (
         <span key={search.id} className={cn(CHIP, 'bg-secondary text-secondary-foreground gap-0')}>
@@ -427,12 +420,15 @@ function PickingBar({ picked, total, onPickAll, onDone }: { picked: ActivityRow[
           </button>
         )}
       </div>
-      <Select value="" onValueChange={recategorize} disabled={picked.length === 0}>
-        <SelectTrigger size="sm" className="w-[150px] min-w-0 shrink"><SelectValue placeholder={t('recategorizePlaceholder')} /></SelectTrigger>
-        <SelectContent>
-          {categories.map((c) => <SelectItem key={c.id} value={c.id}>{c.name}</SelectItem>)}
-        </SelectContent>
-      </Select>
+      <OptionSelect
+        size="sm"
+        className="w-[150px] min-w-0 shrink"
+        value=""
+        onChange={recategorize}
+        disabled={picked.length === 0}
+        options={categories.map((c) => ({ id: c.id, label: c.name }))}
+        placeholder={t('recategorizePlaceholder')}
+      />
       <Button variant="ghost" size="icon" className="rounded-full" onClick={onDone} aria-label={t('exitAria')} title={t('exit')}><X size={16} /></Button>
     </div>
   );

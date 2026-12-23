@@ -4,8 +4,7 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState, type R
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { useLedger } from '@/components/ledger-provider';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useScheduledWords } from '@/components/use-scheduled-words';
@@ -191,34 +190,19 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
   return (
     <ScheduledContextObject.Provider value={value}>
       {children}
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent>
-          {question && (
-            <DialogHeader>
-              <DialogTitle>{t(`confirm.${question.ask}Title`, { name: question.template.name })}</DialogTitle>
-              <DialogDescription>
-                {question.ask === 'delete' ? t('confirm.deleteDescription') : t('confirm.postDescription', {
-                  date: words.day(question.date),
-                  changes: changes(question),
-                })}
-              </DialogDescription>
-            </DialogHeader>
-          )}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button
-              variant={question?.ask === 'delete' ? 'destructive' : 'default'}
-              className="aria-disabled:opacity-50"
-              aria-disabled={question ? busy.has(question.template.id) : undefined}
-              onClick={answer}
-            >
-              {question?.ask === 'post' ? t('actions.post') : tCommon('delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={question && t(`confirm.${question.ask}Title`, { name: question.template.name })}
+        description={question && (question.ask === 'delete' ? t('confirm.deleteDescription') : t('confirm.postDescription', {
+          date: words.day(question.date),
+          changes: changes(question),
+        }))}
+        confirmLabel={question?.ask === 'post' ? t('actions.post') : tCommon('delete')}
+        destructive={question?.ask === 'delete'}
+        waiting={question !== null && busy.has(question.template.id)}
+        onConfirm={answer}
+      />
     </ScheduledContextObject.Provider>
   );
 }

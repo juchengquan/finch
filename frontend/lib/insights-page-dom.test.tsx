@@ -327,7 +327,7 @@ describe('What if…', () => {
 });
 
 describe('Customize', () => {
-  const dialog = () => document.querySelector('[role="dialog"]')!;
+  const dialog = () => document.querySelector('[role$="dialog"]')!;
   const names = () => [...dialog().querySelectorAll('li')].map((li) => li.getAttribute('data-id'));
   const open = async () => {
     const el = await page();
@@ -384,7 +384,7 @@ describe('Customize', () => {
     expect(window.localStorage.getItem(LAYOUT)).toBeNull();
     // With nothing dragged it closes, so the key did reach the dialog's own handling.
     await escape();
-    expect(document.querySelector('[role="dialog"]') === null).toBe(true);
+    expect(document.querySelector('[role$="dialog"]') === null).toBe(true);
   });
 
   test('at the top, up does nothing and stays reachable', async () => {

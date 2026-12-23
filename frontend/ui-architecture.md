@@ -11,8 +11,21 @@ This is the contributor-facing reference for the post-refactor layout. The agent
 shadcn wrappers and our own primitives. All kebab-case. What a page is built from
 (rows, cards, headers) is under "Rows, cards and headers" below.
 
-#### shadcn wrappers (9)
-`badge`, `button`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `sonner`, `switch` (unchanged from `npx shadcn` output).
+#### shadcn wrappers over Base UI
+`badge`, `button`, `checkbox`, `dialog`, `dropdown-menu`, `input`, `label`, `select`, `sonner`, `switch`.
+
+Pages use the piece built for the job, not the parts:
+
+| To | Use | Not |
+|---|---|---|
+| ask "Are you sure?" | `ConfirmDialog` (Base UI's AlertDialog: only its buttons and Escape answer it) | a `Dialog` with two buttons |
+| pick one of a short list | `OptionSelect` | `Select` and its parts |
+| pick from a list worth searching | `SearchPicker` (a `Drawer` on a phone, a dialog from tablet width up) | |
+| label something | `Badge` | a `rounded-full` span |
+| switch a filter or answer on and off | `ToggleChip` | a `button` with `aria-pressed` |
+| tick rows | `CheckList`; one box: `Checkbox` | `<input type="checkbox">` |
+| pick a palette colour | `ColorSwatches` | |
+| edit, merge or delete a row or group | `RowActions` (asks before deleting) | a `DropdownMenu` and a `Dialog` |
 
 #### Our primitives
 | File | Symbol |
@@ -28,6 +41,8 @@ shadcn wrappers and our own primitives. All kebab-case. What a page is built fro
 | `pill-group.tsx` | `PillGroup` |
 | `form-row.tsx` | `FormCard`, `FormRow` and the rows built on it (see "Forms") |
 | `search-picker.tsx` | `SearchPicker` |
+| `drawer.tsx` | `Drawer`: a phone's bottom sheet, swiped down to close |
+| `confirm-dialog.tsx`, `option-select.tsx`, `check-list.tsx`, `toggle-chip.tsx`, `color-swatches.tsx` | as named |
 | `amount.tsx` | `Amount` (see below) |
 | `budget-bar.tsx` | `BudgetBar` (see "Budgets") |
 | `refund-badge.tsx`, `apr-vs-may.tsx`, `skeleton.tsx` | as named |

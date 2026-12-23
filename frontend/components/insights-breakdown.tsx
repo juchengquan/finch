@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { OptionSelect } from '@/components/ui/option-select';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { EmptyState } from '@/components/empty-state';
 import { Doc, Download } from '@/components/icons';
@@ -13,7 +14,6 @@ import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Card, ListCard, ListRow } from '@/components/ui/list-card';
 import { PageHeader } from '@/components/ui/page-header';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useLookups } from '@/components/use-lookups';
 import { monthYear } from '@/lib/month-label';
 import { spendingByCategory } from '@/lib/select';
@@ -68,14 +68,13 @@ export function InsightsBreakdown() {
       <Card>
         <div className="mb-3 flex items-center justify-between gap-3">
           <span className="text-muted-foreground text-[13px]">{t('monthLabel')}</span>
-          <Select value={month} onValueChange={setPicked} items={Object.fromEntries(months.map((m) => [m, monthYear(m, locale)]))}>
-            <SelectTrigger aria-label={t('monthLabel')} className="h-9 w-auto min-w-[110px] gap-1.5 rounded-full px-3 text-[13px] font-medium">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              {months.map((m) => <SelectItem key={m} value={m}>{monthYear(m, locale)}</SelectItem>)}
-            </SelectContent>
-          </Select>
+          <OptionSelect
+            aria-label={t('monthLabel')}
+            className="h-9 w-auto min-w-[110px] gap-1.5 rounded-full px-3 text-[13px] font-medium"
+            value={month}
+            onChange={setPicked}
+            options={months.map((id) => ({ id, label: monthYear(id, locale) }))}
+          />
         </div>
         <PageHeader
           label={tInsights('spent')}

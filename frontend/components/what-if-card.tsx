@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { InsightsPanel, NothingToShow, useInsights, type InsightsCardProps } from '@/components/insights-panel';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
@@ -77,9 +78,7 @@ export function WhatIfCard({ cuts, onCuts }: InsightsCardProps) {
             <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
               <span className="text-2xl font-semibold tracking-tight">{fmt(monthlySave * 12)}</span>
               <span className="text-muted-foreground text-xs">{t('perYear')}</span>
-              <span className="bg-success/10 text-success rounded-full px-2 py-0.5 text-xs font-medium">
-                {t('perMonthChip', { amount: short(monthlySave) })}
-              </span>
+              <Badge size="md" variant="success">{t('perMonthChip', { amount: short(monthlySave) })}</Badge>
               <button
                 type="button"
                 onClick={() => onCuts({})}

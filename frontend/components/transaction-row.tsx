@@ -2,6 +2,7 @@
 
 import type { ReactNode } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { AnomalyBadge } from '@/components/anomaly-badge';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { Check, Clock, Copy, Split, Swap } from '@/components/icons';
@@ -133,18 +134,17 @@ function StatusMarks({
 function TagChips({ facts, className }: { facts: Facts; className?: string }) {
   const [first, ...rest] = facts.tags;
   if (!first) return null;
-  const chip = 'bg-secondary text-secondary-foreground rounded-full px-2 text-[11px] leading-[18px]';
   return (
     <span className={cn('flex min-w-0 shrink-[1000] items-center gap-1', className)}>
-      <span className={cn(chip, 'flex min-w-0 items-center gap-1')}>
+      <Badge className="min-w-0 shrink">
         <span aria-hidden className="size-1.5 shrink-0 rounded-full" style={{ background: first.color ?? 'var(--muted-foreground)' }} />
         <span className="truncate">{first.name}</span>
-      </span>
+      </Badge>
       {rest.length > 0 && (
-        <span className={cn(chip, 'shrink-0')} title={rest.map((tag) => tag.name).join(', ')}>
+        <Badge title={rest.map((tag) => tag.name).join(', ')}>
           <span aria-hidden>+{rest.length}</span>
           <span className="sr-only">{rest.map((tag) => tag.name).join(', ')}</span>
-        </span>
+        </Badge>
       )}
     </span>
   );
@@ -259,7 +259,7 @@ export function TransactionRow({
           {/* Beside confirm buttons a phone has no room for the clock or the tags. */}
           <StatusMarks tx={tx} facts={facts} showReview={showReview && !selection} clockClass={cn(trailing && 'max-md:hidden')} />
           {showForeign && tx.currency && tx.currency !== active.base && (
-            <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{tx.currency}</span>
+            <Badge>{tx.currency}</Badge>
           )}
           <TagChips facts={facts} className={cn(trailing && 'max-md:hidden')} />
         </>

@@ -120,7 +120,7 @@ test('saving a search, using it and deleting it', async () => {
   await dom.click(button(el, 'work'));
   await pressMenuItem(dom, el, en.common.moreActions, words.saveSearch);
   await dom.type(document.querySelector('#saved-search-name')!, 'Work things');
-  await dom.click(button(document.querySelector('[role="dialog"]')!, en.common.save));
+  await dom.click(button(document.querySelector('[role$="dialog"]')!, en.common.save));
   await dom.click(button(el, words.clearFilters));
   await dom.click(button(el, 'Work things'));
   expect(merchants(el)).toEqual(['Costco']);
@@ -148,7 +148,7 @@ test('ten or more: “Mark all reviewed” asks first', async () => {
   await dom.click(button(el, 'Needs review · 10'));
   await dom.click(button(el, words.markAllReviewed));
   expect(dom.calls).toEqual([]);
-  const dialog = document.querySelector('[role="dialog"]')!;
+  const dialog = document.querySelector('[role$="dialog"]')!;
   expect(dialog.textContent).toContain('Mark 10 transactions reviewed?');
   await dom.click(button(dialog, words.markAllReviewed));
   expect(dom.calls).toHaveLength(1);

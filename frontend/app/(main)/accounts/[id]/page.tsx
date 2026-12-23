@@ -4,6 +4,7 @@ import { useParams, useRouter } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
 import { HeaderButton } from '@/components/ui/header-button';
@@ -35,8 +36,6 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-} from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/lib/currency';
@@ -590,22 +589,15 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
       <AccountFormDialog open={editOpen} onOpenChange={setEditOpen} account={account} />
 
-      <Dialog open={confirmArchive} onOpenChange={setConfirmArchive}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('archiveDialog.title', { name })}</DialogTitle>
-            <DialogDescription>
-              {t('archiveDialog.description')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={doArchive}>{t('archiveDialog.confirm')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        title={t('archiveDialog.title', { name })}
+        description={t('archiveDialog.description')}
+        confirmLabel={t('archiveDialog.confirm')}
+        destructive
+        onConfirm={doArchive}
+      />
 
       <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>
         <DialogContent>

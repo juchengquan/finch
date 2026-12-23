@@ -98,7 +98,6 @@
       "type": "类型",
       "icon": "图标",
       "color": "颜色",
-      "colorAria": "颜色 {color}",
       "createdToast": "类别已创建",
       "updatedToast": "类别已更新"
     },
@@ -1186,7 +1185,6 @@
     "newAria": "新建标签",
     "emptyHint": "暂无标签 —— 点击 + 添加。",
     "noMatches": "无匹配",
-    "colorAria": "颜色 {color}",
     "createDialog": {
       "title": "新建标签",
       "description": "为 {ledger} 添加一个标签。",
@@ -1896,7 +1894,8 @@
     }
   },
   "ui": {
-    "dialogClose": "关闭"
+    "dialogClose": "关闭",
+    "colorAria": "颜色 {color}"
   },
   "common": {
     "cancel": "取消",

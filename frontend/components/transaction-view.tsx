@@ -10,9 +10,9 @@ import { RefundForm } from '@/components/refund-form';
 import { RefundOfRow } from '@/components/refund-of-row';
 import { SplitEditor, firstSplit } from '@/components/split-editor';
 import { ReceiptsRow } from '@/components/transaction-attachments';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import {
   FORM_INPUT, FormActionRow, FormCard, FormControlRow, FormRow, FormTextRow, RowNote,
 } from '@/components/ui/form-row';
@@ -476,28 +476,27 @@ function OpenTransaction({
       </div>
 
       <RefundForm open={refunding} onClose={() => setRefunding(false)} purchase={tx} />
-      <Dialog open={confirmDelete} onOpenChange={setConfirmDelete}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteDialog.title')}</DialogTitle>
-            <DialogDescription>
-              {t('deleteDialog.description', { merchant: transfer ? title : tx.merchant, amount: native(Math.abs(tx.nativeAmount ?? tx.amount), snapshot.currency || base) })}
-              {between
-                ? ` ${t(orphan ? 'deleteDialog.interledgerOrphanHint' : 'deleteDialog.interledgerHint')}`
-                : transfer
-                  ? ` ${t('deleteDialog.transferHint')}`
-                  : tx.groupId
-                    // A grid member is its own transaction: the siblings stay.
-                    ? ` ${t('deleteDialog.groupHint')}`
-                    : paidFromSeveral ? ` ${t('deleteDialog.splitHint')}` : ''}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
-            <Button variant="destructive" onClick={remove}>{tCommon('delete')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t('deleteDialog.title')}
+        description={(
+          <>
+            {t('deleteDialog.description', { merchant: transfer ? title : tx.merchant, amount: native(Math.abs(tx.nativeAmount ?? tx.amount), snapshot.currency || base) })}
+            {between
+              ? ` ${t(orphan ? 'deleteDialog.interledgerOrphanHint' : 'deleteDialog.interledgerHint')}`
+              : transfer
+                ? ` ${t('deleteDialog.transferHint')}`
+                : tx.groupId
+                  // A grid member is its own transaction: the siblings stay.
+                  ? ` ${t('deleteDialog.groupHint')}`
+                  : paidFromSeveral ? ` ${t('deleteDialog.splitHint')}` : ''}
+          </>
+        )}
+        confirmLabel={tCommon('delete')}
+        destructive
+        onConfirm={remove}
+      />
     </>
   );
 }

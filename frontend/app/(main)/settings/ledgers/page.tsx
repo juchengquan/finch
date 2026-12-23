@@ -2,6 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { Check, Sliders } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { ListPage } from '@/components/list-page';
@@ -81,7 +82,7 @@ function Ledgers() {
                       </span>
                     )}
                     {l.isDefault === 1 && (
-                      <span className="bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{t('default')}</span>
+                      <Badge>{t('default')}</Badge>
                     )}
                   </span>
                 }

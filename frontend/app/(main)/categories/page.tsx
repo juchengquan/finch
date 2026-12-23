@@ -21,6 +21,8 @@ import {
   Tag,
   Wallet,
 } from '@/components/icons';
+import { OptionSelect } from '@/components/ui/option-select';
+import { ColorSwatches } from '@/components/ui/color-swatches';
 import { ListPage } from '@/components/list-page';
 import { ListCard, ListLinkRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
@@ -44,13 +46,6 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
@@ -90,9 +85,6 @@ const ICON_FOR: Record<string, typeof Fork> = {
   chart: Chart,
   doc: Doc,
 };
-// The shared 8-swatch category palette (same hexes as the native app).
-const COLOR_CHOICES = CATEGORY_PALETTE;
-
 function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
   return (
     <div className="flex flex-wrap gap-1.5">
@@ -114,25 +106,6 @@ function IconPicker({ value, onChange }: { value: string; onChange: (v: string) 
           </button>
         );
       })}
-    </div>
-  );
-}
-
-function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslations('categories.dialog');
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {COLOR_CHOICES.map((c) => (
-        <button
-          key={c}
-          type="button"
-          aria-label={t('colorAria', { color: c })}
-          aria-pressed={value === c}
-          onClick={() => onChange(c)}
-          className={cn('size-7 rounded-full border-2 transition-transform', value === c ? 'border-foreground scale-110' : 'border-transparent')}
-          style={{ background: c }}
-        />
-      ))}
     </div>
   );
 }
@@ -512,37 +485,21 @@ function Categories() {
               full `Parent › Child › Leaf` path so they stay unambiguous. */}
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.parent')}</Label>
-            <Select
+            <OptionSelect
+              className="w-full"
               value={draft.parentId ?? '__top__'}
-              onValueChange={(v) => setDraft({ ...draft, parentId: v === '__top__' ? null : v })}
-              items={{
-                __top__: t('dialog.topLevel'),
-                ...Object.fromEntries(reparentChoices.map((p) => [p.id, p.label])),
-              }}
-            >
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__top__">{t('dialog.topLevel')}</SelectItem>
-                {reparentChoices.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(v) => setDraft({ ...draft, parentId: v === '__top__' ? null : v })}
+              options={[{ id: '__top__', label: t('dialog.topLevel') }, ...reparentChoices]}
+            />
           </Field>
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.type')}</Label>
-            <Select
+            <OptionSelect
+              className="w-full"
               value={draft.type}
-              onValueChange={(v) => setDraft({ ...draft, type: v })}
-              items={Object.fromEntries(TYPES.map((ty) => [ty, t(`types.${ty}`)]))}
-            >
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {TYPES.map((ty) => (
-                  <SelectItem key={ty} value={ty}>{t(`types.${ty}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(type) => setDraft({ ...draft, type })}
+              options={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
+            />
           </Field>
           <div className="flex flex-col gap-1.5">
             <label data-slot="label" className={labelClassName}>{t('dialog.icon')}</label>
@@ -550,7 +507,7 @@ function Categories() {
           </div>
           <div className="flex flex-col gap-1.5">
             <label data-slot="label" className={labelClassName}>{t('dialog.color')}</label>
-            <ColorPicker value={draft.color} onChange={(v) => setDraft({ ...draft, color: v })} />
+            <ColorSwatches palette={CATEGORY_PALETTE} value={draft.color} onChange={(v) => setDraft({ ...draft, color: v })} />
           </div>
         </div>
         <DialogFooter>

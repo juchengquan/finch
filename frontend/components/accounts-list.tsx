@@ -9,8 +9,9 @@ import { GroupCard } from '@/components/ui/group-card';
 import { HeaderButton } from '@/components/ui/header-button';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Dots, Edit, Filter, List, Plus, Tags, Wallet, X } from '@/components/icons';
+import { Filter, List, Plus, Tags, Wallet } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
+import { RowActions } from '@/components/row-actions';
 import { ReconcileSeal } from '@/components/reconcile-status';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
@@ -104,7 +105,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
-  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
   const { isOpen, setOpen } = useClosedGroups('accounts', activeId);
   const hydrated = useHydrated();
@@ -144,13 +144,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
       toast.success(t('groupDialog.createdToast'), { description: name });
     }
     setGroupDialogOpen(false);
-  };
-
-  const confirmDelete = () => {
-    if (!confirmDeleteGroupId) return;
-    deleteAccountGroup(confirmDeleteGroupId);
-    toast.success(t('deleteGroupDialog.deletedToast'));
-    setConfirmDeleteGroupId(null);
   };
 
   const addMenuItems = (
@@ -200,9 +193,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   // Wait for the first server load before painting: until then the store is empty
   // or the seed, never what the ledger actually holds.
   if (!hydrated) return <MobilePage header={header}><PageSkeleton rows={5} /></MobilePage>;
-
-  const deleteTarget = confirmDeleteGroupId ? ledgerGroups.find((g) => g.id === confirmDeleteGroupId) : null;
-  const deleteTargetAcctCount = deleteTarget ? inGroup(ledgerAccounts, deleteTarget.id).length : 0;
 
   const handleUnarchive = (a: AccountRow) => {
     unarchiveAccount(a.id);
@@ -274,28 +264,19 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
               title={g.name}
               figure={rows.accounts.length > 0 ? <Amount value={subtotal(rows.accounts)} kind="inherit" /> : undefined}
               action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('groupActionsAria', { name: g.name })}
-                      className="text-muted-foreground rounded-full"
-                    >
-                      <Dots size={16} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openEditGroup(g.id)}>
-                      <Edit size={14} />
-                      {t('groupActions.rename')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmDeleteGroupId(g.id)}>
-                      <X size={14} />
-                      {t('groupActions.delete')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <RowActions
+                  triggerLabel={t('groupActionsAria', { name: g.name })}
+                  className="text-muted-foreground rounded-full"
+                  editLabel={t('groupActions.rename')}
+                  onEdit={() => openEditGroup(g.id)}
+                  deleteLabel={t('groupActions.delete')}
+                  confirmTitle={t('deleteGroupDialog.title')}
+                  confirmDescription={[g.name, rows.accounts.length > 0 && t('deleteGroupDialog.moveHint', { count: rows.accounts.length })].filter(Boolean).join(' · ')}
+                  onDelete={() => {
+                    deleteAccountGroup(g.id);
+                    toast.success(t('deleteGroupDialog.deletedToast'));
+                  }}
+                />
               }
             >
               {rows.empty
@@ -334,26 +315,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             <Button onClick={saveGroup} disabled={!groupDraft.name.trim()}>
               {groupDraft.id ? tCommon('save') : tCommon('create')}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!confirmDeleteGroupId} onOpenChange={(o) => !o && setConfirmDeleteGroupId(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteGroupDialog.title')}</DialogTitle>
-            <DialogDescription>
-              {deleteTarget?.name}
-              {deleteTargetAcctCount > 0 && (
-                <> · {t('deleteGroupDialog.moveHint', { count: deleteTargetAcctCount })}</>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={confirmDelete}>{tCommon('delete')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

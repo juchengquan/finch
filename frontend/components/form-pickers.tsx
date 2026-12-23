@@ -2,6 +2,7 @@
 
 import { useMemo, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
@@ -17,8 +18,6 @@ import type { MerchantPick } from '@/lib/transaction-edit';
 
 // The searchable pickers of the forms, each with the row that opens it. They only
 // say what was picked. Nothing is written until the form is saved.
-
-const chip = 'shrink-0 rounded-full border px-1.5 text-[11px] leading-[18px]';
 
 /** Accounts the way the Accounts page groups them. `all` lists every ledger's, this
  *  one's first, under the ledger's name. An archived account is there only when it is
@@ -36,7 +35,7 @@ export function useAccountOptions(ledgerId: string, { current, all = false }: { 
       detail: a.currency,
       showDetail: true,
       leading: <AccountTypeGlyph type={a.type} />,
-      badge: a.isActive === false && <span className={`${chip} text-muted-foreground`}>{t('archived')}</span>,
+      badge: a.isActive === false && <Badge variant="outline">{t('archived')}</Badge>,
       group,
     });
     const inLedger = (id: string, group?: string) => {
@@ -200,7 +199,7 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
         id: m.id,
         label: m.name,
         leading: <MerchantGlyph merchant={m} className="size-6 rounded-md text-[10px]" />,
-        badge: !m.verified && <span className={`${chip} border-warning/40 text-warning`}>{t('unverifiedChip')}</span>,
+        badge: !m.verified && <Badge variant="outline-warning">{t('unverifiedChip')}</Badge>,
       })),
     [merchants, t],
   );
@@ -278,10 +277,10 @@ export function TagRow({ ledgerId, value, added, onToggle, onCreate }: {
             {value.map((id) => {
               const tag = all.find((x) => x.id === id);
               return (
-                <span key={id} className="bg-secondary text-secondary-foreground flex min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-6">
+                <Badge key={id} size="lg" className="max-w-full min-w-0 gap-1.5">
                   {dot(tag?.color ?? null)}
                   <span className="truncate">{tag?.name ?? id}</span>
-                </span>
+                </Badge>
               );
             })}
           </span>
@@ -333,7 +332,7 @@ export function MultiPickRow({ icon, tone = 'plain', label, options, selected, o
         label={label}
         value={names.length > 0 && (
           <span className="flex flex-wrap gap-1.5 py-0.5">
-            {names.map((name) => <span key={name} className="bg-secondary text-secondary-foreground rounded-full px-2.5 text-[13px] leading-6">{name}</span>)}
+            {names.map((name) => <Badge key={name} size="lg" className="max-w-full min-w-0"><span className="truncate">{name}</span></Badge>)}
           </span>
         )}
         placeholder={emptyLabel}

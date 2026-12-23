@@ -2,8 +2,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { guardBack } from '@/lib/back-guard';
 
 /** What to do once the form may go. */
@@ -103,26 +102,19 @@ export function useLeaveGuard({ open, onLeave, onGiveUp = onLeave, page = false 
   }, [open, work]);
 
   const prompt = (
-    <Dialog open={asking !== null && open} onOpenChange={(o) => !o && setAsking(null)}>
-      <DialogContent showCloseButton={false} className="sm:max-w-sm">
-        <DialogHeader>
-          <DialogTitle>{t('title')}</DialogTitle>
-          <DialogDescription>{t(work.unsure ? 'unsure' : 'description')}</DialogDescription>
-        </DialogHeader>
-        <DialogFooter>
-          <Button variant="outline" onClick={() => setAsking(null)}>{t('keep')}</Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              setAsking(null);
-              if (asking) go(asking);
-            }}
-          >
-            {t('discard')}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={asking !== null && open}
+      onOpenChange={(o) => !o && setAsking(null)}
+      title={t('title')}
+      description={t(work.unsure ? 'unsure' : 'description')}
+      cancelLabel={t('keep')}
+      confirmLabel={t('discard')}
+      destructive
+      onConfirm={() => {
+        setAsking(null);
+        if (asking) go(asking);
+      }}
+    />
   );
   return { leave, finish, prompt, work, onWork };
 }

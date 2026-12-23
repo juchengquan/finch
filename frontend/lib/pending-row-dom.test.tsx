@@ -35,7 +35,7 @@ const pressAgain = (el: Element, detail: number) => act(() => {
 });
 
 const button = (el: ParentNode, text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)!;
-const question = () => document.querySelector('[role="dialog"]')!;
+const question = () => document.querySelector('[role$="dialog"]')!;
 /** Press ✕ and answer the question. */
 async function voidIt(el: ParentNode, name: string) {
   await pressAgain(named(el, `Void ${name}`), 1);
@@ -152,7 +152,7 @@ test('a double press confirms one row; the one that moved up is left alone', asy
   await pressAgain(first(), 2);
   await pressAgain(first(), 0); // Enter, on the button that got the focus
   await pressAgain(el.querySelector('[data-slot="money-row"] button')!, 3);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role$="dialog"]')).toBeNull();
   await dom.click(document.body);
   expect(dom.calls).toEqual([{ action: 'confirmTransaction', args: { id: 'one' } }] as never);
   // A click of its own, on another row, is always meant.

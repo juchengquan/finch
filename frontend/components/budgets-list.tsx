@@ -3,13 +3,14 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { Check, ChevD, ChevU, Clock, Coins, Dots, Edit, Plus, Swap, Tags, Target, X } from '@/components/icons';
+import { Check, ChevD, ChevU, Clock, Coins, Plus, Swap, Tags, Target } from '@/components/icons';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { BudgetSummaryCard } from '@/components/budget-summary-card';
 import { SearchButton } from '@/components/command-palette';
 import { EmptyState } from '@/components/empty-state';
 import { useLedger } from '@/components/ledger-provider';
 import { MobilePage, PageBody } from '@/components/mobile-page';
+import { RowActions } from '@/components/row-actions';
 import { BudgetBar } from '@/components/ui/budget-bar';
 import { Button } from '@/components/ui/button';
 import {
@@ -108,7 +109,6 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
   const [creating, setCreating] = useState<BudgetType | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState(EMPTY_GROUP_DRAFT);
-  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
   const { isOpen, setOpen } = useClosedGroups('budgets', activeId);
   const hydrated = useHydrated();
   const today = useToday();
@@ -140,13 +140,6 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
     }
     setGroupOpen(false);
   };
-  const confirmDelete = () => {
-    if (!confirmDeleteGroupId) return;
-    deleteBudgetGroup(confirmDeleteGroupId);
-    toast.success(t('deleteGroupDialog.deletedToast'));
-    setConfirmDeleteGroupId(null);
-  };
-
   const addMenuItems = (
     <>
       <DropdownMenuItem onClick={() => setCreating('expense')}>
@@ -297,28 +290,19 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
                 </span>
               )}
               action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('groupActionsAria', { name })}
-                      className="text-muted-foreground rounded-full"
-                    >
-                      <Dots size={16} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openEditGroup(id, name)}>
-                      <Edit size={14} />
-                      {t('groupActions.rename')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmDeleteGroupId(id)}>
-                      <X size={14} />
-                      {t('groupActions.delete')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <RowActions
+                  triggerLabel={t('groupActionsAria', { name })}
+                  className="text-muted-foreground rounded-full"
+                  editLabel={t('groupActions.rename')}
+                  onEdit={() => openEditGroup(id, name)}
+                  deleteLabel={t('groupActions.delete')}
+                  confirmTitle={t('deleteGroupDialog.title')}
+                  confirmDescription={t('deleteGroupDialog.description')}
+                  onDelete={() => {
+                    deleteBudgetGroup(id);
+                    toast.success(t('deleteGroupDialog.deletedToast'));
+                  }}
+                />
               }
             >
               {rows.length > 0 ? rowsOf(rows) : <EmptyState variant="inline" title={t('emptyGroup')} />}
@@ -350,23 +334,6 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={saveGroup}>{groupDraft.id ? tCommon('save') : tCommon('create')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!confirmDeleteGroupId} onOpenChange={(o) => !o && setConfirmDeleteGroupId(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteGroupDialog.title')}</DialogTitle>
-            <DialogDescription>{t('deleteGroupDialog.description')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={confirmDelete}>
-              {tCommon('delete')}
-            </Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

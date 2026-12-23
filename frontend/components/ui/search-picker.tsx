@@ -2,9 +2,9 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Search, X } from '@/components/icons';
-import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer';
+import { Check, Plus, Search } from '@/components/icons';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { Drawer } from '@/components/ui/drawer';
 import { useIsDesktop } from '@/components/use-is-desktop';
 import { cn } from '@/lib/utils';
 
@@ -65,29 +65,10 @@ export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPicke
       </Dialog>
     );
   }
-  // A phone gets a drawer from the bottom, as on iOS: it keeps the page in
-  // view, swipes away, and leaves the list the room to scroll.
   return (
-    <DrawerPrimitive.Root open={open} onOpenChange={onOpenChange}>
-      <DrawerPrimitive.Portal>
-        <DrawerPrimitive.Backdrop className="bg-black/40 fixed inset-0 z-50 md:hidden" />
-        <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center md:hidden">
-          <DrawerPrimitive.Popup className="bg-background flex h-[85dvh] w-full flex-col rounded-t-2xl border border-b-0 shadow-lg outline-none">
-            <div aria-hidden className="bg-border mx-auto mt-2 h-1 w-10 shrink-0 rounded-full" />
-            <DrawerPrimitive.Title className="px-4 pt-3 pr-12 pb-3 text-base">{title}</DrawerPrimitive.Title>
-            <button
-              type="button"
-              aria-label="Close"
-              onClick={close}
-              className="text-muted-foreground hover:text-foreground absolute top-3 right-3 rounded-md p-2"
-            >
-              <X size={18} />
-            </button>
-            {open && <PickerBody {...body} close={close} />}
-          </DrawerPrimitive.Popup>
-        </DrawerPrimitive.Viewport>
-      </DrawerPrimitive.Portal>
-    </DrawerPrimitive.Root>
+    <Drawer open={open} onOpenChange={onOpenChange} title={title}>
+      {open && <PickerBody {...body} close={close} />}
+    </Drawer>
   );
 }
 

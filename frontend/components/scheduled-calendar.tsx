@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { useTranslations } from 'next-intl';
+import { OptionSelect } from '@/components/ui/option-select';
 import { EmptyState } from '@/components/empty-state';
 import { Chev, ChevL } from '@/components/icons';
 import { useScheduled } from '@/components/scheduled-provider';
@@ -10,7 +11,6 @@ import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useMoney } from '@/components/use-money';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { monthCash, monthOccurrences, shiftMonth, type DayCash } from '@/lib/scheduled';
@@ -56,7 +56,7 @@ export function ScheduledCalendar() {
   const [year, monthNumber] = month.split('-').map(Number);
   const firstWeekday = new Date(Date.UTC(year, monthNumber - 1, 1)).getUTCDay();
   const days = Array.from({ length: new Date(Date.UTC(year, monthNumber, 0)).getUTCDate() }, (_, i) => `${month}-${String(i + 1).padStart(2, '0')}`);
-  const months = Array.from({ length: 12 }, (_, i) => [String(i + 1).padStart(2, '0'), words.monthName(i)] as const);
+  const months = Array.from({ length: 12 }, (_, i) => ({ id: String(i + 1).padStart(2, '0'), label: words.monthName(i) }));
   // Centred on the year on screen, so that one is always among them.
   const years = Array.from({ length: 13 }, (_, i) => String(year - 6 + i));
 
@@ -80,18 +80,15 @@ export function ScheduledCalendar() {
       <Card className="p-3 md:p-4">
         <div className="flex flex-wrap items-center justify-between gap-y-1">
           <div className="flex items-center">
-            <Select value={month.slice(5)} onValueChange={(m) => setMonth(`${year}-${m}`)} items={Object.fromEntries(months)}>
-              <SelectTrigger size="sm" aria-label={t('month')} className={picker}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {months.map(([id, name]) => <SelectItem key={id} value={id}>{name}</SelectItem>)}
-              </SelectContent>
-            </Select>
-            <Select value={String(year)} onValueChange={(y) => setMonth(`${y}-${month.slice(5)}`)} items={Object.fromEntries(years.map((y) => [y, y]))}>
-              <SelectTrigger size="sm" aria-label={t('year')} className={picker}><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {years.map((y) => <SelectItem key={y} value={y}>{y}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              size="sm"
+              aria-label={t('month')}
+              className={picker}
+              value={month.slice(5)}
+              onChange={(m) => setMonth(`${year}-${m}`)}
+              options={months}
+            />
+            <OptionSelect size="sm" aria-label={t('year')} className={picker} value={String(year)} onChange={(y) => setMonth(`${y}-${month.slice(5)}`)} options={years} />
           </div>
           <div className="ml-auto flex items-center gap-1">
             <Button variant="ghost" size="sm" className="text-primary px-2" onClick={() => { setMonth(today!.slice(0, 7)); setDay(today); }}>{t('today')}</Button>

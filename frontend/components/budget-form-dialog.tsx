@@ -3,6 +3,7 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { useAppLocale } from '@/components/i18n-provider';
 import { Banknote, Calendar, Clock, Fork, Sync, Wallet, Tag, Grid } from '@/components/icons';
 import { ChoiceRow, MultiPickRow, useCategoryPath } from '@/components/form-pickers';
@@ -101,7 +102,6 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const locked = unsure;
   const hidden = privacy && !revealed;
 
-  const badge = (label: string) => <span className="bg-secondary text-muted-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{label}</span>;
   const options = {
     group: [{ id: '', label: t('noGroup') }, ...budgetGroups.filter((g) => g.ledgerId === activeId).map((g) => ({ id: g.id, label: g.name }))],
     cycle: FREQUENCIES.map((f) => ({ id: f as string, label: t(`frequencies.${f}`) })),
@@ -109,7 +109,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     // it stays in the list and in the row's summary.
     accounts: accounts
       .filter((a) => a.ledgerId === activeId && (a.isActive !== false || accountIds.includes(a.id)))
-      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? badge(tPicker('archived')) : undefined })),
+      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? <Badge variant="outline">{tPicker('archived')}</Badge> : undefined })),
     categories: categories.filter((c) => c.ledgerId === activeId).map((c) => ({ id: c.id, label: pathOf(c.id) ?? c.name })),
     tags: tags.filter((tg) => tg.ledgerId === activeId).map((tg) => ({ id: tg.id, label: tg.name })),
     merchants: counterparties.map((c) => ({ id: c.id, label: c.name })),

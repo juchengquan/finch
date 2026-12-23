@@ -42,7 +42,7 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     if (!found) throw new Error(`no #${id}`);
     return found as HTMLElement;
   };
-  const asked = () => visible(document.querySelectorAll('[role="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
+  const asked = () => visible(document.querySelectorAll('[role$="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
   /** ✓, whatever it is called on this form. */
   const save = () => dom.click(sheet().querySelector('[data-slot="form-bar"] > button:last-of-type')!);
   const close = () => dom.click(button(en.form.close, sheet()));

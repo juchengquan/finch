@@ -180,7 +180,7 @@ test('selecting: the row is a toggle that carries its state, and does not open t
   expect(row.button!.getAttribute('aria-pressed')).toBe('true');
   await dom.click(row.button!);
   expect(toggled).toBe(1);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role$="dialog"]')).toBeNull();
 });
 
 test('pressing a row opens it; a read-only row is plain text; extra controls sit outside its button', async () => {

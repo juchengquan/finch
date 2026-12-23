@@ -1,20 +1,23 @@
 'use client';
 
-import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 import { Check, ChevD, Search, X } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { useMerchantPicker, type MerchantResolution } from '@/components/merchant-picker-dialog';
 import { TransactionRow, type RowSelection } from '@/components/transaction-row';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
 import { useLookups } from '@/components/use-lookups';
 import { actionIds, type ActivityRow } from '@/lib/activity';
 import { matchCounterparty, type CatalogEntry, type Match } from '@/lib/matcher/counterparty';
 import { kindOf } from '@/lib/select';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import type { SyncResult } from '@/lib/store/hydrate';
+import { noRepeat } from '@/lib/no-repeat';
 import { cn } from '@/lib/utils';
 
 /** For this long after a press took a row away, the row that moved into its place does
@@ -73,7 +76,6 @@ function placeOfFocus(): (() => HTMLElement | null) | null {
 /** Confirming and voiding pending rows, once per page: Activity and Pending share it. */
 export function usePendingActions(): PendingActions {
   const t = useTranslations('pendingRow');
-  const tCommon = useTranslations('common');
   const { acctById, catById } = useLookups();
   const otherLedger = useOtherLedger();
   const confirmPending = useFinanceStore((s) => s.confirmPending);
@@ -161,25 +163,16 @@ export function usePendingActions(): PendingActions {
   };
   const other = question && otherLedger(question.row.tx);
   const prompt = (
-    <Dialog open={asking} onOpenChange={setAsking}>
-      <DialogContent className="max-w-sm" finalFocus={() => (voided.current && question?.next?.()) || true}>
-        {question && (
-          <>
-            <DialogHeader>
-              <DialogTitle>{t('voidDialog.title', { name: nameOf(question.row) })}</DialogTitle>
-              <DialogDescription>
-                {t('voidDialog.description')}
-                {other && ` ${t('voidDialog.otherLedger', { ledger: other })}`}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter>
-              <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
-              <Button variant="destructive" onKeyDown={noRepeat} onClick={() => { if (!voided.current) void voidRow(question.row); }}>{t('void')}</Button>
-            </DialogFooter>
-          </>
-        )}
-      </DialogContent>
-    </Dialog>
+    <ConfirmDialog
+      open={asking}
+      onOpenChange={setAsking}
+      title={question && t('voidDialog.title', { name: nameOf(question.row) })}
+      description={question && [t('voidDialog.description'), other && t('voidDialog.otherLedger', { ledger: other })].filter(Boolean).join(' ')}
+      confirmLabel={t('void')}
+      destructive
+      finalFocus={() => (voided.current && question?.next?.()) || true}
+      onConfirm={() => { if (question && !voided.current) void voidRow(question.row); }}
+    />
   );
 
   return { confirm, confirmAll, discard, nameOf, shown, busy: writing.size > 0, prompt };
@@ -206,9 +199,6 @@ async function confirmAs(
   }
   return true;
 }
-
-/** Holding Enter down presses a button over and over. */
-const noRepeat = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
 /** Confirm and void, after a row. With a `label` the first says it in words from tablet
  *  width up. */
@@ -377,7 +367,7 @@ function MerchantLine({ match, merchant, picked, newName, onType, onPick, onOthe
   onOther: () => void;
 }) {
   const t = useTranslations('pendingRow');
-  const unverified = <span className="border-warning/40 text-warning shrink-0 rounded border px-1 text-[10px]">{t('unverified')}</span>;
+  const unverified = <Badge variant="outline-warning" className="bg-card">{t('unverified')}</Badge>;
   const candidates = match.kind === 'ambiguous' ? match.candidates : [];
 
   if (!picked && match.kind === 'none') {
@@ -406,16 +396,10 @@ function MerchantLine({ match, merchant, picked, newName, onType, onPick, onOthe
         {candidates.map((c) => {
           const on = merchant?.kind === 'existing' && merchant.id === c.id;
           return (
-            <button
-              key={c.id}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onPick({ kind: 'existing', id: c.id, name: c.name })}
-              className={cn(CHIP, on ? 'border-primary bg-primary/10 text-primary' : 'border-border text-foreground hover:border-foreground/30')}
-            >
+            <ToggleChip key={c.id} size="sm" pressed={on} onPressedChange={() => onPick({ kind: 'existing', id: c.id, name: c.name })}>
               <span className="truncate">{c.name}</span>
               {!c.verified && unverified}
-            </button>
+            </ToggleChip>
           );
         })}
         <button type="button" onClick={onOther} className={cn(CHIP, 'border-border text-muted-foreground hover:text-foreground border-dashed')}>

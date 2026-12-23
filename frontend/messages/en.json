@@ -98,7 +98,6 @@
       "type": "Type",
       "icon": "Icon",
       "color": "Color",
-      "colorAria": "color {color}",
       "createdToast": "Category created",
       "updatedToast": "Category updated"
     },
@@ -1186,7 +1185,6 @@
     "newAria": "New tag",
     "emptyHint": "No tags yet — tap + to add one.",
     "noMatches": "No matches",
-    "colorAria": "color {color}",
     "createDialog": {
       "title": "New tag",
       "description": "Add a tag to {ledger}.",
@@ -1896,7 +1894,8 @@
     }
   },
   "ui": {
-    "dialogClose": "Close"
+    "dialogClose": "Close",
+    "colorAria": "color {color}"
   },
   "common": {
     "cancel": "Cancel",

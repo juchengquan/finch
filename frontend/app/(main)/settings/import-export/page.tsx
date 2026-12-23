@@ -10,6 +10,7 @@ import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useBackup } from '@/components/sqlite-backup-provider';
 import { formatBytes, useReasonOf, useReplaceLedger } from '@/components/use-replace-ledger';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -31,7 +32,6 @@ export default function ImportExportPage() {
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.importExport');
   const tNav = useTranslations('nav');
-  const tCommon = useTranslations('common');
   const input = useRef<HTMLInputElement>(null);
   const [file, setFile] = useState<File | null>(null);
   const [pdfOpen, setPdfOpen] = useState(false);
@@ -77,33 +77,24 @@ export default function ImportExportPage() {
         </SettingsSection>
       </PageBody>
 
-      <Dialog open={!!file} onOpenChange={(o) => !o && !busy && setFile(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('import.dialogTitle')}</DialogTitle>
-            <DialogDescription>{t('import.dialogDescription', { name: file?.name ?? '' })}</DialogDescription>
-          </DialogHeader>
-          <div className="text-muted-foreground bg-secondary/40 rounded-lg p-3 text-[13px]">
-            {t('import.fileSize', { size: file ? formatBytes(file.size) : '' })}
-          </div>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button
-              disabled={busy}
-              onClick={() => file && void replace({
-                send: (opts) => importFile(file, opts),
-                success: t('import.success'),
-                failure: t('import.failure'),
-                onSettled: () => setFile(null),
-              })}
-            >
-              {busy ? t('import.busy') : t('import.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!file}
+        onOpenChange={(o) => !o && setFile(null)}
+        title={t('import.dialogTitle')}
+        description={t('import.dialogDescription', { name: file?.name ?? '' })}
+        confirmLabel={busy ? t('import.busy') : t('import.confirm')}
+        busy={busy}
+        onConfirm={() => file && void replace({
+          send: (opts) => importFile(file, opts),
+          success: t('import.success'),
+          failure: t('import.failure'),
+          onSettled: () => setFile(null),
+        })}
+      >
+        <div className="text-muted-foreground bg-secondary/40 rounded-lg p-3 text-[13px]">
+          {t('import.fileSize', { size: file ? formatBytes(file.size) : '' })}
+        </div>
+      </ConfirmDialog>
       {prompt}
       <PdfReportDialog open={pdfOpen} onOpenChange={setPdfOpen} />
     </MobilePage>

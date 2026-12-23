@@ -41,15 +41,6 @@ function Select({ onValueChange, ...props }: SelectRootProps) {
   );
 }
 
-type SelectGroupProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.Group>,
-  'className'
-> & { className?: string };
-
-function SelectGroup(props: SelectGroupProps) {
-  return <SelectPrimitive.Group data-slot="select-group" {...props} />;
-}
-
 type SelectValueProps = Omit<
   React.ComponentProps<typeof SelectPrimitive.Value>,
   'className'
@@ -147,24 +138,6 @@ function SelectContent({
   );
 }
 
-// Radix's SelectLabel was the heading inside a group of options; Base UI
-// names that part GroupLabel (its Select.Label is the trigger's accessible
-// label). Keep the wrapper's SelectLabel on the in-popup part.
-type SelectLabelProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.GroupLabel>,
-  'className'
-> & { className?: string };
-
-function SelectLabel({ className, ...props }: SelectLabelProps) {
-  return (
-    <SelectPrimitive.GroupLabel
-      data-slot="select-label"
-      className={cn('text-muted-foreground px-2 py-1.5 text-xs', className)}
-      {...props}
-    />
-  );
-}
-
 type SelectItemProps = Omit<
   React.ComponentProps<typeof SelectPrimitive.Item>,
   'className'
@@ -191,21 +164,6 @@ function SelectItem({
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
-  );
-}
-
-type SelectSeparatorProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.Separator>,
-  'className'
-> & { className?: string };
-
-function SelectSeparator({ className, ...props }: SelectSeparatorProps) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn('bg-border pointer-events-none -mx-1 my-1 h-px', className)}
-      {...props}
-    />
   );
 }
 
@@ -251,13 +209,10 @@ function SelectScrollDownButton({ className, ...props }: SelectScrollDownButtonP
 
 export {
   Select,
-  SelectGroup,
   SelectValue,
   SelectTrigger,
   SelectContent,
-  SelectLabel,
   SelectItem,
-  SelectSeparator,
   SelectScrollUpButton,
   SelectScrollDownButton,
 };

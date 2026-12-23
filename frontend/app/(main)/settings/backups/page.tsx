@@ -3,23 +3,15 @@
 import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { OptionSelect } from '@/components/ui/option-select';
 import { Clock, Copy, Sync } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useBackup, type BackupEntry } from '@/components/sqlite-backup-provider';
 import { formatBytes, useReasonOf, useReplaceLedger } from '@/components/use-replace-ledger';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ScreenHeader } from '@/components/ui/screen-header';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { useFinanceStore } from '@/lib/store';
 
 // How often finch backs up by itself, as BackupConfigSlice.frequencyMs has it: at most
@@ -39,7 +31,6 @@ export default function BackupsPage() {
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.backups');
   const tNav = useTranslations('nav');
-  const tCommon = useTranslations('common');
   const locale = useLocale();
   // Kept in the ledger file, so it travels with it.
   const { frequencyMs, retention } = useFinanceStore((s) => s.backupConfig);
@@ -75,24 +66,26 @@ export default function BackupsPage() {
             </Button>
           </SettingsRow>
           <SettingsRow icon={Clock} label={t('frequency.row')}>
-            <Select value={String(frequencyMs)} onValueChange={(v) => setBackupFrequency(Number(v))}>
-              <SelectTrigger aria-label={t('frequency.row')} size="sm" className="w-36 text-[13px] sm:w-44">
-                <SelectValue>{t(`frequency.${FREQUENCIES.find((f) => f.ms === frequencyMs)?.key ?? 'off'}`)}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {FREQUENCIES.map((f) => <SelectItem key={f.ms} value={String(f.ms)}>{t(`frequency.${f.key}`)}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              aria-label={t('frequency.row')}
+              size="sm"
+              className="w-36 text-[13px] sm:w-44"
+              value={String(frequencyMs)}
+              onChange={(v) => setBackupFrequency(Number(v))}
+              options={FREQUENCIES.map((f) => ({ id: String(f.ms), label: t(`frequency.${f.key}`) }))}
+              shown={t(`frequency.${FREQUENCIES.find((f) => f.ms === frequencyMs)?.key ?? 'off'}`)}
+            />
           </SettingsRow>
           <SettingsRow icon={Copy} label={t('retention.row')}>
-            <Select value={String(retention)} onValueChange={(v) => setBackupRetention(Number(v))}>
-              <SelectTrigger aria-label={t('retention.row')} size="sm" className="w-28 text-[13px]">
-                <SelectValue>{t('retention.files', { count: retention })}</SelectValue>
-              </SelectTrigger>
-              <SelectContent>
-                {RETENTIONS.map((n) => <SelectItem key={n} value={String(n)}>{t('retention.files', { count: n })}</SelectItem>)}
-              </SelectContent>
-            </Select>
+            <OptionSelect
+              aria-label={t('retention.row')}
+              size="sm"
+              className="w-28 text-[13px]"
+              value={String(retention)}
+              onChange={(v) => setBackupRetention(Number(v))}
+              options={RETENTIONS.map((n) => ({ id: String(n), label: t('retention.files', { count: n }) }))}
+              shown={t('retention.files', { count: retention })}
+            />
           </SettingsRow>
         </SettingsSection>
 
@@ -112,32 +105,20 @@ export default function BackupsPage() {
         </SettingsSection>
       </PageBody>
 
-      <Dialog open={!!target} onOpenChange={(o) => !o && !busy && setTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('restore.dialogTitle')}</DialogTitle>
-            <DialogDescription>
-              {target && t('restore.dialogDescription', { name: target.name, date: when(target), size: formatBytes(target.size) })}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button
-              disabled={busy}
-              onClick={() => target && void replace({
-                send: (opts) => restore(target.name, opts),
-                success: t('restore.success'),
-                failure: t('restore.failure'),
-                onSettled: () => setTarget(null),
-              })}
-            >
-              {replacing ? t('restore.busy') : t('restore.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!target}
+        onOpenChange={(o) => !o && setTarget(null)}
+        title={t('restore.dialogTitle')}
+        description={target && t('restore.dialogDescription', { name: target.name, date: when(target), size: formatBytes(target.size) })}
+        confirmLabel={replacing ? t('restore.busy') : t('restore.confirm')}
+        busy={busy}
+        onConfirm={() => target && void replace({
+          send: (opts) => restore(target.name, opts),
+          success: t('restore.success'),
+          failure: t('restore.failure'),
+          onSettled: () => setTarget(null),
+        })}
+      />
       {prompt}
     </MobilePage>
   );
