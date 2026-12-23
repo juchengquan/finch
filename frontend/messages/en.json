@@ -2191,7 +2191,8 @@
       "splitTypeUnknown": "Unknown type \"{type}\"",
       "splitFreqUnknown": "Unknown frequency \"{freq}\"",
       "hasTransactions": "Account has transactions — archive it instead",
-      "inUse": "Account is in use by a scheduled item — archive it instead"
+      "inUse": "Account is in use by a scheduled item — archive it instead",
+      "hasHoldings": "Account has holdings — delete them or archive the account instead"
     },
     "holding": {
       "sharesGt0": "Shares must be greater than 0",

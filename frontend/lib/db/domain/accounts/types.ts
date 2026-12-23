@@ -34,6 +34,14 @@ export interface AccountRow {
    *  `null` while the account is active. Powers the "Archived <date>" subtitle
    *  on the ghost-row variant in the Accounts list. */
   archivedAt: string | null;
+  /** The details below are described on AccountPatch. The server always sends them;
+   *  null is "not set". */
+  notes?: string | null;
+  institution?: string | null;
+  accountLast4?: string | null;
+  statementDay?: number | null;
+  dueDay?: number | null;
+  creditLimit?: number | null;
 }
 
 // `currency` is intentionally not editable — it's fixed at account creation
@@ -72,6 +80,8 @@ export interface NewAccount {
   /** Date the opening figure applies FROM; defaults to today when absent. */
   openingDate?: string | null;
   color: string | null;
+  /** 0/1; what the type starts with when absent (`defaultIncludeInNetWorth`). */
+  includeInNetWorth?: number;
   icon?: string | null;
   notes?: string | null;
   statementDay?: number | null;

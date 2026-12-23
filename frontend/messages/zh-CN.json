@@ -2191,7 +2191,8 @@
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
       "hasTransactions": "账户已有交易——请改为归档",
-      "inUse": "账户正被定期项目使用——请改为归档"
+      "inUse": "账户正被定期项目使用——请改为归档",
+      "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"
     },
     "holding": {
       "sharesGt0": "股数必须大于 0",
