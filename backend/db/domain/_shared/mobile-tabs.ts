@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/mobile-tabs.ts — read-modify-write helpers for the
+// backend/db/domain/_shared/mobile-tabs.ts — read-modify-write helpers for the
 // mobileTabs and displayCurrencyByLedger app_state keys.
 import { getAppState, setAppState } from '../_app/appState';
 import type { Exec } from '../../core/repo';

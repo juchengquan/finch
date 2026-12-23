@@ -356,7 +356,7 @@ describe('the offer', () => {
 
   test('the token is a header of the answer; the rows aren’t sent', async () => {
     const e = await add();
-    const { POST } = await import('@/app/api/mutate/route');
+    const { POST } = await import('@/backend/api/mutate/route');
     const post = (action: string, args: unknown) =>
       POST(new Request('http://localhost/api/mutate', { method: 'POST', body: JSON.stringify({ action, args }) }));
     const res = await post('deleteTransactions', { ids: [e], today: TODAY });

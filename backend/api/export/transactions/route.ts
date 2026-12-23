@@ -1,13 +1,10 @@
-import { withDb } from '@/lib/db/core/server';
-import { transactionsCsv } from '@/lib/db/domain/_app/export';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
-import { contentDisposition } from '@/lib/attachments/mime';
+import { withDb } from '@/backend/db/core/server';
+import { transactionsCsv } from '@/backend/db/domain/_app/export';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { fileAnswer, queryOf, type ApiAnswer } from '@/backend/api-route';
+import { contentDisposition } from '@/backend/attachments/mime';
 
 // Human-readable transactions export (CSV), built from the live server DB.
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
 // Optional `?ledger=<id>&month=YYYY-MM` scopes the export (used by the Insights
 // Breakdown view); omitting both yields the full all-ledgers dump (Settings).
 const MONTH = /^\d{4}-\d{2}$/;

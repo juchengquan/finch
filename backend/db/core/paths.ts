@@ -1,13 +1,13 @@
 // Resolved server-side filesystem paths for the DB and its companion folders.
 //
-// Kept separate from `lib/db/server.ts` so test runtimes (bun) can import these
+// Kept separate from `backend/db/server.ts` so test runtimes (bun) can import these
 // helpers without pulling in the `better-sqlite3`-bound server module.
 // RECEIPT_PHOTOS_PLAN §3.1.
 
 import path from 'node:path';
 
 /** Directory housing the SQLite file + WAL sidecars + the attachments folder.
- *  Matches the resolution `lib/db/server.ts` uses internally; this is the
+ *  Matches the resolution `backend/db/server.ts` uses internally; this is the
  *  exported, dep-free version. */
 export function dbDir(): string {
   return process.env.FINCH_DB_DIR || path.join(process.cwd(), '.data');

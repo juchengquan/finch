@@ -4,10 +4,10 @@
 // action on that ledger's database, and compares the two.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { projectState } from '@/lib/db/state';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { projectState } from '@/backend/db/state';
+import type { Exec } from '@/backend/db/core/repo';
 import { useFinanceStore } from '@/lib/store';
 import type { Tx } from '@/shared/types/transactions';
 

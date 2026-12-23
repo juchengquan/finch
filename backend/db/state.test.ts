@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test';
-import { buildState, projectState } from '@/lib/db/state';
-import { applyMutation } from '@/lib/db/mutate';
-import { listCounterparties } from '@/lib/db/queries/counterparties';
-import { addTransaction } from '@/lib/db/domain/transactions/queries';
+import { buildState, projectState } from '@/backend/db/state';
+import { applyMutation } from '@/backend/db/mutate';
+import { listCounterparties } from '@/backend/db/queries/counterparties';
+import { addTransaction } from '@/backend/db/domain/transactions/queries';
 import { freshDb, seededDb, seededAndAudited } from './core/test-utils';
 import type { PersistState } from '@/shared/types/state';
 

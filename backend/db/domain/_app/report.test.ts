@@ -1,10 +1,10 @@
 import { test, expect } from 'bun:test';
-import { seededAndAudited, freshDb } from '@/lib/db/core/test-utils';
-import { applyMutation } from '@/lib/db/mutate';
-import { transactionsReport } from '@/lib/db/queries/report';
-import { renderTransactionsReportPdf, formatMoney, formatPeriod } from '@/lib/report/transactions-report';
-import { validatePdf } from '@/lib/report/pdf-test-utils';
-import type { TransactionsReport } from '@/lib/db/domain/_app/report.types';
+import { seededAndAudited, freshDb } from '@/backend/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { transactionsReport } from '@/backend/db/queries/report';
+import { renderTransactionsReportPdf, formatMoney, formatPeriod } from '@/backend/report/transactions-report';
+import { validatePdf } from '@/backend/report/pdf-test-utils';
+import type { TransactionsReport } from '@/backend/db/domain/_app/report.types';
 
 const AT = '2026-12-21T10:00:00.000Z';
 

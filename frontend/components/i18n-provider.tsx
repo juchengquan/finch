@@ -15,8 +15,8 @@
 
 import { NextIntlClientProvider } from 'next-intl';
 import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
-import enMessages from '@/messages/en.json';
-import zhCNMessages from '@/messages/zh-CN.json';
+import enMessages from '@/shared/messages/en.json';
+import zhCNMessages from '@/shared/messages/zh-CN.json';
 
 type Messages = typeof enMessages;
 type Locale = 'en' | 'zh-CN';

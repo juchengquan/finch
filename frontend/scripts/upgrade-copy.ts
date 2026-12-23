@@ -18,15 +18,15 @@
 import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
-import { openDb, execFor, applyPragmaBootstrap, allOnce, type SqliteDriver } from '@/lib/db/core/driver';
-import { probe, admit } from '@/lib/db/core/version-probe';
-import { migrate } from '@/lib/db/core/schema';
-import { runContractSteps } from '@/lib/db/core/contract-runner';
-import { contractCounts, fingerprint, shapeCheck } from '@/lib/db/core/contract-shape';
-import { CONTRACT_KNOWN_EXTRAS, CONTRACT_SOURCE, shapeAt } from '@/lib/db/core/contract';
-import { SCHEMA_VERSION } from '@/lib/db/core/contract.generated';
-import { detectFileKind, parsePack, extractPack } from '@/lib/db/core/pack';
-import { auditLedger } from '@/lib/db/core/entries';
+import { openDb, execFor, applyPragmaBootstrap, allOnce, type SqliteDriver } from '@/backend/db/core/driver';
+import { probe, admit } from '@/backend/db/core/version-probe';
+import { migrate } from '@/backend/db/core/schema';
+import { runContractSteps } from '@/backend/db/core/contract-runner';
+import { contractCounts, fingerprint, shapeCheck } from '@/backend/db/core/contract-shape';
+import { CONTRACT_KNOWN_EXTRAS, CONTRACT_SOURCE, shapeAt } from '@/backend/db/core/contract';
+import { SCHEMA_VERSION } from '@/backend/db/core/contract.generated';
+import { detectFileKind, parsePack, extractPack } from '@/backend/db/core/pack';
+import { auditLedger } from '@/backend/db/core/entries';
 
 async function stage(src: string, dir: string): Promise<string> {
   const bytes = new Uint8Array(await fs.readFile(src));

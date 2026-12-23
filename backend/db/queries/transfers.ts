@@ -5,10 +5,10 @@
 
 import type { Exec } from '../core/repo';
 import { rebuildEntry, deleteEntry, resolveEntryRef } from '../core/entries';
-import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
+import { checkAmount, checkDate, checkTime } from '@/backend/db/domain/_shared/accepted';
 import { hasRateOnOrBefore, ledgerBaseCurrency } from './rates';
 import { I18nError } from '@/shared/i18n-error';
-import { TRANSFER_ERROR_CODES } from '@/lib/db/domain/transfers/errors';
+import { TRANSFER_ERROR_CODES } from '@/backend/db/domain/transfers/errors';
 import type { Transfer, TransferPatch } from '@/shared/types/transfers';
 import { roundToMinorUnits, sameStoredAmount } from '@/shared/round';
 import { selectInChunks } from '../core/in-chunks';

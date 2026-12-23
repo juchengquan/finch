@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 
 test('ledger-notice is POST only', async () => {
-  const route = await import('@/app/api/ledger-notice/route');
+  const route = await import('@/backend/api/ledger-notice/route');
   expect('GET' in route).toBe(false);
   expect(typeof route.POST).toBe('function');
   const res = await route.POST();

@@ -12,10 +12,10 @@ import { test, expect, describe, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { auditLedger, postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger, postEntry, recomputeAccountFromPostings } from '@/backend/db/core/entries';
+import type { Exec } from '@/backend/db/core/repo';
 import type { Condition, Action } from '@/shared/types/rules';
 import {
   _resetServerDbForTests,
@@ -23,7 +23,7 @@ import {
   getServerDb,
   importPackBytes,
   withWrite,
-} from '@/lib/db/core/server';
+} from '@/backend/db/core/server';
 
 /** The account-leg posting id — what the client sends as a Tx.id. */
 async function acctPosting(exec: Exec, entryId: string): Promise<string> {

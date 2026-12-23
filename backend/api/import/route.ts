@@ -1,8 +1,8 @@
-import { importDbBytes, importPackBytes } from '@/lib/db/core/server';
-import { detectFileKind } from '@/lib/db/core/pack';
-import { errorMessage, errorResponse } from '@/lib/api-error';
-import { answer, formOf, type ApiAnswer, type SentForm } from '@/lib/api-route';
-import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
+import { importDbBytes, importPackBytes } from '@/backend/db/core/server';
+import { detectFileKind } from '@/backend/db/core/pack';
+import { errorMessage, errorResponse } from '@/backend/api-error';
+import { answer, formOf, type ApiAnswer, type SentForm } from '@/backend/api-route';
+import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
 
 // Accepts a multipart upload with field name "file" — either:
 //   - a bare .sqlite3 backup file, or
@@ -17,9 +17,6 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 // that would lose changes the file doesn't have is answered 409
 // { code: 'error.importOverwrite.*', params: { count? } } unless the form
 // carries confirmOverwrite=true.
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
 export async function POST(req: Request): Promise<ApiAnswer<'POST /api/import'>> {
   try {
     let form: SentForm<'POST /api/import'>;

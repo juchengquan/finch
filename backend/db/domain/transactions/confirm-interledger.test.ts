@@ -4,10 +4,10 @@
 // half is FinchCore's ConfirmInterledgerTests.
 
 import { describe, expect, test } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { auditLedger } from '@/lib/db/core/entries';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger } from '@/backend/db/core/entries';
+import type { Exec } from '@/backend/db/core/repo';
 
 interface Half {
   entryId: string;

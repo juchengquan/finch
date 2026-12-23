@@ -1,15 +1,15 @@
 // Automatic exchange rates in the ledger: which currencies to fetch, and storing what
-// was fetched (lib/rates/). Not actions of /api/mutate: only the server stores a fetched
+// was fetched (backend/rates/). Not actions of /api/mutate: only the server stores a fetched
 // rate, so a client can't pass a typed one off as fetched. They write past the
 // dispatcher, so like iOS's they are ambient: not counted for the overwrite warning
 // (design §7.2).
 
 import type { Exec } from '../../core/repo';
-import type { FetchedRate } from '@/lib/rates/fetch-rates';
+import type { FetchedRate } from '@/backend/rates/fetch-rates';
 import { effectiveTrackedCurrencies, normalizeTrackedCurrencies } from '@/shared/currencies';
 import { MANUAL_SOURCE } from '@/shared/rate-entry';
 import { readTrackedCurrencies } from '../../state';
-import { agreeing, MAX_JUMP, noteHeld, pruneHeld, type HeldRates } from '@/lib/rates/held';
+import { agreeing, MAX_JUMP, noteHeld, pruneHeld, type HeldRates } from '@/backend/rates/held';
 import { setExchangeRate } from './system';
 
 /** The currencies that are switched on; while nobody has chosen, those in use, as
@@ -56,7 +56,7 @@ async function isPlausible(exec: Exec, r: { currency: string; rate: number }, as
  *  compared with (`isPlausible`): one held back leaves the last rate in use, and a person
  *  can type another.
  *
- *  `heldBefore` is what earlier fetches held back (lib/rates/held.ts). A rate held back
+ *  `heldBefore` is what earlier fetches held back (backend/rates/held.ts). A rate held back
  *  for several days in a row is believed after all, so one wrong rate delays the right
  *  ones by days. `today` is the day it is for the refresh. */
 export async function planFetchedRates(exec: Exec, fetched: readonly FetchedRate[], heldBefore: HeldRates, today: string): Promise<RatePlan> {

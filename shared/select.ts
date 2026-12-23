@@ -1,5 +1,5 @@
 // Client-side selectors over the store's projected state. These mirror the SQL
-// read queries in lib/db/queries/* so the read screens can compute from the
+// read queries in backend/db/queries/* so the read screens can compute from the
 // store (which mirrors the server DB) instead of a second in-browser query DB.
 
 import type { Tx, TxSplit, ListOptions } from '@/shared/types/transactions';
@@ -251,7 +251,7 @@ export function txMatchesQuery(t: Tx, query: string, names?: SearchNames): boole
 
 /** In-memory counterpart of listTransactions(): filter + sort a Tx list. It
  *  is not a mirror — see the divergences listed on listTransactions
- *  (lib/db/queries/transactions.ts). */
+ *  (backend/db/queries/transactions.ts). */
 export function selectTransactions(txns: Tx[], opts: ListOptions, names?: SearchNames): Tx[] {
   let out = txns.filter((t) => ledgerOf(t) === opts.ledgerId);
   if (opts.direction === 'in') out = out.filter((t) => t.amount > 0);

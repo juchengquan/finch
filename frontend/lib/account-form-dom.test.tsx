@@ -11,7 +11,7 @@ import { ledgerServer } from './ledger-server.fixtures';
 
 const dom = setupDom();
 const { sheets, sheet, button, field, input, byId, asked, save, close, alerts, missing, choose } = formTester(dom);
-const t = (await import('@/messages/en.json')).accounts.form;
+const t = (await import('@/shared/messages/en.json')).accounts.form;
 
 function Host({ open: start, account }: { open: boolean; account?: AccountRow }) {
   const [open, setOpen] = React.useState(start);

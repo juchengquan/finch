@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/clock.ts — the time the engine stamps on the rows it
+// backend/db/domain/_shared/clock.ts — the time the engine stamps on the rows it
 // writes (`created_at`, `updated_at`, `confirmed_at`, …) from TypeScript.
 //
 // It is the wall clock everywhere except the parity-fixture export

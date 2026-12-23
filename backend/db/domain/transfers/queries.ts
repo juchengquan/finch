@@ -1,1 +1,1 @@
-export * from '@/lib/db/queries/transfers';
+export * from '@/backend/db/queries/transfers';

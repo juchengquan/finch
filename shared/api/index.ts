@@ -4,7 +4,7 @@
 // Both sides take their types from here, so one that doesn't match fails `tsc`:
 // - a route returns `Promise<ApiAnswer<'GET /api/state'>>`, reads its request with
 //   `bodyOf`, `formOf` and `queryOf`, and answers with `answer` or `fileAnswer`
-//   (lib/api-route.ts);
+//   (backend/api-route.ts);
 // - the screens ask with `callApi('GET /api/state')` (lib/api-client.ts).
 // lib/api-routes.test.ts holds the files under app/api to the list below.
 //
@@ -17,7 +17,7 @@
 //   `error.apiVersion`, whatever its path.
 // - An error is `{ error: WireError }` (shared/i18n-error.ts): a message, and a code with
 //   params when it can be translated. 400 refuses what was asked; 403 is a Host that isn't
-//   allowed or a write without `x-finch-request` (lib/api-guard.ts); 404 is something that
+//   allowed or a write without `x-finch-request` (backend/api-guard.ts); 404 is something that
 //   isn't there; 409 is a write from another version, a ledger finch won't open or an import
 //   that would lose changes; 413 is a file that is too large, 500 a fault, 503 a busy
 //   ledger. When the server itself is in trouble the body can be anything, so the screens
@@ -64,7 +64,7 @@ export type MutateRequest<A extends ActionName = ActionName> = {
   [K in A]: {
     action: K;
     /** Who asked: the user when it is left out. `ambient` is for what the app does on its
-     *  own, and only the actions of AMBIENT_CAPABLE (lib/db/mutate.ts) may say so. */
+     *  own, and only the actions of AMBIENT_CAPABLE (backend/db/mutate.ts) may say so. */
     origin?: 'ambient';
   } & (NeedsArgs<K> extends true ? { args: Args[K] } : { args?: Args[K] });
 }[A];

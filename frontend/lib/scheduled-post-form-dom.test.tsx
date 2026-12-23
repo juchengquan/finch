@@ -3,7 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { toast } from 'sonner';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { scheduledStart } from '@/lib/add-start';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';

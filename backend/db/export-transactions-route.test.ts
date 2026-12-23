@@ -22,7 +22,7 @@ afterEach(async () => {
 });
 
 async function get(query: string): Promise<Response> {
-  const { GET } = await import('@/app/api/export/transactions/route');
+  const { GET } = await import('@/backend/api/export/transactions/route');
   return GET(new Request(`http://localhost/api/export/transactions${query}`));
 }
 

@@ -1,2 +1,2 @@
-export * from '@/lib/db/queries/transactions';
+export * from '@/backend/db/queries/transactions';
 export type { NewTxRow } from './types';

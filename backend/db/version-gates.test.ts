@@ -36,8 +36,8 @@ import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from './core/
 // checked and upgraded on one staged copy that is then swapped in. Part A's
 // fixtures (shared with FinchCore) are run through each path.
 
-const FIXTURES = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/version-probe');
-const ERAS = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/eras');
+const FIXTURES = path.join(import.meta.dir, '..', '..', 'contract/fixtures/version-probe');
+const ERAS = path.join(import.meta.dir, '..', '..', 'contract/fixtures/eras');
 
 interface Expected {
   databases: Record<string, { probe: Probe; admit: ReturnType<typeof admit> }>;
@@ -651,7 +651,7 @@ describe('export of a refused ledger is as-is', () => {
   });
 
   test('/api/export: a busy ledger is 503', async () => {
-    const { GET } = await import('@/app/api/export/route');
+    const { GET } = await import('@/backend/api/export/route');
     await fixtureAsLive('frozen.sqlite3');
     const holder = new Database(live());
     holder.exec('BEGIN EXCLUSIVE');

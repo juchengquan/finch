@@ -26,7 +26,7 @@ import { recoverImported, recoverLiveLedger, type LiveRecovery } from './lowered
 function appVersion(): string {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pkg = require('@/package.json') as { version?: string };
+    const pkg = require('@/backend/package.json') as { version?: string };
     return String(pkg.version ?? '0.0.0');
   } catch {
     return '0.0.0';

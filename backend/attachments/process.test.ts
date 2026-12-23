@@ -5,7 +5,7 @@ import {
   processBytes,
   ALLOWED_IMAGE_MIMES,
   PDF_MIME,
-} from '@/lib/attachments/process';
+} from '@/backend/attachments/process';
 
 // Tiny test fixtures generated in-process via sharp so the suite has no
 // binary blobs to check in.

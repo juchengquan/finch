@@ -7,7 +7,7 @@ import { conditionNamesAccount } from '@/shared/account-unused';
 import { I18nError } from '@/shared/i18n-error';
 import { listBudgets } from './budgets';
 import { listRules } from './rules';
-import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
+import { ACCOUNT_ERROR_CODES } from '@/backend/db/domain/accounts/errors';
 import type { AccountRow, AccountPatch, NewAccount } from '@/shared/types/accounts';
 // convertToBase removed — opening_balance derivation now uses postOpening (entries layer)
 

@@ -1,4 +1,4 @@
-// lib/db/domain/categories/errors.ts — I18nError codes for the
+// backend/db/domain/categories/errors.ts — I18nError codes for the
 // categories domain. Imported by queries.ts (and the depth helpers
 // folded into the domain) and (in PR 4) by mutations.ts so a typo in
 // a code becomes a tsc error, not a runtime miss.

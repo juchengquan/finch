@@ -1,7 +1,7 @@
 // Test-only DB helpers. Each test file used to hand-roll its own sqlite-wasm
 // bootstrap; this is the shared landing pad for the new file-backed driver,
 // pointed at `:memory:` for speed. Production reads/writes go through
-// `lib/db/server.ts`; nothing here is allowed in non-test code.
+// `backend/db/server.ts`; nothing here is allowed in non-test code.
 
 import { afterEach } from 'bun:test';
 import { openDb, execFor, applyPragmaBootstrap, type SqliteDriver } from './driver';

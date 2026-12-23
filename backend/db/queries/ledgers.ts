@@ -13,7 +13,7 @@ import { roundToMinorUnits } from '@/shared/round';
 import { convertToBase } from './rates';
 import { rebuildEntry, auditLedger, ensureSystemCategories, recomputeAccountFromPostings } from '../core/entries';
 import { I18nError } from '@/shared/i18n-error';
-import { LEDGER_ERROR_CODES } from '@/lib/db/domain/ledgers/errors';
+import { LEDGER_ERROR_CODES } from '@/backend/db/domain/ledgers/errors';
 import type { LedgerRow, NewLedgerInput, LedgerPatch } from '@/shared/types/ledgers';
 
 /** List ledgers — projected so the UI can react when one's base flips.

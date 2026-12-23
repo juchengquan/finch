@@ -17,7 +17,7 @@ import { categorySpend as categorySpendSql, monthlyByCategory } from './queries/
 import { auditLedger, type EntryKind } from './core/entries';
 import type { TxKind } from '@/shared/types/rules';
 import { categorySpend, byPurchase, purchaseKey, selectTransfers, budgetProgress } from '@/shared/select';
-import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
+import { rollBudgetsIfDue } from '@/backend/budgets/rollover';
 import type { Exec } from './core/repo';
 import type { Tx } from '@/shared/types/transactions';
 

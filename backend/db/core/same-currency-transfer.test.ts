@@ -5,10 +5,10 @@
 // 1.230 in passed and was saved with a 0.004 fx leg.
 // Mirrored in FinchCore's SameCurrencyTransferTests.
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { freshDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
-import { ensureSystemCategories, postEntry, postTransfer, rebuildEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
+import { applyMutation } from '@/backend/db/mutate';
+import { freshDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
+import { ensureSystemCategories, postEntry, postTransfer, rebuildEntry, recomputeAccountFromPostings } from '@/backend/db/core/entries';
 import { roundToMinorUnits } from '@/shared/round';
 
 const N = "datetime('now')";

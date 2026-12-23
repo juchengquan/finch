@@ -1,14 +1,14 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
-import { openDb, execFor } from '@/lib/db/core/driver';
-import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
-import { auditLedger } from '@/lib/db/core/entries';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited, seededDb } from '@/backend/db/core/test-utils';
+import { openDb, execFor } from '@/backend/db/core/driver';
+import { buildPack, parsePack, extractPack } from '@/backend/db/core/pack';
+import { auditLedger } from '@/backend/db/core/entries';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import { I18nError } from '@/shared/i18n-error';
-import { listCategories, monthlyByCategory, categorySpend } from '@/lib/db/queries/categories';
+import { listCategories, monthlyByCategory, categorySpend } from '@/backend/db/queries/categories';
 
 // Categories nest at most MAX_CATEGORY_DEPTH (5) levels; the seeded tree is
 // food (1) -> food-coffee (2). These build on top of that.
@@ -161,7 +161,7 @@ test('categories: list + monthly spend', async () => {
 
 test('categories: 2-level tree — parent_id wires children, build+rollup behave', async () => {
   const exec = await seededAndAudited();
-  const { buildCategoryTree, rollupCategorySpend } = await import('@/lib/db/queries/categories');
+  const { buildCategoryTree, rollupCategorySpend } = await import('@/backend/db/queries/categories');
   const cats = await listCategories(exec, 'personal');
 
   // Seeded demo children carry their parent id.
@@ -191,7 +191,7 @@ test('rollupCategorySpend folds grandchild → child → parent (3-level)', asyn
     { id: 'rest',  parentId: 'food' },
     { id: 'japan', parentId: 'rest' },
   ];
-  const { rollupCategorySpend } = await import('@/lib/db/queries/categories');
+  const { rollupCategorySpend } = await import('@/backend/db/queries/categories');
   const rolled = rollupCategorySpend({ food: 10, rest: 20, japan: 30 }, cats);
   expect(rolled.japan).toBe(30);          // leaf stays alone
   expect(rolled.rest).toBe(20 + 30);       // child = own + grandchild

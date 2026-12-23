@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
 
 test('copyTags dedups case-insensitively, updates the dedup set as it goes, and counts new inserts', async () => {
   const exec = await seededAndAudited();

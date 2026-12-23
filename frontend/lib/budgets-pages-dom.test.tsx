@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
 import { makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 

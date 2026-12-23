@@ -1,10 +1,10 @@
-import { flushAttachmentCleanup } from '@/lib/db/domain/_shared/attachment-cleanup';
+import { flushAttachmentCleanup } from '@/backend/db/domain/_shared/attachment-cleanup';
 import { test, expect } from 'bun:test';
 import { migrate, SCHEMA_VERSION } from './core/schema';
-import { readMetadata } from '@/lib/db/queries/metadata';
-import { applyMutation } from '@/lib/db/mutate';
-import { listTransfers } from '@/lib/db/queries/transfers';
-import { listBudgets } from '@/lib/db/queries/budgets';
+import { readMetadata } from '@/backend/db/queries/metadata';
+import { applyMutation } from '@/backend/db/mutate';
+import { listTransfers } from '@/backend/db/queries/transfers';
+import { listBudgets } from '@/backend/db/queries/budgets';
 import { seededAndAudited } from './core/test-utils';
 import type { Exec } from './core/repo';
 import { I18nError } from '@/shared/i18n-error';
@@ -104,7 +104,7 @@ test('createHolding rejects a currency that differs from the account currency', 
 
 test('transfers are excluded from category spend and cash flow', async () => {
   const exec = await seededAndAudited();
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
   const before = await categorySpend(exec, 'personal');
   await applyMutation(exec, 'createTransfer', {
     fromAccountId: 'chk',
@@ -119,7 +119,7 @@ test('transfers are excluded from category spend and cash flow', async () => {
 
 test('a refund nets its category spend, lifts the balance, and stays out of income', async () => {
   const exec = await seededAndAudited();
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
   const food0 = (await categorySpend(exec, 'personal'))['food'] ?? 0;
   const chk0 = await balanceOf(exec, 'chk');
 
@@ -149,7 +149,7 @@ test('a refund nets its category spend, lifts the balance, and stays out of inco
 
 test('deleting the refunded expense orphans the refund (SET NULL); the refund survives', async () => {
   const exec = await seededAndAudited();
-  const { getRefundsFor } = await import('@/lib/db/queries/transactions');
+  const { getRefundsFor } = await import('@/backend/db/queries/transactions');
   await applyMutation(exec, 'addTransaction', {
     ledgerId: 'personal', accountId: 'chk', amount: -200, merchant: 'TV',
     categoryId: 'food', date: '2026-05-12', kind: 'expense',
@@ -171,7 +171,7 @@ test('deleting the refunded expense orphans the refund (SET NULL); the refund su
 
 test('converting an income to a refund reclassifies it: nets category spend, drops from income, balance unchanged', async () => {
   const exec = await seededAndAudited();
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
 
   // A $200 grocery expense to offset against.
   await applyMutation(exec, 'addTransaction', {
@@ -411,7 +411,7 @@ test('updateTransfer with both amounts rewrites the rate on cross-currency', asy
 
 test('adjustments are excluded from category spend and cash flow', async () => {
   const exec = await seededAndAudited();
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
   const month = new Date().toISOString().slice(0, 7);
   const spendBefore = await categorySpend(exec, 'personal');
   const flowBefore = await monthlyCashFlow(exec, 'personal', month);
@@ -438,7 +438,7 @@ test('reports: monthly cash flow', async () => {
 
 test('setExchangeRate upserts on (date, currency); deleteExchangeRate removes it', async () => {
   const exec = await seededAndAudited();
-  const { listExchangeRates } = await import('@/lib/db/queries/system');
+  const { listExchangeRates } = await import('@/backend/db/queries/system');
   // Insert.
   await applyMutation(exec, 'setExchangeRate', { date: '2026-06-01', currency: 'JPY', rate: 0.0091, source: 'manual' });
   let jpy = (await listExchangeRates(exec)).filter((r) => r.currency === 'JPY' && r.date === '2026-06-01');
@@ -468,7 +468,7 @@ test('setExchangeRate validation (currency required, rate > 0, ISO date)', async
 
 test('newly set rate is picked up by convertToBase for the same date', async () => {
   const exec = await seededAndAudited();
-  const { convertToBase } = await import('@/lib/db/queries/rates');
+  const { convertToBase } = await import('@/backend/db/queries/rates');
   await applyMutation(exec, 'setExchangeRate', { date: '2026-06-15', currency: 'JPY', rate: 0.01, source: 'manual' });
   // JPY → USD on that date: rate = rate(JPY) / rate(USD) = 0.01 / 1 = 0.01 (USD is the hub).
   const conv = await convertToBase(exec, 100, 'JPY', 'USD', '2026-06-15');
@@ -478,7 +478,7 @@ test('newly set rate is picked up by convertToBase for the same date', async () 
 
 test('createAccountGroup / updateAccountGroup / deleteAccountGroup wire end-to-end', async () => {
   const exec = await seededAndAudited();
-  const { listAccountGroups } = await import('@/lib/db/queries/accountGroups');
+  const { listAccountGroups } = await import('@/backend/db/queries/accountGroups');
 
   const before = await listAccountGroups(exec, 'personal');
   expect(before.length).toBe(4); // seed: cash / credit / invest / loan

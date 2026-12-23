@@ -20,7 +20,7 @@ import {
 } from './timeline';
 import { step as timelineStep } from '../contract-steps/20261217T000000Z';
 
-const EXAMPLES = path.join(import.meta.dir, '../../../../contract/fixtures/overwrite-examples.json');
+const EXAMPLES = path.join(import.meta.dir, '../../../contract/fixtures/overwrite-examples.json');
 
 type Op =
   | { op: 'new' | 'existing'; file: string }

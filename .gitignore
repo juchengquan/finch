@@ -169,3 +169,6 @@ vite.config.ts.timestamp-*
 # python bytecode from scripts helpers
 __pycache__/
 *.pyc
+
+# A ledger the backend makes when no FINCH_DB_DIR is set
+.data/

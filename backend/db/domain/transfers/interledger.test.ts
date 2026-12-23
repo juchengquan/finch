@@ -7,14 +7,14 @@ import { test, expect, describe } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { auditLedger, postEntry } from '@/lib/db/core/entries';
-import { applySchema } from '@/lib/db/core/schema';
-import { seedDatabase } from '@/lib/db/core/seed';
-import { openDb, execFor, runOnce } from '@/lib/db/core/driver';
-import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger, postEntry } from '@/backend/db/core/entries';
+import { applySchema } from '@/backend/db/core/schema';
+import { seedDatabase } from '@/backend/db/core/seed';
+import { openDb, execFor, runOnce } from '@/backend/db/core/driver';
+import { buildPack, parsePack, extractPack } from '@/backend/db/core/pack';
+import type { Exec } from '@/backend/db/core/repo';
 
 interface HalfRow {
   id: string;

@@ -1,17 +1,14 @@
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
-import { rateStatus, refreshRates } from '@/lib/rates/refresh';
-import { writeRateSettings } from '@/lib/rates/settings-file';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
+import { rateStatus, refreshRates } from '@/backend/rates/refresh';
+import { writeRateSettings } from '@/backend/rates/settings-file';
 
-// Automatic exchange rates (lib/rates/). The server asks the services, never the browser.
+// Automatic exchange rates (backend/rates/). The server asks the services, never the browser.
 //
 // GET  /api/rates            — the switch, when rates were last fetched, and what is held back. Asks nobody.
 // POST /api/rates            — finch was opened: fetch if the switch is on and it is time.
 // POST /api/rates {force}    — "Refresh now": fetch whatever they say.
 // PUT  /api/rates {auto}     — turn the switch on or off.
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<ApiAnswer<'GET /api/rates'>> {
   return answer<'GET /api/rates'>(await rateStatus());

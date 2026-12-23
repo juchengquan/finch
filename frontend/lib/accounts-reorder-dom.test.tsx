@@ -3,7 +3,7 @@
 import { expect, test } from 'bun:test';
 import * as React from 'react';
 import { AccountsReorder } from '@/components/accounts-reorder';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
 

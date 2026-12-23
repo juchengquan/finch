@@ -5,7 +5,7 @@
 import { describe, expect, test } from 'bun:test';
 import { monthOccurrences, scheduledItem } from '@/lib/scheduled';
 import { scheduledPostedMap } from '@/shared/select';
-import { ledgerFile } from './ledger-file.fixtures';
+import { ledgerFile } from '@/backend/db/ledger-file.fixtures';
 import { newId } from '@/shared/ids';
 
 const ledger = ledgerFile();

@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/manual-order.ts — read-modify-write helpers for the
+// backend/db/domain/_shared/manual-order.ts — read-modify-write helpers for the
 // manual-order and tracked-currency app_state keys. These are native-first
 // keys (no schema column): the native app and the web share them in one DB.
 import { getAppState, setAppState } from '../_app/appState';

@@ -12,7 +12,7 @@ import type { ScheduledTemplate } from '@/shared/types/scheduled';
 const dom = setupDom();
 const { sheet, sheets, button, field, input, byId, asked, save, close, alerts } = formTester(dom);
 const sheetsOpen = () => sheets().length;
-const en = await import('@/messages/en.json');
+const en = await import('@/shared/messages/en.json');
 const t = en.scheduled.form;
 
 function Opener() {

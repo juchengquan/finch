@@ -1,6 +1,6 @@
-import { autoBackup, backupFailedAt, listBackups } from '@/lib/db/core/server';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
+import { autoBackup, backupFailedAt, listBackups } from '@/backend/db/core/server';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
 
 // GET  /api/backups  — list existing on-disk backups (path + name + size +
 //                      createdAt), newest first, and when the last try failed,
@@ -9,9 +9,6 @@ import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
 //                      path it wrote / reused. A ledger finch refused is
 //                      never backed up: 409 (its copy is kept as-is when an
 //                      import or restore replaces it).
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 export async function GET(): Promise<ApiAnswer<'GET /api/backups'>> {
   try {

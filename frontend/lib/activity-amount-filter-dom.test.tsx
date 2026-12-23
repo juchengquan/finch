@@ -1,7 +1,7 @@
 // The amount limits of the Transactions filter, in a ledger shown in another currency.
 
 import { beforeEach, expect, test } from 'bun:test';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 
 const dom = setupDom();

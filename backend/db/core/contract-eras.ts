@@ -29,7 +29,7 @@ import { runContractSteps } from './contract-runner';
 import { CONTRACT_KNOWN_EXTRAS, CONTRACT_SOURCE, shapeAt } from './contract';
 import { FROZEN_VERSION } from './contract.generated';
 
-export const CONTRACT_DIR = path.join(import.meta.dir, '../../../../contract');
+export const CONTRACT_DIR = path.join(import.meta.dir, '../../../contract');
 export const ERAS_DIR = path.join(CONTRACT_DIR, 'fixtures/eras');
 export const MANIFEST_FILE = path.join(ERAS_DIR, 'manifest.json');
 export const POST_FROZEN = ['web-post-frozen', 'ios-post-frozen'] as const;

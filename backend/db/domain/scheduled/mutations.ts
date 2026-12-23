@@ -12,7 +12,7 @@ import { occurrencesUpTo } from '@/shared/recurrence';
 import { bookedShares } from '@/shared/scheduled-shares';
 import type { ScheduledPatch, ScheduledTemplate } from '@/shared/types/scheduled';
 import { parseInstallmentTotal } from '@/shared/installment';
-import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
+import { invalidateRollover, type Touched } from '@/backend/budgets/rollover';
 import {
   createScheduled as qCreateScheduled,
   updateScheduled as qUpdateScheduled,

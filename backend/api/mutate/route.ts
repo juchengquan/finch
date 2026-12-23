@@ -1,21 +1,18 @@
-import { queueBackup } from '@/lib/db/backup-queue';
-import { withWrite } from '@/lib/db/core/server';
-import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
-import { errorMessage, errorResponse } from '@/lib/api-error';
-import { answer, bodyOf, type ApiAnswer, type SentBody } from '@/lib/api-route';
+import { queueBackup } from '@/backend/db/backup-queue';
+import { withWrite } from '@/backend/db/core/server';
+import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/backend/db/mutate';
+import { errorMessage, errorResponse } from '@/backend/api-error';
+import { answer, bodyOf, type ApiAnswer, type SentBody } from '@/backend/api-route';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import { UNDO_HEADER } from '@/shared/undo';
 
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
 // One write endpoint. Each action runs SQL against the authoritative server DB
 // (the DB's triggers maintain balances/summaries); the new full state is
 // returned so the client can refresh its cache.
 //
-// Errors are `{ error: { message, code?, params? } }` (lib/api-error.ts). A
+// Errors are `{ error: { message, code?, params? } }` (backend/api-error.ts). A
 // refusal from the engine (an I18nError: unknown action, duplicate, a missing
 // field) is a 400; anything else is a 500.
 //

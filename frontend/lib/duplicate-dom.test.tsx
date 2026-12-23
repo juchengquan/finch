@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, test } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useTransactionDialog } from '@/components/transaction-dialog';
 import { Toaster } from '@/components/ui/sonner';
 import { localToday } from '@/shared/local-today';

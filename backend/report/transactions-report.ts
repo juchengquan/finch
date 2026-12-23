@@ -2,7 +2,7 @@
 // expense totals, the account and category summaries, then the transaction
 // list, paginated with repeating table headers.
 //
-// Text is Noto Sans SC (lib/report/font.ts), so every script the font covers
+// Text is Noto Sans SC (backend/report/font.ts), so every script the font covers
 // prints as itself: Chinese merchant, account and category names included.
 // Nothing is monospaced any more, so columns are laid out in points measured
 // with the font's own metrics: right-aligned (numeric) columns keep their full
@@ -13,7 +13,7 @@ import { measureText, FontWeight } from './font';
 import { fill, reportLabels, normalizeReportLocale, ReportLabels } from './labels';
 import { minorUnits } from '@/shared/currency';
 import { roundToMinorUnits } from '@/shared/round';
-import type { ReportSummaryRow, TransactionsReport } from '@/lib/db/domain/_app/report.types';
+import type { ReportSummaryRow, TransactionsReport } from '@/backend/db/domain/_app/report.types';
 
 const MARGIN = 42;
 const RIGHT = PAGE_WIDTH - MARGIN;

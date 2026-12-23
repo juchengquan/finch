@@ -22,8 +22,8 @@ import * as path from 'node:path';
 import * as os from 'node:os';
 import { createHash } from 'node:crypto';
 import JSZip from 'jszip';
-import { openDb } from '@/lib/db/core/driver';
-import { PACK_DB_FILENAME, PACK_MANIFEST_FILENAME } from '@/lib/db/core/pack';
+import { openDb } from '@/backend/db/core/driver';
+import { PACK_DB_FILENAME, PACK_MANIFEST_FILENAME } from '@/backend/db/core/pack';
 
 /** The directories the exporter writes, relative to the repo root (or to the
  *  output root `export-fixtures.ts` is given). Every file in them is exporter

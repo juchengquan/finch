@@ -4,7 +4,7 @@ import * as path from 'node:path';
 import { checkClauses, columnCollations, deferredForeignKeyColumns, normaliseSql } from './contract-sql';
 import { canonicalJson } from './contract-dump';
 
-const FIXTURES = path.join(import.meta.dir, '../../../../contract/fixtures');
+const FIXTURES = path.join(import.meta.dir, '../../../contract/fixtures');
 const load = (f: string) => JSON.parse(fs.readFileSync(path.join(FIXTURES, f), 'utf8'));
 
 describe('the contract SQL rules (shared vector, contract/fixtures/sql-normalise.json)', () => {

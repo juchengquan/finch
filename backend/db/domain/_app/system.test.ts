@@ -1,10 +1,10 @@
 import { test, expect } from 'bun:test';
-import { rateToHub, convertToBase, HUB_CURRENCY } from '@/lib/db/domain/_app/system';
-import { addTransaction } from '@/lib/db/domain/transactions/queries';
-import { seededDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
-import { applyMutation } from '@/lib/db/mutate';
-import { auditLedger } from '@/lib/db/core/entries';
+import { rateToHub, convertToBase, HUB_CURRENCY } from '@/backend/db/domain/_app/system';
+import { addTransaction } from '@/backend/db/domain/transactions/queries';
+import { seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { auditLedger } from '@/backend/db/core/entries';
 
 async function seeded(): Promise<Exec> {
   const { exec } = await seededDb();

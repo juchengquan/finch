@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/with-dedup-message.ts — wrap a DB operation to
+// backend/db/domain/_shared/with-dedup-message.ts — wrap a DB operation to
 // translate a UNIQUE-violation error into a localized I18nError. Lives
 // in _shared/ because the dedup indices (entries, budgets) cross
 // domain boundaries.

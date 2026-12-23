@@ -1,9 +1,9 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
+import { applyMutation } from '@/backend/db/mutate';
 import { seededAndAudited } from './test-utils';
 import { migrate, FROZEN_VERSION } from './schema';
 import { legacyMonthStepOccurrences, repairQuarterlyStartDays } from './repair-quarterly-start-day';
-import { listScheduled } from '@/lib/db/queries/scheduled';
+import { listScheduled } from '@/backend/db/queries/scheduled';
 import { occurrencesUpTo } from '@/shared/recurrence';
 import type { Exec } from './repo';
 

@@ -588,7 +588,7 @@ test('updateTransfer: a date-only edit preserves pinned cross-currency bases', a
   // Date-only edit: change to a different date that has a different mid-rate.
   // If rebuildEntry re-locks from the rates table, amount_base would change.
   await exec("INSERT OR REPLACE INTO exchange_rates (date,currency,rate,source) VALUES ('2026-06-20','SGD',0.4,'manual')");
-  const { updateTransfer } = await import('@/lib/db/queries/transfers');
+  const { updateTransfer } = await import('@/backend/db/queries/transfers');
   await updateTransfer(exec, entryId, { date: '2026-06-20' });
 
   // Both legs' amount_base must be UNCHANGED (pinned rate survived the date edit).

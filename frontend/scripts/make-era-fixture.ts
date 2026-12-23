@@ -65,7 +65,7 @@ async function main(): Promise<void> {
     const untar = spawnSync('tar', ['-x', '-C', tree], { input: archive.stdout });
     if (untar.status !== 0) throw new Error(`tar: ${untar.stderr.toString()}`);
     const era = path.join(tree, 'frontend');
-    await fs.symlink(path.join(REPO_ROOT, 'frontend', 'node_modules'), path.join(era, 'node_modules'));
+    await fs.symlink(path.join(REPO_ROOT, 'node_modules'), path.join(era, 'node_modules'));
     await fs.writeFile(path.join(era, 'make-era.ts'), RUNNER);
 
     const out = path.join(work, 'out');

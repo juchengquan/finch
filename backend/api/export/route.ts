@@ -1,6 +1,6 @@
-import { exportDbBytes, exportPackBytes } from '@/lib/db/core/server';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
+import { exportDbBytes, exportPackBytes } from '@/backend/db/core/server';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { fileAnswer, queryOf, type ApiAnswer } from '@/backend/api-route';
 
 // Streams a stamped copy of the authoritative server DB. Two formats:
 //   - default                        -> bare .sqlite3 file (back-compat)
@@ -14,9 +14,6 @@ import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
 // A ledger this build refused is exported as it is, from a read-only
 // connection: unstamped, and as a pack in format "2" with no version claims
 // (plans/2026-12-15-contract-and-versions-design.md §1.5, §2.3).
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 function truthy(v: string | null): boolean {
   if (!v) return false;

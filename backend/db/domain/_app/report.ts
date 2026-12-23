@@ -1,4 +1,4 @@
-export * from '@/lib/db/queries/report';
+export * from '@/backend/db/queries/report';
 export type {
   ReportFilter,
   ReportLedger,

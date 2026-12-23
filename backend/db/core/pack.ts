@@ -14,7 +14,7 @@ import JSZip from 'jszip';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { isSafeAttachmentRelPath } from '@/lib/attachments/mime';
+import { isSafeAttachmentRelPath } from '@/backend/attachments/mime';
 import { InputRefusal } from './refusal';
 
 /** Pack format version this build writes unless told otherwise. Bumped only on

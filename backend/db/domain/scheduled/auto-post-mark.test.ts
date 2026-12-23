@@ -4,10 +4,10 @@
 // and GenerateDueTests through this one's mirror.
 
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
-import { projectState } from '@/lib/db/state';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
+import { projectState } from '@/backend/db/state';
 import { resumeOccurrence, scheduledPostedMap } from '@/shared/select';
 
 const MARK = 'scheduledAutoPostThrough';

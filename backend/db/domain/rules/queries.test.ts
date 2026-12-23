@@ -6,9 +6,9 @@ import {
   updateRule,
   deleteRule,
   markRuleApplied,
-} from '@/lib/db/domain/rules/queries';
-import { freshDb as freshTestDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+} from '@/backend/db/domain/rules/queries';
+import { freshDb as freshTestDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 import type { Condition, Action } from '@/shared/types/rules';
 
 async function freshDb(): Promise<Exec> {

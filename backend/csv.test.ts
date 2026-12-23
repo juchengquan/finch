@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { toCsv } from '@/lib/csv';
+import { toCsv } from '@/backend/csv';
 
 test('toCsv writes a header + CRLF rows', () => {
   const out = toCsv(

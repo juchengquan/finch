@@ -1,7 +1,7 @@
 // shared/api/actions.ts — the central per-action Args map.
 //
 // This is the wire contract for /api/mutate: each action name has a typed
-// args shape. The dispatcher (lib/db/mutate.ts) has a handler for each, and the
+// args shape. The dispatcher (backend/db/mutate.ts) has a handler for each, and the
 // store sends them (syncMutation and trySync in lib/store/hydrate.ts); either
 // one that drifts from this is a tsc error.
 //

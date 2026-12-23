@@ -3,7 +3,7 @@
 
 import { test, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { detailsOf, makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 import { SIDEBAR_ATTRIBUTE, SIDEBAR_SCRIPT, SIDEBAR_STORAGE_KEY } from '@/lib/sidebar-state';
 

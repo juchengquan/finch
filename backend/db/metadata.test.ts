@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import * as path from 'node:path';
 import { openDb, execFor } from './core/driver';
 import { migrate, SCHEMA_VERSION } from './core/schema';
-import { readMetadata, rowCounts, stampExport, CANONICAL_TABLES } from '@/lib/db/queries/metadata';
+import { readMetadata, rowCounts, stampExport, CANONICAL_TABLES } from '@/backend/db/queries/metadata';
 import { computeChecksum, verifyChecksum, LEGACY_CHECKSUM_TABLES } from './core/checksum';
 import { seededDb } from './core/test-utils';
 import type { Exec } from './core/repo';
@@ -122,7 +122,7 @@ test('an old-format 15-table checksum matches the pinned known answer on a fixed
   // literal digest below was computed once over the pre-#1018 15-table list;
   // a typo in LEGACY_CHECKSUM_TABLES or its order changes it and fails here.
   const db = await openDb(
-    path.join(import.meta.dir, '../../../contract/fixtures/eras/web-2026-10-19.sqlite3'),
+    path.join(import.meta.dir, '../../contract/fixtures/eras/web-2026-10-19.sqlite3'),
     { readonly: true, busyTimeoutMs: 1000 },
   );
   try {

@@ -1,8 +1,8 @@
-// lib/db/domain/_shared/reset-tables.ts — the list of tables the 'reset'
+// backend/db/domain/_shared/reset-tables.ts — the list of tables the 'reset'
 // mutation truncates, and the resetDb function. Order matters (children
 // before parents) because foreign keys are RESTRICT.
 import { seedReference, insertTransactions, seedTransactionTags } from '../../core/seed';
-import transactionsData from '@/data/transactions.json';
+import transactionsData from '@/shared/data/transactions.json';
 import type { Tx } from '@/shared/types/transactions';
 import type { Exec } from '../../core/repo';
 import { deferAttachmentCleanup } from './attachment-cleanup';

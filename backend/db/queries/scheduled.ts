@@ -4,9 +4,9 @@
 
 import type { Exec } from '../core/repo';
 import type { ScheduledTemplate, ScheduledSplit } from '@/shared/types/scheduled';
-import type { NewScheduled } from '@/lib/db/domain/scheduled/types';
+import type { NewScheduled } from '@/backend/db/domain/scheduled/types';
 import type { ScheduledPatch } from '@/shared/types/scheduled';
-import { loadAutoPostSince, loadRefused } from '@/lib/db/domain/scheduled/auto-post-mark';
+import { loadAutoPostSince, loadRefused } from '@/backend/db/domain/scheduled/auto-post-mark';
 
 // installment_paid is derived: count the CONFIRMED entries linked back
 // via source_template_id. Pending rows wait for the user's confirm action and

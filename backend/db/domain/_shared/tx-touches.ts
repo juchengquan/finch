@@ -1,11 +1,11 @@
-// lib/db/domain/_shared/tx-touches.ts — capture a transaction's date and
+// backend/db/domain/_shared/tx-touches.ts — capture a transaction's date and
 // every category/account it touches, so mutation cases can feed
 // invalidateRollover() with the before/after state of an edit. Now
 // entries-based (B3b) — resolves the entry ref first, then reads the
 // postings.
 import { resolveEntryRef } from '../../core/entries';
 import type { Exec } from '../../core/repo';
-import type { Touched } from '@/lib/budgets/rollover';
+import type { Touched } from '@/backend/budgets/rollover';
 
 /** Null for a transaction no rollover counts: anything but an expense or a refund. */
 export async function txTouches(exec: Exec, id: string): Promise<Touched | null> {

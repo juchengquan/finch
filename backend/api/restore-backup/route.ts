@@ -1,16 +1,13 @@
-import { restoreBackup } from '@/lib/db/core/server';
-import { errorMessage, errorResponse } from '@/lib/api-error';
-import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
-import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
+import { restoreBackup } from '@/backend/db/core/server';
+import { errorMessage, errorResponse } from '@/backend/api-error';
+import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
+import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
 
 // Swap the live DB with the contents of one of the on-disk backups listed by
 // GET /api/backups. Runs through the same validation + autoBackup + swap as
 // /api/import, so the prior live state is preserved as a fresh backup before
 // the restore takes effect, and the same overwrite warning: a 409 unless the
 // body carries confirmOverwrite: true (design §7.5).
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
 export async function POST(req: Request): Promise<ApiAnswer<'POST /api/restore-backup'>> {
   try {
     let body: { name?: unknown; confirmOverwrite?: unknown };

@@ -17,7 +17,7 @@ import type { Attachment } from '@/shared/types/attachments';
 import type { Rule } from '@/shared/types/rules';
 
 /** The backup settings kept in the database, app_state['backupConfig']. Read in
- *  lib/db/state.ts. */
+ *  backend/db/state.ts. */
 export interface BackupConfigSlice {
   /** Minimum ms between auto-backups. 0 = on every change; -1 = off
    *  (auto-backup disabled; user can still hit Backup now). */
@@ -35,7 +35,7 @@ export interface PersistState {
 // What the server projects to the client: persisted slices + reference/derived
 // data the read screens need (account balances, categories, merchants).
 export interface ProjectedState extends PersistState {
-  /** Live ledger rows. The UI merges these with the static `data/ledgers.json`
+  /** Live ledger rows. The UI merges these with the static `shared/data/ledgers.json`
    *  for cosmetic fields (color/tagline) the schema doesn't store. */
   ledgers: LedgerRow[];
   accounts: AccountRow[];

@@ -5,7 +5,7 @@
 // - Every request of the screens names the version they were built with (lib/api-client.ts).
 // - Every answer names the server's: errors and downloads too (proxy.ts).
 // - A write that names another version is refused before its body is read
-//   (lib/api-guard.ts). The screens then offer to load the new page
+//   (backend/api-guard.ts). The screens then offer to load the new page
 //   (components/update-notice.tsx).
 // - Reads go on, whatever they name.
 // - A request that names none is taken as it is: a script, a link the browser opens by

@@ -1,1 +1,1 @@
-export * from '@/lib/db/queries/counterparties';
+export * from '@/backend/db/queries/counterparties';

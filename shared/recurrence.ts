@@ -1,5 +1,5 @@
 // Pure occurrence-date math for scheduled templates, shared by the server-side
-// generator (lib/db/mutations.ts) and available to the calendar. Dates are
+// generator (backend/db/mutations.ts) and available to the calendar. Dates are
 // computed in UTC and returned as 'YYYY-MM-DD' strings.
 
 import type { ScheduledTemplate } from '@/shared/types/scheduled';

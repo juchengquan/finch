@@ -23,7 +23,7 @@ import { fingerprintOfDdl, fingerprintSha256 } from './contract-shape';
 import { shapeAt } from './contract';
 import * as schema from './schema';
 
-const REPO = path.join(import.meta.dir, '../../../..');
+const REPO = path.join(import.meta.dir, '../../..');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 const versions = JSON.parse(fs.readFileSync(path.join(REPO, 'contract/versions.json'), 'utf8'));
 

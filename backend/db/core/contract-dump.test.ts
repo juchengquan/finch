@@ -93,6 +93,6 @@ test('the re-derive keeps each balance to the digits the cache does (#926)', () 
 test('the committed re-derive fixture is REDERIVE_SQL', async () => {
   // ContractDumpTests (FinchCore) compares contract/fixtures/rederive-sql.json to
   // its own re-derive SQL; finch-ios has no web source to read it from.
-  const file = path.join(import.meta.dir, '..', '..', '..', '..', 'contract/fixtures/rederive-sql.json');
+  const file = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/rederive-sql.json');
   expect(JSON.parse(await readFile(file, 'utf8'))).toEqual(REDERIVE_SQL);
 });

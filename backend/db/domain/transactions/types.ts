@@ -1,4 +1,4 @@
-// lib/db/domain/transactions/types.ts — the row insertTxRow writes. Server only: what the
+// backend/db/domain/transactions/types.ts — the row insertTxRow writes. Server only: what the
 // screens use too is in shared/types/transactions.ts. Keep this file free of SQL imports.
 
 export interface NewTxRow {

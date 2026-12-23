@@ -1,11 +1,8 @@
-import { withDb, getCachedAudit } from '@/lib/db/core/server';
-import { readMetadata } from '@/lib/db/domain/_app/metadata';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, type ApiAnswer } from '@/lib/api-route';
-import { SCHEMA_VERSION } from '@/lib/db/core/schema';
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+import { withDb, getCachedAudit } from '@/backend/db/core/server';
+import { readMetadata } from '@/backend/db/domain/_app/metadata';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, type ApiAnswer } from '@/backend/api-route';
+import { SCHEMA_VERSION } from '@/backend/db/core/schema';
 
 export async function GET(): Promise<ApiAnswer<'GET /api/db-info'>> {
   try {

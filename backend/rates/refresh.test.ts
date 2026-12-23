@@ -6,10 +6,10 @@ import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { _resetServerDbForTests, readState, withDb, withWrite } from '@/lib/db/core/server';
-import { readTimeline } from '@/lib/db/core/timeline';
+import { _resetServerDbForTests, readState, withDb, withWrite } from '@/backend/db/core/server';
+import { readTimeline } from '@/backend/db/core/timeline';
 import { currenciesInUse, effectiveTrackedCurrencies } from '@/shared/currencies';
-import { applyMutation } from '@/lib/db/mutate';
+import { applyMutation } from '@/backend/db/mutate';
 import type { Transport } from './fetch-rates';
 import { _resetRatesForTests, outsideCallsAllowed, rateStatus, refreshRates } from './refresh';
 import { writeRateSettings } from './settings-file';
@@ -446,10 +446,10 @@ describe('turned off', () => {
 });
 
 describe('the route', () => {
-  const put = async (body: unknown) => (await import('@/app/api/rates/route')).PUT(new Request('http://localhost/api/rates', { method: 'PUT', body: JSON.stringify(body) }));
+  const put = async (body: unknown) => (await import('@/backend/api/rates/route')).PUT(new Request('http://localhost/api/rates', { method: 'PUT', body: JSON.stringify(body) }));
 
   test('reading the status asks nobody; the switch takes only yes or no', async () => {
-    const { GET, POST } = await import('@/app/api/rates/route');
+    const { GET, POST } = await import('@/backend/api/rates/route');
     expect(await (await GET()).json()).toEqual({ allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: [] });
     for (const body of [{}, null, { auto: 'false' }, { auto: 0 }]) expect((await put(body)).status).toBe(400);
     expect((await status()).auto).toBe(true);

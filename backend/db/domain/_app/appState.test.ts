@@ -1,9 +1,9 @@
 import { test, expect } from 'bun:test';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
-import { applyMutation } from '@/lib/db/mutate';
-import { projectState } from '@/lib/db/state';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { projectState } from '@/backend/db/state';
 import { ledgerBudgetList } from '@/shared/order';
-import type { Exec } from '@/lib/db/core/repo';
+import type { Exec } from '@/backend/db/core/repo';
 
 const col = async (exec: Exec, sql: string, params: (string | number | null)[] = []): Promise<string[]> =>
   (await exec(sql, params)).map((r) => String(r.id));

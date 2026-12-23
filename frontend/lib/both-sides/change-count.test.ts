@@ -8,8 +8,8 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { getServerDb, withDb, _resetServerDbForTests } from './core/server';
-import { applyMutation, AMBIENT_CAPABLE } from './mutate';
+import { getServerDb, withDb, _resetServerDbForTests } from '@/backend/db/core/server';
+import { applyMutation, AMBIENT_CAPABLE } from '@/backend/db/mutate';
 
 let dir: string;
 let originalDir: string | undefined;
@@ -31,7 +31,7 @@ const count = () => withDb(async ({ exec }) => Number((await exec('SELECT change
 const one = (sql: string) => withDb(async ({ exec }) => (await exec(sql))[0] as Record<string, unknown>);
 
 async function post(body: Record<string, unknown>): Promise<Response> {
-  const { POST } = await import('@/app/api/mutate/route');
+  const { POST } = await import('@/backend/api/mutate/route');
   return POST(new Request('http://localhost/api/mutate', { method: 'POST', body: JSON.stringify(body) }));
 }
 
@@ -110,7 +110,7 @@ describe('a user write', () => {
     form.append('transactionId', String(id));
     form.append('file', new File([pdf], 'receipt.pdf', { type: 'application/pdf' }));
     const before = await count();
-    const { POST } = await import('@/app/api/attachments/route');
+    const { POST } = await import('@/backend/api/attachments/route');
     const res = await POST(new Request('http://localhost/api/attachments', { method: 'POST', body: form }));
     expect(res.status).toBe(200);
     expect(await count()).toBe(before + 1);

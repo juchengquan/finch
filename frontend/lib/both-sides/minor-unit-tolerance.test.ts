@@ -4,9 +4,9 @@
 // which demanded sub-yen exactness in a yen ledger and let a dinar split be off
 // by several fils. Mirrored in FinchCore's MinorUnitToleranceTests.
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { freshDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { freshDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 import { I18nError } from '@/shared/i18n-error';
 import { reconcileState } from '@/lib/reconcile';
 import type { AccountRow } from '@/shared/types/accounts';

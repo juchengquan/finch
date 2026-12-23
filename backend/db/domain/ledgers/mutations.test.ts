@@ -1,10 +1,10 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited, bareDb } from '@/lib/db/core/test-utils';
-import { applySchema } from '@/lib/db/core/schema';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited, bareDb } from '@/backend/db/core/test-utils';
+import { applySchema } from '@/backend/db/core/schema';
 import { I18nError } from '@/shared/i18n-error';
-import { convertToBase } from '@/lib/db/queries/rates';
-import { listLedgers, deleteLedger } from '@/lib/db/queries/ledgers';
+import { convertToBase } from '@/backend/db/queries/rates';
+import { listLedgers, deleteLedger } from '@/backend/db/queries/ledgers';
 
 test('changeLedgerBase: rewrites amount_base under the new base using each txn date', async () => {
   const exec = await seededAndAudited();
@@ -40,7 +40,7 @@ test('changeLedgerBase: rewrites amount_base under the new base using each txn d
 
 test('changeLedgerBase converts the ledger\'s budgets at the newest rate', async () => {
   const exec = await seededAndAudited();
-  const { LATEST_RATE_DATE } = await import('@/lib/db/queries/ledgers');
+  const { LATEST_RATE_DATE } = await import('@/backend/db/queries/ledgers');
   await exec("UPDATE budgets SET saved = 250, rollover_limit = 40 WHERE ledger_id = 'personal'");
   const before = await exec(
     "SELECT id, amount, saved, rollover_limit FROM budgets WHERE ledger_id = 'personal' ORDER BY id",
@@ -320,7 +320,7 @@ test('deleteLedger cleans the displayCurrencyByLedger key', async () => {
   await applyMutation(exec, 'setDisplayCurrency', { ledgerId: 'family', currency: 'SGD' });
   await applyMutation(exec, 'deleteLedger', { id: 'business' });
 
-  const { getAppState } = await import('@/lib/db/queries/appState');
+  const { getAppState } = await import('@/backend/db/queries/appState');
   const raw = await getAppState(exec, 'displayCurrencyByLedger');
   expect(raw).toBeTruthy();
   const map = JSON.parse(raw!) as Record<string, string>;

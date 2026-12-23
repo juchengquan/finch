@@ -35,7 +35,7 @@ function importRequest(bytes: Uint8Array, name = 'backup.finch'): Request {
 test('import route: a known refusal keeps its message, a server fault is a generic 500', async () => {
   await getServerDb();
   const { bytes } = await exportDbBytes();
-  const { POST } = await import('@/app/api/import/route');
+  const { POST } = await import('@/backend/api/import/route');
 
   // A malformed pack is a known refusal (PackError): 400 with its reason.
   const badZip = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.from('not a zip')]);
@@ -57,7 +57,7 @@ test('import route: a known refusal keeps its message, a server fault is a gener
 });
 
 test('restore-backup route: unknown backup verbatim, read fault as a generic 500', async () => {
-  const { POST } = await import('@/app/api/restore-backup/route');
+  const { POST } = await import('@/backend/api/restore-backup/route');
   const post = (name: string) =>
     POST(new Request('http://localhost/api/restore-backup', {
       method: 'POST',
@@ -80,7 +80,7 @@ test('restore-backup route: unknown backup verbatim, read fault as a generic 500
 
 test('upgrade-anyway route: refusal verbatim, server fault as a generic 500', async () => {
   await getServerDb();
-  const { POST } = await import('@/app/api/upgrade-anyway/route');
+  const { POST } = await import('@/backend/api/upgrade-anyway/route');
 
   const refused = await POST();
   expect(refused.status).toBe(400);
@@ -98,7 +98,7 @@ test('upgrade-anyway route: refusal verbatim, server fault as a generic 500', as
 });
 
 test('import and restore-backup routes refuse malformed request bodies with 400', async () => {
-  const { POST: importPost } = await import('@/app/api/import/route');
+  const { POST: importPost } = await import('@/backend/api/import/route');
   const badMultipart = await importPost(new Request('http://localhost/api/import', {
     method: 'POST',
     headers: { 'Content-Type': 'multipart/form-data; boundary=missing' },
@@ -108,7 +108,7 @@ test('import and restore-backup routes refuse malformed request bodies with 400'
   const badImport = (await badMultipart.json()) as { error: { message: string } };
   expect(badImport.error.message).toBe('Invalid multipart form data');
 
-  const { POST: restorePost } = await import('@/app/api/restore-backup/route');
+  const { POST: restorePost } = await import('@/backend/api/restore-backup/route');
   const badJson = await restorePost(new Request('http://localhost/api/restore-backup', {
     method: 'POST',
     body: '{not json',

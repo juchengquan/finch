@@ -1,14 +1,14 @@
-// What a route under app/api uses to keep to the description of the API (shared/api).
+// What a route under backend/api uses to keep to the description of the API (shared/api).
 // Types around the standard Request and Response; nothing here is Next.js's.
 
-import type { ApiFailure } from '@/lib/api-error';
+import type { ApiFailure } from '@/backend/api-error';
 import type { ApiBody, ApiErrorKind, ApiFile, ApiForm, ApiHeader, ApiJson, ApiParams, ApiQuery, ApiRoute, ApiSometimes } from '@/shared/api';
 
 declare const ANSWERS: unique symbol;
 /** The described answer. Only `answer` and `fileAnswer` make one. */
 type Answered<K extends ApiRoute> = Response & { readonly [ANSWERS]: K };
 
-/** What the handler of a route returns: its own answer, or an error (lib/api-error.ts). A
+/** What the handler of a route returns: its own answer, or an error (backend/api-error.ts). A
  *  Response made by hand is neither. */
 export type ApiAnswer<K extends ApiRoute> = Answered<K> | ApiFailure<ApiErrorKind<K>>;
 

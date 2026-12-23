@@ -1,4 +1,4 @@
-// The data behind the PDF report (app/api/export/report): one ledger's
+// The data behind the PDF report (backend/api/export/report): one ledger's
 // transactions over a date range, plus the account and category summaries.
 // Amounts are in the ledger's base currency; every row here comes from the
 // entry/posting model, so nothing is double counted.
@@ -15,7 +15,7 @@ import type {
   ReportSummaryRow,
   ReportTransaction,
   TransactionsReport,
-} from '@/lib/db/domain/_app/report.types';
+} from '@/backend/db/domain/_app/report.types';
 
 const str = (v: unknown): string => (v == null ? '' : String(v));
 const amount = (v: unknown): number => Number(v ?? 0);

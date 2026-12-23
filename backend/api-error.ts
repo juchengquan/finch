@@ -14,7 +14,7 @@ const failure = (body: ApiErrorBody, status: number) => Response.json(body, { st
  *  (unknown action, duplicate, a missing field…): 400. Anything else is a fault
  *  on our side: 500. Pass `status` to override. An I18nError that carries its
  *  own `status` (a ledger finch refused: 409, or busy: 503,
- *  lib/db/core/refusal.ts) keeps it whatever the route passes. */
+ *  backend/db/core/refusal.ts) keeps it whatever the route passes. */
 export function errorResponse(err: unknown, status?: number): ApiFailure {
   return failure({ error: toWireError(err) }, ownStatus(err) ?? status ?? (err instanceof I18nError ? 400 : 500));
 }

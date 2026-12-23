@@ -41,7 +41,7 @@ async function upload(transactionId: string, id?: string): Promise<Response> {
   if (id !== undefined) form.append('id', id);
   form.append('transactionId', transactionId);
   form.append('file', new File([PDF], 'receipt.pdf', { type: 'application/pdf' }));
-  const { POST } = await import('@/app/api/attachments/route');
+  const { POST } = await import('@/backend/api/attachments/route');
   return POST(new Request('http://localhost/api/attachments', { method: 'POST', body: form }));
 }
 
@@ -93,7 +93,7 @@ test('an unexpected file-system fault is a generic 500 that hides its path', asy
 
 test('a malformed multipart body is a 400 refusal, not a 500', async () => {
   await getServerDb();
-  const { POST } = await import('@/app/api/attachments/route');
+  const { POST } = await import('@/backend/api/attachments/route');
   const res = await POST(new Request('http://localhost/api/attachments', {
     method: 'POST',
     headers: { 'Content-Type': 'multipart/form-data; boundary=missing' },
@@ -106,7 +106,7 @@ test('a malformed multipart body is a 400 refusal, not a 500', async () => {
 test('a post-commit failure keeps the committed row and its file', async () => {
   await getServerDb();
   const { postingId } = await firstTransaction();
-  const { _setAfterCommitHookForTests } = await import('@/lib/db/core/server');
+  const { _setAfterCommitHookForTests } = await import('@/backend/db/core/server');
   _setAfterCommitHookForTests(() => {
     throw new Error('projection failed after commit');
   });

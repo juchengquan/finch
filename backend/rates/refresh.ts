@@ -8,9 +8,9 @@
 // answer. Never while the services are asked: that can take a minute, and every request
 // would wait.
 
-import { withDb, withWrite } from '@/lib/db/core/server';
+import { withDb, withWrite } from '@/backend/db/core/server';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
-import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } from '@/lib/db/domain/_app/fetched-rates';
+import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } from '@/backend/db/domain/_app/fetched-rates';
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
 import { readRateSettings, writeRateSettings } from './settings-file';
 import type { RateStatus, RefreshResult } from '@/shared/types/rates';

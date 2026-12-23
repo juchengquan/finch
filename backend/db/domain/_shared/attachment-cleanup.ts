@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/attachment-cleanup.ts — best-effort attachment-file
+// backend/db/domain/_shared/attachment-cleanup.ts — best-effort attachment-file
 // cleanup, once the DB row(s) are gone for good: if the unlink fails the
 // orphan is harmless. Handlers use deferAttachmentCleanup.
 import { unlink } from 'node:fs/promises';
@@ -7,7 +7,7 @@ import type { Exec } from '../../core/repo';
 
 /** Best-effort attachment-file cleanup, AFTER the DB row(s) are gone:
  *  if the unlink fails (missing file, EBUSY on Windows in dev, etc.) the
- *  orphan is harmless — `lib/db/queries/attachments.ts` will never surface a
+ *  orphan is harmless — `backend/db/queries/attachments.ts` will never surface a
  *  row pointing at it again, and a future vacuum can sweep it. The opposite
  *  order (unlink first, then delete) would risk a phantom DB row pointing
  *  at a missing file. RECEIPT_PHOTOS_PLAN §3.3. */
@@ -25,7 +25,7 @@ export async function unlinkAttachmentFiles(relPaths: string[]): Promise<void> {
 // remove it even if the transaction later rolls back, leaving a live row
 // pointing at a missing file. Handlers queue the paths on the transaction's
 // Exec instead; withWrite flushes the queue after COMMIT and discards it on
-// ROLLBACK (lib/db/core/server.ts).
+// ROLLBACK (backend/db/core/server.ts).
 
 const pending = new WeakMap<Exec, string[]>();
 

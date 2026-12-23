@@ -6,9 +6,9 @@ import {
   deleteTransactionRow,
   confirmTransaction,
   getTransaction,
-} from '@/lib/db/domain/transactions/queries';
-import { seededDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+} from '@/backend/db/domain/transactions/queries';
+import { seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 
 const seeded = async (): Promise<Exec> => {
   const { exec } = await seededDb();
@@ -56,7 +56,7 @@ test('FTS5 search is case-folded and matches prefixes', async () => {
 
 test('FTS5 search includes notes (not just description)', async () => {
   const exec = await seeded();
-  const { addTransaction } = await import('@/lib/db/queries/transactions');
+  const { addTransaction } = await import('@/backend/db/queries/transactions');
   await addTransaction(exec, {
     ledgerId: 'personal', accountId: 'chk', amount: -3,
     merchant: 'Unrelated Vendor', note: 'sticky cinnamon bun receipt',
@@ -69,7 +69,7 @@ test('FTS5 search includes notes (not just description)', async () => {
 test('FTS5 sync triggers: edits + deletes propagate to the index', async () => {
   const exec = await seeded();
   const { addTransaction, updateTransaction, deleteTransactionRow } =
-    await import('@/lib/db/queries/transactions');
+    await import('@/backend/db/queries/transactions');
 
   // addTransaction returns entry id; Tx.id = account-posting id (§2).
   // Look up the posting id immediately so list-based assertions stay stable.
@@ -106,7 +106,7 @@ test('a query with no searchable token (punctuation only) returns no rows, not e
 
 test('counterparty resolver matches via COLLATE NOCASE (no LOWER in WHERE)', async () => {
   const exec = await seeded();
-  const { resolveCounterpartyIdByName } = await import('@/lib/db/queries/counterparties');
+  const { resolveCounterpartyIdByName } = await import('@/backend/db/queries/counterparties');
   // Seed has "Grab" (cp-02); mixed-case + leading/trailing space should still resolve.
   expect(await resolveCounterpartyIdByName(exec, '  gRAb  ')).toBe('cp-02');
   expect(await resolveCounterpartyIdByName(exec, 'GRAB')).toBe('cp-02');
@@ -188,7 +188,7 @@ test('listTransactions filters by minAmount / maxAmount on absolute amount', asy
 });
 
 test("insertTxRow: defaults currency to the account's, derives amount_base via convertToBase, looks up counterparty", async () => {
-  const { insertTxRow } = await import('@/lib/db/queries/transactions');
+  const { insertTxRow } = await import('@/backend/db/queries/transactions');
   const exec = await seeded();
   // Verify each default resolution fires when the caller leaves the field out.
   // `inv` is USD; the personal-ledger base is USD too, so amount_base == amount.
@@ -212,7 +212,7 @@ test("insertTxRow: defaults currency to the account's, derives amount_base via c
 });
 
 test('insertTxRow: pending status leaves confirmed_at NULL and skips the balance trigger', async () => {
-  const { insertTxRow } = await import('@/lib/db/queries/transactions');
+  const { insertTxRow } = await import('@/backend/db/queries/transactions');
   const exec = await seeded();
   const before = Number(
     (await exec("SELECT current_balance AS b FROM accounts WHERE id = 'chk'"))[0].b,
@@ -372,6 +372,6 @@ test('a refund names the purchase by its row, in the list, by itself and in the 
   const listed = await listTransactions(exec, { ledgerId: 'personal' });
   expect(listed.find((t) => t.id === one.id)?.refundedTransactionId).toBe(row);
   expect(listed.find((t) => t.id === row)?.refundedTransactionId).toBeUndefined();
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   expect((await projectState(exec)).transactions.find((t) => t.id === one.id)?.refundedTransactionId).toBe(row);
 });

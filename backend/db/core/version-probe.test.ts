@@ -13,7 +13,7 @@ import { SCHEMA_VERSION, FROZEN_VERSION } from './schema';
 // are shared with FinchCore's VersionProbeTests, and `expected.json` beside
 // them is what both engines must answer for each one.
 const FIXTURES = path.join(
-  import.meta.dir, '..', '..', '..', '..',
+  import.meta.dir, '..', '..', '..',
   'contract/fixtures/version-probe',
 );
 

@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
-import { transactionExportRows } from '@/lib/db/queries/export';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
+import { transactionExportRows } from '@/backend/db/queries/export';
 
 test('export: transactionExportRows scopes by ledger and month', async () => {
   const exec = await seededAndAudited();

@@ -1,5 +1,5 @@
 // Shared by the /api/mutate route and the browser client, so it lives outside
-// both: lib/db/core is server-only (it pulls in node:crypto), and the route
+// both: backend/db/core is server-only (it pulls in node:crypto), and the route
 // shouldn't import the client module.
 
 /** Response header on /api/mutate. It used to say how many rows a bulk action

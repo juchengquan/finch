@@ -6,7 +6,7 @@ import { applyRuleLegs } from '../../core/entries';
 import { applyRules, appliedRuleIdsWhere } from '@/shared/rules/engine';
 import { canRekind, pruneRulePatch, ruleCounterparty } from '../../core/rule-refs';
 import { txTouches } from '../_shared/tx-touches';
-import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
+import { invalidateRollover, type Touched } from '@/backend/budgets/rollover';
 import { roundToMinorUnits } from '@/shared/round';
 import {
   createRule as qCreateRule,

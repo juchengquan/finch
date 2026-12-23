@@ -21,7 +21,7 @@ import { randomUUID } from 'node:crypto';
 import { readTimeline, vecOf, type Vec } from './timeline';
 import { readMetadata } from '../queries/metadata';
 import type { DbMetadata } from '@/shared/types/backups';
-import { isAllowedAttachmentMime, isSafeAttachmentRelPath } from '@/lib/attachments/mime';
+import { isAllowedAttachmentMime, isSafeAttachmentRelPath } from '@/backend/attachments/mime';
 
 /** The staged database's name inside its staging folder (as in a pack). */
 export const STAGED_DB = 'finch.sqlite3';

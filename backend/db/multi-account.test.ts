@@ -305,7 +305,7 @@ test('a split-tender purchase routed through updateTransfer throws the split mes
   await addAccount(exec, 'card', 'USD', 'personal');
   await addAccount(exec, 'cash', 'USD', 'personal');
 
-  const { updateTransfer } = await import('@/lib/db/queries/transfers');
+  const { updateTransfer } = await import('@/backend/db/queries/transfers');
   const { entryId } = await postEntry(exec, {
     ledgerId: 'personal', date: '2026-06-01', time: '12:00',
     description: 'Market', kind: 'expense', skipRules: true,
@@ -335,7 +335,7 @@ test('a genuine transfer still updates successfully through updateTransfer', asy
   await addAccount(exec, 'from-acct', 'USD', 'personal');
   await addAccount(exec, 'to-acct', 'USD', 'personal');
 
-  const { updateTransfer } = await import('@/lib/db/queries/transfers');
+  const { updateTransfer } = await import('@/backend/db/queries/transfers');
   const { entryId } = await postEntry(exec, {
     ledgerId: 'personal', date: '2026-06-02', time: '09:00',
     description: 'Move funds', kind: 'transfer', skipRules: true,

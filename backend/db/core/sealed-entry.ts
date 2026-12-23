@@ -1,4 +1,4 @@
-// lib/db/sealed-entry.ts — manual sealed-entry insert + residue append.
+// backend/db/sealed-entry.ts — manual sealed-entry insert + residue append.
 //
 // This module is the two-phase write path used by seed.ts to populate the
 // canonical schema with sealed entries. It deliberately bypasses postEntry:

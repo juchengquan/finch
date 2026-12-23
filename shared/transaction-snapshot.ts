@@ -2,7 +2,7 @@
 // change, flattened so two copies compare with ===. The editing view takes one
 // from the store and sends the parts its edit relies on (`expect`); the server
 // takes one from the ledger, in the same way, and saves nothing when they differ
-// (lib/db/domain/_app/edit-transaction.ts). Pure: used by both.
+// (backend/db/domain/_app/edit-transaction.ts). Pure: used by both.
 
 import type { Tx } from '@/shared/types/transactions';
 

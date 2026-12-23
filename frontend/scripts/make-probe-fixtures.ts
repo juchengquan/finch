@@ -31,9 +31,9 @@ import * as fs from 'node:fs/promises';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { Database } from 'bun:sqlite';
-import { FROZEN_VERSION } from '@/lib/db/core/schema';
-import { BASELINE_DDL, BASELINE_VERSION } from '@/lib/db/core/contract.generated';
-import { buildPack } from '@/lib/db/core/pack';
+import { FROZEN_VERSION } from '@/backend/db/core/schema';
+import { BASELINE_DDL, BASELINE_VERSION } from '@/backend/db/core/contract.generated';
+import { buildPack } from '@/backend/db/core/pack';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 export const PROBE_FIXTURES = path.join(REPO_ROOT, 'contract/fixtures/version-probe');

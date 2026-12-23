@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
 
 // Creating always stored the trimmed name; renaming checked it and stored the other.
 test('a renamed tag, merchant, group, category, account, budget or template is stored without the spaces around it', async () => {

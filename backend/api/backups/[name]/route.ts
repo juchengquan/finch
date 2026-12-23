@@ -1,8 +1,8 @@
 import { Readable } from 'node:stream';
-import { deleteBackup, openBackup } from '@/lib/db/core/server';
-import { errorMessage, errorResponse } from '@/lib/api-error';
-import { answer, fileAnswer, type ApiAnswer, type ApiContext } from '@/lib/api-route';
-import { contentDisposition } from '@/lib/attachments/mime';
+import { deleteBackup, openBackup } from '@/backend/db/core/server';
+import { errorMessage, errorResponse } from '@/backend/api-error';
+import { answer, fileAnswer, type ApiAnswer, type ApiContext } from '@/backend/api-route';
+import { contentDisposition } from '@/backend/attachments/mime';
 import { I18nError } from '@/shared/i18n-error';
 
 // One on-disk backup, by the name GET /api/backups gives it.
@@ -10,12 +10,9 @@ import { I18nError } from '@/shared/i18n-error';
 // GET    /api/backups/<name>  — download it.
 // DELETE /api/backups/<name>  — delete it, a kept copy too.
 //
-// The name is only ever looked up in the listing (lib/db/core/server.ts), never made
+// The name is only ever looked up in the listing (backend/db/core/server.ts), never made
 // into a path, and the listing leaves out the live ledger file. Anything else is a 404.
 // Both work while finch won't open the ledger.
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 export async function GET(_req: Request, { params }: ApiContext<'GET /api/backups/[name]'>): Promise<ApiAnswer<'GET /api/backups/[name]'>> {
   try {

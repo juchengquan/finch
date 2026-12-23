@@ -6,8 +6,8 @@ import { describe, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import { monthOccurrences, scheduledItem } from '@/lib/scheduled';
 import { scheduledPostedMap } from '@/shared/select';
-import { withWrite } from './core/server';
-import { ledgerFile } from './ledger-file.fixtures';
+import { withWrite } from '@/backend/db/core/server';
+import { ledgerFile } from '@/backend/db/ledger-file.fixtures';
 import { newId } from '@/shared/ids';
 
 const ledger = ledgerFile();
@@ -105,7 +105,7 @@ describe('deleteTransactions', () => {
       let message = '';
       await withWrite(async (exec) => {
         // As the route does: the action runs in the write's transaction.
-        const { applyMutation } = await import('./mutate');
+        const { applyMutation } = await import('@/backend/db/mutate');
         await applyMutation(exec, 'deleteTransactions', { ids: [a, b], today: TODAY });
       }).catch((err: Error) => { message = err.message; });
       expect(message).toContain('held');

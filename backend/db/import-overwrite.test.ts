@@ -149,7 +149,7 @@ describe('the routes', () => {
     await getServerDb();
     const { bytes } = await exportPackBytes();
     await edit(2);
-    const { POST } = await import('@/app/api/import/route');
+    const { POST } = await import('@/backend/api/import/route');
     const send = (confirm: boolean) => {
       const form = new FormData();
       form.append('file', new File([Buffer.from(bytes)], 'backup.finch'));
@@ -166,7 +166,7 @@ describe('the routes', () => {
     await getServerDb();
     const { path: p } = await autoBackup({ force: true });
     await edit(1);
-    const { POST } = await import('@/app/api/restore-backup/route');
+    const { POST } = await import('@/backend/api/restore-backup/route');
     const send = (body: Record<string, unknown>) =>
       POST(new Request('http://localhost/api/restore-backup', { method: 'POST', body: JSON.stringify(body) }));
     const refused = await send({ name: path.basename(p) });

@@ -4,12 +4,12 @@
 import os from 'node:os';
 import path from 'node:path';
 import type { setupDom } from './dom.fixtures';
-import { applyMutation } from './db/mutate';
-import { insertAttachment, resolveAttachmentTarget } from './db/domain/attachments/queries';
-import { commitUndo, discardUndo, planUndo, undoMark } from './db/domain/_shared/undo-offer';
-import { seededDb } from './db/core/test-utils';
-import { auditLedger } from './db/core/entries';
-import { projectState } from './db/state';
+import { applyMutation } from '@/backend/db/mutate';
+import { insertAttachment, resolveAttachmentTarget } from '@/backend/db/domain/attachments/queries';
+import { commitUndo, discardUndo, planUndo, undoMark } from '@/backend/db/domain/_shared/undo-offer';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger } from '@/backend/db/core/entries';
+import { projectState } from '@/backend/db/state';
 import { toWireError } from '@/shared/i18n-error';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';

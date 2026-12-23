@@ -6,12 +6,12 @@
 
 import { test, expect, describe } from 'bun:test';
 import { createTranslator } from 'use-intl';
-import en from '@/messages/en.json';
-import zhCN from '@/messages/zh-CN.json';
-import { freshDb, seededDb } from './db/core/test-utils';
-import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
-import { postEntry, postTransfer } from './db/core/entries';
-import { projectState } from './db/state';
+import en from '@/shared/messages/en.json';
+import zhCN from '@/shared/messages/zh-CN.json';
+import { freshDb, seededDb } from '@/backend/db/core/test-utils';
+import { stageIosRowsScenario, IOS_ROWS } from '@/backend/db/core/ios-shaped';
+import { postEntry, postTransfer } from '@/backend/db/core/entries';
+import { projectState } from '@/backend/db/state';
 import { rowLinker, rowLinkText, type RowLink } from './row-link';
 import type { Tx } from '@/shared/types/transactions';
 

@@ -19,11 +19,11 @@ import type { Probe } from './version-probe';
 
 // Every refusal is a plain sentence that says nothing in the ledger has been
 // changed, and none tells the user to delete a file (owner, 2026-12-15). The
-// server's English fallback and messages/en.json are the same sentence, and
+// server's English fallback and shared/messages/en.json are the same sentence, and
 // zh-CN has each one.
 
 const messages = async (locale: string) =>
-  JSON.parse(await fs.readFile(path.join(import.meta.dir, '..', '..', '..', 'messages', `${locale}.json`), 'utf8'));
+  JSON.parse(await fs.readFile(path.join(import.meta.dir, '..', '..', '..', 'shared/messages', `${locale}.json`), 'utf8'));
 
 function at(tree: Record<string, unknown>, key: string): unknown {
   return key.split('.').reduce<unknown>((o, k) => (o as Record<string, unknown> | undefined)?.[k], tree);

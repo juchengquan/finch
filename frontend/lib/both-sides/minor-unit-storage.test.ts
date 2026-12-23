@@ -4,19 +4,19 @@
 // in a yen ledger kept two decimals of yen. Dollars are exactly as before.
 // Mirrored in FinchCore's MinorUnitStorageTests.
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { freshDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
-import { listTransactions } from '@/lib/db/queries/transactions';
-import { listAccounts } from '@/lib/db/queries/accounts';
-import { auditLedger, postOpening } from '@/lib/db/core/entries';
+import { applyMutation } from '@/backend/db/mutate';
+import { freshDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
+import { listTransactions } from '@/backend/db/queries/transactions';
+import { listAccounts } from '@/backend/db/queries/accounts';
+import { auditLedger, postOpening } from '@/backend/db/core/entries';
 import { reconcileState } from '@/lib/reconcile';
 import { accountForecast, investmentAccountTotal, monthlySpending } from '@/shared/select';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { Tx } from '@/shared/types/transactions';
-import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
-import { categorySpend } from '@/lib/db/queries/categories';
-import { CONTRACT_SCHEMA_DDL, CONTRACT_STEPS } from '@/lib/db/core/contract.generated';
+import { rollBudgetsIfDue } from '@/backend/budgets/rollover';
+import { categorySpend } from '@/backend/db/queries/categories';
+import { CONTRACT_SCHEMA_DDL, CONTRACT_STEPS } from '@/backend/db/core/contract.generated';
 import { balanceDigitsSql } from '@/shared/currency';
 
 const N = "datetime('now')";

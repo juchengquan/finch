@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { _resetServerDbForTests } from './core/server';
-import { validatePdf } from '@/lib/report/pdf-test-utils';
+import { validatePdf } from '@/backend/report/pdf-test-utils';
 
 // The PDF export route against a real file-backed ledger: a fresh temp
 // FINCH_DB_DIR is created and seeded by the server on first open.
@@ -26,7 +26,7 @@ afterEach(async () => {
 });
 
 const get = async (query: string) => {
-  const { GET } = await import('@/app/api/export/report/route');
+  const { GET } = await import('@/backend/api/export/report/route');
   return GET(new Request(`http://localhost/api/export/report${query}`));
 };
 

@@ -3,9 +3,9 @@
 
 import { test, expect, describe } from 'bun:test';
 import { generatedTexts, rowAmount, rowTitle, rowDateLabel, rowParts, transferPeers, type RowWords } from '@/lib/transaction-row';
-import { freshDb } from '@/lib/db/core/test-utils';
-import { applyMutation } from '@/lib/db/mutate';
-import { projectState } from '@/lib/db/state';
+import { freshDb } from '@/backend/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { projectState } from '@/backend/db/state';
 import { runningBalances, selectTransactions } from '@/shared/select';
 import { effectiveCategory } from '@/lib/category-style';
 import { DEFAULT_CATEGORY_HEX } from '@/lib/colors';

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { applyMutation } from '@/lib/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
 
 async function start() {
   const { exec } = await seededDb();

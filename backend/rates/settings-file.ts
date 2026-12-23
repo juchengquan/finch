@@ -10,7 +10,7 @@
 
 import fs from 'node:fs';
 import path from 'node:path';
-import { dbDir } from '@/lib/db/core/paths';
+import { dbDir } from '@/backend/db/core/paths';
 import { heldRate, type HeldRates } from './held';
 
 export interface RateSettings {

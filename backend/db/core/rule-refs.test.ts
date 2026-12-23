@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb } from '@/lib/db/core/test-utils';
-import { auditLedger } from '@/lib/db/core/entries';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger } from '@/backend/db/core/entries';
 import type { Action, Condition } from '@/shared/types/rules';
 
 // A rule names categories, merchants and tags by id. Deleting one of them left the

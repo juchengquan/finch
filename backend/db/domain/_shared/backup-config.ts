@@ -1,9 +1,9 @@
-// lib/db/domain/_shared/backup-config.ts — read-modify-write for the
+// backend/db/domain/_shared/backup-config.ts — read-modify-write for the
 // backupConfig app_state key (frequencyMs + retention).
 import { getAppState, setAppState } from '../_app/appState';
 import type { Exec } from '../../core/repo';
 
-/** Defaults mirror `lib/db/state.ts::readBackupConfig`: env-var fallback first,
+/** Defaults mirror `backend/db/state.ts::readBackupConfig`: env-var fallback first,
  *  then the hardcoded 1h / 14. */
 function envFallbackFrequencyMs(): number {
   const v = Number(process.env.FINCH_BACKUP_MIN_INTERVAL_MS);

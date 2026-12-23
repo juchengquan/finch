@@ -1,4 +1,4 @@
-// lib/db/domain/scheduled/types.ts — row shapes of the server only for the
+// backend/db/domain/scheduled/types.ts — row shapes of the server only for the
 // scheduled (recurring transactions) domain. Keep this file free of SQL
 // imports — it should be safe to import from any layer (UI components, route
 // handlers, app_state) without pulling in the DB driver.

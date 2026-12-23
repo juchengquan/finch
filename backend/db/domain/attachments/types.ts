@@ -1,4 +1,4 @@
-// lib/db/domain/attachments/types.ts — the attachment shapes that carry `rel_path`. Server
+// backend/db/domain/attachments/types.ts — the attachment shapes that carry `rel_path`. Server
 // only: what the screens see is in shared/types/attachments.ts. Keep this file free of SQL
 // imports.
 

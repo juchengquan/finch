@@ -7,7 +7,7 @@ import path from 'node:path';
 // Opens a new ledger, in a process of its own: a running one can't change its time zone
 // reliably. A daily budget that starts today by its clock has a new limit from tomorrow.
 const SCRIPT = `
-  const { getServerDb, readState } = await import('./lib/db/core/server');
+  const { getServerDb, readState } = await import('./db/core/server');
   const { exec } = await getServerDb();
   const [ledger] = await exec('SELECT id FROM ledgers LIMIT 1');
   await exec(
@@ -23,7 +23,7 @@ async function openIn(zone: string, start: string): Promise<{ day: string; limit
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-midnight-'));
   try {
     const run = Bun.spawnSync([process.execPath, '-e', SCRIPT], {
-      cwd: path.join(import.meta.dir, '../..'),
+      cwd: path.join(import.meta.dir, '..'),
       env: { ...process.env, TZ: zone, START: start, FINCH_DB_DIR: dir },
     });
     const out = run.stdout.toString().trim().split('\n').at(-1) ?? '';

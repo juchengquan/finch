@@ -3,7 +3,7 @@
 
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { ScheduledFormProvider, useScheduledForm } from '@/components/scheduled-form-dialog';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { setupDom } from './dom.fixtures';

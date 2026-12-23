@@ -1,10 +1,7 @@
-import { withDb } from '@/lib/db/core/server';
-import { listArchivedAccounts } from '@/lib/db/domain/accounts/queries';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, queryOf, type ApiAnswer } from '@/lib/api-route';
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+import { withDb } from '@/backend/db/core/server';
+import { listArchivedAccounts } from '@/backend/db/domain/accounts/queries';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, queryOf, type ApiAnswer } from '@/backend/api-route';
 
 export async function GET(req: Request): Promise<ApiAnswer<'GET /api/accounts/archived'>> {
   try {

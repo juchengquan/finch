@@ -19,14 +19,14 @@ import {
   readManifest,
   runEraHarness,
   withTempDir,
-} from './contract-eras';
-import { openDb } from './driver';
-import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION, KNOWN_EXTRAS } from './contract.generated';
-import type { ContractStep, PairedStep } from './contract-runner';
-import { CONTRACT_COUNT_KEYS, type ShapeSource } from './contract-shape';
-import { CANONICAL_TABLES } from '../queries/metadata';
-import { HARNESS_INSTANCE_ID, HARNESS_NOW } from './contract-shape';
-import { WEB_ERAS } from '../../../scripts/make-contract-eras';
+} from '@/backend/db/core/contract-eras';
+import { openDb } from '@/backend/db/core/driver';
+import { BASELINE_DDL, CONTRACT_STEPS, FROZEN_VERSION, KNOWN_EXTRAS } from '@/backend/db/core/contract.generated';
+import type { ContractStep, PairedStep } from '@/backend/db/core/contract-runner';
+import { CONTRACT_COUNT_KEYS, type ShapeSource } from '@/backend/db/core/contract-shape';
+import { CANONICAL_TABLES } from '@/backend/db/queries/metadata';
+import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/backend/db/core/contract-shape';
+import { WEB_ERAS } from '../../scripts/make-contract-eras';
 import * as path from 'node:path';
 
 const REGENERATE = 'cd frontend && bun scripts/write-contract-fixtures.ts';
@@ -155,7 +155,7 @@ describe('the per-step harness, on hand-made steps', () => {
   test('the committed count-keys fixture is CONTRACT_COUNT_KEYS', () => {
     // FinchCore's ContractShapeTests compares its own list to this file: finch-ios
     // has no web source to read CONTRACT_COUNT_KEYS from.
-    const file = path.join(import.meta.dir, '..', '..', '..', '..', 'contract/fixtures/count-keys.json');
+    const file = path.join(import.meta.dir, '..', '..', '..', 'contract/fixtures/count-keys.json');
     expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toEqual(CONTRACT_COUNT_KEYS);
   });
 

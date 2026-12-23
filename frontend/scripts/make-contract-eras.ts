@@ -25,8 +25,8 @@ import * as fs from 'node:fs/promises';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { openDb } from '@/lib/db/core/driver';
-import { ERAS_DIR, eraFile, writeSelfContained } from '@/lib/db/core/contract-eras';
+import { openDb } from '@/backend/db/core/driver';
+import { ERAS_DIR, eraFile, writeSelfContained } from '@/backend/db/core/contract-eras';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 
@@ -78,7 +78,7 @@ async function makeEra(e: (typeof WEB_ERAS)[number]): Promise<void> {
     const era = path.join(tree, 'frontend');
     const declared = /export const SCHEMA_VERSION = '([^']+)'/.exec(await fs.readFile(path.join(era, 'lib/db/core/schema.ts'), 'utf8'))?.[1];
     if (declared !== e.version) throw new Error(`${e.era}: ${e.commit.slice(0, 8)} declares ${declared}, not ${e.version}`);
-    await fs.symlink(path.join(REPO_ROOT, 'frontend', 'node_modules'), path.join(era, 'node_modules'));
+    await fs.symlink(path.join(REPO_ROOT, 'node_modules'), path.join(era, 'node_modules'));
     await fs.writeFile(path.join(era, 'make-era.ts'), RUNNER);
 
     const out = path.join(work, 'out');

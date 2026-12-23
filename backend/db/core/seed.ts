@@ -1,8 +1,8 @@
-// Builds the relational seed from the app's data/*.json, converting the flat
+// Builds the relational seed from the app's shared/data/*.json, converting the flat
 // mock shapes into the design-doc schema. Existing string ids are reused as PKs
 // so the current UI lookups keep working as screens migrate.
 //
-// Split into reusable parts so persistence (lib/db/state.ts) can rebuild a DB
+// Split into reusable parts so persistence (backend/db/state.ts) can rebuild a DB
 // from arbitrary store state:
 //   - seedReference: the static entity tables (ledgers/accounts/categories/…).
 //   - insertTransactions: rows from a Tx[] (seed JSON or live store).
@@ -14,17 +14,17 @@ import { convertToBase } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { ensureSystemCategories, postOpening, recomputeAccountFromPostings } from './entries';
 import { insertSealedEntry, appendResidueIfNeeded, type MoveLeg, type MoveHeader } from './sealed-entry';
-import accountsData from '@/data/accounts.json';
-import accountGroupsData from '@/data/account-groups.json';
-import categoriesData from '@/data/categories.json';
-import ledgersData from '@/data/ledgers.json';
-import counterpartiesData from '@/data/counterparties.json';
-import exchangeRatesData from '@/data/exchange-rates.json';
-import goalsData from '@/data/goals.json';
-import tagsData from '@/data/tags.json';
-import transactionsData from '@/data/transactions.json';
-import scheduledData from '@/data/scheduled-templates.json';
-import holdingsData from '@/data/holdings.json';
+import accountsData from '@/shared/data/accounts.json';
+import accountGroupsData from '@/shared/data/account-groups.json';
+import categoriesData from '@/shared/data/categories.json';
+import ledgersData from '@/shared/data/ledgers.json';
+import counterpartiesData from '@/shared/data/counterparties.json';
+import exchangeRatesData from '@/shared/data/exchange-rates.json';
+import goalsData from '@/shared/data/goals.json';
+import tagsData from '@/shared/data/tags.json';
+import transactionsData from '@/shared/data/transactions.json';
+import scheduledData from '@/shared/data/scheduled-templates.json';
+import holdingsData from '@/shared/data/holdings.json';
 import { r2, roundToMinorUnits } from '@/shared/round';
 
 const SEED_TS = '2026-05-26T00:00:00';

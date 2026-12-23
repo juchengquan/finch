@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test';
-import { createRule } from '@/lib/db/domain/rules/queries';
-import { insertTxRow } from '@/lib/db/domain/transactions/queries';
-import { seededDb } from '../db/core/test-utils';
-import type { Exec } from '../db/core/repo';
+import { createRule } from '@/backend/db/domain/rules/queries';
+import { insertTxRow } from '@/backend/db/domain/transactions/queries';
+import { seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 import type { Action, Condition } from '@/shared/types/rules';
 
 async function seeded(): Promise<Exec> {

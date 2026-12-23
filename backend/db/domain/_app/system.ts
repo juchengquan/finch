@@ -1,2 +1,2 @@
-export * from '@/lib/db/queries/system';
-export * from '@/lib/db/queries/rates';
+export * from '@/backend/db/queries/system';
+export * from '@/backend/db/queries/rates';

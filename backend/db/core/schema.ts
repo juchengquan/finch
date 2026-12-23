@@ -467,9 +467,9 @@ async function runMigrationStmt(exec: ExecFn, sql: string): Promise<void> {
 // Read the package version once so the metadata row reports it on import.
 function appVersion(): string {
   try {
-    // The package.json is at the import root via the @/* alias.
+    // backend/package.json, by the @/backend alias.
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pkg = require('@/package.json') as { version?: string };
+    const pkg = require('@/backend/package.json') as { version?: string };
     return String(pkg.version ?? '0.0.0');
   } catch {
     return '0.0.0';

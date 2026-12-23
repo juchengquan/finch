@@ -4,11 +4,11 @@
 // budgets and the goals table were removed in the budgets redesign.
 
 import type { Exec } from '../core/repo';
-import { lastClosedPeriod, restartDate } from '@/lib/budgets/rollover';
+import { lastClosedPeriod, restartDate } from '@/backend/budgets/rollover';
 import type { Frequency } from '@/shared/budgets/period';
-import { today as todayHere } from '@/lib/db/domain/_shared/clock';
+import { today as todayHere } from '@/backend/db/domain/_shared/clock';
 import { I18nError } from '@/shared/i18n-error';
-import { BUDGET_ERROR_CODES } from '@/lib/db/domain/budgets/errors';
+import { BUDGET_ERROR_CODES } from '@/backend/db/domain/budgets/errors';
 import type {
   BudgetRow,
   NewBudget,

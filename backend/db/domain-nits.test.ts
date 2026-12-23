@@ -3,9 +3,9 @@
 // scheduled posts, unknown patch keys, archived account names, rollover
 // invalidation for bulk edits, and env-backed backup defaults.
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
-import { projectState } from '@/lib/db/state';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
+import { projectState } from '@/backend/db/state';
 import { I18nError } from '@/shared/i18n-error';
 
 test('prototype-named patch keys are ignored, not spliced into SQL', async () => {

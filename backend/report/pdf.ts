@@ -1,7 +1,7 @@
 // A minimal PDF writer: just enough of the format to lay out a printable
 // report (embedded text font, rules, pagination) with no PDF dependency.
 //
-// Text is drawn in Noto Sans SC (lib/report/font.ts), subset per document to
+// Text is drawn in Noto Sans SC (backend/report/font.ts), subset per document to
 // the glyphs actually used and embedded as an Identity-H CID font. Identity-H
 // means a text string is a sequence of two-byte glyph ids, so every string is
 // written as a hex literal and the content streams stay pure ASCII. A

@@ -7,8 +7,8 @@
 // Plural forms pick a key in code (pendingOne / pendingMany) rather than using
 // ICU, so the renderer needs no i18n runtime.
 
-import en from '@/messages/en.json';
-import zhCN from '@/messages/zh-CN.json';
+import en from '@/shared/messages/en.json';
+import zhCN from '@/shared/messages/zh-CN.json';
 
 export type ReportLocale = 'en' | 'zh-CN';
 

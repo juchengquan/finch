@@ -3,10 +3,10 @@
 // paid from several accounts, can't be split.
 
 import { test, expect, describe } from 'bun:test';
-import { freshDb } from './db/core/test-utils';
-import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
-import { postSimple } from './db/core/entries';
-import { projectState } from './db/state';
+import { freshDb } from '@/backend/db/core/test-utils';
+import { stageIosRowsScenario, IOS_ROWS } from '@/backend/db/core/ios-shaped';
+import { postSimple } from '@/backend/db/core/entries';
+import { projectState } from '@/backend/db/state';
 import type { Tx } from '@/shared/types/transactions';
 import { txnDetailActions } from './txn-detail-actions';
 

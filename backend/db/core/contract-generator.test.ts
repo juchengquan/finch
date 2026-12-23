@@ -9,7 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { BASELINE_VERSION, CONTRACT_STEPS, FROZEN_VERSION, SCHEMA_VERSION } from './contract.generated';
 
-const REPO = path.join(import.meta.dir, '../../../..');
+const REPO = path.join(import.meta.dir, '../../..');
 const GENERATOR = path.join(REPO, 'contract/tools/generate.ts');
 const sha256 = (s: string) => createHash('sha256').update(s).digest('hex');
 

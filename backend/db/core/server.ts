@@ -9,7 +9,7 @@ import { recordAudit, upgradeAnyway as upgradeHeldLedger } from './lowered-recov
 import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
-import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
+import { rollBudgetsIfDue } from '@/backend/budgets/rollover';
 import {
   probe,
   admit,
@@ -685,7 +685,7 @@ function endUndoLater(offer: UndoOffer, file: string): void {
 // legacy `.sqlite3.bak` bare-DB backups are still readable on restore for
 // users with on-disk history from before this change.
 // Frequency + retention are read from app_state via `readBackupConfig`
-// (env vars are fallback defaults — see `lib/db/state.ts`).
+// (env vars are fallback defaults — see `backend/db/state.ts`).
 const BACKUP_NEW_SUFFIX = '.finch.bak';
 const BACKUP_LEGACY_SUFFIX = '.sqlite3.bak';
 const BACKUP_PREFIX = 'finch-';
@@ -1087,7 +1087,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
 async function readAppVersion(): Promise<string> {
   try {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pkg = require('@/package.json') as { version?: string };
+    const pkg = require('@/backend/package.json') as { version?: string };
     return String(pkg.version ?? '0.0.0');
   } catch {
     return '0.0.0';

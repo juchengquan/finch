@@ -2,14 +2,14 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 import { CONFIGURED_BASE_PATH } from '@/shared/base-path';
 import { API_VERSION, API_VERSION_HEADER } from '@/shared/api/version';
-import { allowedHostsFromEnv, checkApiRequest, isApiRequest } from '@/lib/api-guard';
+import { allowedHostsFromEnv, checkApiRequest, isApiRequest } from '@/backend/api-guard';
 
 const isDev = process.env.NODE_ENV === 'development';
 const allowedHosts = allowedHostsFromEnv(process.env.FINCH_ALLOWED_HOSTS);
 
 // Runs on every request, dev and production. Three jobs:
 //  1. Refuse /api requests from other web pages (CSRF, DNS rebinding) — see
-//     lib/api-guard.ts. Runs in dev too: `next dev` is just as reachable. Writes of a
+//     backend/api-guard.ts. Runs in dev too: `next dev` is just as reachable. Writes of a
 //     page from another version of the API are refused with them.
 //  2. Name the API's version in every answer of /api: the routes', and those no route
 //     gives (a refusal here, a 404).

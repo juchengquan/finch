@@ -1,9 +1,6 @@
-import { readState } from '@/lib/db/core/server';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, type ApiAnswer } from '@/lib/api-route';
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
+import { readState } from '@/backend/db/core/server';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, type ApiAnswer } from '@/backend/api-route';
 
 // Full app state, projected from the server database. A ledger this build
 // can't read correctly is refused (409) and stays unopened; StoreHydration

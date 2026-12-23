@@ -1,9 +1,9 @@
-import { withDb } from '@/lib/db/core/server';
-import { transactionsReport } from '@/lib/db/domain/_app/report';
-import { renderTransactionsReportPdf } from '@/lib/report/transactions-report';
-import { normalizeReportLocale } from '@/lib/report/labels';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
+import { withDb } from '@/backend/db/core/server';
+import { transactionsReport } from '@/backend/db/domain/_app/report';
+import { renderTransactionsReportPdf } from '@/backend/report/transactions-report';
+import { normalizeReportLocale } from '@/backend/report/labels';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { fileAnswer, queryOf, type ApiAnswer } from '@/backend/api-route';
 
 // Human-readable PDF report: one ledger's transactions over a date range,
 // with the account and category summaries. Built from the live server DB.
@@ -17,11 +17,8 @@ import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
 // An empty parameter is treated as absent (`?ledger=` is not an id), while an
 // unknown ledger id is a 404. An unknown locale falls back to English.
 //
-// A hand-rolled PDF writer (lib/report/pdf.ts) keeps this dependency-free;
+// A hand-rolled PDF writer (backend/report/pdf.ts) keeps this dependency-free;
 // the alternative was pulling in a PDF library only to draw text and rules.
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 

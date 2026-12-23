@@ -6,7 +6,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import { spawnSync } from 'node:child_process';
 
-const REPO = path.join(import.meta.dir, '../../..');
+const REPO = path.join(import.meta.dir, '../..');
 const SYNC = path.join(REPO, 'contract/tools/sync-ios.ts');
 
 function run(target: string, ...args: string[]) {

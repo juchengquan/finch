@@ -1,4 +1,4 @@
-// lib/db/domain/_shared/post-helpers.ts — small helpers for posting single
+// backend/db/domain/_shared/post-helpers.ts — small helpers for posting single
 // transactions and transfers that mutations.ts uses for scheduled/recurring.
 import { postSimple } from '../../core/entries';
 import type { Exec } from '../../core/repo';

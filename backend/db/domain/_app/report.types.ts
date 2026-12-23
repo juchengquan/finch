@@ -1,5 +1,5 @@
-// lib/db/domain/_app/report.types.ts — the shape of the PDF report's data.
-// Free of SQL imports so the renderer (lib/report) can be tested without a DB.
+// backend/db/domain/_app/report.types.ts — the shape of the PDF report's data.
+// Free of SQL imports so the renderer (backend/report) can be tested without a DB.
 
 /** Optional scoping for the report. The ledger defaults to the default one;
  *  the date range is inclusive and open-ended when a bound is omitted. */

@@ -7,7 +7,7 @@ import {
   restoreBackup, withWrite, _clearBackupTimerForTests, _resetServerDbForTests,
 } from './core/server';
 import { applyMutation } from './mutate';
-import { setAppState } from '@/lib/db/queries/appState';
+import { setAppState } from '@/backend/db/queries/appState';
 import { detectFileKind } from './core/pack';
 
 // Each test gets a fresh tmp dir + resets the cached server connection so it
@@ -229,7 +229,7 @@ test('autoBackup when frequencyMs = -1 (off): returns created=false, no new file
 
   // Now write the off setting via the mutation path (round-trip through the server).
   const { getServerDb } = await import('./core/server');
-  const { setAppState } = await import('@/lib/db/queries/appState');
+  const { setAppState } = await import('@/backend/db/queries/appState');
   const db = await getServerDb();
   await setAppState(db.exec, 'backupConfig', JSON.stringify({ frequencyMs: -1, retention: 14 }));
 
@@ -247,7 +247,7 @@ test('autoBackup with force=true overrides both throttle AND off', async () => {
 
   // Now flip to "off" via app_state.
   const { getServerDb } = await import('./core/server');
-  const { setAppState } = await import('@/lib/db/queries/appState');
+  const { setAppState } = await import('@/backend/db/queries/appState');
   const db = await getServerDb();
   await setAppState(db.exec, 'backupConfig', JSON.stringify({ frequencyMs: -1, retention: 14 }));
 

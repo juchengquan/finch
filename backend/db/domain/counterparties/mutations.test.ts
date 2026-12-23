@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
-import { listCounterparties, searchCounterparties, verifyCounterparty } from '@/lib/db/queries/counterparties';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
+import { listCounterparties, searchCounterparties, verifyCounterparty } from '@/backend/db/queries/counterparties';
 
 test('counterparties: list, search, verify, alias', async () => {
   const exec = await seededAndAudited();

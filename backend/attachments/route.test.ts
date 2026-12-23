@@ -4,8 +4,8 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import sharp from 'sharp';
-import { GET } from '@/app/api/attachments/[id]/route';
-import { _resetServerDbForTests, getServerDb, withWrite } from '@/lib/db/core/server';
+import { GET } from '@/backend/api/attachments/[id]/route';
+import { _resetServerDbForTests, getServerDb, withWrite } from '@/backend/db/core/server';
 
 let dir: string;
 let originalDir: string | undefined;

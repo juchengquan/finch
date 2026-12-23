@@ -1,9 +1,9 @@
 import { test, expect } from 'bun:test';
 import { migrate } from './core/schema';
 import { cycleWindow } from '@/shared/select';
-import { applyMutation } from '@/lib/db/mutate';
-import { projectState } from '@/lib/db/state';
-import { listBudgetGroups as listGroups } from '@/lib/db/queries/budgetGroups';
+import { applyMutation } from '@/backend/db/mutate';
+import { projectState } from '@/backend/db/state';
+import { listBudgetGroups as listGroups } from '@/backend/db/queries/budgetGroups';
 import { seededDb } from './core/test-utils';
 import type { Exec } from './core/repo';
 

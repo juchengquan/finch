@@ -323,7 +323,7 @@ test('an old-format pack whose checksum covers only the 15 old tables is still a
   // A fixed fixture DB with the literal pre-#1018 15-table digest pinned in
   // metadata.test.ts's known-answer test — not recomputed with the code under
   // test, so a typo in LEGACY_CHECKSUM_TABLES cannot hide here.
-  const era = path.join(import.meta.dir, '../../../contract/fixtures/eras/web-2026-10-19.sqlite3');
+  const era = path.join(import.meta.dir, '../../contract/fixtures/eras/web-2026-10-19.sqlite3');
   const scratch = path.join(tmpDir, 'old-format.sqlite3');
   await fs.copyFile(era, scratch);
   const { openDb, execFor } = await import('./core/driver');

@@ -6,15 +6,15 @@ import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import ts from 'typescript';
-import { answer, bodyOf, fileAnswer, formOf, queryOf, type ApiAnswer } from '@/lib/api-route';
-import { errorMessage, errorText } from '@/lib/api-error';
+import { answer, bodyOf, fileAnswer, formOf, queryOf, type ApiAnswer } from '@/backend/api-route';
+import { errorMessage, errorText } from '@/backend/api-error';
 import { attachmentUrl, callApi, mutate } from '@/lib/api-client';
 import { trySync } from '@/lib/store/hydrate';
 import { apiPath, type ApiRoute } from '@/shared/api';
 import { BASE_PATH } from '@/shared/base-path';
 import type { RateStatus } from '@/shared/types/rates';
 
-const ROOT = join(import.meta.dir, '..');
+const ROOT = join(import.meta.dir, '../..');
 const filesIn = (top: string) => (readdirSync(join(ROOT, top), { recursive: true }) as string[]).map((f) => posix.join(top, f));
 const read = (file: string) => readFileSync(join(ROOT, file), 'utf8');
 const parse = (file: string, source: string) =>
@@ -64,7 +64,7 @@ describe('the routes', () => {
   }
   /** What a route file exports as a handler, and what is wrong with how it does. */
   function handlers(file: string, source: string): { routes: string[]; problems: string[] } {
-    const path = `/${file.replace(/^app\//, '').replace(/\/route\.tsx?$/, '')}`;
+    const path = `/${file.replace(/^backend\//, '').replace(/\/route\.tsx?$/, '')}`;
     const routes: string[] = [];
     const problems: string[] = direct(file, source);
     for (const node of parse(file, source).statements) {
@@ -73,8 +73,8 @@ describe('the routes', () => {
         continue;
       }
       if (!ts.isFunctionDeclaration(node)) {
-        // Settings Next.js reads. A handler is written as a function, so that its type is read below.
-        if (!/^export const (runtime|dynamic) = '/.test(node.getText())) problems.push(`${file}: ${node.getText().slice(0, 60)}`);
+        // A handler is written as a function, so that its type is read below.
+        problems.push(`${file}: ${node.getText().slice(0, 60)}`);
         continue;
       }
       const route = `${node.name!.text} ${path}`;
@@ -83,13 +83,26 @@ describe('the routes', () => {
     }
     return { routes, problems };
   }
-  const files = filesIn('app/api').filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+  const files = filesIn('backend/api').filter((f) => /\.[cm]?[jt]sx?$/.test(f));
 
   test('are the described ones, each held to its own entry', () => {
     expect(files.filter((f) => !f.endsWith('/route.ts'))).toEqual([]);
     const found = files.map((f) => handlers(f, read(f)));
     expect(found.flatMap((f) => f.problems)).toEqual([]);
     expect(found.flatMap((f) => f.routes).sort()).toEqual(Object.keys(DESCRIBED).sort());
+  });
+
+  // Next.js serves what is in frontend/app/api: for each route a file that only passes on
+  // backend/api's handlers, with the settings Next.js reads.
+  test('are served by Next.js as they are', () => {
+    const served = filesIn('frontend/app/api').filter((f) => /\.[^/]+$/.test(f));
+    expect(served.sort()).toEqual(files.map((f) => f.replace(/^backend\//, 'frontend/app/')).sort());
+    for (const f of files) {
+      const methods = handlers(f, read(f)).routes.map((r) => r.split(' ')[0]);
+      expect(read(f.replace(/^backend\//, 'frontend/app/'))).toBe(
+        `export { ${methods.join(', ')} } from '@/${f.replace(/\.ts$/, '')}';\n\nexport const runtime = 'nodejs';\nexport const dynamic = 'force-dynamic';\n`,
+      );
+    }
   });
 
   test.each([
@@ -99,7 +112,7 @@ describe('the routes', () => {
     `export const GET = async () => Response.json({});`,
     `export { GET } from '../state/route';`,
   ])('one that gets out of it is found: %s', (source) => {
-    expect(handlers('app/api/rates/route.ts', source).problems).toHaveLength(1);
+    expect(handlers('backend/api/rates/route.ts', source).problems).toHaveLength(1);
   });
 
   test.each([
@@ -108,13 +121,13 @@ describe('the routes', () => {
     `const url = new URL(req.url);`,
   ])('a route that parses its request itself is found: %s', (code) => {
     const source = `export async function GET(req: Request): Promise<ApiAnswer<'GET /api/rates'>> { ${code} return answer<'GET /api/rates'>({} as never); }`;
-    expect(handlers('app/api/rates/route.ts', source).problems).toHaveLength(1);
-    expect(handlers('app/api/rates/route.ts', source).problems[0]).toContain('app/api/rates/route.ts');
+    expect(handlers('backend/api/rates/route.ts', source).problems).toHaveLength(1);
+    expect(handlers('backend/api/rates/route.ts', source).problems[0]).toContain('backend/api/rates/route.ts');
   });
 });
 
 describe('the screens', () => {
-  const CLIENT = 'lib/api-client.ts';
+  const CLIENT = 'frontend/lib/api-client.ts';
   /** What reaches a server by itself, and an address of the API: for `<img>`, a link or a
    *  form it takes no call at all. */
   function around(file: string, source: string): string[] {
@@ -128,22 +141,16 @@ describe('the screens', () => {
     visit(parse(file, source));
     return found.map((what) => `${file}: ${what}`);
   }
-  // Every file that isn't the server's: what lib/boundary.test.ts calls the server, and the
-  // lib/ files only it uses, are left out by following the imports of the screens.
-  const sources = new Map(['app', 'components', 'lib', 'shared'].flatMap(filesIn)
-    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|fixtures)\.tsx?$/.test(f)).map((f) => [f, read(f)]));
-  const importsOf = (file: string) => ts.preProcessFile(sources.get(file)!, true, true).importedFiles.flatMap(({ fileName }) => {
-    if (!/^(@|\.{1,2})\//.test(fileName)) return [];
-    const base = fileName.startsWith('@/') ? fileName.slice(2) : posix.join(posix.dirname(file), fileName);
-    return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].filter((f) => sources.has(f));
-  });
-  const screens = new Set([...sources.keys()].filter((f) => f.startsWith('components/') || (f.startsWith('app/') && !f.startsWith('app/api/')) || f.startsWith('lib/store/') || f.startsWith('shared/')));
-  for (const file of screens) for (const used of importsOf(file)) screens.add(used);
+  // All of frontend/ but the routes; lib/boundary.test.ts keeps the server's code out of it.
+  const sources = new Map(['frontend/app', 'frontend/components', 'frontend/lib', 'shared'].flatMap(filesIn)
+    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|fixtures)\.tsx?$/.test(f) && !f.startsWith('frontend/app/api/'))
+    .map((f) => [f, read(f)]));
+  const screens = [...sources.keys()];
 
   test('ask the server through lib/api-client.ts, and nowhere else', () => {
-    expect(screens.size).toBeGreaterThan(250);
-    expect(screens.has(CLIENT)).toBe(true);
-    expect([...screens].filter((f) => f !== CLIENT).flatMap((f) => around(f, sources.get(f)!))).toEqual([]);
+    expect(screens.length).toBeGreaterThan(250);
+    expect(screens).toContain(CLIENT);
+    expect(screens.filter((f) => f !== CLIENT).flatMap((f) => around(f, sources.get(f)!))).toEqual([]);
     expect(around(CLIENT, sources.get(CLIENT)!)).toEqual([`${CLIENT}: fetch`]);
   });
 

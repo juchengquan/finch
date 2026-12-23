@@ -3,7 +3,7 @@
 // pending transactions plus a few bank-munged demos, so you can predict what
 // you'll see in the browser before opening the Pending page.
 import { matchCounterparty } from '@/lib/matcher/counterparty';
-import counterpartiesData from '@/data/counterparties.json';
+import counterpartiesData from '@/shared/data/counterparties.json';
 
 const CATALOG = (counterpartiesData as Array<{ id: string; name: string; verified: number }>).map((c) => ({
   id: c.id,

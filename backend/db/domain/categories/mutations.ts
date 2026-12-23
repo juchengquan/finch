@@ -9,7 +9,7 @@ import { assertCanBeParent, assertSubtreeFitsUnder, categoryDepth, isInSubtreeOf
 import type { CategoryPatch } from '@/shared/types/categories';
 import { MAX_CATEGORY_DEPTH } from '@/shared/categories';
 import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
-import { editCategoriesWithRollover } from '@/lib/budgets/rollover';
+import { editCategoriesWithRollover } from '@/backend/budgets/rollover';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 

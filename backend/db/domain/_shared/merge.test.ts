@@ -7,13 +7,13 @@ import { test, expect } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
-import { auditLedger } from '@/lib/db/core/entries';
-import { migrate, SCHEMA_VERSION } from '@/lib/db/core/schema';
-import { buildPack } from '@/lib/db/core/pack';
-import { importPackBytes, readState, withDb, _resetServerDbForTests } from '@/lib/db/core/server';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited, seededDb } from '@/backend/db/core/test-utils';
+import { auditLedger } from '@/backend/db/core/entries';
+import { migrate, SCHEMA_VERSION } from '@/backend/db/core/schema';
+import { buildPack } from '@/backend/db/core/pack';
+import { importPackBytes, readState, withDb, _resetServerDbForTests } from '@/backend/db/core/server';
+import type { Exec } from '@/backend/db/core/repo';
 
 const n = async (exec: Exec, sql: string, bind: (string | number | null)[] = []): Promise<number> =>
   Number((await exec(sql, bind))[0].n);

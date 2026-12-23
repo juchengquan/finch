@@ -1,4 +1,4 @@
-// Test-only: structurally validate the PDFs lib/report/pdf.ts emits. Shared by
+// Test-only: structurally validate the PDFs backend/report/pdf.ts emits. Shared by
 // the writer's own tests and the export route's, so a route response is
 // checked as a real PDF and not just for its magic bytes.
 //

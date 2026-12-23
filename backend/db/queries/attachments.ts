@@ -15,8 +15,8 @@
 import type { Exec } from '../core/repo';
 import { resolveEntryRef } from '../core/entries';
 import { I18nError } from '@/shared/i18n-error';
-import { ATTACHMENT_ERROR_CODES } from '@/lib/db/domain/attachments/errors';
-import type { AttachmentFile, InsertAttachmentParams } from '@/lib/db/domain/attachments/types';
+import { ATTACHMENT_ERROR_CODES } from '@/backend/db/domain/attachments/errors';
+import type { AttachmentFile, InsertAttachmentParams } from '@/backend/db/domain/attachments/types';
 import type { Attachment } from '@/shared/types/attachments';
 
 /** List attachments for the projection. Optionally scope to a ledger. */

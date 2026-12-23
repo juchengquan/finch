@@ -4,7 +4,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { DELETE, GET } from '@/app/api/backups/[name]/route';
+import { DELETE, GET } from '@/backend/api/backups/[name]/route';
 import { _resetServerDbForTests, listBackups, readState } from './core/server';
 
 const env = { dir: process.env.FINCH_DB_DIR, file: process.env.FINCH_DB_FILE };

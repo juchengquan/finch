@@ -8,9 +8,9 @@ import {
   insertAttachment,
   deleteAttachment,
   resolveAttachmentTarget,
-} from '@/lib/db/domain/attachments/queries';
-import { freshDb as freshTestDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+} from '@/backend/db/domain/attachments/queries';
+import { freshDb as freshTestDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 
 /** Seeded ledger + account + entries the attachments can FK to. */
 async function freshDb(): Promise<Exec> {

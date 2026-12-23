@@ -2,8 +2,8 @@
 // lib/store.ts:381-397 (the body of `create<FinanceState>()((set) => ({...}))`).
 //
 // The initial values are:
-// - transactions: SEED_TX (from data/transactions.json)
-// - scheduled: SEED_SCHEDULED (from data/scheduled-templates.json)
+// - transactions: SEED_TX (from shared/data/transactions.json)
+// - scheduled: SEED_SCHEDULED (from shared/data/scheduled-templates.json)
 // - ledgers/accounts/categories/etc.: empty arrays (the server's
 //   /api/state replaces them on first StoreHydration)
 //
@@ -13,8 +13,8 @@
 // assignability check (the read-only tuple `readonly []` is not
 // assignable to the mutable `LedgerRow[]`).
 
-import transactionsData from '@/data/transactions.json';
-import scheduledData from '@/data/scheduled-templates.json';
+import transactionsData from '@/shared/data/transactions.json';
+import scheduledData from '@/shared/data/scheduled-templates.json';
 import type { Tx } from '@/shared/types/transactions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 

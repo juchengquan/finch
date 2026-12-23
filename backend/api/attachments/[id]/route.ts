@@ -1,12 +1,12 @@
 import { createReadStream } from 'node:fs';
 import { open, stat } from 'node:fs/promises';
 import { Readable } from 'node:stream';
-import { withDb } from '@/lib/db/core/server';
-import { getAttachmentFile } from '@/lib/db/domain/attachments/queries';
-import { resolveAttachmentPath } from '@/lib/db/core/paths';
-import { errorText, ledgerUnavailableResponse } from '@/lib/api-error';
-import { fileAnswer, type ApiAnswer, type ApiContext } from '@/lib/api-route';
-import { contentDisposition, servedContentType } from '@/lib/attachments/mime';
+import { withDb } from '@/backend/db/core/server';
+import { getAttachmentFile } from '@/backend/db/domain/attachments/queries';
+import { resolveAttachmentPath } from '@/backend/db/core/paths';
+import { errorText, ledgerUnavailableResponse } from '@/backend/api-error';
+import { fileAnswer, type ApiAnswer, type ApiContext } from '@/backend/api-route';
+import { contentDisposition, servedContentType } from '@/backend/attachments/mime';
 
 // Serve route for receipt attachments. RECEIPT_PHOTOS_PLAN §5.2.
 //
@@ -16,9 +16,6 @@ import { contentDisposition, servedContentType } from '@/lib/attachments/mime';
 // plus nosniff and a UTF-8-safe Content-Disposition. The row lookup takes the
 // process lock (withDb) like every DB read — there is one shared connection,
 // so WAL gives no isolation between requests. Streaming happens outside it.
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 function fallbackFilename(id: string, kind: 'image' | 'pdf'): string {
   return `attachment-${id}.${kind === 'pdf' ? 'pdf' : 'jpg'}`;

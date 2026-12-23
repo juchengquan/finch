@@ -23,7 +23,7 @@ import type { Exec } from './core/repo';
 //
 // The fixture comes from that era's own code (scripts/make-era-fixture.ts).
 const FIXTURE = path.join(
-  import.meta.dir, '..', '..', '..',
+  import.meta.dir, '..', '..',
   'contract/fixtures/web-era/web-2026-06-14-per-ledger-merchants.sqlite3',
 );
 

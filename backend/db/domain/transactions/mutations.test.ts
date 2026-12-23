@@ -1,15 +1,15 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited, seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 import { flushAttachmentCleanup } from '../_shared/attachment-cleanup';
-import { convertToBase } from '@/lib/db/queries/rates';
-import { recomputeAccount, listAccounts } from '@/lib/db/queries/accounts';
+import { convertToBase } from '@/backend/db/queries/rates';
+import { recomputeAccount, listAccounts } from '@/backend/db/queries/accounts';
 import { I18nError } from '@/shared/i18n-error';
-import { auditLedger } from '@/lib/db/core/entries';
+import { auditLedger } from '@/backend/db/core/entries';
 import {
   addTransaction, updateTransaction, confirmPendingWithMerchant,
-} from '@/lib/db/queries/transactions';
+} from '@/backend/db/queries/transactions';
 
 const balanceOf = async (exec: Exec, id: string) =>
   Number((await exec('SELECT current_balance AS b FROM accounts WHERE id = ?', [id]))[0].b);
@@ -37,7 +37,7 @@ test('counterparty FK: addTransaction links exact name (case-insensitive), null 
 
 test('counterparty FK: renaming a counterparty makes projectState surface the canonical name', async () => {
   const exec = await seededAndAudited();
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
 
   // Insert a row that links to Grab (cp-02).
   await addTransaction(exec, {
@@ -91,7 +91,7 @@ test('counterparty FK: deleting a counterparty leaves linked transactions intact
 
 test('addTransaction: exact-name match sets counterparty_id, projection rewrites merchant to canonical', async () => {
   const exec = await seededAndAudited();
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   // A raw "Grab" description links to cp-02 at insert time. The projection
   // then surfaces the canonical name on `merchant` (overriding the raw
   // description), and the FK is preserved.
@@ -115,8 +115,8 @@ test('addTransaction: exact-name match sets counterparty_id, projection rewrites
 
 test('addTransaction: catalog rename rewrites all linked rows on the next projection', async () => {
   const exec = await seededAndAudited();
-  const { updateCounterparty } = await import('@/lib/db/queries/counterparties');
-  const { projectState } = await import('@/lib/db/state');
+  const { updateCounterparty } = await import('@/backend/db/queries/counterparties');
+  const { projectState } = await import('@/backend/db/state');
   // Insert a row, then rename the counterparty. The row's stored description
   // is untouched (the catalog is the source of truth, not transactions).
   // The projection overrides merchant with the new canonical name on read.
@@ -172,7 +172,7 @@ test('addTransaction: explicit counterpartyId links the row to that counterparty
   expect(String(row.counterparty_id)).toBe('cp-05');
   // Projection surfaces the canonical name on the merchant field.
   // §2: Tx.id = account posting id (≠ entry id); find by counterparty_id.
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const projected = await projectState(exec);
   const tx = projected.transactions.find((t) => t.counterpartyId === 'cp-05' && t.amount === -8)!;
   expect(tx).toBeTruthy();
@@ -555,7 +555,7 @@ test('setTransactionSplits validates sum + min-2-rows; categorySpend uses splits
   ).rejects.toThrow(/sum/i);
 
   // Two valid rows succeed; categorySpend reflects splits, not the parent.
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
   await applyMutation(exec, 'setTransactionSplits', {
     id: txId,
     splits: [
@@ -714,7 +714,7 @@ test('bulkRecategorize on a multi-account entry is skipped and keeps both legs',
 
 test('bulkRecategorize moves N rows in one statement; categorySpend shifts accordingly', async () => {
   const exec = await seededAndAudited();
-  const { categorySpend } = await import('@/lib/db/queries/categories');
+  const { categorySpend } = await import('@/backend/db/queries/categories');
   // §2: Pick three confirmed expenses by their entry id; category is on the category posting.
   const ids = (
     await exec(
@@ -1513,7 +1513,7 @@ test('addTransaction with cleared: true books the row already cleared (reconcile
 
 test('the projected state carries pendingKind (it was never selected, so always null)', async () => {
   const exec = await seededAndAudited();
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   await addTransaction(exec, { ledgerId: 'personal', accountId: 'chk', amount: -5, merchant: 'Later', date: '2099-01-01', status: 'pending' });
   await addTransaction(exec, { ledgerId: 'personal', accountId: 'chk', amount: -5, merchant: 'Now', date: '2000-01-01', status: 'pending' });
   const state = await projectState(exec);
@@ -1694,7 +1694,7 @@ test('splitting a foreign-currency account transaction works in the account curr
   // ¥10,000 at 0.0065 USD/JPY = $65.00 → 60/40 = $39.00 / $26.00.
   expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 39], ['shop', 26]]);
 
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
   expect(tx.currency).toBe('JPY');
   expect(tx.splits?.map((s) => s.amount)).toEqual([-6000, -4000]);
@@ -1730,7 +1730,7 @@ test('a non-divisible 2-way foreign split round-trips with exact literal figures
   // ¥1000 at 0.0065 = $6.50 → $2.16 / $4.34.
   expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 2.16], ['shop', 4.34]]);
 
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
   expect(tx.splits?.map((s) => s.amount)).toEqual([-332, -668]);
   expect(tx.splits?.map((s) => s.amountBase)).toEqual([-2.16, -4.34]);
@@ -1767,7 +1767,7 @@ test('a non-divisible 3-way foreign split round-trips with exact literal figures
   // $6.50 across ¥333/333/334 by largest remainder → $2.17 / $2.16 / $2.17.
   expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 2.17], ['shop', 2.16], ['trans', 2.17]]);
 
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
   expect(tx.splits?.map((s) => s.amount)).toEqual([-334, -332, -334]);
   expect(tx.splits?.map((s) => s.amountBase)).toEqual([-2.17, -2.16, -2.17]);
@@ -1804,7 +1804,7 @@ test('a 3-way foreign split that would lose a yen under independent rounding sti
   // $6.50 across ¥3/¥498/¥499 by largest remainder → $0.02 / $3.24 / $3.24.
   expect(legs.map((r) => [String(r.c), Number(r.b)])).toEqual([['food', 0.02], ['shop', 3.24], ['trans', 3.24]]);
 
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const tx = (await projectState(exec)).transactions.find((t) => t.id === String(id))!;
   // Independent rounding projects -3/-498/-498 (short ¥1); largest remainder
   // gives the leftover yen to the tied largest fraction (the second leg).
@@ -1828,7 +1828,7 @@ test('splitting a row entered in a foreign currency keeps orig and works in that
   expect(Number(acct.orig_amount)).toBe(-3820);
   expect(String(acct.orig_currency)).toBe('JPY');
 
-  const { projectState } = await import('@/lib/db/state');
+  const { projectState } = await import('@/backend/db/state');
   const tx = (await projectState(exec)).transactions.find((t) => t.entryId === 't-jpy-1')!;
   expect(tx.splits?.map((s) => s.amount)).toEqual([-2300, -1520]);
   expect(tx.splits?.reduce((s, sp) => s + sp.amountBase, 0)).toBeCloseTo(tx.amount, 2);

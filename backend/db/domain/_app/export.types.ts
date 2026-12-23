@@ -1,4 +1,4 @@
-// lib/db/domain/_app/export.types.ts — public row shapes for the export
+// backend/db/domain/_app/export.types.ts — public row shapes for the export
 // utility (CSV row shape + filter). Keep this file free of SQL imports —
 // it should be safe to import from any layer (UI components, route handlers,
 // app_state) without pulling in the DB driver.

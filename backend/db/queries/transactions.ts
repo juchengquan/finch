@@ -1,5 +1,5 @@
 // DB-backed transaction interactions, run server-side against the shared DB
-// (lib/db/server.ts). Reads return the store's `Tx` shape so the projected
+// (backend/db/server.ts). Reads return the store's `Tx` shape so the projected
 // state can feed the store directly.
 
 import type { Exec } from '../core/repo';
@@ -12,11 +12,11 @@ import {
   type EntryKind,
 } from '../core/entries';
 import { I18nError } from '@/shared/i18n-error';
-import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
-import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
+import { TRANSACTION_ERROR_CODES } from '@/backend/db/domain/transactions/errors';
+import { checkAmount, checkDate, checkTime } from '@/backend/db/domain/_shared/accepted';
 import { newId } from '@/shared/ids';
-import { nowIso } from '@/lib/db/domain/_shared/clock';
-import type { NewTxRow } from '@/lib/db/domain/transactions/types';
+import { nowIso } from '@/backend/db/domain/_shared/clock';
+import type { NewTxRow } from '@/backend/db/domain/transactions/types';
 import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
 import { halfMinorUnit, minorUnits } from '@/shared/currency';
 import { selectInChunks } from '../core/in-chunks';

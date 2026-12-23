@@ -1,8 +1,8 @@
 // What the user is told when finch won't open or import a ledger
 // (plans/2026-12-15-contract-and-versions-design.md §2.3, §2.4). Each refusal
-// is an I18nError: its code is the message key in messages/*.json, its English
+// is an I18nError: its code is the message key in shared/messages/*.json, its English
 // fallback is the same sentence, and `status` is the HTTP status the API
-// answers with (lib/api-error.ts). Every sentence says that nothing in the
+// answers with (backend/api-error.ts). Every sentence says that nothing in the
 // ledger has been changed, because nothing has.
 
 import { I18nError } from '@/shared/i18n-error';
@@ -11,7 +11,7 @@ import type { Admission, Probe } from './version-probe';
 /** The refusals `admit` can give (version-probe.ts). */
 export type RefusalReason = Exclude<Admission, { admit: true }>['refuse'];
 
-/** English text for each code; messages/en.json carries the same sentences. */
+/** English text for each code; shared/messages/en.json carries the same sentences. */
 export const REFUSAL_ENGLISH = {
   'error.ledgerRefused.needsNewerApp':
     'This ledger was saved by a newer version of finch. Update finch to open it. Nothing in it has been changed.',
@@ -39,7 +39,7 @@ export type RefusalCode = keyof typeof REFUSAL_ENGLISH;
 /** The one refusal that doesn't say nothing changed, because something did: a
  *  ledger held after an older finch changed it has had the recovery's
  *  re-converge and re-derive written to it (design §2.6.2 step 5). Open
- *  question 12 (c), as the owner chose it; messages/en.json has it with a plural. */
+ *  question 12 (c), as the owner chose it; shared/messages/en.json has it with a plural. */
 export const LOWERED_HELD_CODE = 'error.ledgerRefused.loweredHeld';
 export const loweredHeldEnglish = (count: number): string =>
   `An older version of finch changed this ledger, and finch found ${count} new problem${count === 1 ? '' : 's'}. ` +
@@ -123,7 +123,7 @@ export function isKnownRefusal(err: unknown): err is Error {
  *  file doesn't have. `count` is how many, when it can be known; it can't for a
  *  ledger from before the timeline step, or one an older build opened since.
  *  Nothing has been backed up, swapped or changed; the client asks, then sends
- *  the import again with confirmOverwrite. messages/en.json has the same
+ *  the import again with confirmOverwrite. shared/messages/en.json has the same
  *  sentences, the first with a plural. */
 export const OVERWRITE_CHANGES_CODE = 'error.importOverwrite.changes';
 export const OVERWRITE_UNKNOWN_CODE = 'error.importOverwrite.unknown';

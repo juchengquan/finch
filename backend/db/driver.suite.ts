@@ -1,4 +1,4 @@
-// Behaviour pins for the cross-runtime SQLite shim (lib/db/core/driver.ts),
+// Behaviour pins for the cross-runtime SQLite shim (backend/db/core/driver.ts),
 // shared by the Bun runner (driver.test.ts, over bun:sqlite) and the Node
 // runner (scripts/run-driver-node-tests.ts, over better-sqlite3 — what
 // production runs). The Exec shim has to decide — without asking the SQL

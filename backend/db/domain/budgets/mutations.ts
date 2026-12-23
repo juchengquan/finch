@@ -5,7 +5,7 @@ import { I18nError } from '@/shared/i18n-error';
 import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { newId } from '@/shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
-import { editBudgetWithRollover } from '@/lib/budgets/rollover';
+import { editBudgetWithRollover } from '@/backend/budgets/rollover';
 import {
   createBudget as qCreateBudget,
   updateBudget as qUpdateBudget,

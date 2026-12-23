@@ -53,7 +53,7 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
 
   const headers = new Headers({
-    // proxy.ts requires it on whatever isn't a GET (lib/api-guard.ts).
+    // proxy.ts requires it on whatever isn't a GET (backend/api-guard.ts).
     [API_REQUEST_HEADER]: '1',
     [API_VERSION_HEADER]: String(API_VERSION),
   });
@@ -124,7 +124,7 @@ export async function mutateWithOutcome<A extends ActionName>(
 }
 
 /** The Error a failed API response carries: `{ error: { message, code?, params? } }`
- *  (lib/api-error.ts), decoded by fromWireError so `toast.error(err.message)`
+ *  (backend/api-error.ts), decoded by fromWireError so `toast.error(err.message)`
  *  works and `.code`/`.params` are there for callers that translate. A body
  *  that isn't JSON gives `fallback`. `.status` says it is an answer: an error
  *  without one means the server's never arrived. */

@@ -1,4 +1,4 @@
-// lib/db/domain/transfers/errors.ts — I18nError codes for the
+// backend/db/domain/transfers/errors.ts — I18nError codes for the
 // transfers domain. Imported by queries.ts and (in PR 4) by
 // mutations.ts so a typo in a code becomes a tsc error, not a
 // runtime miss.

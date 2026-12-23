@@ -1,5 +1,5 @@
 // The report's embedded text font: Noto Sans SC, an OFL-licensed CJK-capable
-// family (lib/report/fonts/). The file is a variable font whose default
+// family (report/fonts/). The file is a variable font whose default
 // instance is Thin, so even "regular" asks for wght 400 explicitly.
 //
 // A PDF cannot use a 17 MB font as-is: every document embeds only the glyphs it
@@ -15,10 +15,11 @@ export type FontWeight = 'regular' | 'bold';
 
 const WEIGHT_AXIS: Record<FontWeight, number> = { regular: 400, bold: 700 };
 
-/** The font file is read from the project root, like the SQLite data dir
- *  (lib/db/core/paths.ts): the process runs with frontend/ as its cwd. */
+/** The font file is found from the process's working folder, like the SQLite data
+ *  dir (db/core/paths.ts): frontend/ for the web server, backend/ for the tests.
+ *  Both are folders beside backend/. */
 export function reportFontFile(): string {
-  return path.join(process.cwd(), 'lib/report/fonts/NotoSansSC.ttf');
+  return path.join(process.cwd(), '../backend/report/fonts/NotoSansSC.ttf');
 }
 
 let base: fontkit.Font | null = null;

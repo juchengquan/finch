@@ -6,9 +6,9 @@
 // Mirrors FinchCore's TransferImpliedRateTests.
 
 import { test, expect } from 'bun:test';
-import { freshDb } from '@/lib/db/core/test-utils';
-import { applyMutation } from '@/lib/db/mutate';
-import type { Exec } from '@/lib/db/core/repo';
+import { freshDb } from '@/backend/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import type { Exec } from '@/backend/db/core/repo';
 
 /** A USD ledger (unless `base` says otherwise) with a1 in `fromCcy` and a2 in
  *  `toCcy`. No exchange rates at all: KRW and VND have no static fallback. */

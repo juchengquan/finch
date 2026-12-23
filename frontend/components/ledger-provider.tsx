@@ -1,7 +1,7 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useMemo, type ReactNode } from 'react';
-import ledgersData from '@/data/ledgers.json';
+import ledgersData from '@/shared/data/ledgers.json';
 import { useStored } from '@/components/use-stored';
 import { writeStored } from '@/lib/stored';
 import { useFinanceStore } from '@/lib/store';

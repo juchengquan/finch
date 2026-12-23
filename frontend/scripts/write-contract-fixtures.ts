@@ -35,11 +35,11 @@ import {
   stepFixtureFile,
   withTempDir,
   type Manifest,
-} from '@/lib/db/core/contract-eras';
-import { CONTRACT_STEPS } from '@/lib/db/core/contract.generated';
-import { REDERIVE_SQL } from '@/lib/db/core/contract-dump';
-import { CONTRACT_COUNT_KEYS } from '@/lib/db/core/contract-shape';
-import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/lib/db/core/contract-shape';
+} from '@/backend/db/core/contract-eras';
+import { CONTRACT_STEPS } from '@/backend/db/core/contract.generated';
+import { REDERIVE_SQL } from '@/backend/db/core/contract-dump';
+import { CONTRACT_COUNT_KEYS } from '@/backend/db/core/contract-shape';
+import { HARNESS_INSTANCE_ID, HARNESS_NOW } from '@/backend/db/core/contract-shape';
 
 const REPO_ROOT = path.join(import.meta.dir, '..', '..');
 const REDERIVE_SQL_FILE = path.join(REPO_ROOT, 'contract/fixtures/rederive-sql.json');

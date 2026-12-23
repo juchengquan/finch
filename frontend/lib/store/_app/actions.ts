@@ -9,8 +9,8 @@
 // `reset` also re-seeds the transactions / scheduled slices from the
 // initial seed JSON.
 
-import transactionsData from '@/data/transactions.json';
-import scheduledData from '@/data/scheduled-templates.json';
+import transactionsData from '@/shared/data/transactions.json';
+import scheduledData from '@/shared/data/scheduled-templates.json';
 import { syncMutation, type SyncResult } from '../hydrate';
 import { applyIdOrder } from '@/shared/order';
 import { endAllSessions } from '@/lib/reconcile-session';

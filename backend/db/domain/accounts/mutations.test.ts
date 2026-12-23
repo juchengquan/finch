@@ -2,18 +2,18 @@ import { test, expect, setSystemTime } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited } from '@/lib/db/core/test-utils';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited } from '@/backend/db/core/test-utils';
 import { handlers as accountsHandlers } from './mutations';
-import { auditLedger, ensureSystemCategories } from '@/lib/db/core/entries';
-import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
-import { openDb, execFor } from '@/lib/db/core/driver';
-import { SCHEMA_VERSION } from '@/lib/db/core/schema';
+import { auditLedger, ensureSystemCategories } from '@/backend/db/core/entries';
+import { buildPack, parsePack, extractPack } from '@/backend/db/core/pack';
+import { openDb, execFor } from '@/backend/db/core/driver';
+import { SCHEMA_VERSION } from '@/backend/db/core/schema';
 import { I18nError } from '@/shared/i18n-error';
 import {
   listAccounts, netWorth, updateAccount, createAccount,
   archiveAccount, listArchivedAccounts, unarchiveAccount,
-} from '@/lib/db/queries/accounts';
+} from '@/backend/db/queries/accounts';
 
 test('accounts/mutations owns only accounts-only actions — no accountGroup duplicates', () => {
   // The account-group actions (createAccountGroup / updateAccountGroup /
@@ -39,7 +39,7 @@ test('accounts: list, net worth, balance series, edit', async () => {
   const nw = await netWorth(exec, 'personal');
   expect(nw).toBeCloseTo(4218.5 + 8120 + 21430 - 842.18, 2);
 
-  // Display columns are seeded from data/accounts.json.
+  // Display columns are seeded from shared/data/accounts.json.
   expect(cc.name).toBe('Amex Gold');
   expect(cc.color).toBe('#3a2d1f');
 

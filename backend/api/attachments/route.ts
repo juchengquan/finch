@@ -1,21 +1,21 @@
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
-import type { Exec } from '@/lib/db/core/repo';
-import { queueBackup } from '@/lib/db/backup-queue';
-import { withDb, withWrite } from '@/lib/db/core/server';
-import { projectState } from '@/lib/db/state';
-import { countingUserChange } from '@/lib/db/core/timeline';
+import type { Exec } from '@/backend/db/core/repo';
+import { queueBackup } from '@/backend/db/backup-queue';
+import { withDb, withWrite } from '@/backend/db/core/server';
+import { projectState } from '@/backend/db/state';
+import { countingUserChange } from '@/backend/db/core/timeline';
 import {
   insertAttachment,
   countAttachmentsForTransaction,
   resolveAttachmentTarget,
-} from '@/lib/db/domain/attachments/queries';
-import { resolveAttachmentPath } from '@/lib/db/core/paths';
-import { detectFile, processBytes } from '@/lib/attachments/process';
-import { errorMessage, errorResponse } from '@/lib/api-error';
-import { answer, formOf, type ApiAnswer, type SentForm } from '@/lib/api-route';
-import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
+} from '@/backend/db/domain/attachments/queries';
+import { resolveAttachmentPath } from '@/backend/db/core/paths';
+import { detectFile, processBytes } from '@/backend/attachments/process';
+import { errorMessage, errorResponse } from '@/backend/api-error';
+import { answer, formOf, type ApiAnswer, type SentForm } from '@/backend/api-route';
+import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
 
 // Multipart upload route for receipt photos / PDFs. RECEIPT_PHOTOS_PLAN §5.1.
 // Body: multipart/form-data with parts:
@@ -25,9 +25,6 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 //                      that sending it again answers for the first try)
 // Returns 200 with the fresh projected state (same shape as /api/mutate) so
 // the client can adopt the new attachments slice without a second request.
-
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
 
 function maxBytes(): number {
   const v = Number(process.env.FINCH_ATTACHMENT_MAX_BYTES);

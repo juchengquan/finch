@@ -1,4 +1,4 @@
-// lib/db/mutate.ts — the thin dispatch layer that replaces the
+// backend/db/mutate.ts — the thin dispatch layer that replaces the
 // 1426-line mutations.ts. Each per-domain mutations module exports a
 // `handlers` map; this file merges them into one ALL map and dispatches
 // by action name.

@@ -10,9 +10,9 @@ import { exportFixtures, deterministic, restampSqlNow } from '@/scripts/export-f
 import {
   FIXTURE_DIRS, REGENERATE_COMMAND, staleFixtures, staleReport, firstDifference,
 } from '@/scripts/fixture-freshness';
-import { openDb, execFor } from '@/lib/db/core/driver';
-import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/lib/db/core/schema';
-import { buildPack } from '@/lib/db/core/pack';
+import { openDb, execFor } from '@/backend/db/core/driver';
+import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/backend/db/core/schema';
+import { buildPack } from '@/backend/db/core/pack';
 
 const quiet = () => {};
 let scratch: string;

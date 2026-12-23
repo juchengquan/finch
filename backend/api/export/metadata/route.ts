@@ -1,14 +1,11 @@
-import { withDb } from '@/lib/db/core/server';
-import { readMetadata, rowCounts } from '@/lib/db/domain/_app/metadata';
-import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
-import { answer, type ApiAnswer } from '@/lib/api-route';
+import { withDb } from '@/backend/db/core/server';
+import { readMetadata, rowCounts } from '@/backend/db/domain/_app/metadata';
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
+import { answer, type ApiAnswer } from '@/backend/api-route';
 
 // Returns the db_metadata row (provenance + version + row counts) so the UI can
 // show "schema vX · Y transactions · last exported on Z" without downloading
 // the whole file.
-export const runtime = 'nodejs';
-export const dynamic = 'force-dynamic';
-
 export async function GET(): Promise<ApiAnswer<'GET /api/export/metadata'>> {
   try {
     const [meta, counts] = await withDb(({ exec }) => Promise.all([readMetadata(exec), rowCounts(exec)]));

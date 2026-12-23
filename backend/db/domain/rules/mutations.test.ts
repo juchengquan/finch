@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededDb, seededAndAudited } from '@/lib/db/core/test-utils';
-import { auditLedger } from '@/lib/db/core/entries';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededDb, seededAndAudited } from '@/backend/db/core/test-utils';
+import { auditLedger } from '@/backend/db/core/entries';
 import type { Condition, Action } from '@/shared/types/rules';
 
 // backfillRule has the same LIMIT-1-rebuild hazard as setTransactionSplits and

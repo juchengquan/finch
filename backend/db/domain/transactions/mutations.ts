@@ -4,7 +4,7 @@ import { I18nError } from '@/shared/i18n-error';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { txTouches } from '../_shared/tx-touches';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
-import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
+import { invalidateRollover, type Touched } from '@/backend/budgets/rollover';
 import {
   addTransaction as qAddTransaction,
   updateTransaction as qUpdateTransaction,

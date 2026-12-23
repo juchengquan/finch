@@ -2,7 +2,7 @@
 // write path: those before an item was covered, and those it had no exchange rate for.
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { ScheduledFormProvider, useScheduledForm } from '@/components/scheduled-form-dialog';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';

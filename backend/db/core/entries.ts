@@ -1,7 +1,7 @@
 // PR A of plans/DOUBLE_ENTRY_PLAN.md §3: the single write chokepoint for the
 // entries/postings double-entry core. Nothing outside this module (and the
 // PR B migration) writes those tables. Every function assumes the caller
-// holds the API route's BEGIN/COMMIT (lib/db/server.ts:392); multi-statement
+// holds the API route's BEGIN/COMMIT (backend/db/server.ts:392); multi-statement
 // writes compose via SAVEPOINT, the recomputeAmountBases idiom.
 
 import { createHash } from 'node:crypto';

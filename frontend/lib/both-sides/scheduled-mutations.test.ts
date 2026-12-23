@@ -2,16 +2,16 @@ import { test, expect } from 'bun:test';
 import { mkdtemp, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { applyMutation } from '@/lib/db/mutate';
-import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
-import { listScheduled } from '@/lib/db/queries/scheduled';
-import { projectState } from '@/lib/db/state';
+import { applyMutation } from '@/backend/db/mutate';
+import { seededAndAudited, seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
+import { listScheduled } from '@/backend/db/queries/scheduled';
+import { projectState } from '@/backend/db/state';
 import { scheduledPostedMap } from '@/shared/select';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
-import { openDb, execFor } from '@/lib/db/core/driver';
-import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
-import { auditLedger } from '@/lib/db/core/entries';
+import { openDb, execFor } from '@/backend/db/core/driver';
+import { buildPack, parsePack, extractPack } from '@/backend/db/core/pack';
+import { auditLedger } from '@/backend/db/core/entries';
 
 const balanceOf = async (exec: Exec, id: string) =>
   Number((await exec('SELECT current_balance AS b FROM accounts WHERE id = ?', [id]))[0].b);

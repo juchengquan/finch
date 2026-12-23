@@ -20,8 +20,8 @@ import { test, expect } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { applySchema, migrate, SCHEMA_VERSION } from './core/schema';
 import { seedDatabase } from './core/seed';
-import { insertTxRow } from '@/lib/db/queries/transactions';
-import { listAccounts } from '@/lib/db/queries/accounts';
+import { insertTxRow } from '@/backend/db/queries/transactions';
+import { listAccounts } from '@/backend/db/queries/accounts';
 import type { Exec, Row, SqlBind } from './core/repo';
 
 // ---------------------------------------------------------------------------

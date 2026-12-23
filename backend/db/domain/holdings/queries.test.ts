@@ -6,9 +6,9 @@ import {
   updateHolding,
   setHoldingPrice,
   deleteHolding,
-} from '@/lib/db/domain/holdings/queries';
-import { seededDb } from '@/lib/db/core/test-utils';
-import type { Exec } from '@/lib/db/core/repo';
+} from '@/backend/db/domain/holdings/queries';
+import { seededDb } from '@/backend/db/core/test-utils';
+import type { Exec } from '@/backend/db/core/repo';
 
 async function seeded(): Promise<Exec> {
   const { exec } = await seededDb();
