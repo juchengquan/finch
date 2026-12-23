@@ -118,7 +118,8 @@ export const handlers = {
       scheduled: args.sourceTemplateId ? { templateId: args.sourceTemplateId, date: args.occurrenceDate ?? args.date } : undefined,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
-    await refuseUnlessOpen(exec, args);
+    // Several accounts are all in one ledger (`postEntry`), so the first tells.
+    await refuseUnlessOpen(exec, { ...args, accountId: args.accountId ?? args.accounts?.[0]?.accountId });
     if (splits && args.accounts?.length) {
       throw new I18nError('error.split.multiAccount', {}, 'A purchase paid from several accounts takes a single category');
     }
