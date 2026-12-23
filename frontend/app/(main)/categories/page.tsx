@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Chev, ChevD, Download, Swap } from '@/components/icons';
@@ -325,6 +325,7 @@ function Categories() {
   const [opened, setOpened] = useState<CatDraft>(EMPTY_DRAFT);
   const [dialogOpen, setDialogOpen] = useState(false);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const openCreateTop = () => {
     setDraft({ ...EMPTY_DRAFT, type: kind });
@@ -344,43 +345,47 @@ function Categories() {
   };
 
   const submit = async () => {
+    if (savingRef.current) return;
     const n = draft.name.trim();
     if (!n) return void toast.error(t('dialog.nameRequired'));
     // Saved is said and the dialog closed only on the server's answer; a refusal keeps
     // the dialog and what was typed (the store or the update notice says why).
-    if (draft.id) {
-      const patch: CategoryPatch = {};
-      if (n !== opened.name) patch.name = n;
-      if (draft.type !== opened.type) patch.type = draft.type;
-      if (draft.icon !== opened.icon) patch.icon = draft.icon;
-      if (draft.color !== opened.color) patch.color = draft.color;
-      if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
-      if (Object.keys(patch).length > 0) {
-        setSaving(true);
-        const res = await updateCategory(draft.id, patch);
-        setSaving(false);
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (draft.id) {
+        const patch: CategoryPatch = {};
+        if (n !== opened.name) patch.name = n;
+        if (draft.type !== opened.type) patch.type = draft.type;
+        if (draft.icon !== opened.icon) patch.icon = draft.icon;
+        if (draft.color !== opened.color) patch.color = draft.color;
+        if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
+        if (Object.keys(patch).length > 0) {
+          const res = await updateCategory(draft.id, patch);
+          if (!res.ok) return;
+          toast.success(t('dialog.updatedToast'), { description: n });
+        }
+      } else {
+        const { synced } = createCategory({
+          name: n,
+          type: draft.type,
+          icon: draft.icon ?? undefined,
+          color: draft.color ?? undefined,
+          parentId: draft.parentId,
+          ledgerId: activeId,
+        });
+        const res = await synced;
         if (!res.ok) return;
-        toast.success(t('dialog.updatedToast'), { description: n });
+        toast.success(t('dialog.createdToast'), { description: n });
+        // Where it is now, inside a parent or not.
+        if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
       }
-    } else {
-      setSaving(true);
-      const { synced } = createCategory({
-        name: n,
-        type: draft.type,
-        icon: draft.icon ?? undefined,
-        color: draft.color ?? undefined,
-        parentId: draft.parentId,
-        ledgerId: activeId,
-      });
-      const res = await synced;
+      setKind(kindOfCategory(draft));
+      setDialogOpen(false);
+    } finally {
+      savingRef.current = false;
       setSaving(false);
-      if (!res.ok) return;
-      toast.success(t('dialog.createdToast'), { description: n });
-      // Where it is now, inside a parent or not.
-      if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
     }
-    setKind(kindOfCategory(draft));
-    setDialogOpen(false);
   };
 
   // The picker accepts any category whose depth + the editing subtree's depth
@@ -425,7 +430,7 @@ function Categories() {
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={t('dialog.namePlaceholder')}
               autoFocus
-              onKeyDown={(e) => e.key === 'Enter' && !saving && void submit()}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void submit(); } }}
             />
           </Field>
           {/* Parent picker. The reparentChoices list excludes any candidate

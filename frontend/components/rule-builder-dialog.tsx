@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { OptionSelect } from '@/components/ui/option-select';
@@ -101,6 +101,7 @@ export function RuleBuilderDialog({
   const [lastDraftKey, setLastDraftKey] = useState<string>(draftKey);
   const [wasOpen, setWasOpen] = useState(open);
   const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
   if (open && (!wasOpen || lastDraftKey !== draftKey)) {
     setDraft(draftFromRule(rule, prefill));
     setLastDraftKey(draftKey);
@@ -126,27 +127,32 @@ export function RuleBuilderDialog({
   const preview = previewDraft(draft, transactions, activeId);
 
   const save = async () => {
+    if (savingRef.current) return;
     const error = draftError(draft, rule);
     if (error) {
       toast.error(t(`errors.${error}`));
       return;
     }
     const fields = draftToRuleFields(draft);
+    savingRef.current = true;
     setSaving(true);
-    // Only a saved rule closes the sheet and says so; a refusal keeps the draft.
-    if (rule) {
-      const res = await updateRule(rule.id, fields);
+    try {
+      // Only a saved rule closes the sheet and says so; a refusal keeps the draft.
+      if (rule) {
+        const res = await updateRule(rule.id, fields);
+        if (!res.ok) return;
+        toast.success(t('toasts.updated', { name: fields.name || rule.id }));
+      } else {
+        const { id, synced } = createRule({ ...fields, ledgerId: activeId });
+        const res = await synced;
+        if (!res.ok) return;
+        toast.success(t('toasts.created', { name: fields.name || id }));
+      }
+      onClose();
+    } finally {
+      savingRef.current = false;
       setSaving(false);
-      if (!res.ok) return;
-      toast.success(t('toasts.updated', { name: fields.name || rule.id }));
-    } else {
-      const { id, synced } = createRule({ ...fields, ledgerId: activeId });
-      const res = await synced;
-      setSaving(false);
-      if (!res.ok) return;
-      toast.success(t('toasts.created', { name: fields.name || id }));
     }
-    onClose();
   };
 
   return (

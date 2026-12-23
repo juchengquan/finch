@@ -189,11 +189,13 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
         currentColor={ledger.color}
         currentTagline={ledger.tagline}
         onSave={async (patch) => {
-          // Said and closed only on the server's answer; a refusal keeps the dialog.
+          // Said and closed only on the server's answer; a refusal keeps the dialog
+          // (and what was typed) open.
           const res = await updateLedger(id, patch);
-          if (!res.ok) return;
+          if (!res.ok) return res;
           toast.success(t('editDialog.updatedToast'));
           setEditOpen(false);
+          return res;
         }}
       />
 

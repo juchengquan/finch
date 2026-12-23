@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -107,6 +107,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupSaving, setGroupSaving] = useState(false);
+  const groupSavingRef = useRef(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
   const [showArchived, setShowArchived] = useState(false);
   // The ledger being put in order. Another ledger ends it, which saves it.
@@ -145,18 +146,24 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   };
 
   const saveGroup = async () => {
+    if (groupSavingRef.current) return;
     const name = groupDraft.name.trim();
     if (!name) return;
+    groupSavingRef.current = true;
     setGroupSaving(true);
-    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
-    // the dialog and what was typed (the store or the update notice says why).
-    const res = groupDraft.id
-      ? await updateAccountGroup(groupDraft.id, { name })
-      : await createAccountGroup({ name, ledgerId: activeId }).synced;
-    setGroupSaving(false);
-    if (!res.ok) return;
-    toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
-    setGroupDialogOpen(false);
+    try {
+      // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const res = groupDraft.id
+        ? await updateAccountGroup(groupDraft.id, { name })
+        : await createAccountGroup({ name, ledgerId: activeId }).synced;
+      if (!res.ok) return;
+      toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
+      setGroupDialogOpen(false);
+    } finally {
+      groupSavingRef.current = false;
+      setGroupSaving(false);
+    }
   };
 
   const addMenuItems = (

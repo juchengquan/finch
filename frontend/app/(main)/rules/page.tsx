@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Check, Edit, Plus, Sync, Trash, X } from '@/components/icons';
@@ -54,6 +54,8 @@ export default function RulesPage() {
   const [builderOpen, setBuilderOpen] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState<Rule | null>(null);
   const [confirmBackfill, setConfirmBackfill] = useState<Rule | null>(null);
+  const [confirmBusy, setConfirmBusy] = useState<'delete' | 'backfill' | null>(null);
+  const confirmBusyRef = useRef<'delete' | 'backfill' | null>(null);
 
   const openNewBuilder = () => {
     setBuilderRule(null);
@@ -77,11 +79,19 @@ export default function RulesPage() {
   };
 
   const onDelete = async (r: Rule) => {
-    const res = await deleteRule(r.id);
-    if (!res.ok) return;
-    toast.success(t('toasts.deleted', { name: r.name ?? t('row.unnamed') }));
-    setConfirmDelete(null);
-    setOpenRule(null);
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = 'delete';
+    setConfirmBusy('delete');
+    try {
+      const res = await deleteRule(r.id);
+      if (!res.ok) return;
+      toast.success(t('toasts.deleted', { name: r.name ?? t('row.unnamed') }));
+      setConfirmDelete(null);
+      setOpenRule(null);
+    } finally {
+      confirmBusyRef.current = null;
+      setConfirmBusy(null);
+    }
   };
 
   const previewBackfill = (r: Rule) => {
@@ -95,13 +105,21 @@ export default function RulesPage() {
   };
 
   const onBackfill = async (r: Rule) => {
-    const res = await backfillRule(r.id);
-    if (!res.ok) return;
-    toast.success(r.name ? t('toasts.backfilling', { name: r.name }) : t('toasts.backfillingUnnamed'), {
-      description: t('toasts.backfillingDescription'),
-    });
-    setConfirmBackfill(null);
-    setOpenRule(null);
+    if (confirmBusyRef.current) return;
+    confirmBusyRef.current = 'backfill';
+    setConfirmBusy('backfill');
+    try {
+      const res = await backfillRule(r.id);
+      if (!res.ok) return;
+      toast.success(r.name ? t('toasts.backfilling', { name: r.name }) : t('toasts.backfillingUnnamed'), {
+        description: t('toasts.backfillingDescription'),
+      });
+      setConfirmBackfill(null);
+      setOpenRule(null);
+    } finally {
+      confirmBusyRef.current = null;
+      setConfirmBusy(null);
+    }
   };
 
   const ledgerRules = rules.filter((r) => r.ledgerId === activeId);
@@ -173,7 +191,8 @@ export default function RulesPage() {
         title={t('backfillDialog.title')}
         description={t('backfillDialog.description')}
         confirmLabel={<><Check size={14} />{t('backfillDialog.confirm')}</>}
-        onConfirm={() => confirmBackfill && onBackfill(confirmBackfill)}
+        busy={confirmBusy === 'backfill'}
+        onConfirm={() => confirmBackfill && void onBackfill(confirmBackfill)}
       >
         {confirmBackfill && (() => {
           const { matched, total } = previewBackfill(confirmBackfill);
@@ -209,7 +228,8 @@ export default function RulesPage() {
         description={t('deleteDialog.description')}
         confirmLabel={t('deleteDialog.confirm')}
         destructive
-        onConfirm={() => confirmDelete && onDelete(confirmDelete)}
+        busy={confirmBusy === 'delete'}
+        onConfirm={() => confirmDelete && void onDelete(confirmDelete)}
       />
     </ListPage>
   );

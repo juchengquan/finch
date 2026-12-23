@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Check, ChevD, ChevU, Clock, Coins, Plus, Swap, Tags, Target } from '@/components/icons';
@@ -109,6 +109,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
   const [creating, setCreating] = useState<BudgetType | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
   const [groupSaving, setGroupSaving] = useState(false);
+  const groupSavingRef = useRef(false);
   const [groupDraft, setGroupDraft] = useState(EMPTY_GROUP_DRAFT);
   const { isOpen, setOpen } = useClosedGroups('budgets', activeId);
   const hydrated = useHydrated();
@@ -130,18 +131,24 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
     setGroupOpen(true);
   };
   const saveGroup = async () => {
+    if (groupSavingRef.current) return;
     const name = groupDraft.name.trim();
     if (!name) return void toast.error(t('groupDialog.nameRequired'));
+    groupSavingRef.current = true;
     setGroupSaving(true);
-    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
-    // the dialog and what was typed (the store or the update notice says why).
-    const res = groupDraft.id
-      ? await updateBudgetGroup(groupDraft.id, { name })
-      : await createBudgetGroup({ name, ledgerId: activeId }).synced;
-    setGroupSaving(false);
-    if (!res.ok) return;
-    toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
-    setGroupOpen(false);
+    try {
+      // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const res = groupDraft.id
+        ? await updateBudgetGroup(groupDraft.id, { name })
+        : await createBudgetGroup({ name, ledgerId: activeId }).synced;
+      if (!res.ok) return;
+      toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
+      setGroupOpen(false);
+    } finally {
+      groupSavingRef.current = false;
+      setGroupSaving(false);
+    }
   };
   const addMenuItems = (
     <>
@@ -327,7 +334,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
               id="bg-name"
               value={groupDraft.name}
               onChange={(e) => setGroupDraft((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => e.key === 'Enter' && !groupSaving && void saveGroup()}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void saveGroup(); } }}
               autoFocus
             />
           </Field>

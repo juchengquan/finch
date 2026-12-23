@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { CurrencySelect } from '@/components/form-pickers';
@@ -42,6 +42,7 @@ export function NewLedgerDialog({
   const [color, setColor] = useState(DEFAULT_COLOR);
   const [tagline, setTagline] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const reset = () => {
     setName('');
@@ -52,11 +53,13 @@ export function NewLedgerDialog({
   };
 
   const submit = async () => {
+    if (busyRef.current) return;
     const trimmed = name.trim();
     if (!trimmed) {
       toast.error(t('nameRequired'));
       return;
     }
+    busyRef.current = true;
     setBusy(true);
     const { id, synced } = createLedger({
       name: trimmed,
@@ -66,17 +69,19 @@ export function NewLedgerDialog({
     });
     // Wait for the server's answer: a refusal leaves the dialog open with what was typed
     // (the store says why; an update of finch is the notice's to say).
-    const res = await synced;
-    if (!res.ok) {
+    try {
+      const res = await synced;
+      if (!res.ok) return;
+      // As on iOS, a ledger's base is always one of the currencies that are on.
+      activate(base);
+      onCreated?.(id);
+      toast.success(t('createdToast', { name: trimmed }), { description: createdNote });
+      reset();
+      onOpenChange(false);
+    } finally {
+      busyRef.current = false;
       setBusy(false);
-      return;
     }
-    // As on iOS, a ledger's base is always one of the currencies that are on.
-    activate(base);
-    onCreated?.(id);
-    toast.success(t('createdToast', { name: trimmed }), { description: createdNote });
-    reset();
-    onOpenChange(false);
   };
 
   return (
@@ -138,7 +143,7 @@ export function NewLedgerDialog({
           <Button variant="outline" onClick={() => onOpenChange(false)} disabled={busy}>
             {tCommon('cancel')}
           </Button>
-          <Button onClick={submit} disabled={busy || !name.trim()}>
+          <Button onClick={() => void submit()} disabled={busy || !name.trim()}>
             {busy ? t('creating') : t('create')}
           </Button>
         </DialogFooter>

@@ -9,7 +9,7 @@
 // eligibility rules via `targetOptions` / `isSourceDisabled` — e.g. categories
 // must share a kind and can't merge into their own descendant.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { OptionSelect } from '@/components/ui/option-select';
 import { CheckList, type CheckListItem } from '@/components/ui/check-list';
@@ -68,13 +68,16 @@ export function MergeDialog({
   const [sources, setSources] = useState<Set<string>>(() => new Set(initialSourceIds));
   const [targetId, setTargetId] = useState('');
   const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
 
   const submit = async () => {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true);
     try {
       await onConfirm(sourceIds, effectiveTarget);
     } finally {
+      busyRef.current = false;
       setBusy(false);
     }
   };

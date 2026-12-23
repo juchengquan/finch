@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
@@ -223,13 +223,22 @@ export function DeleteRateDialog({
   const t = useTranslations('exchangeRates');
   const tCommon = useTranslations('common');
   const deleteExchangeRate = useFinanceStore((s) => s.deleteExchangeRate);
+  const [deleting, setDeleting] = useState(false);
+  const deletingRef = useRef(false);
   const confirm = async () => {
-    if (!rate) return;
-    // Said and closed only on the server's answer; a refusal keeps the question.
-    const res = await deleteExchangeRate(rate.date, rate.currency);
-    if (!res.ok) return;
-    toast.success(t('removedToast', { currency: rate.currency }), { description: rate.date });
-    onOpenChange(false);
+    if (!rate || deletingRef.current) return;
+    deletingRef.current = true;
+    setDeleting(true);
+    try {
+      // Said and closed only on the server's answer; a refusal keeps the question.
+      const res = await deleteExchangeRate(rate.date, rate.currency);
+      if (!res.ok) return;
+      toast.success(t('removedToast', { currency: rate.currency }), { description: rate.date });
+      onOpenChange(false);
+    } finally {
+      deletingRef.current = false;
+      setDeleting(false);
+    }
   };
   return (
     <ConfirmDialog
@@ -239,6 +248,7 @@ export function DeleteRateDialog({
       description={t('deleteConfirm.description', { currency: rate?.currency ?? '', date: rate?.date ?? '' })}
       confirmLabel={tCommon('delete')}
       destructive
+      busy={deleting}
       onConfirm={confirm}
     />
   );

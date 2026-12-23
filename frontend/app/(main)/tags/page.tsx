@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ColorSwatches } from '@/components/ui/color-swatches';
@@ -58,34 +58,47 @@ function TagsList() {
   const [name, setName] = useState('');
   const [color, setColor] = useState(DEFAULT_TAG_HEX);
   const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
   const submitCreate = async () => {
+    if (creatingRef.current) return;
     const n = name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
+    creatingRef.current = true;
     setCreating(true);
-    // Saved is said, cleared and closed only on the server's answer; a refusal keeps
-    // the dialog and what was typed (the store or the update notice says why).
-    const { synced } = createTag({ name: n, color, ledgerId: activeId });
-    const res = await synced;
-    setCreating(false);
-    if (!res.ok) return;
-    toast.success(t('createDialog.createdToast'), { description: n });
-    setName('');
-    setColor(DEFAULT_TAG_HEX);
-    setCreateOpen(false);
+    try {
+      // Saved is said, cleared and closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const { synced } = createTag({ name: n, color, ledgerId: activeId });
+      const res = await synced;
+      if (!res.ok) return;
+      toast.success(t('createDialog.createdToast'), { description: n });
+      setName('');
+      setColor(DEFAULT_TAG_HEX);
+      setCreateOpen(false);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
   };
 
   const [editing, setEditing] = useState<{ id: string; name: string; color: string } | null>(null);
   const [savingEdit, setSavingEdit] = useState(false);
+  const savingEditRef = useRef(false);
   const submitEdit = async () => {
-    if (!editing) return;
+    if (!editing || savingEditRef.current) return;
     const n = editing.name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
+    savingEditRef.current = true;
     setSavingEdit(true);
-    const res = await updateTag(editing.id, { name: n, color: editing.color });
-    setSavingEdit(false);
-    if (!res.ok) return;
-    toast.success(t('editDialog.updatedToast'), { description: n });
-    setEditing(null);
+    try {
+      const res = await updateTag(editing.id, { name: n, color: editing.color });
+      if (!res.ok) return;
+      toast.success(t('editDialog.updatedToast'), { description: n });
+      setEditing(null);
+    } finally {
+      savingEditRef.current = false;
+      setSavingEdit(false);
+    }
   };
 
   // Merge flow: a row's ⋯ opens a pairwise merge; the toolbar opens a
@@ -151,7 +164,7 @@ function TagsList() {
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-tag-name">{t('createDialog.name')}</Label>
-              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void submitCreate(); } }} />
             </Field>
             <div className="flex flex-col gap-1.5">
               <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>
