@@ -213,8 +213,8 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
   for (const leg of inputs) {
     if (isAccountLeg(leg)) {
       const [acct] = await exec('SELECT currency, ledger_id FROM accounts WHERE id = ?', [leg.accountId]);
-      if (!acct) throw new Error('Account not found');
-      if (String(acct.ledger_id) !== ledgerId) throw new Error('Account is in a different ledger');
+      if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+      if (String(acct.ledger_id) !== ledgerId) throw new I18nError('error.account.otherLedger', {}, 'Account belongs to a different ledger');
       const currency = String(acct.currency);
       let amountBase = leg.amountBase;
       let exchangeRate = leg.exchangeRate;
@@ -256,8 +256,8 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     } else {
       if (leg.categoryId != null) {
         const [cat] = await exec('SELECT ledger_id FROM categories WHERE id = ?', [leg.categoryId]);
-        if (!cat) throw new Error('Category not found');
-        if (String(cat.ledger_id) !== ledgerId) throw new Error('Category is in a different ledger');
+        if (!cat) throw new I18nError('error.notFound.category', {}, 'Category does not exist');
+        if (String(cat.ledger_id) !== ledgerId) throw new I18nError('error.category.otherLedger', {}, 'Category belongs to a different ledger');
       }
       // A carried rebuild keeps a category leg's stored base figure verbatim
       // too (#944): the leg is in the ledger base, and rounding a pre-#926
@@ -687,7 +687,7 @@ export async function postTransfer(exec: Exec, a: {
   if (a.fromAccountId === a.toAccountId) throw new Error('Pick two different accounts');
   const [from] = await exec('SELECT ledger_id, currency, name FROM accounts WHERE id = ?', [a.fromAccountId]);
   const [to] = await exec('SELECT currency, name FROM accounts WHERE id = ?', [a.toAccountId]);
-  if (!from || !to) throw new Error('Account not found');
+  if (!from || !to) throw new I18nError('error.notFound.account', {}, 'Account not found');
   const ledgerId = a.ledgerId ?? String(from.ledger_id);
   const fromCurrency = String(from.currency);
   const toCurrency = String(to.currency);

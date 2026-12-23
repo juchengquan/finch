@@ -294,7 +294,7 @@ describe('bulkRecategorize', () => {
     const a = await add();
     const b = await add({ time: '01:00' });
     const before = await dump();
-    expect(await refusal('bulkRecategorize', { ids: [a, b], categoryId: 'f-kids' })).toBe('no code: Category is in a different ledger');
+    expect(await refusal('bulkRecategorize', { ids: [a, b], categoryId: 'f-kids' })).toBe('error.category.otherLedger');
     expect(await dump()).toEqual(before);
   });
 

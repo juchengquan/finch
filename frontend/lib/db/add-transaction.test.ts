@@ -69,7 +69,7 @@ describe('split while adding', () => {
     await leavesNothing({
       ...made, accountId: undefined, accounts: [{ accountId: 'chk', amount: -10 }, { accountId: 'sav', amount: -20 }], splits: split(-10, -20),
     }, 'error.split.multiAccount');
-    await leavesNothing({ ...made, splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'f-kids', amount: -20 }] }, 'no code: Category is in a different ledger');
+    await leavesNothing({ ...made, splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'f-kids', amount: -20 }] }, 'error.category.otherLedger');
   });
 
   test('typed in another currency: the parts are in that one, and add up to the booked dollars', async () => {
@@ -134,6 +134,21 @@ describe('tags', () => {
     await leavesNothing({ tagIds: ['tag-gone'], newTags }, 'error.notFound.tag');
     await leavesNothing({ newTags: [...newTags, { id: 'tag-blank', name: '  ' }] }, 'error.required.tagName');
   });
+});
+
+test('an account or a category of another ledger, or none that is there, is refused by name', async () => {
+  await leavesNothing({ accountId: 'f-dbs', currency: 'SGD' }, 'error.account.otherLedger');
+  await leavesNothing({ accountId: 'nope' }, 'error.notFound.account');
+  await leavesNothing({ categoryId: 'f-kids' }, 'error.category.otherLedger');
+  await leavesNothing({ splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'nope', amount: -20 }] }, 'error.notFound.category');
+  await leavesNothing({ accountId: undefined, accounts: [{ accountId: 'chk', amount: -30 }, { accountId: 'f-dbs', amount: 0 }] }, 'error.account.otherLedger');
+  const id = await add();
+  const before = await dump();
+  expect(await refusal('updateTransaction', { id, patch: { account: 'f-dbs' } })).toBe('error.account.otherLedger');
+  expect(await refusal('updateTransaction', { id, patch: { category: 'f-kids' } })).toBe('error.category.otherLedger');
+  expect(await refusal('setTransactionSplits', { id, splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'f-kids', amount: -20 }] })).toBe('error.category.otherLedger');
+  expect(await refusal('createTransfer', { fromAccountId: 'chk', toAccountId: 'f-dbs', fromAmount: 5, date: '2026-07-10' })).toBe('error.account.otherLedger');
+  expect(await dump()).toEqual(before);
 });
 
 test('pending moves no money until it is confirmed', async () => {

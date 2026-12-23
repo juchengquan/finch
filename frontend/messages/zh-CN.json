@@ -2450,6 +2450,7 @@
       "unknownType": "未知账户类型 \"{type}\"",
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
+      "otherLedger": "账户属于其他账本",
       "hasTransactions": "账户已有交易——请改为归档",
       "inUse": "账户正被定期项目使用——请改为归档",
       "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"

@@ -2450,6 +2450,7 @@
       "unknownType": "Unknown account type \"{type}\"",
       "splitTypeUnknown": "Unknown type \"{type}\"",
       "splitFreqUnknown": "Unknown frequency \"{freq}\"",
+      "otherLedger": "Account belongs to a different ledger",
       "hasTransactions": "Account has transactions — archive it instead",
       "inUse": "Account is in use by a scheduled item — archive it instead",
       "hasHoldings": "Account has holdings — delete them or archive the account instead"
