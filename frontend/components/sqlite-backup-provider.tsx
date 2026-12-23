@@ -27,8 +27,8 @@ export interface BackupEntry {
   name: string;
   size: number;
   createdAt: string;
-  /** A copy kept of a ledger finch couldn't open, before it was replaced:
-   *  never pruned, restorable, deleted only by hand. */
+  /** Made by hand, or saved before a ledger was replaced: never pruned, restorable,
+   *  deleted only by hand. */
   kept: boolean;
 }
 
@@ -52,6 +52,8 @@ interface BackupContextValue {
   audit: DbAudit | null;
   metadata: DbMetadataView | null;
   backups: BackupEntry[];
+  /** When the last backup failed, ISO, or null. */
+  backupFailedAt: string | null;
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
   /** A printable PDF report for one ledger over an inclusive date range,
@@ -75,6 +77,7 @@ const BackupContext = createContext<BackupContextValue>({
   audit: null,
   metadata: null,
   backups: [],
+  backupFailedAt: null,
   download: noop,
   downloadCsv: noop,
   downloadPdf: noop,
@@ -96,6 +99,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [audit, setAudit] = useState<DbAudit | null>(null);
   const [metadata, setMetadata] = useState<DbMetadataView | null>(null);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
   const refreshMetadata = useCallback(async () => {
     try {
@@ -112,8 +116,9 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     try {
       const res = await apiFetch(`backups`);
       if (!res.ok) return;
-      const data = (await res.json()) as { backups: BackupEntry[] };
+      const data = (await res.json()) as { backups: BackupEntry[]; failedAt?: string | null };
       setBackups(data.backups);
+      setBackupFailedAt(data.failedAt ?? null);
     } catch (err) {
       console.error('Could not list backups', err);
     }
@@ -255,6 +260,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         audit,
         metadata,
         backups,
+        backupFailedAt,
         download,
         downloadCsv,
         downloadPdf,

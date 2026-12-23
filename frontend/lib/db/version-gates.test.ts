@@ -403,7 +403,8 @@ describe('the staged copy', () => {
     const { bytes } = await exportPackBytes();
     await importPackBytes(bytes);
     const names = (await fs.readdir(dir)).filter((n) => !n.endsWith('.bak'));
-    expect(names.sort()).toEqual(['attachments', 'finch.sqlite3']);
+    // The note says what the last backup holds (backup-note.ts); it stays beside the ledger.
+    expect(names.sort()).toEqual(['attachments', 'finch.sqlite3', 'finch.sqlite3.backup.json']);
   });
 
   test('leftovers of a swap that stopped before touching anything live are cleared by the next one', async () => {

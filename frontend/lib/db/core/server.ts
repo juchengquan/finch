@@ -34,6 +34,7 @@ import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy'
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 import { I18nError } from '@/lib/i18n-error';
+import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
 import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
 import {
   commitUndo,
@@ -101,6 +102,8 @@ interface ProcessDb {
   writeChain: Promise<unknown>;
   /** Set while a change waits for the next automatic backup (`backUpAfterChange`). */
   backupTimer?: ReturnType<typeof setTimeout> | null;
+  /** When the last backup failed, ISO; null once one has worked again. */
+  backupFailedAt?: string | null;
   /** What to tell the user once, after finch recovered a ledger an older finch had
    *  opened (design §2.6.2 step 7, Q12 a and b). Taken by POST /api/ledger-notice. */
   notice?: LedgerNotice | null;
@@ -408,6 +411,7 @@ function importMaxMb(): number {
   return Number.isFinite(v) && v > 0 ? Math.floor(v) : 50;
 }
 
+/** For what is uploaded. A backup finch wrote itself is restored whatever its size. */
 function assertUnderCap(bytes: Uint8Array): void {
   const cap = importMaxMb();
   if (bytes.byteLength > cap * 1024 * 1024) {
@@ -457,6 +461,8 @@ async function importStagedLocked(
   // The kept copy holds every receipt of an interrupted swap's three folders.
   if (refusal?.reason === 'interruptedImport') await discardAmbiguousSwap(dbFile().dir, dbFile().full);
   await swapInStaged(stagedDb, stagedAttachments);
+  // Another ledger, with its own setting: its first opening sees to its backup.
+  clearBackupTimer();
   // The live connection is closed (or never opened); the next getServerDb()
   // probes and opens the new file.
   return { ok: true, metadata, backupPath };
@@ -464,7 +470,6 @@ async function importStagedLocked(
 
 // Inner import — assumes the caller already holds the write-chain mutex.
 async function importDbBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
-  assertUnderCap(bytes);
   const stagingDir = await makeStagingDir();
   try {
     const staged = path.join(stagingDir, STAGED_DB);
@@ -481,7 +486,10 @@ async function importDbBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}):
  * the swap; all of it runs under the write-chain mutex.
  */
 export function importDbBytes(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
-  return serialize(() => importDbBytesLocked(bytes, opts));
+  return serialize(async () => {
+    assertUnderCap(bytes);
+    return importDbBytesLocked(bytes, opts);
+  });
 }
 
 // Inner pack import — assumes the caller already holds the write-chain mutex.
@@ -489,7 +497,6 @@ export function importDbBytes(bytes: Uint8Array, opts: ImportOptions = {}): Prom
 // the staging folder (which verifies the DB + every attachment sha256), then
 // the same staged import, swapping in the receipts too.
 async function importPackBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
-  assertUnderCap(bytes);
   const { parsePack, extractPack } = await import('./pack');
   const parsed = await parsePack(bytes);
   precheckManifest(parsed.manifest);
@@ -504,7 +511,10 @@ async function importPackBytesLocked(bytes: Uint8Array, opts: ImportOptions = {}
 
 /** Public entry point for `.finch` pack imports. Mirrors `importDbBytes`. */
 export function importPackBytes(bytes: Uint8Array, opts: ImportOptions = {}): Promise<ImportResult> {
-  return serialize(() => importPackBytesLocked(bytes, opts));
+  return serialize(async () => {
+    assertUnderCap(bytes);
+    return importPackBytesLocked(bytes, opts);
+  });
 }
 
 /** Copy a folder and fsync every file and folder in the copy. */
@@ -689,10 +699,12 @@ function endUndoLater(offer: UndoOffer, file: string): void {
 const BACKUP_NEW_SUFFIX = '.finch.bak';
 const BACKUP_LEGACY_SUFFIX = '.sqlite3.bak';
 const BACKUP_PREFIX = 'finch-';
+/** A backup being written. */
+const BACKUP_PARTIAL_PREFIX = '.finch-backup-partial-';
 
-/** Marks a copy kept of a ledger this build refused, before it was replaced:
- *  `finch-<stamp>.kept.finch.bak` (design §2.3). Retention never deletes one,
- *  and the backup throttle never counts one. */
+/** Marks a copy only the user deletes, `finch-<stamp>.kept.finch.bak`: one they asked for,
+ *  the one saved before an import or restore, and the one of a ledger this build refused
+ *  (design §2.3). Retention never deletes one, and the backup throttle never counts one. */
 const KEPT_MARK = '.kept.';
 
 function isBackupName(name: string): boolean {
@@ -772,11 +784,24 @@ export function openBackup(name: string): Promise<{ file: fs.FileHandle; name: s
   });
 }
 
+/** For so many days, today included, the last backup of each day stays as well: with one
+ *  an hour, the newest 14 can all be from today. */
+const DAILY_BACKUP_DAYS = 30;
+
+/** Delete the automatic backups that are neither among the newest `keep` nor the last of
+ *  one of the past days. Days are the server's own, as the clock on its wall has them. */
 async function pruneBackups(keep: number): Promise<void> {
-  const all = (await listBackups()).filter((b) => !b.kept);
-  if (all.length <= keep) return;
-  for (const old of all.slice(keep)) {
-    await fs.unlink(old.path).catch(() => {});
+  const all = (await listBackups()).filter((b) => !b.kept); // newest first
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  from.setDate(from.getDate() - (DAILY_BACKUP_DAYS - 1));
+  const days = new Set<string>();
+  for (const [i, b] of all.entries()) {
+    const at = new Date(b.createdAt);
+    const day = at.toDateString();
+    const lastOfItsDay = at >= from && !days.has(day);
+    days.add(day);
+    if (i >= keep && !lastOfItsDay) await fs.unlink(b.path).catch(() => {});
   }
 }
 
@@ -791,13 +816,13 @@ async function pruneBackups(keep: number): Promise<void> {
  *
  * Gates (highest to lowest priority):
  *   - `opts.force === true` — write a backup unconditionally, bypassing
- *     both throttle and the "off" setting. Used by import-time safety
+ *     both throttle and the "off" setting, as a `.kept.` copy. Used by import-time safety
  *     snapshots and by the user-pressed "Backup now" button.
  *   - frequencyMs === -1 — auto-backup is off; return without writing.
  *     `created: false` in the result.
  *   - throttle: if the newest existing backup is younger than frequencyMs,
  *     return its path with `created: false`.
- *   - else: write a fresh pack; prune oldest beyond retention.
+ *   - else: write a fresh pack; prune beyond retention (`pruneBackups`).
  *
  * Result.path is the file path that should be considered "the current
  * backup," whether we wrote it just now or not. result.created is true
@@ -808,31 +833,52 @@ export async function autoBackup(opts?: { force?: boolean }): Promise<{ path: st
   return { path, created };
 }
 
-/** The user changed something: back up as often as Settings › Backups says. When the last
- *  backup is too recent, the change waits until the next one is due, so that
- *  the last of several changes is in a backup too. The answer to the change doesn't wait for it, and a
- *  backup that fails is only logged. */
-export async function backUpAfterChange(): Promise<void> {
-  if (proc.backupTimer) return;
-  try {
-    const { created, waitMs } = await serialize(() => autoBackupLocked());
-    if (created || waitMs === undefined || proc.backupTimer) return;
-    proc.backupTimer = setTimeout(() => {
-      proc.backupTimer = null;
-      void backUpAfterChange();
-    }, waitMs);
-    // It must not keep the process running.
-    proc.backupTimer.unref();
-  } catch (err) {
-    console.error('Automatic backup failed', err);
-  }
+/** The longest wait before looking again. The setting can be weeks, or in an imported file
+ *  anything, and a timer can't be set for longer than about 24 days. */
+const MAX_BACKUP_WAIT_MS = 6 * 60 * 60 * 1000;
+
+function clearBackupTimer(): void {
+  if (proc.backupTimer) clearTimeout(proc.backupTimer);
+  proc.backupTimer = null;
 }
+
+/** The user changed something: back up as often as Settings › Backups says. When the last
+ *  backup is too recent, the change waits until the next one is due, so that the last of
+ *  several changes is in a backup too. The answer to the change doesn't wait for it. A
+ *  backup that fails is told on the Backups page, and tried again at the next change. */
+export function backUpAfterChange(): Promise<void> {
+  return serialize(async () => {
+    try {
+      const { waitMs } = await autoBackupLocked();
+      // Set anew each time: the setting may have changed since, by this very change.
+      clearBackupTimer();
+      if (waitMs === undefined) return;
+      proc.backupTimer = setTimeout(() => {
+        proc.backupTimer = null;
+        void backUpAfterChange();
+      }, Math.min(waitMs, MAX_BACKUP_WAIT_MS));
+      // It must not keep the process running.
+      proc.backupTimer.unref();
+    } catch (err) {
+      console.error('Automatic backup failed', err);
+    }
+  });
+}
+
+/** finch was opened: back up what no backup has yet, such as a change that was waiting when
+ *  the server stopped, a scheduled item booked just now, or a ledger just imported. */
+export async function backUpIfBehind(): Promise<void> {
+  const behind = await withDb(async ({ exec, file }) => readBackupNote(file).mark !== (await ledgerMark(exec))).catch(() => false);
+  if (behind) await backUpAfterChange();
+}
+
+/** When the last backup failed, or null. */
+export const backupFailedAt = (): string | null => proc.backupFailedAt ?? readBackupNote(dbFile().full).failedAt;
 
 /** Test-only: forget a change that is waiting. */
 export function _clearBackupTimerForTests(): boolean {
   const waiting = !!proc.backupTimer;
-  if (proc.backupTimer) clearTimeout(proc.backupTimer);
-  proc.backupTimer = null;
+  clearBackupTimer();
   return waiting;
 }
 
@@ -850,27 +896,54 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     return { path: existing[0]?.path ?? '', created: false };
   }
 
-  // A `.kept.` copy is no backup of this ledger: it never delays the next one.
-  const existing = (await listBackups()).filter((b) => !b.kept);
-  if (!forced && existing.length > 0 && cfg.frequencyMs > 0) {
-    const newest = existing[0];
-    const ageMs = Date.now() - new Date(newest.createdAt).getTime();
-    // A file from a wrong clock, dated ahead, would hold the next one back for good.
-    if (ageMs >= 0 && ageMs < cfg.frequencyMs) return { path: newest.path, created: false, waitMs: cfg.frequencyMs - ageMs };
+  // A `.kept.` copy may be of another ledger: it never delays the next one.
+  // Nor is one dated ahead by a wrong clock: it would hold the next one back for good.
+  const age = (b: BackupEntry) => Date.now() - new Date(b.createdAt).getTime();
+  const newest = (await listBackups()).find((b) => !b.kept && age(b) >= 0);
+  if (!forced && newest && cfg.frequencyMs > 0 && age(newest) < cfg.frequencyMs) {
+    return { path: newest.path, created: false, waitMs: cfg.frequencyMs - age(newest) };
   }
 
-  const { dir } = dbFile();
+  const { dir, full } = dbFile();
   await fs.mkdir(dir, { recursive: true });
-  const target = path.join(dir, `${BACKUP_PREFIX}${fsSafeTimestamp()}${BACKUP_NEW_SUFFIX}`);
-  await fs.unlink(target).catch(() => {});
+  let target = '';
+  // Written under another name, which is never listed, and named once it is on the disk:
+  // half a backup would count as the newest and push out a good one.
+  const partial = path.join(dir, `${BACKUP_PARTIAL_PREFIX}${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  try {
+    for (const n of await fs.readdir(dir)) {
+      if (n.startsWith(BACKUP_PARTIAL_PREFIX)) await fs.rm(path.join(dir, n), { force: true });
+    }
+    // A .finch pack: the database, every receipt and a manifest, from one consistent copy.
+    const mark = await ledgerMark(db.exec);
+    const { bytes } = await exportPackBytesLocked();
+    await fs.writeFile(partial, Buffer.from(bytes), { flag: 'wx' });
+    await fsyncPath(partial);
+    // Linked, which never overwrites: of two in one second the first may be the copy of a
+    // ledger that an import has just replaced.
+    const stamp = fsSafeTimestamp();
+    for (let n = 1; target === ''; n++) {
+      const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${forced ? '.kept' : ''}${BACKUP_NEW_SUFFIX}`);
+      try {
+        await fs.link(partial, free);
+        target = free;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+      }
+    }
+    await fs.rm(partial, { force: true });
+    await fsyncPath(dir, true);
+    proc.backupFailedAt = null;
+    writeBackupNote(full, { mark, failedAt: null });
+  } catch (err) {
+    await fs.rm(partial, { force: true }).catch(() => {});
+    // In memory too: a full disk may not take the note either.
+    proc.backupFailedAt = new Date().toISOString();
+    writeBackupNote(full, { failedAt: proc.backupFailedAt });
+    throw err;
+  }
 
-  // Build a .finch pack carrying the DB + every attachment + a manifest.
-  // exportPackBytes() handles VACUUM INTO + the metadata stamp + the
-  // attachment scan from the cloned DB (consistent snapshot).
-  const { bytes } = await exportPackBytesLocked();
-  await fs.writeFile(target, Buffer.from(bytes));
-
-  await pruneBackups(cfg.retention);
+  if (!forced) await pruneBackups(cfg.retention);
   return { path: target, created: true };
 }
 
