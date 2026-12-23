@@ -26,7 +26,7 @@ import { getAppState } from './queries/appState';
 import { applyIdOrder } from '@/shared/order';
 import { normalizeTrackedCurrencies } from '@/shared/currencies';
 import type { Exec, PersistState, ProjectedState } from './core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** Build a complete relational DB (in the given connection) from store state. */
 export async function buildState(exec: Exec, state: PersistState): Promise<void> {

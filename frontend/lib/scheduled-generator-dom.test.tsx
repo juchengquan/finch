@@ -4,7 +4,8 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import en from '@/messages/en.json';
 import { ScheduledFormProvider, useScheduledForm } from '@/components/scheduled-form-dialog';
-import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { detailsOf, setupDom } from './dom.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
 

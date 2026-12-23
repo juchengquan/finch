@@ -14,7 +14,8 @@ import { scheduledStart } from '@/lib/add-start';
 import { localDateTime } from '@/shared/local-today';
 import { balanceChanges, postBlock, postsFromForm, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
 import { scheduledCurrencyLookup, scheduledPostedMap } from '@/shared/select';
-import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { SyncResult } from '@/lib/store/hydrate';
 
 /** After an action the row speaks for its next date, with the same buttons in the same

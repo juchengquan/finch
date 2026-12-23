@@ -11,7 +11,7 @@ import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger } from '@/lib/db/core/entries';
 import { projectState } from '@/lib/db/state';
 import type { Exec, ProjectedState } from '@/lib/db/core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 import type { TransactionEdit } from '../transactions/types';
 

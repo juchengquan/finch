@@ -17,7 +17,8 @@ import { useToday } from '@/components/use-today';
 import { amountKindFor, type AmountKind } from '@/lib/amount';
 import { memoLast } from '@/lib/memo-last';
 import { anomalyScore, kindOf, merchantStats, whenLabel } from '@/shared/select';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import {
   generatedTexts, rowAmount, rowDateLabel, rowParts, rowTitle, transferPeers, type AmountIn, type RowWords,
 } from '@/lib/transaction-row';

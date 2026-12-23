@@ -13,7 +13,7 @@ import { auditLedger, postOpening } from '@/lib/db/core/entries';
 import { reconcileState } from '@/lib/reconcile';
 import { accountForecast, investmentAccountTotal, monthlySpending } from '@/shared/select';
 import type { AccountRow } from '@/shared/types/accounts';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import { categorySpend } from '@/lib/db/queries/categories';
 import { CONTRACT_SCHEMA_DDL, CONTRACT_STEPS } from '@/lib/db/core/contract.generated';

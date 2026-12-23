@@ -10,7 +10,8 @@ import { useUndoToast } from '@/components/use-undo-toast';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { actionIds, recategorizableIds, shownInPart, type ActivityRow } from '@/lib/activity';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { SyncResult } from '@/lib/store/hydrate';
 import { cn } from '@/lib/utils';
 

@@ -4,7 +4,7 @@
 // takes one from the ledger, in the same way, and saves nothing when they differ
 // (lib/db/domain/_app/edit-transaction.ts). Pure: used by both.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 export interface TxSnapshot {
   kind: string;

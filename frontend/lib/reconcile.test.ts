@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { reconcileState } from '@/lib/reconcile';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { AccountRow } from '@/shared/types/accounts';
 
 const tx = (over: Partial<Tx>): Tx => ({

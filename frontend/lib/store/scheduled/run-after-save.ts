@@ -1,5 +1,5 @@
 import { occurrencesUpTo } from '@/shared/recurrence';
-import type { ScheduledTemplate } from './state';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 /** Whether the generator has to run now that this write is saved, and not only on the
  *  next load. That one may come on a later day, and starts after the day the generator

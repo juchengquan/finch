@@ -10,7 +10,7 @@ import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } 
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { occurrencesUpTo } from '@/shared/recurrence';
 import { bookedShares } from '@/shared/scheduled-shares';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { parseInstallmentTotal } from '@/shared/installment';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {

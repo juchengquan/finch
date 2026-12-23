@@ -9,7 +9,7 @@
 //   - seedAppStateDefaults: the transitional store slices (pending/scheduled/…).
 
 import type { Exec } from './repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { convertToBase } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { ensureSystemCategories, postOpening, recomputeAccountFromPostings } from './entries';

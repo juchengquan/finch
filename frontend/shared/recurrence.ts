@@ -2,7 +2,7 @@
 // generator (lib/db/mutations.ts) and available to the calendar. Dates are
 // computed in UTC and returned as 'YYYY-MM-DD' strings.
 
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 const MS_DAY = 86_400_000;
 const isISO = (s: string) => /^\d{4}-\d{2}-\d{2}$/.test(s);

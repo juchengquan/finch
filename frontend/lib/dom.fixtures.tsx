@@ -14,7 +14,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import en from '@/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({ useIsoLayoutEffect: React.useLayoutEffect }));
 

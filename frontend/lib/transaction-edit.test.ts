@@ -4,7 +4,7 @@
 import { describe, expect, test } from 'bun:test';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import { rateToHubAt } from '@/shared/fx';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { makeTx } from './dom.fixtures';
 import { txSnapshot } from '@/shared/transaction-snapshot';
 import {

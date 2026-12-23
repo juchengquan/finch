@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { cycleWindow, budgetProgress, budgetCycleHistory, budgetMatchedTransactions } from '@/shared/select';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { BudgetRow } from '@/shared/types/budgets';
 
 const tx = (p: Partial<Tx> & { amount: number; date: string }): Tx => ({

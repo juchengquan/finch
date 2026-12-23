@@ -7,7 +7,8 @@
 
 import { r2 } from '@/shared/round';
 import { accountAmountOf, byPurchase, kindOf, merchantKey } from '@/shared/select';
-import type { ScheduledTemplate, Tx } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { Tx } from '@/shared/types/transactions';
 
 export type Cadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 

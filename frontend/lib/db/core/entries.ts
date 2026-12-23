@@ -6,7 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import type { Exec } from './repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { listActiveRules } from '../queries/rules';

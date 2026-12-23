@@ -2,7 +2,8 @@
 
 import { expect, test } from 'bun:test';
 import { detectRecurring } from '@/lib/detect-recurring';
-import type { ScheduledTemplate, Tx } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { Tx } from '@/shared/types/transactions';
 
 let n = 0;
 const charge = (merchant: string, amount: number, date: string, over: Partial<Tx> = {}): Tx => ({

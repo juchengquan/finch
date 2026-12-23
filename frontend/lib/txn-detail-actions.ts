@@ -2,7 +2,7 @@
 // a test can read the choice without rendering the view. Every row can be edited and
 // deleted (#953); of a transfer between ledgers that means both halves.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 export interface TxnDetailActions {
   /** Divide it over several categories. Not a movement of money (a transfer, an

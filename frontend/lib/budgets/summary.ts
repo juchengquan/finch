@@ -4,7 +4,7 @@
 // Everything is worked out from the same `BudgetFigures` the rows print
 // (`budgetFigures`), so the card and the list can't disagree.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { BudgetRow } from '@/shared/types/budgets';
 import { budgetProgress, type BudgetProgress, type CycleWindow } from '@/shared/select';
 import { roundSum, roundTo, roundToMinorUnits } from '@/shared/round';

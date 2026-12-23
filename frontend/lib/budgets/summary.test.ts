@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test';
 import { budgetDay, budgetDaysLeft, budgetFigures, budgetPhase, endsBefore, budgetTone, sharedLimit, summarizeBudgets } from './summary';
 import { budgetProgress, cycleWindow } from '@/shared/select';
 import type { BudgetRow } from '@/shared/types/budgets';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const TODAY = '2026-12-22';
 

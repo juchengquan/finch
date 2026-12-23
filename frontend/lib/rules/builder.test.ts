@@ -28,7 +28,7 @@ import {
 } from '@/lib/rules/builder';
 import { applyRules, evaluateCondition } from '@/shared/rules/engine';
 import type { Action, Condition, Leaf, Rule, SplitTemplate } from '@/shared/types/rules';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** A new rule with its condition and its action filled in, so that a refusal is about
  *  what a test changes and not about the blanks a new draft starts with. */

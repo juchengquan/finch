@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bu
 import * as React from 'react';
 import en from '@/messages/en.json';
 import { ScheduledFormProvider, useScheduledForm } from '@/components/scheduled-form-dialog';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';

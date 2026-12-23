@@ -3,7 +3,7 @@
 // derived by joining the accounts table at read time, like transactions.
 
 import type { Exec } from '../core/repo';
-import type { ScheduledTemplate, ScheduledSplit } from '@/lib/store';
+import type { ScheduledTemplate, ScheduledSplit } from '@/shared/types/scheduled';
 import type { ScheduledPatch, NewScheduled } from '@/lib/db/domain/scheduled/types';
 import { loadAutoPostSince, loadRefused } from '@/lib/db/domain/scheduled/auto-post-mark';
 

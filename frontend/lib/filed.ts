@@ -4,7 +4,7 @@
 
 import { byPurchase, kindOf, merchantResolver, purchaseKey } from '@/shared/select';
 import { roundSum } from '@/shared/round';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 export type FiledKind = 'category' | 'tag' | 'merchant';
 

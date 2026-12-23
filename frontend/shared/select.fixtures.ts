@@ -7,7 +7,8 @@
 // (Phase 1.5 will also iterate CASES from lib/select.test.ts.)
 //
 // FIXED ids only — NO Math.random() — so the fixtures are deterministic.
-import type { Tx, ScheduledTemplate } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { BudgetRow } from '@/shared/types/budgets';
 import type { Holding } from '@/shared/types/holdings';

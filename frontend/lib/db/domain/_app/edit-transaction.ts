@@ -18,7 +18,7 @@ import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { I18nError } from '@/shared/i18n-error';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { checkEditFits, readEdit } from './edit-transaction-args';
 import { changedKeys, txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 

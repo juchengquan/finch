@@ -23,7 +23,8 @@ import { amountKindFor } from '@/lib/amount';
 import { postBlock, scheduledItem, whenDue } from '@/lib/scheduled';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
 import { activeSkips, upcomingOccurrences } from '@/shared/select';
-import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { cn } from '@/lib/utils';
 
 export default function ScheduledDetailPage() {

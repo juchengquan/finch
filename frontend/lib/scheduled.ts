@@ -14,7 +14,7 @@ import {
   activeSkips, generatesItself, missedFloor, planComplete, remainingPlanSlots, resumeOccurrence, scheduledCurrencyLookup, skippedOn,
   type ScheduledFxOptions, type ScheduledFxSkip,
 } from '@/shared/select';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 /** What the dates are read against: what was posted (`scheduledPostedMap`), what was
  *  skipped, and the user's own day. */

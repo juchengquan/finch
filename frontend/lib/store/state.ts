@@ -2,13 +2,7 @@
 // Moved from lib/store.ts:188-374 (PR #131). The action types live in
 // per-domain actions.ts files (PR #131, Tasks 4-7).
 //
-// Import path notes:
-// - `Tx` and `ScheduledTemplate` now live in their owning per-domain state
-//   files (transactions/state.ts and scheduled/state.ts respectively) and
-//   are re-exported from lib/store/index.ts so the existing
-//   `import type { Tx } from '@/lib/store'` paths keep working.
-// - The DB row types come from `lib/db/domain/<x>/types` (the post-refactor
-//   per-domain types layer), matching the imports lib/store.ts:7-18 uses today.
+// The row types come from `shared/types`, which the server uses too.
 
 import type { AccountRow } from '@/shared/types/accounts';
 import type { AccountGroupRow } from '@/shared/types/accountGroups';
@@ -22,8 +16,8 @@ import type { Tag } from '@/shared/types/tags';
 import type { Holding } from '@/shared/types/holdings';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
 import type { Rule } from '@/shared/types/rules';
-import type { Tx } from './transactions/state';
-import type { ScheduledTemplate } from './scheduled/state';
+import type { Tx } from '@/shared/types/transactions';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 export interface FinanceState {
   transactions: Tx[];

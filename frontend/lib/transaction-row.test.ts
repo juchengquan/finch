@@ -9,7 +9,7 @@ import { projectState } from '@/lib/db/state';
 import { runningBalances, selectTransactions } from '@/shared/select';
 import { effectiveCategory } from '@/lib/category-style';
 import { DEFAULT_CATEGORY_HEX } from '@/lib/colors';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const words: RowWords = {
   transfer: 'Transfer',

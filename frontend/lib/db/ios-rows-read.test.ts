@@ -19,7 +19,7 @@ import type { TxKind } from '@/shared/types/rules';
 import { categorySpend, byPurchase, purchaseKey, selectTransfers, budgetProgress } from '@/shared/select';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import type { Exec } from './core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 async function iosDb(): Promise<Exec> {
   const { exec } = await freshDb();

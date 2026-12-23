@@ -21,7 +21,7 @@ import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } 
 import { cleanAmount } from '@/lib/transaction-edit';
 import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { RecurringCharge } from '@/lib/detect-recurring';
 import { parseInstallmentTotal } from '@/shared/installment';
 import { localToday } from '@/shared/local-today';

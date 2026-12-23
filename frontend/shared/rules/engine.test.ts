@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { applyRules, evaluateCondition } from '@/shared/rules/engine';
 import type { Action, Condition, Leaf, Rule, TxKind } from '@/shared/types/rules';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),

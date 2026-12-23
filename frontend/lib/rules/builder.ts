@@ -9,7 +9,7 @@
 
 import { applyRules, evaluateCondition } from '@/shared/rules/engine';
 import type { Action, Condition, Leaf, Rule, RulePatch, SplitTemplate, TxKind } from '@/shared/types/rules';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 export type ConditionPath = readonly number[];
 

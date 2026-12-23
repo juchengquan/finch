@@ -1,4 +1,5 @@
-import type { Tx, ScheduledTemplate } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 import type { AccountRow } from '@/shared/types/accounts';
 import type { AccountGroupRow } from '@/shared/types/accountGroups';

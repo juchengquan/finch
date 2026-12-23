@@ -5,7 +5,7 @@ import { test, expect, describe } from 'bun:test';
 import { UNCATEGORIZED, incomeCategoryFlow, monthlySpending, savingsRate, spendingByCategory, topCategoryDeltas } from '@/shared/select';
 import { generateInsights } from '@/lib/insights';
 import { makeTx } from '@/lib/dom.fixtures';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 let n = 0;
 const spend = (category: string | null, amount: number, over: Partial<Tx> = {}) =>

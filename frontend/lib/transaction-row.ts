@@ -3,7 +3,7 @@
 // the rules are tested without rendering; components/transaction-row.tsx draws
 // them. Follows the native app's `TxRow` (ActivityTab.swift).
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { kindOf, rowKindWord, timeLabel } from '@/shared/select';
 
 /** The ways a row can print its figure (TransactionRow's `amountIn`). */

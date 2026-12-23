@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { balanceChanges, isOpen, monthCash, monthOccurrences, postBlock, scheduledGroups, scheduledItem, shiftMonth, type ScheduledContext } from '@/lib/scheduled';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { AccountRow } from '@/shared/types/accounts';
 
 const item = (over: Partial<ScheduledTemplate> = {}): ScheduledTemplate => ({

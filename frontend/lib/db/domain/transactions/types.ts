@@ -3,7 +3,7 @@
 // safe to import from any layer (UI components, route handlers, app_state)
 // without pulling in the DB driver.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { TxSnapshot } from '@/shared/transaction-snapshot';
 import type { TransferPatch } from '@/shared/types/transfers';
 import type { PickedMerchant } from '../_shared/picked-merchant';

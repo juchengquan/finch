@@ -3,7 +3,7 @@
 // state can feed the store directly.
 
 import type { Exec } from '../core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { convertToBase } from './rates';
 import { resolveCounterpartyIdByName } from './counterparties';
 import {

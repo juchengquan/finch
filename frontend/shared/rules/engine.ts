@@ -3,7 +3,7 @@
 //
 // See plans/RULES_ENGINE_PLAN.md §3-5.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type {
   Action,
   Condition,

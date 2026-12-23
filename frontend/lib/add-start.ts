@@ -5,7 +5,8 @@
 import { minorUnits } from '@/shared/currency';
 import { roundToMinorUnits } from '@/shared/round';
 import type { AccountRow } from '@/shared/types/accounts';
-import type { ScheduledTemplate, Tx } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { Tx } from '@/shared/types/transactions';
 import { amountText, type SplitRow } from '@/lib/transaction-edit';
 
 export type AddType = 'expense' | 'income' | 'transfer';

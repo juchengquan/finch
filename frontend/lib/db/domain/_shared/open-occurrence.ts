@@ -3,7 +3,7 @@
 // which books an ordinary transaction or transfer linked to it. One rule, so neither
 // can book a date the other would refuse.
 import type { Exec } from '../../core/repo';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { I18nError } from '@/shared/i18n-error';
 import { occurrencesUpTo } from '@/shared/recurrence';
 import { getAppState, setAppState } from '../../queries/appState';

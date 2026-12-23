@@ -6,7 +6,7 @@
 import { newId } from '../_shared/ids';
 import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
-import type { ScheduledTemplate } from './state';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 export const scheduledActions = (set: SetState, get: GetState) => ({
   createScheduled: (input: {

@@ -5,7 +5,7 @@
 // actions are an ordered patch list. Both are stored as JSON text in the
 // `rules` table and parsed into these shapes by the engine at read time.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** The kinds a rule can test for and set. Not 'interledger': only iOS writes
  *  that kind, and the web can't change those rows (#864). */

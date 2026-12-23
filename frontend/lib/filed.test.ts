@@ -4,7 +4,7 @@
 import { test, expect } from 'bun:test';
 import { makeTx } from './dom.fixtures';
 import { filedCounts, filedTotals, filedTransactions, type FiledKind } from '@/lib/filed';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const share = (categoryId: string, amountBase: number) => ({ id: categoryId, categoryId, amount: amountBase, amountBase, description: null });
 const merchants = [{ id: 'm1', name: 'Target' }, { id: 'm2', name: 'Uber' }];

@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { actionIds, activityRows, recategorizableIds } from '@/lib/activity';
 import { duplicateStart, scheduledStart, type AddStart } from '@/lib/add-start';
 import { accountCharge } from '@/lib/transaction-edit';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { ledgerFile } from './ledger-file.fixtures';
 import { newId } from '@/shared/ids';
 

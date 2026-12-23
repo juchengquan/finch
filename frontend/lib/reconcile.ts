@@ -4,7 +4,7 @@
 //
 // See plans/RECONCILE_PLAN.md §3.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { AccountRow } from '@/shared/types/accounts';
 import { roundSum, roundToMinorUnits } from '@/shared/round';
 import { halfMinorUnit } from '@/shared/currency';

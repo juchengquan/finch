@@ -15,7 +15,7 @@ import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import { UNDO_HEADER } from '@/shared/undo';
 import type { ProjectedState } from './db/core/repo';
-import type { Tx } from './store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** What goes wrong with one request: refused before it is done, or done with the
  *  answer lost on the way back. */

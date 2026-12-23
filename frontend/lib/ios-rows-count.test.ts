@@ -17,7 +17,7 @@ import {
   GRID_2X2, SPLIT_PURCHASE, GRID_SPLIT_AND_SINGLE, GRID_SMALLER_FIRST,
 } from '@/shared/select.fixtures';
 import type { BudgetRow } from '@/shared/types/budgets';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const budget = (over: Partial<BudgetRow>): BudgetRow => ({
   id: 'b1', ledgerId: 'personal', groupId: null, name: 'B', notes: null, icon: null, color: null,

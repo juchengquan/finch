@@ -1,20 +1,9 @@
 // frontend/lib/store/index.ts — the canonical entry point. Wires the
 // per-domain state + actions into a single zustand store. The 40
-// external consumers import `useFinanceStore` (and the data-type
-// definitions Tx, ScheduledTemplate, etc.) from `@/lib/store`, which
-// resolves to this file via the `@/*` alias and TypeScript's
-// "folder wins over file" module resolution (lib/store/index.ts
-// is preferred over lib/store.ts).
-//
-// Why this file also re-exports the data-type interfaces:
-// Tx, TxSplit, ScheduledTemplate, ScheduledSplit, and
-// TransferInput are used by ~30 external files (lib/select.ts,
-// lib/rules/engine.ts, components/pending-row.tsx, etc.). They
-// used to be declared in lib/store.ts. PR 2 Task 5 moved them to
-// their owning per-domain state.ts files (transactions/state.ts,
-// scheduled/state.ts, transfers/state.ts) and re-exports them
-// here so the existing `import type { Tx } from '@/lib/store'`
-// paths keep working unchanged.
+// external consumers import `useFinanceStore` from `@/lib/store`, which
+// resolves to this file. The types of what it holds (`Tx`,
+// `ScheduledTemplate`, …) are in `@/shared/types/*`: the server uses them
+// too. Only the store's own input types are exported here.
 //
 // The 15 per-domain action factories are spread into a single
 // store below. The order is alphabetical by domain (with _app
@@ -88,7 +77,5 @@ export const useFinanceStore = create<FullState>()((set, get) => ({
 
 export { syncMutation } from './hydrate';
 
-export type { Tx, TxSplit } from './transactions/state';
-export type { ScheduledTemplate, ScheduledSplit } from './scheduled/state';
 export type { TransferInput } from './transfers/state';
 export type { NewBudgetInput } from './budgets/actions';

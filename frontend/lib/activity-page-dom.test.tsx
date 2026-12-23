@@ -6,7 +6,7 @@ import * as React from 'react';
 import en from '@/messages/en.json';
 import { makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const dom = setupDom();
 const { field, pick } = formTester(dom);

@@ -7,7 +7,7 @@ import {
   byPurchase, kindOf, merchantResolver, monthFeed, pendingKindOf, txMatchesQuery, type MonthSection, type SearchNames,
 } from '@/shared/select';
 import { roundSum } from '@/shared/round';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** One transaction as a list shows it. */
 export interface ActivityRow {

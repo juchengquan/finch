@@ -1,4 +1,4 @@
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 /** What posting one date books: each account with its part, unsigned and in that
  *  account's currency. */

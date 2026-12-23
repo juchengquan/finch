@@ -6,7 +6,7 @@
 // (`insightCards`). Money arrives formatted by `ctx.fmt`, weekday names by
 // `ctx.weekdayName`, so the caller decides the language.
 
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { BudgetRow } from '@/shared/types/budgets';
 import { budgetPhase } from '@/lib/budgets/summary';

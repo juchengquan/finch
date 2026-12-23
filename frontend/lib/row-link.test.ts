@@ -13,7 +13,7 @@ import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
 import { postEntry, postTransfer } from './db/core/entries';
 import { projectState } from './db/state';
 import { rowLinker, rowLinkText, type RowLink } from './row-link';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 async function iosState() {
   const { exec } = await freshDb();

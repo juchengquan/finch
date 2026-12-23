@@ -15,7 +15,8 @@ import { halfMinorUnit } from '@/shared/currency';
 import { localToday } from '@/shared/local-today';
 import { r2 } from '@/shared/round';
 import { newId } from '@/lib/store/_shared/ids';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import type { NewTransaction } from '@/lib/store/transactions/actions';
 import { amountText, cleanAmount } from '@/lib/transaction-edit';
 
