@@ -285,9 +285,11 @@ describe('the offer', () => {
     // The timer of an offer that is gone doesn't end the one after it.
     timeUp[0]();
     await ledger.state();
+    expect(await undo(token)).toBe('done');
+    const last = await del(first.other);
     for (const wrong of ['x', '', null, undefined, 5]) expect(await refusal('undoDelete', { token: wrong })).toBe(STALE);
     await ledger.restart();
-    expect(await undo(token)).toBe(STALE);
+    expect(await undo(last)).toBe(STALE);
   });
 
   test('is only made when something was deleted, and not when that write is rolled back', async () => {
@@ -297,6 +299,7 @@ describe('the offer', () => {
     expect(await del('nope')).toBeUndefined();
     expect(await undo(token)).toBe('done');
 
+    const earlier = await del(await add({ time: '11:00' }));
     let lost = '';
     const { applyMutation } = await import('./mutate');
     await withWrite(async (exec) => {
@@ -305,6 +308,9 @@ describe('the offer', () => {
     }).catch(() => {});
     expect(await isBack(e)).toBe(true);
     expect(await undo(lost)).toBe(STALE);
+    // And the offer that was open before it still is, after a write that keeps it too.
+    await act('setReviewed', { id: e, reviewed: true });
+    expect(await undo(earlier)).toBe('done');
   });
 
   test('something it needs has gone, or its place is taken: refused whole, even with the offer open', async () => {
