@@ -17,7 +17,7 @@ const t = en.add;
 
 function Opener({ type }: { type?: AddType }) {
   const { openAddExpense } = useAddExpense();
-  return <button type="button" onClick={() => openAddExpense(type)}>open</button>;
+  return <button type="button" onClick={() => openAddExpense({ type })}>open</button>;
 }
 
 async function start(type?: AddType, prepare?: (server: Awaited<ReturnType<typeof ledgerServer>>) => Promise<unknown>) {

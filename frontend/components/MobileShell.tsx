@@ -10,7 +10,7 @@ import Link from 'next/link';
 import { useTranslations } from 'next-intl';
 
 import { Calendar, Chart, Cog, Plus, Target, Wallet } from '@/components/icons';
-import { useAddExpense } from '@/components/add-expense-dialog';
+import { useAddFromHere } from '@/components/add-expense-dialog';
 import { cn } from '@/lib/utils';
 import { MOBILE_FAB_GAP_PX, MOBILE_FAB_SIZE_PX } from './shell-metrics';
 import type { ShellChromeProps } from './shell-types';
@@ -63,12 +63,12 @@ export function MobileTabBar({ mobileTabs = [], activeTab }: ShellChromeProps) {
  * `data-covers-fab` on the page hides it (Activity's bulk-action bar).
  */
 export function AddTransactionButton() {
-  const { openAddExpense } = useAddExpense();
+  const add = useAddFromHere();
   const tShell = useTranslations('shell');
   return (
     <button
       type="button"
-      onClick={() => openAddExpense()}
+      onClick={add}
       aria-label={tShell('addExpense')}
       style={{
         width: MOBILE_FAB_SIZE_PX,

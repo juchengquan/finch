@@ -25,12 +25,22 @@ export type AddType = 'expense' | 'income' | 'transfer';
 
 const TYPES: readonly AddType[] = ['expense', 'income', 'transfer'];
 
+/** What the form starts with, from where it was opened. None of it is a change by the
+ *  person, so closing doesn't ask about it. */
+export interface AddStart {
+  type?: AddType;
+  /** Of a transfer, the account it goes from. Left out of account when it is archived
+   *  or another ledger's. */
+  accountId?: string;
+  categoryId?: string;
+}
+
 type Field = 'amount' | 'accounts' | 'received';
 
 /** Adds spending, income or a transfer (also between ledgers). Nothing is written
  *  until ✓. */
-export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork }: {
-  initialType?: AddType;
+export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
+  start?: AddStart;
   leave: () => void;
   onDone: () => void;
   onWork: (work: FormWork) => void;
@@ -56,7 +66,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const [entryId] = useState(() => newId('e'));
 
   // What the person chose; undefined is "the default", worked out below.
-  const [type, setType] = useState<AddType>(initialType);
+  const [type, setType] = useState<AddType>(start.type ?? 'expense');
   const [amount, setAmount] = useState('');
   const [merchant, setMerchant] = useState<MerchantPick | null>(null);
   const [pickedCategory, setCategory] = useState<string | null>();
@@ -89,12 +99,14 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const categoryHere = (id: string | null | undefined) => options.find((c) => c.id === id)?.id ?? null;
   // No category unless there is a reason for one, as on iOS: a guess would file spending
   // where nobody put it. A choice from before the ledger changed may not be there any more.
-  const category = categoryHere(pickedCategory);
+  const startCategory = categoryHere(start.categoryId);
+  const category = pickedCategory === undefined ? startCategory : categoryHere(pickedCategory);
   const tagIds = pickedTags.filter((id) => allTags.some((tag) => tag.id === id && tag.ledgerId === activeId));
   const accountById = (id: string | undefined) => allAccounts.find((a) => a.id === id);
+  const startAccount = own.find((a) => a.id === start.accountId) ?? own[0];
   // Only a transfer can reach another ledger's account.
   const picked = accountById(pickedAccount);
-  const account = picked && (transfer || picked.ledgerId === activeId) ? picked : own[0];
+  const account = picked && (transfer || picked.ledgerId === activeId) ? picked : startAccount;
   const to = accountById(pickedTo) ?? own.find((a) => a.id !== account?.id);
   const currency = account?.currency ?? base;
   const toCurrency = to?.currency ?? base;
@@ -112,8 +124,8 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const receivedValue = parseFloat(received);
 
   const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || tagIds.length > 0 || newTags.length > 0 || typedReceived !== undefined
-    || when !== startedAt || category !== null
-    || (pickedAccount !== undefined && pickedAccount !== own[0]?.id) || pickedTo !== undefined;
+    || when !== startedAt || category !== startCategory
+    || (pickedAccount !== undefined && pickedAccount !== startAccount?.id) || pickedTo !== undefined;
   useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
 
   const name = merchant?.name ?? '';

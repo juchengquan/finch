@@ -32,7 +32,7 @@ import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
 import { useTransactionDialog } from '@/components/transaction-dialog';
-import { useAddExpense } from '@/components/add-expense-dialog';
+import { useAddFromHere } from '@/components/add-expense-dialog';
 import { usePrivacy } from '@/lib/use-privacy';
 
 // The set of pages we expose to the palette. `labelKey` is looked up under
@@ -161,7 +161,7 @@ function PaletteBody({ close }: { close: () => void }) {
   const router = useRouter();
   const { activeId } = useLedger();
   const { openTransaction, leaveTransaction } = useTransactionDialog();
-  const { openAddExpense } = useAddExpense();
+  const add = useAddFromHere();
   const { toggle: togglePrivacy } = usePrivacy();
   const transactions = useFinanceStore((s) => s.transactions);
   const counterparties = useFinanceStore((s) => s.counterparties);
@@ -196,7 +196,7 @@ function PaletteBody({ close }: { close: () => void }) {
         label: tNav(p.labelKey),
         icon: p.icon,
         run: () => {
-          if (p.action === 'add-expense') openAddExpense();
+          if (p.action === 'add-expense') add();
           else if (p.action === 'toggle-privacy') togglePrivacy();
           else if (p.href) go(p.href);
           close();
@@ -298,7 +298,7 @@ function PaletteBody({ close }: { close: () => void }) {
     }
 
     return out;
-  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, openAddExpense, togglePrivacy, close, tNav, tGroups, fmt]);
+  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, add, togglePrivacy, close, tNav, tGroups, fmt]);
 
   // Group results in source order so the headings appear in the natural order
   // each kind was appended above. A Map preserves insertion order.

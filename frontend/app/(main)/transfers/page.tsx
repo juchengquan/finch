@@ -35,7 +35,7 @@ export default function TransfersPage() {
   const allTxns = useFinanceStore((s) => s.transactions);
   const accountRows = useFinanceStore((s) => s.accounts);
   const transfers = selectTransfers(allTxns, accountRows, activeId);
-  const add = () => openAddExpense('transfer');
+  const add = () => openAddExpense({ type: 'transfer' });
 
   return (
     <MobilePage
