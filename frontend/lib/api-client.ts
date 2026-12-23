@@ -73,13 +73,16 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const url = `${BASE_PATH}${path}${search && `?${search}`}`;
   const read = method === 'GET';
   const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
-  const res = await reading(read && !(route in FILES) ? () => inTime(send) : () => send(), { read, once });
+  const file = route in FILES;
+  // Every read of a page has the limit. A save never: the server may be doing it.
+  const res = await reading(() => whole(send, read && !file ? readLimitMs : undefined), { read, file, once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
 }
 
-/** Routes that answer with a file. The server makes it before it answers, which can take long
- *  for a backup with every receipt: dropped and asked for again, it would never be done. */
+/** Routes that answer with a file: no limit (owner decision, 2026-12-23). The server makes it
+ *  before it answers, which can take long for a backup with every receipt: dropped and asked
+ *  for again, it would never be done. */
 type FileRoute = { [K in ApiRoute]: 'file' extends keyof Api[K] ? K : never }[ApiRoute];
 const FILES: Record<FileRoute, true> = {
   'GET /api/attachments/[id]': true,
@@ -89,28 +92,52 @@ const FILES: Record<FileRoute, true> = {
   'GET /api/backups/[name]': true,
 };
 
-/** A read dropped when no answer has begun in time, as a connection that is lost: a
- *  TypeError. Never for a save: the server may be doing it. */
-async function inTime(send: (signal: AbortSignal) => Promise<Response>): Promise<Response> {
+/** The connection was lost after the answer had begun. */
+class BrokenOff extends TypeError {}
+
+/** An answer with all of its body: one that only begins is none. With `quietMs` it is dropped
+ *  once nothing has arrived for so long, before it begins or halfway; data arriving starts
+ *  that anew, so a slow answer is never cut off. No answer is a TypeError, as fetch has it. */
+async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?: number): Promise<Response> {
   const drop = new AbortController();
-  const timer = setTimeout(() => drop.abort(), readLimitMs);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let quiet!: (err: Error) => void;
+  const silence = new Promise<never>((_, reject) => { quiet = reject; });
+  silence.catch(() => {}); // looked at only while something is waited for
+  const heard = () => {
+    clearTimeout(timer);
+    if (quietMs !== undefined) timer = setTimeout(() => { quiet(new TypeError('No answer in time')); drop.abort(); }, quietMs);
+  };
+  heard();
   try {
-    return await send(drop.signal);
-  } catch (err) {
-    throw drop.signal.aborted ? new TypeError('No answer in time') : err;
+    const res = await Promise.race([send(quietMs === undefined ? undefined : drop.signal), silence]);
+    if (!res.body) return res;
+    const body = res.body.getReader();
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    try {
+      for (;;) {
+        heard();
+        const { done, value } = await Promise.race([body.read(), silence]);
+        if (done) break;
+        parts.push(value);
+      }
+    } catch (cause) {
+      throw new BrokenOff('The answer broke off', { cause });
+    }
+    return new Response(new Blob(parts), { status: res.status, statusText: res.statusText, headers: res.headers });
   } finally {
     clearTimeout(timer);
   }
 }
 
 /** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
- *  save never is. Without one after that, this is what the last try gave, and whether the
- *  server can be reached is noted for the bar. */
-async function reading(ask: () => Promise<Response>, { read, once }: { read: boolean; once: boolean }): Promise<Response> {
+ *  save never is, nor a file that broke off. Without one after that, this is what the last try
+ *  gave, and whether the server can be reached is noted for the bar. */
+async function reading(ask: () => Promise<Response>, { read, file, once }: { read: boolean; file: boolean; once: boolean }): Promise<Response> {
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
   for (let attempt = 0; ; attempt++) {
-    // Only what `fetch` or `inTime` throws is looked at here, so a TypeError is "no connection".
+    // Only what `whole` throws is looked at here, so a TypeError is "no answer".
     const got = await ask().catch((err: unknown) => ({ err }));
     if (!('err' in got) && !isGatewayError(got.status)) {
       back();
@@ -118,11 +145,10 @@ async function reading(ask: () => Promise<Response>, { read, once }: { read: boo
     }
     const noAnswer = !('err' in got) || got.err instanceof TypeError;
     if (read && noAnswer) lost();
-    if (!noAnswer || attempt >= pauses.length) {
+    if (!noAnswer || attempt >= pauses.length || (file && 'err' in got && got.err instanceof BrokenOff)) {
       if ('err' in got) throw got.err;
       return got;
     }
-    if (!('err' in got)) await got.body?.cancel();
     await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
   }
 }

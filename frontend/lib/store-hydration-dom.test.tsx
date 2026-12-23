@@ -1,10 +1,11 @@
 // What StoreHydration says when a change that is already on screen isn't answered.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { ReachNotice } from '@/components/reach-notice';
 import { StoreHydration } from '@/components/store-hydration';
+import { _resetHydratedForTests, useHydrated } from '@/components/use-hydrated';
 import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
 import { savesOnTheirWay, syncMutation } from '@/lib/store/hydrate';
@@ -114,12 +115,14 @@ function byHand() {
     if (!next) throw new Error(`nothing asked: ${what}`);
     await act(async () => { next(response); await Bun.sleep(5); });
   };
-  return { asked, reply };
+  /** The one asked last is answered first. */
+  const last = (what: 'save', response: Response) => { waiting[what].unshift(waiting[what].pop()!); return reply(what, response); };
+  return { asked, reply, last };
 }
 const having = (...names: string[]) => new Response(JSON.stringify({ tags: names.map((name) => ({ id: name, ledgerId: 'personal', name, color: null })) }), { status: 200 });
 const busy = () => new Response(JSON.stringify({ error: { code: 'error.ledgerBusy', params: {}, message: 'busy' } }), { status: 503 });
 // A save left unanswered would hold up the files that run after this one.
-afterEach(() => { expect(savesOnTheirWay()).toBe(false); });
+afterEach(() => { _setWaitsForTests(null); expect(savesOnTheirWay()).toBe(false); });
 const alerts = () => document.querySelectorAll('[role="alert"]').length;
 /** Add a tag as the pages do: shown at once, then sent. */
 const add = (name: string) => act(async () => {
@@ -128,13 +131,13 @@ const add = (name: string) => act(async () => {
   await Bun.sleep(5);
 });
 /** The page is open, its first save unanswered, and the read beside it asked. */
-async function opened() {
+async function opened(beside: ReactNode = null) {
   console.error = () => {};
   dom.setStore();
   const server = byHand();
   const spy = soon();
   try {
-    await dom.render(<StoreHydration />);
+    await dom.render(<><StoreHydration />{beside}</>);
     await act(async () => { await Bun.sleep(30); });
   } finally {
     spy.mockRestore();
@@ -217,8 +220,77 @@ test('any read that a save overtakes is asked again; after a refusal it doesn’
   await reply('save', new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
   await reply('state', having('a', 'mine'));
   expect([tags(), asked.state]).toEqual([['a', 'mine'], before + 1]);
+  // Its answer can be from before that read, so it is read again.
   await reply('save', having('a', 'mine', 'slow'));
+  await reply('state', having('a', 'mine', 'slow'));
   expect([tags(), savesOnTheirWay()]).toEqual([['a', 'mine', 'slow'], false]);
+});
+
+test('an answer that stalls halfway doesn’t stop the page from reading again', async () => {
+  console.error = () => {};
+  dom.setStore();
+  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 30, askAgainMs: 60_000 });
+  let stalls = false;
+  dom.serve((path) => (path !== 'state' ? undefined
+    : stalls ? new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"tags"')); } }), { status: 200 }) : having('fresh')));
+  await dom.render(<><StoreHydration /><ReachNotice /></>);
+  await dom.flush();
+  const back = (ms: number) => act(async () => { window.dispatchEvent(new window.Event('focus')); await Bun.sleep(ms); });
+  const bar = () => document.querySelectorAll('[data-slot="reach-notice"]').length;
+  stalls = true;
+  await back(80);
+  expect(bar()).toBe(1);
+  stalls = false;
+  await back(10);
+  expect([bar(), tags()]).toEqual([0, ['fresh']]);
+});
+
+/** The person's save hangs: after `readLimitMs` the page goes on without its answer. */
+test('a save that never gets an answer doesn’t stop the page from refreshing', async () => {
+  _setWaitsForTests({ readLimitMs: 60 });
+  const { asked, reply } = await opened();
+  await reply('state', having('a'));
+  await add('mine');
+  // At first what is on screen is kept, also over what was just read.
+  await reply('opening', having('a'));
+  await reply('state', having('a', 'due'));
+  expect(tags()).toEqual(['a', 'mine']);
+  // Then it is read again by itself, and the page follows the ledger.
+  await act(async () => { await Bun.sleep(80); });
+  await reply('state', having('a', 'due', 'elsewhere'));
+  expect(tags()).toEqual(['a', 'due', 'elsewhere']);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await reply('state', having('a', 'due', 'elsewhere', 'later'));
+  expect(tags()).toEqual(['a', 'due', 'elsewhere', 'later']);
+  // An answer after all can be from long ago: it is read again instead.
+  const before = asked.state;
+  await reply('save', having('a', 'mine'));
+  expect([tags(), asked.state]).toEqual([['a', 'due', 'elsewhere', 'later'], before + 1]);
+  await reply('state', having('a', 'mine', 'due', 'elsewhere', 'later'));
+  expect(tags()).toEqual(['a', 'mine', 'due', 'elsewhere', 'later']);
+});
+
+test('nor does its late answer take back a save made after it', async () => {
+  const { asked, reply, last } = await opened();
+  await reply('state', having('a'));
+  await add('first');
+  await add('second');
+  await last('save', having('a', 'first', 'second'));
+  const before = asked.state;
+  await reply('save', having('a', 'first'));
+  expect([tags(), asked.state]).toEqual([['a', 'first', 'second'], before + 1]);
+  await reply('state', having('a', 'first', 'second'));
+});
+
+test('the page leaves its skeleton also when its first save and the person’s both hang', async () => {
+  _resetHydratedForTests();
+  const Page = () => <p id="page">{useHydrated() ? 'shown' : 'skeleton'}</p>;
+  const { reply } = await opened(<Page />);
+  await add('mine');
+  // Nothing at all was answered yet.
+  expect(document.querySelector('#page')!.textContent).toBe('shown');
+  await reply('state', having('a'));
+  await reply('save', having('a', 'mine'));
 });
 
 test('the server hangs while the page opens: reads go on beside the first save, and the bar shows', async () => {

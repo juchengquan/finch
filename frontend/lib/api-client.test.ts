@@ -220,17 +220,83 @@ test('a read that hangs is dropped, tried again, and counts as no answer', async
   expect([server.calls(), server.dropped(), useReach.getState().away]).toEqual([3, 3, true]);
 });
 
-test('an answer that begins in time is read to its end, however long that takes', async () => {
-  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 30 });
-  let signal: AbortSignal | null | undefined;
+/** An answer whose body comes in `pieces`, one every `every` ms; then it ends, breaks off, or
+ *  never says anything again. As with fetch, stopping the request breaks the body. */
+function inPieces(pieces: string[], every: number, end: 'ends' | 'breaks' | 'stalls') {
+  let calls = 0;
+  let dropped = 0;
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
-    signal = init?.signal;
+    calls += 1;
     return new Response(new ReadableStream({
-      async start(c) { await Bun.sleep(80); c.enqueue(new TextEncoder().encode('{"transactions":[]}')); c.close(); },
-    }));
+      async start(c) {
+        let open = true;
+        init?.signal?.addEventListener('abort', () => { dropped += 1; open = false; c.error(new DOMException('aborted', 'AbortError')); });
+        for (const piece of pieces) { await Bun.sleep(every); if (open) c.enqueue(new TextEncoder().encode(piece)); }
+        if (open && end === 'ends') c.close();
+        if (open && end === 'breaks') c.error(new Error('connection reset'));
+      },
+    }), { status: 200, headers: { 'content-type': 'application/json', 'x-finch-count': '3' } });
   }) as unknown as typeof fetch;
+  return { calls: () => calls, dropped: () => dropped };
+}
+/** What came of it, within 2 s. */
+const outcome = (asked: Promise<unknown>) => Promise.race([asked.then(() => 'answered', (err: unknown) => err), Bun.sleep(2000).then(() => 'still waiting')]);
+const PIECES = ['{"trans', 'actions"', ':', '[]}'];
+
+test('an answer that keeps coming is kept whole, however long it takes', async () => {
+  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 60 });
+  const server = inPieces(PIECES, 30, 'ends');
+  const started = Date.now();
   expect(await fetchState()).toEqual({ transactions: [] } as never);
-  expect(signal?.aborted).toBe(false);
+  expect(Date.now() - started).toBeGreaterThan(60);
+  expect([server.calls(), server.dropped()]).toEqual([1, 0]);
+});
+
+test('an answer that stalls or breaks off halfway is no answer, for any read of a page', async () => {
+  for (const end of ['stalls', 'breaks'] as const) {
+    for (const ask of [() => fetchState(), () => callApi('GET /api/backups', {}), () => callApi('GET /api/rates', {})]) {
+      _setWaitsForTests({ retryDelaysMs: [0], readLimitMs: 40 });
+      const server = inPieces(PIECES.slice(0, 2), 5, end);
+      expect(await outcome(ask())).toBeInstanceOf(TypeError);
+      expect([end, server.calls(), useReach.getState().away]).toEqual([end, 2, true]);
+      expect(server.dropped()).toBe(end === 'stalls' ? 2 : 0);
+    }
+  }
+});
+
+test('the bar waits for the whole answer, and one with an error or no body is an answer too', async () => {
+  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 200 });
+  useReach.getState().lost();
+  inPieces(PIECES, 20, 'ends');
+  const read = fetchState();
+  await Bun.sleep(30); // the headers and the first piece are there
+  expect(useReach.getState().away).toBe(true);
+  await read;
+  expect(useReach.getState().away).toBe(false);
+  // The body and the headers are the server's own.
+  globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'busy' } }), { status: 503, headers: { 'x-finch-count': '3' } })) as unknown as typeof fetch;
+  const refused = await callApi('GET /api/state', {});
+  expect([refused.status, refused.ok, (refused as unknown as Response).headers.get('x-finch-count'), await refused.json()]).toEqual([503, false, '3', { error: { message: 'busy' } }] as never);
+  globalThis.fetch = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+  expect((await callApi('GET /api/state', {})).status).toBe(204);
+});
+
+test('a save whose answer stalls is neither dropped nor sent again, and doesn’t take the bar away', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0], readLimitMs: 20 });
+  useReach.getState().lost();
+  const server = inPieces(PIECES.slice(0, 1), 5, 'stalls');
+  const said = await Promise.race([mutate('createTag', { name: 'x' }).catch((err: unknown) => err), Bun.sleep(100).then(() => 'still waiting')]);
+  expect([said, server.calls(), server.dropped(), useReach.getState().away]).toEqual(['still waiting', 1, 0, true]);
+});
+
+test('a file takes as long as it takes, and one that breaks off isn’t asked for again', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0], readLimitMs: 20 });
+  const slow = inPieces(PIECES, 50, 'ends');
+  const file = await callApi('GET /api/export', {});
+  expect([await file.arrayBuffer().then((b) => b.byteLength), slow.calls(), slow.dropped()]).toEqual([PIECES.join('').length, 1, 0]);
+  const broken = inPieces(PIECES.slice(0, 1), 5, 'breaks');
+  expect(await outcome(callApi('GET /api/export', {}).then((res) => res.arrayBuffer()))).toBeInstanceOf(Error);
+  expect(broken.calls()).toBe(1);
 });
 
 test('a save that hangs is not dropped, nor is a file the server is still making', async () => {

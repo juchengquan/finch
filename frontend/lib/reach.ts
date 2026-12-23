@@ -36,8 +36,9 @@ export const isGatewayError = (status: number): boolean => status === 502 || sta
 /** How long to wait before each try again: 1 s, then twice as long, at most 30 s. */
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 
-/** A read without an answer after this is dropped, and counts as none (owner decision,
- *  2026-12-23): a server that hangs would otherwise be waited for forever. */
+/** A read of a page is dropped once nothing has arrived for so long, and counts as no answer
+ *  (owner decision, 2026-12-23): a server that hangs would otherwise be waited for forever. A
+ *  save is never dropped; after as long, reads stop waiting for it (lib/store/hydrate.ts). */
 const READ_LIMIT_MS = 15_000;
 
 /** Every 30 s while unreachable. */

@@ -91,3 +91,19 @@ test('a save without an answer says so at once, while the bar goes on', async ()
     console.error = error;
   }
 });
+
+test('a save without an answer still settles when the read after it stalls halfway', async () => {
+  _setWaitsForTests({ retryDelaysMs: [60_000], readLimitMs: 40 });
+  dom.serve((path) => {
+    if (path === 'mutate') throw new TypeError('Failed to fetch');
+    return new Response(new ReadableStream({ start(c) { c.enqueue(new TextEncoder().encode('{"tags"')); } }), { status: 200 });
+  });
+  const error = console.error;
+  console.error = () => {};
+  try {
+    const said = await act(async () => Promise.race([trySync('createTag', { name: 'x' }), Bun.sleep(900).then(() => 'still waiting')]));
+    expect(said).toMatchObject({ ok: false, unknown: true });
+  } finally {
+    console.error = error;
+  }
+});

@@ -7,7 +7,8 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   SYNC_FAILED_EVENT,
-  applyServerState,
+  READ_AGAIN_EVENT,
+  applyRead,
   savesAnswered,
   savesOnTheirWay,
   statesApplied,
@@ -97,9 +98,9 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    const loaded = (state: Parameters<typeof applyServerState>[0]) => {
+    const loaded = (state: Parameters<typeof applyRead>[0]) => {
       if (cancelled) return;
-      applyServerState(state);
+      applyRead(state);
       setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return;
@@ -128,7 +129,8 @@ export function StoreHydration() {
 
     /** Read the ledger, and put it on screen unless that would take something back: what a
      *  save answered since (then it is read again), or what is still being saved (then again
-     *  once that is answered; `unsaved` says to drop it all the same). */
+     *  once that is answered, or had no answer for as long as a read may take; `unsaved` says
+     *  to drop it all the same). */
     const sync = async (force = false, unsaved = false) => {
       if (inFlight && !force) return;
       inFlight = true;
@@ -211,6 +213,7 @@ export function StoreHydration() {
       if (document.visibilityState === 'visible') void sync();
     };
     const onFocus = () => void sync();
+    const onReadAgain = () => void sync(true);
 
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state and say so. Without an answer, or
@@ -233,6 +236,7 @@ export function StoreHydration() {
     const stopAsking = whenReachableAgain(() => void sync());
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
+    window.addEventListener(READ_AGAIN_EVENT, onReadAgain);
     window.addEventListener(SYNC_FAILED_EVENT, onSyncFailed);
 
     return () => {
@@ -241,6 +245,7 @@ export function StoreHydration() {
       stopAsking();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
+      window.removeEventListener(READ_AGAIN_EVENT, onReadAgain);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);
     };
   }, []);

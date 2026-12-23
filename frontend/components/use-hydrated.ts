@@ -20,6 +20,11 @@ export function markHydrated(): void {
   for (const listener of listeners) listener();
 }
 
+/** Test-only: a page that has just been opened. */
+export function _resetHydratedForTests(): void {
+  hydrated = false;
+}
+
 function subscribe(onChange: () => void): () => void {
   listeners.add(onChange);
   return () => listeners.delete(onChange);

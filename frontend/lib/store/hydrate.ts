@@ -12,6 +12,7 @@ import { endStaleSessions } from '@/lib/reconcile-session';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { Sending } from '@/lib/mutate-body';
 import type { ActionName } from '@/shared/api/actions';
+import { readLimitMs } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { useFinanceStore } from './index';
 import { needsRunAfter } from './scheduled/run-after-save';
@@ -61,15 +62,54 @@ export type SyncResult =
       unknown?: boolean;
     };
 
-/** Mutations sent and not answered yet. */
-const inFlight = new Set<Promise<SyncResult>>();
+/** A mutation on its way. */
+interface Sent {
+  at: number;
+  /** Something that can be newer than its answer has been put on screen since. */
+  passed: boolean;
+}
+/** Mutations sent and not answered yet, in the order they were sent. */
+const inFlight = new Map<Promise<SyncResult>, Sent>();
+
+/** Fired on `window` for an answer that came too late to be shown: read the ledger instead. */
+export const READ_AGAIN_EVENT = 'finch:read-again';
+
+/** What the server answered to `sent`, unless something newer may be on screen. */
+function applyAnswer(state: object, sent: Sent): void {
+  if (sent.passed) return void window.dispatchEvent(new Event(READ_AGAIN_EVENT));
+  for (const other of inFlight.values()) {
+    if (other === sent) break;
+    other.passed = true;
+  }
+  applyServerState(state);
+}
+
+/** What a read said. The answer to a save still on its way can be from before it. */
+export function applyRead(state: object): void {
+  for (const sent of inFlight.values()) sent.passed = true;
+  applyServerState(state);
+}
+
+/** Those a read waits for. One that has had no answer for as long as a read may take is
+ *  probably lost, and is never dropped, so it can't hold up the page for good. */
+const awaited = () => [...inFlight].filter(([, { at }]) => Date.now() - at < readLimitMs);
 
 /** Whether a mutation of this tab is unanswered: what the server says meanwhile may lack it. */
-export const savesOnTheirWay = (): boolean => inFlight.size > 0;
+export const savesOnTheirWay = (): boolean => awaited().length > 0;
 
-/** Wait until none is left, however long that takes. */
+/** Wait until none is left. */
 export async function savesAnswered(): Promise<void> {
-  while (inFlight.size > 0) await Promise.allSettled([...inFlight]);
+  for (let left = awaited(); left.length > 0; left = awaited()) {
+    const end = Math.max(...left.map(([, { at }]) => at)) + readLimitMs;
+    await settledWithin(left.map(([sent]) => sent), end - Date.now());
+  }
+}
+
+async function settledWithin(sent: Promise<unknown>[], ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, ms); });
+  await Promise.race([Promise.allSettled(sent), limit]);
+  clearTimeout(timer);
 }
 
 /** Wait until the server has answered, or refused, every mutation already on its
@@ -78,14 +118,13 @@ export async function savesAnswered(): Promise<void> {
  *  no answer at all is only waited for `limitMs`. */
 export async function mutationsSettled(limitMs = 5000): Promise<void> {
   if (inFlight.size === 0) return;
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const limit = new Promise<void>((resolve) => { timer = setTimeout(resolve, limitMs); });
-  await Promise.race([Promise.allSettled([...inFlight]), limit]);
-  clearTimeout(timer);
+  await settledWithin([...inFlight.keys()], limitMs);
 }
 
-function onItsWay(sent: Promise<SyncResult>, action: ActionName, args?: object): Promise<SyncResult> {
-  inFlight.add(sent);
+function onItsWay(ask: (sent: Sent) => Promise<SyncResult>, action: ActionName, args?: object): Promise<SyncResult> {
+  const mark: Sent = { at: Date.now(), passed: false };
+  const sent = ask(mark);
+  inFlight.set(sent, mark);
   void sent.finally(() => inFlight.delete(sent));
   void sent.then(({ ok }) => {
     if (ok) closeUndoAfter(action);
@@ -100,14 +139,14 @@ function onItsWay(sent: Promise<SyncResult>, action: ActionName, args?: object):
 
 export function syncMutation<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(send(action, ...sending), action, sending[0]);
+  return onItsWay((sent) => send(sent, action, ...sending), action, sending[0]);
 }
 
-function send<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
+function send<A extends ActionName>(sent: Sent, action: A, ...sending: Sending<A>): Promise<SyncResult> {
   return import('@/lib/api-client')
     .then(({ mutateWithOutcome }) => mutateWithOutcome(action, ...sending))
     .then(({ state, count, entryId, undo }) => {
-      applyServerState(state);
+      applyAnswer(state, sent);
       return { ok: true as const, count, entryId, undo };
     })
     .catch((err) => {
@@ -125,20 +164,20 @@ function send<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<
  *  answer got lost; the caller can look for it in the store. */
 export function trySync<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(sendQuietly(action, ...sending), action, sending[0]);
+  return onItsWay((sent) => sendQuietly(sent, action, ...sending), action, sending[0]);
 }
 
-async function sendQuietly<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
+async function sendQuietly<A extends ActionName>(sent: Sent, action: A, ...sending: Sending<A>): Promise<SyncResult> {
   const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
   try {
     const { state, count, entryId, undo } = await mutateWithOutcome(action, ...sending);
-    applyServerState(state);
+    applyAnswer(state, sent);
     return { ok: true, count, entryId, undo };
   } catch (error) {
     // For a ledger that won't open, which has a notice of its own.
     window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
     // Once: the form waits for this to say that the save failed. StoreHydration goes on trying.
-    const read = await fetchState({ once: true }).then((state) => { applyServerState(state); return true; }, () => false);
+    const read = await fetchState({ once: true }).then((state) => { applyRead(state); return true; }, () => false);
     const { status } = error as { status?: number };
     // A fault can come after the write went through; then only the ledger tells.
     return { ok: false, error, unknown: status === undefined || (status >= 500 && !read) };

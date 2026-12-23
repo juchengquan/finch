@@ -10,7 +10,7 @@
 // the whole store.
 
 import { newId } from '../_shared/ids';
-import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
+import { applyRead, applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { closeUndo } from '../undo-offer';
 import { localToday } from '@/shared/local-today';
 import { isDuePending } from '@/shared/select';
@@ -54,7 +54,7 @@ async function uploadReceipts(
     } catch (error) {
       // The receipt may be there with only the answer lost.
       const { fetchState } = await import('@/lib/api-client');
-      await fetchState({ once: true }).then(applyServerState, () => {});
+      await fetchState({ once: true }).then(applyRead, () => {});
       if (get().attachments.some((a) => a.id === receiptId(file))) uploaded += 1;
       else failed.push({ file, error });
     }
