@@ -221,7 +221,9 @@ function BudgetForm({ leave, onDone, onWork }) {
   finishes the first try instead of booking a second one.
 - **A plain `Dialog` that saves** and stays open for the answer passes `busy` while it waits:
   then nothing dismisses it - the browser's Back button included (`useHoldBack`) - so a refusal
-  finds the form with what was typed. `FormSheet` has the same from `useLeaveGuard`. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
+  finds the form with what was typed. `FormSheet` has the same from `useLeaveGuard`. To go to
+  another page once such a save is done, wait for `backIsFree()`, or use `useGoOn`: pushing
+  straight away races with taking the history entry off, as above. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
 - **finch was updated** while the page stayed open: the save is refused, and the notice along the
   top says so, once for all of them (`components/update-notice.tsx`). A form adds nothing:
   `useErrorText` gives null for it, and `failureToast` stays silent. What was typed stays.
