@@ -65,11 +65,15 @@ function importsOf(file: string, source: string): (string | null)[] {
   return out;
 }
 
+/** `backend/…` without the `@/`: the install links the three folders as packages, so it works,
+ *  and an editor may write it. */
+const isBareFolder = (spec: string) => /^(backend|shared|frontend)(\/|$)/.test(spec);
+
 /** The file an import leads to; null for a package or for JSON and CSS, which are no code.
  *  Undefined when there is no such file. `@/` is what each folder's tsconfig.json makes it. */
 function resolve(sources: Sources, from: string, spec: string): string | null | undefined {
-  if (!/^(@|\.{1,2})(\/|$)/.test(spec)) return null;
-  const base = !spec.startsWith('@') ? posix.join(posix.dirname(from), spec)
+  if (!isBareFolder(spec) && !/^(@|\.{1,2})(\/|$)/.test(spec)) return null;
+  const base = isBareFolder(spec) ? spec : !spec.startsWith('@') ? posix.join(posix.dirname(from), spec)
     : /^@\/(shared|backend)\//.test(spec) ? spec.slice(2) : inFrontend(from) ? `frontend/${spec.slice(2)}` : undefined;
   if (base === undefined) return undefined;
   if (/\.(json|css)$/.test(base)) return null;
@@ -90,7 +94,7 @@ function refusal(file: string, spec: string | null, target: string | null | unde
   if (target && isTest(target) && !isTest(file)) return 'only tests import a test file';
   if (inShared(file)) {
     const allowed = target ? inShared(target) : isTest(file) && spec && /^(bun:test$|node:)/.test(spec);
-    return allowed ? undefined : 'shared/ imports only shared/';
+    if (!allowed) return 'shared/ imports only shared/';
   }
   if (target === undefined) return `can't tell what that is`;
   if (inBackend(file)) {
@@ -101,7 +105,8 @@ function refusal(file: string, spec: string | null, target: string | null | unde
   } else if (isWayIn(file)) {
     if (target && inFrontend(target)) return 'the server imports nothing of frontend/';
   } else if (target && (inBackend(target) || isWayIn(target))) return 'the screens import nothing of the server';
-  if (target && !spec!.startsWith('@/') && target.split('/')[0] !== file.split('/')[0]) return `write @/${target.split('/')[0]}/…`;
+  const folder = target?.split('/')[0];
+  if (folder && (isBareFolder(spec!) || (!spec!.startsWith('@/') && folder !== file.split('/')[0]))) return folder === 'frontend' ? 'write @/…' : `write @/${folder}/…`;
   return undefined;
 }
 
@@ -176,6 +181,18 @@ describe('a planted import is found', () => {
     ['shared/select.ts', `import { makeTx } from '@/shared/select.fixtures';`, tests],
 
     ['frontend/lib/insights.ts', `import { r2 } from '../../shared/round';`, 'write @/shared/…'],
+
+    // By the name of the package the folder is.
+    ['frontend/components/account-form.tsx', `import { withDb } from 'backend/db/core/server';`, screens],
+    ['frontend/app/(main)/accounts/page.tsx', `import { withDb } from 'backend/db/core/server';`, screens],
+    ['frontend/components/account-form.tsx', `import * as server from 'backend';`, unknown],
+    ['frontend/lib/insights.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
+    ['frontend/lib/insights.ts', `import { cn } from 'frontend/lib/utils';`, 'write @/…'],
+    ['backend/db/state.ts', `import { cn } from 'frontend/lib/utils';`, server],
+    ['backend/db/state.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
+    ['backend/db/state.ts', `import { parseCsv } from 'backend/csv';`, 'write @/backend/…'],
+    ['shared/fx.ts', `import type { Exec } from 'backend/db/core/repo';`, shared],
+    ['shared/fx.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
     ['frontend/lib/insights.ts', `const m = (name: string) => import(name);`, unknown],
   ])('%s: %s', (file, code, why) => {
     const found = planted(file, code);
