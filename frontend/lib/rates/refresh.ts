@@ -10,7 +10,7 @@
 
 import { withDb, withWrite } from '@/lib/db/core/server';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import { currenciesToFetch, planFetchedRates, storeFetchedRates } from '@/lib/db/domain/_app/fetched-rates';
+import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } from '@/lib/db/domain/_app/fetched-rates';
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
 import { readRateSettings, writeRateSettings } from './settings-file';
 import type { RateStatus, RefreshResult } from './types';
@@ -40,7 +40,15 @@ export function outsideCallsAllowed(): boolean {
   return !v || ['1', 'true', 'yes', 'on'].includes(v);
 }
 
-export const rateStatus = (): RateStatus => ({ allowed: outsideCallsAllowed(), ...readRateSettings() });
+/** The day, to a day either way: services east and west of here have another. */
+const dayOf = (at: Date) => at.toISOString().slice(0, 10);
+
+export async function rateStatus(at: Date = new Date()): Promise<RateStatus> {
+  const { held, ...settings } = readRateSettings();
+  // The switch and the times can be read also while the ledger can't.
+  const named = Object.keys(held).length === 0 ? [] : await withDb(({ exec }) => stillHeld(exec, held, dayOf(at))).catch(() => []);
+  return { allowed: outsideCallsAllowed(), ...settings, held: named };
+}
 
 export interface Refresh {
   result: RefreshResult;
@@ -115,16 +123,19 @@ async function refresh(auto: boolean, { now, transport }: RateDeps): Promise<Ref
   }
   // Compared with the ledger as it is now: a rate may have been typed in meanwhile.
   // Looked at first, because a write with nothing in it would still touch the ledger.
-  let plan = await withDb(({ exec }) => planFetchedRates(exec, fetched));
+  const { held } = readRateSettings();
+  const today = dayOf(now());
+  let plan = await withDb(({ exec }) => planFetchedRates(exec, fetched, held, today));
   let rates: ExchangeRate[] | undefined;
   if (plan.write.length > 0) {
     ({ exchangeRates: rates } = await withWrite(async (exec) => {
-      plan = await planFetchedRates(exec, fetched);
+      plan = await planFetchedRates(exec, fetched, held, today);
       await storeFetchedRates(exec, plan.write);
     }));
   }
-  // Also when some are missing: asking again in an hour wouldn't find more.
-  remember({ lastUpdated: now().toISOString(), lastFailed: null });
+  // Also when some are missing: asking again in an hour wouldn't find more. What was held
+  // back is noted too, for the page to say and the next fetches to compare with.
+  remember({ lastUpdated: now().toISOString(), lastFailed: null, held: plan.heldRates });
   return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, held: plan.held, missing }, rates, asked };
 }
 

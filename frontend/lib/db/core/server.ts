@@ -30,6 +30,7 @@ import {
   AmbiguousSwapError,
   fsyncPath,
 } from './swap-marker';
+import { placeFile } from './place-file';
 import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
@@ -783,24 +784,29 @@ export function openBackup(name: string): Promise<{ file: fs.FileHandle; name: s
   });
 }
 
-/** For so many days, today included, the last backup of each day stays as well: with one
- *  an hour, the newest 14 can all be from today. */
+/** On so many days the last backup of the day stays as well: with one an hour, the newest
+ *  14 can all be from today. */
 const DAILY_BACKUP_DAYS = 30;
 
-/** Delete the automatic backups that are neither among the newest `keep` nor the last of
- *  one of the past days. Days are the server's own, as the clock on its wall has them. */
-async function pruneBackups(keep: number): Promise<void> {
+/** Delete the automatic backups that are neither `made`, nor among the newest `keep`, nor
+ *  the last of one of the 30 most recent other days that have one. Days are the server's
+ *  own, as the clock on its wall has them.
+ *
+ *  The clock may be wrong. Counting back from today, one a year ahead would put every
+ *  real day out of reach; so days are counted by the backups there are, and the day of
+ *  `made` isn't one of the 30, or it would push out the oldest. Backups dated after now
+ *  come from such a clock: they take no place, and stay until their day comes or someone
+ *  deletes them. */
+async function pruneBackups(keep: number, made: string): Promise<void> {
   const all = (await listBackups()).filter((b) => !b.kept); // newest first
-  const from = new Date();
-  from.setHours(0, 0, 0, 0);
-  from.setDate(from.getDate() - (DAILY_BACKUP_DAYS - 1));
-  const days = new Set<string>();
-  for (const [i, b] of all.entries()) {
-    const at = new Date(b.createdAt);
-    const day = at.toDateString();
-    const lastOfItsDay = at >= from && !days.has(day);
-    days.add(day);
-    if (i >= keep && !lastOfItsDay) await fs.unlink(b.path).catch(() => {});
+  const now = Date.now();
+  const dayOf = (b: BackupEntry) => new Date(b.createdAt).toDateString();
+  const days = new Set(all.filter((b) => b.path === made).map(dayOf));
+  const upToNow = all.filter((b) => b.path === made || new Date(b.createdAt).getTime() <= now);
+  for (const [i, b] of upToNow.entries()) {
+    const lastOfItsDay = !days.has(dayOf(b)) && days.size <= DAILY_BACKUP_DAYS;
+    if (lastOfItsDay) days.add(dayOf(b));
+    if (i >= keep && !lastOfItsDay && b.path !== made) await fs.unlink(b.path).catch(() => {});
   }
 }
 
@@ -918,13 +924,13 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     const { bytes } = await exportPackBytesLocked();
     await fs.writeFile(partial, Buffer.from(bytes), { flag: 'wx' });
     await fsyncPath(partial);
-    // Linked, which never overwrites: of two in one second the first may be the copy of a
-    // ledger that an import has just replaced.
+    // Linked (or copied, on a drive without links), which never overwrites: of two in one
+    // second the first may be the copy of a ledger that an import has just replaced.
     const stamp = fsSafeTimestamp();
     for (let n = 1; target === ''; n++) {
       const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${forced ? '.kept' : ''}${BACKUP_NEW_SUFFIX}`);
       try {
-        await fs.link(partial, free);
+        await placeFile(partial, free);
         target = free;
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
@@ -942,7 +948,7 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     throw err;
   }
 
-  if (!forced) await pruneBackups(cfg.retention);
+  if (!forced) await pruneBackups(cfg.retention, target);
   return { path: target, created: true };
 }
 
@@ -1226,7 +1232,7 @@ async function keepAsIsCopyLocked(refusal: LedgerRefusedError): Promise<string> 
     for (let n = 1; ; n++) {
       const target = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}.kept${BACKUP_NEW_SUFFIX}`);
       try {
-        await fs.link(partial, target);
+        await placeFile(partial, target);
       } catch (err) {
         if ((err as NodeJS.ErrnoException).code === 'EEXIST') continue;
         throw err;

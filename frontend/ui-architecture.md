@@ -527,8 +527,8 @@ the rows the list would show, so it follows the search and every filter by itsel
   one on, is `useTrackedCurrencies`: while nobody has chosen it is those in use, and
   writing a list worked out any other way switches currencies off on iOS.
 - **Automatic rates:** the server fetches them (`lib/rates/`, `README.md`). `RatesOnOpen`
-  asks it when finch is opened; `useRateUpdates` has the switch, the last update and
-  "Refresh now". Not in the finance store: none of it is in the ledger.
+  asks it when finch is opened; `useRateUpdates` has the switch, the last update, what
+  is held back and "Refresh now". Not in the finance store: none of it is in the ledger.
 - **A category's icon and colour** are null when it has none of its own.
   `effectiveCategory` (`lib/category-style.ts`) gives what to draw; never save that.
 - **Replacing the ledger file** (restore, import) goes through `useReplaceLedger`, which

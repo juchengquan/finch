@@ -15,6 +15,7 @@ import {
   deleteAccount as qDeleteAccount,
   type AccountPatch,
 } from './queries';
+import { assertAccountGroupInLedger } from '../accountGroups/queries';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 
@@ -56,6 +57,14 @@ export const handlers = {
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.accountName', {}, 'Account name is required');
     if (patch.type !== undefined && !isAccountType(str(patch.type))) {
       throw new I18nError('error.account.unknownType', { type: String(patch.type) }, `Unknown account type "${patch.type}"`);
+    }
+    // Only a group it moves into: the one it is in already is data as it is, and
+    // refusing it would refuse a plain rename.
+    if (patch.groupId !== undefined && patch.groupId !== null) {
+      const [acct] = await exec('SELECT ledger_id AS ledgerId, group_id AS groupId FROM accounts WHERE id = ?', [str(args.id)]);
+      if (acct && acct.groupId !== patch.groupId) {
+        await assertAccountGroupInLedger(exec, String(patch.groupId), String(acct.ledgerId));
+      }
     }
     await qUpdateAccount(exec, str(args.id), patch);
   },

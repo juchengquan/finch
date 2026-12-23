@@ -2066,7 +2066,7 @@
       "retention": {
         "row": "Backups kept",
         "files": "{count} files",
-        "hint": "When there are more, the oldest automatic ones are deleted, except the last of each day for 30 days. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
+        "hint": "When there are more, the oldest automatic ones are deleted, except the last one of each of the 30 latest days that have any. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
       },
       "restore": {
         "section": "Restore from a backup",
@@ -2376,7 +2376,8 @@
       "tag": "Tag does not exist",
       "counterparty": "Merchant does not exist",
       "transaction": "Transaction not found",
-      "budget": "Budget not found"
+      "budget": "Budget not found",
+      "accountGroup": "Account group not found"
     },
     "invalidArgs": "Invalid arguments for this action",
     "order": {
