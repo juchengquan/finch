@@ -18,11 +18,18 @@ import { needsRunAfter } from './scheduled/run-after-save';
 import { sharedSlices } from './structural-share';
 import { closeUndoAfter } from './undo-offer';
 
+let applied = 0;
+
+/** How often a state of the server was put into the store. When it has changed since a request
+ *  was sent, what that request answers can be older than what is on screen. */
+export const statesApplied = (): number => applied;
+
 /** Put a fresh server state into the store. Every part that didn't change keeps
  *  its old object, so only the components reading what did change re-render
  *  (setState(state) re-rendered the whole app after every mutation and every
  *  focus refresh). */
 export function applyServerState(state: object): void {
+  applied += 1;
   useFinanceStore.setState((s) => sharedSlices(s as unknown as Record<string, unknown>, state as Record<string, unknown>));
   const { accounts } = state as { accounts?: AccountRow[] };
   if (accounts) endStaleSessions(accounts);
@@ -56,6 +63,14 @@ export type SyncResult =
 
 /** Mutations sent and not answered yet. */
 const inFlight = new Set<Promise<SyncResult>>();
+
+/** Whether a mutation of this tab is unanswered: what the server says meanwhile may lack it. */
+export const savesOnTheirWay = (): boolean => inFlight.size > 0;
+
+/** Wait until none is left, however long that takes. */
+export async function savesAnswered(): Promise<void> {
+  while (inFlight.size > 0) await Promise.allSettled([...inFlight]);
+}
 
 /** Wait until the server has answered, or refused, every mutation already on its
  *  way from this tab. They are separate requests and can overtake each other, so an

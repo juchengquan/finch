@@ -8,6 +8,9 @@ import { toast } from 'sonner';
 import {
   SYNC_FAILED_EVENT,
   applyServerState,
+  savesAnswered,
+  savesOnTheirWay,
+  statesApplied,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
@@ -49,8 +52,8 @@ function isLedgerUnavailable(code: string | undefined): code is string {
 
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
-// If the first load hangs (api-client has no request timeout), the seeded
-// pages would sit on their skeleton forever. After this long they paint the
+// If the first load hangs (it is a save, which api-client never cuts short), the
+// seeded pages would sit on their skeleton forever. After this long they paint the
 // seed as if the load had failed; a late answer still replaces it when it
 // arrives.
 const HYDRATION_FALLBACK_MS = 8000;
@@ -123,25 +126,45 @@ export function StoreHydration() {
       return true;
     };
 
-    /** The first load, a save, is on its way; and it was answered. */
-    let opening = true;
-    let saved = false;
-    const sync = async (force = false) => {
+    /** Read the ledger, and put it on screen unless that would take something back: what a
+     *  save answered since (then it is read again), or what is still being saved (then again
+     *  once that is answered; `unsaved` says to drop it all the same). */
+    const sync = async (force = false, unsaved = false) => {
       if (inFlight && !force) return;
       inFlight = true;
-      const beside = opening;
+      let before = statesApplied();
       try {
-        const state = await fetchState();
-        // Read beside the first save, and answered after it: it can be from before that save.
-        if (!(beside && saved)) loaded(state);
+        for (;;) {
+          const state = await fetchState();
+          if (cancelled) return;
+          if (statesApplied() === before) {
+            if (unsaved || !savesOnTheirWay()) loaded(state);
+            else readLater();
+            return;
+          }
+          before = statesApplied();
+        }
       } catch (err) {
+        // The ledger opened for someone else meanwhile.
+        if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return;
         if (!noticed(err)) console.error('Could not load state from server', err);
       } finally {
         inFlight = false;
         if (!cancelled) settleHydration();
       }
     };
+    let readingLater = false;
+    const readLater = () => {
+      if (readingLater) return;
+      readingLater = true;
+      void savesAnswered().then(() => {
+        readingLater = false;
+        if (!cancelled) void sync(true);
+      });
+    };
 
+    /** The first load, a save, is on its way. */
+    let opening = true;
     fallbackId = setTimeout(() => {
       fallbackId = undefined;
       if (cancelled) return;
@@ -157,22 +180,25 @@ export function StoreHydration() {
     // for the overwrite warning (design §7.2).
     inFlight = true;
     void (async () => {
-      let failed = false;
+      let again = false;
+      const before = statesApplied();
       try {
         const state = await mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
-        saved = true;
-        loaded(state);
+        // It can take long, and the page is in use by then.
+        if (statesApplied() === before && !savesOnTheirWay()) loaded(state);
+        else again = true;
       } catch (err) {
-        failed = true;
-        if (!noticed(err)) console.error('Could not generate scheduled items', err);
+        again = true;
+        // The read below tells how the ledger is now, when another answer came since.
+        if (statesApplied() !== before || !noticed(err)) console.error('Could not generate scheduled items', err);
       } finally {
         opening = false;
         inFlight = false;
       }
       if (cancelled) return;
-      // On failure, wait for the fallback read to settle (sync settles
+      // Without a state, wait for the read to settle (sync settles
       // hydration in its own finally).
-      if (failed) await sync(true);
+      if (again) await sync(true);
       else settleHydration();
     })();
 
@@ -200,7 +226,7 @@ export function StoreHydration() {
       failureToast(error, tr(refused ? 'error.syncFailed' : 'error.maybeSaved'), {
         description: status === undefined ? tr('error.checkFirst') : errorTextRef.current(error),
       });
-      if (!cancelled) void sync(true);
+      if (!cancelled) void sync(true, true);
     };
 
     // While the server can't be reached, a try again every 30 s (lib/reach.ts).

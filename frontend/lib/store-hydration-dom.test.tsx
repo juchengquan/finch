@@ -7,6 +7,7 @@ import { ReachNotice } from '@/components/reach-notice';
 import { StoreHydration } from '@/components/store-hydration';
 import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
+import { savesOnTheirWay, syncMutation } from '@/lib/store/hydrate';
 import { _setWaitsForTests, useReach } from './reach';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
@@ -96,29 +97,128 @@ test('the server goes away and comes back: the page loads the ledger again by it
   }
 });
 
-// The read is answered from before the save, whichever of the two arrives first.
-test.each(['read', 'save'])('a read beside the first save leaves nothing older on screen: the %s is answered first', async (first) => {
+/** A server whose answers the test gives, one by one: `opening` is the page's first save,
+ *  `save` the person's, `state` a read. */
+function byHand() {
+  const waiting: Record<string, ((r: Response) => void)[]> = { opening: [], save: [], state: [] };
+  const asked = { opening: 0, save: 0, state: 0, notice: 0 };
+  dom.serve((path, init) => {
+    const what = path === 'state' ? 'state' : path !== 'mutate' ? null : JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? 'opening' : 'save';
+    if (path === 'ledger-notice') asked.notice += 1;
+    if (!what) return undefined;
+    asked[what] += 1;
+    return new Promise<Response>((resolve) => { waiting[what].push(resolve); });
+  });
+  const reply = async (what: 'opening' | 'save' | 'state', response: Response) => {
+    const next = waiting[what].shift();
+    if (!next) throw new Error(`nothing asked: ${what}`);
+    await act(async () => { next(response); await Bun.sleep(5); });
+  };
+  return { asked, reply };
+}
+const having = (...names: string[]) => new Response(JSON.stringify({ tags: names.map((name) => ({ id: name, ledgerId: 'personal', name, color: null })) }), { status: 200 });
+const busy = () => new Response(JSON.stringify({ error: { code: 'error.ledgerBusy', params: {}, message: 'busy' } }), { status: 503 });
+// A save left unanswered would hold up the files that run after this one.
+afterEach(() => { expect(savesOnTheirWay()).toBe(false); });
+const alerts = () => document.querySelectorAll('[role="alert"]').length;
+/** Add a tag as the pages do: shown at once, then sent. */
+const add = (name: string) => act(async () => {
+  useFinanceStore.setState((s) => ({ tags: [...s.tags, { id: name, ledgerId: 'personal', name, color: null }] }));
+  void syncMutation('createTag', { name });
+  await Bun.sleep(5);
+});
+/** The page is open, its first save unanswered, and the read beside it asked. */
+async function opened() {
+  console.error = () => {};
   dom.setStore();
-  const answer: Record<string, (r: Response) => void> = {};
-  dom.serve((path) => (path === 'mutate' || path === 'state' ? new Promise<Response>((resolve) => { answer[path] = resolve; }) : undefined));
+  const server = byHand();
   const spy = soon();
   try {
     await dom.render(<StoreHydration />);
     await act(async () => { await Bun.sleep(30); });
-    const read = () => act(async () => { answer.state(tagged('older')); await Bun.sleep(5); });
-    const save = () => act(async () => { answer.mutate(tagged('newer')); await Bun.sleep(5); });
-    if (first === 'read') {
-      await read();
-      expect(tags()).toEqual(['older']);
-      await save();
-    } else {
-      await save();
-      await read();
-    }
-    expect(tags()).toEqual(['newer']);
   } finally {
     spy.mockRestore();
   }
+  expect([server.asked.opening, server.asked.state]).toEqual([1, 1]);
+  return server;
+}
+
+test('a late answer to the first save doesn’t take back what was saved since', async () => {
+  const { asked, reply } = await opened();
+  await reply('state', having('a'));
+  await add('mine');
+  await reply('save', having('a', 'mine'));
+  await reply('opening', having('a'));
+  expect([tags(), asked.state]).toEqual([['a', 'mine'], 2]);
+  await reply('state', having('a', 'mine', 'due'));
+  expect([tags(), asked.state, asked.notice]).toEqual([['a', 'mine', 'due'], 2, 1]);
+});
+
+test('nor what is still being saved, and it is read again once that is answered', async () => {
+  const { asked, reply } = await opened();
+  await reply('state', having('a'));
+  await add('mine');
+  await reply('opening', having('a'));
+  expect(tags()).toEqual(['a', 'mine']);
+  await reply('state', having('a', 'due'));
+  expect(tags()).toEqual(['a', 'mine']);
+  // Its answer is from before the first save was done.
+  await reply('save', having('a', 'mine'));
+  await reply('state', having('a', 'mine', 'due'));
+  expect([tags(), asked.state]).toEqual([['a', 'mine', 'due'], 3]);
+});
+
+test('the same when nothing was read before', async () => {
+  const { reply } = await opened();
+  await add('mine');
+  await reply('opening', having('a'));
+  expect(tags()).toEqual(['mine']);
+  await reply('save', having('a', 'mine'));
+  expect(tags()).toEqual(['a', 'mine']);
+});
+
+test('the read beside it, answered after it, is asked again', async () => {
+  const { asked, reply } = await opened();
+  await reply('opening', having('newer'));
+  await reply('state', having('older'));
+  expect([tags(), asked.state]).toEqual([['newer'], 2]);
+  await reply('state', having('newest'));
+  expect([tags(), asked.notice]).toEqual([['newest'], 1]);
+});
+
+test('a ledger that was busy a moment ago puts no notice over a page that works', async () => {
+  let server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', busy());
+  expect([alerts(), tags()]).toEqual([0, ['a']]);
+  // The other way round: it is read again, which tells how it is now.
+  server = await opened();
+  await server.reply('state', having('a'));
+  await server.reply('opening', busy());
+  expect([alerts(), server.asked.state]).toEqual([0, 2]);
+  await server.reply('state', busy());
+  expect(alerts()).toBe(1);
+});
+
+test('any read that a save overtakes is asked again; after a refusal it doesn’t wait for other saves', async () => {
+  const { asked, reply } = await opened();
+  await reply('state', having('a'));
+  await reply('opening', having('a'));
+  await reply('state', having('a'));
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await add('mine');
+  await reply('save', having('a', 'mine'));
+  await reply('state', having('a'));
+  expect(tags()).toEqual(['a', 'mine']);
+  await reply('state', having('a', 'mine'));
+  const before = asked.state;
+  await add('refused');
+  await add('slow');
+  await reply('save', new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
+  await reply('state', having('a', 'mine'));
+  expect([tags(), asked.state]).toEqual([['a', 'mine'], before + 1]);
+  await reply('save', having('a', 'mine', 'slow'));
+  expect([tags(), savesOnTheirWay()]).toEqual([['a', 'mine', 'slow'], false]);
 });
 
 test('the server hangs while the page opens: reads go on beside the first save, and the bar shows', async () => {
