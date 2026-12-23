@@ -909,10 +909,10 @@
       "confirmedElsewhere": "What goes with them in {ledgers} is confirmed too.",
       "keptCategory": "{count, plural, one {# was} other {# were}} left as before: transfers, adjustments, splits and purchases paid from several accounts can't be changed here.",
       "noneRecategorized": "No category was changed",
-      "deletedToast": "{count, plural, one {Deleted # transaction} other {Deleted # transactions}}",
+      "deletedToast": "{count, plural, one {Transaction deleted} other {# transactions deleted}}",
       "deleteDialog": {
         "title": "{count, plural, one {Delete # transaction?} other {Delete # transactions?}}",
-        "description": "{count, plural, one {It is} other {They are}} permanently removed, with any receipts. This can't be undone.",
+        "description": "{count, plural, one {It is} other {They are}} deleted, with any receipts. You can undo it for a few seconds.",
         "betweenLedgers": "{count, plural, one {# is a transfer between ledgers: its other half, in {ledgers}, is deleted too.} other {# are transfers between ledgers: their other halves, in {ledgers}, are deleted too.}}",
         "inPart": "{count, plural, one {# is only partly shown because of the filter: the whole transfer or purchase is deleted.} other {# are only partly shown because of the filter: each whole transfer or purchase is deleted.}}",
         "oneCard": "{count, plural, one {# is one card of a bigger purchase: the other cards stay.} other {# are single cards of a bigger purchase: its other cards stay.}}"
@@ -1453,7 +1453,7 @@
     "otherLedger": "Confirming or voiding this does the same in {ledger}.",
     "voidDialog": {
       "title": "Void {name}?",
-      "description": "This deletes the pending transaction. It can't be undone.",
+      "description": "This deletes the pending transaction. You can undo it for a few seconds.",
       "otherLedger": "Its other half in {ledger} is deleted too."
     }
   },
@@ -1869,7 +1869,7 @@
     },
     "deleteDialog": {
       "title": "Delete transaction?",
-      "description": "{merchant} · {amount} will be permanently removed. This can't be undone.",
+      "description": "{merchant} · {amount} will be deleted. You can undo it for a few seconds.",
       "transferHint": "This deletes both sides of the transfer.",
       "interledgerHint": "This deletes the other ledger's entry too.",
       "interledgerOrphanHint": "This is one half of a transfer between ledgers.",
@@ -2484,6 +2484,15 @@
     "refund": {
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
+    },
+    "undo": {
+      "stale": "This can't be undone any more: something else changed since, or too much time has passed."
     }
+  },
+  "undo": {
+    "action": "Undo",
+    "done": "{count, plural, one {Transaction restored} other {# transactions restored}}",
+    "failed": "Couldn't undo",
+    "retry": "Try again"
   }
 }

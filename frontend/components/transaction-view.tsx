@@ -27,6 +27,7 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useFormWork, useOnce, type FormWork, type Leaving } from '@/components/use-leave-guard';
 import { HiddenAmount } from '@/components/hidden-amount';
 import { useMoney } from '@/components/use-money';
+import { useUndoToast } from '@/components/use-undo-toast';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { findTransaction, useTransaction, type LiveTransaction } from '@/components/use-transaction';
 import { duplicateStart } from '@/lib/add-start';
@@ -105,6 +106,7 @@ function OpenTransaction({
   const editTransaction = useFinanceStore((s) => s.editTransaction);
   const uploadAttachments = useFinanceStore((s) => s.uploadAttachments);
   const deleteTransaction = useFinanceStore((s) => s.deleteTransaction);
+  const undoToast = useUndoToast();
   const { openAddExpense } = useAddExpense();
 
   const { tx, other, entryId, snapshot, receipts } = live;
@@ -208,8 +210,10 @@ function OpenTransaction({
 
   const remove = () => {
     onDeleted();
-    deleteTransaction(tx.id);
-    toast.success(t('deleteDialog.deletedToast'));
+    // A refusal is told by the store, which also brings it back.
+    void deleteTransaction(tx.id).then((r) => {
+      if (r.ok) undoToast({ message: t('deleteDialog.deletedToast'), count: 1, undo: r.undo });
+    });
     setConfirmDelete(false);
     onDone();
   };

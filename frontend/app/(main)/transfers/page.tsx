@@ -1,6 +1,5 @@
 'use client';
 
-import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { Plus } from '@/components/icons';
@@ -17,6 +16,7 @@ import { ScreenHeader } from '@/components/ui/screen-header';
 import { EmptyState } from '@/components/empty-state';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
+import { useUndoToast } from '@/components/use-undo-toast';
 import { RowActions } from '@/components/row-actions';
 import { useFinanceStore } from '@/lib/store';
 import { selectTransfers } from '@/lib/select';
@@ -32,6 +32,7 @@ export default function TransfersPage() {
   const openEntry = useOpenEntry();
   const deleteTransfer = useFinanceStore((s) => s.deleteTransfer);
   const deleteInterledgerTransfer = useFinanceStore((s) => s.deleteInterledgerTransfer);
+  const undoToast = useUndoToast();
   const allTxns = useFinanceStore((s) => s.transactions);
   const accountRows = useFinanceStore((s) => s.accounts);
   const transfers = selectTransfers(allTxns, accountRows, activeId);
@@ -90,8 +91,9 @@ export default function TransfersPage() {
               <RowActions
                 onEdit={() => openTransaction(tg.id)}
                 onDelete={() => {
-                  (tg.betweenLedgers ? deleteInterledgerTransfer : deleteTransfer)(tg.id);
-                  toast.success(t('row.deletedToast'));
+                  void (tg.betweenLedgers ? deleteInterledgerTransfer : deleteTransfer)(tg.id).then((r) => {
+                    if (r.ok) undoToast({ message: t('row.deletedToast'), count: 1, undo: r.undo });
+                  });
                 }}
                 confirmTitle={t('row.deleteTitle')}
                 confirmDescription={t('row.deleteDescription', { from: tg.fromName ?? '—', to: tg.toName ?? '—' })}
