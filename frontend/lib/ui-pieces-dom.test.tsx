@@ -104,6 +104,27 @@ test('an Enter still held down doesn’t answer', async () => {
   });
 });
 
+test('afterwards the focus goes to the very place that was named, not to the first button in it', async () => {
+  dom.setStore();
+  function Page() {
+    const [open, setOpen] = React.useState(false);
+    return (
+      <>
+        <button type="button" onClick={() => setOpen(true)}>ask</button>
+        <div data-home tabIndex={-1}><button type="button">something else</button></div>
+        <ConfirmDialog
+          open={open} onOpenChange={setOpen} title="Delete it?" confirmLabel="Delete" onConfirm={() => setOpen(false)}
+          finalFocus={() => document.querySelector<HTMLElement>('[data-home]')}
+        />
+      </>
+    );
+  }
+  const el = await dom.render(<Page />);
+  await dom.press(el.querySelector('button')!);
+  await dom.press(buttonIn(question(), 'Delete'));
+  expect(document.activeElement!.hasAttribute('data-home')).toBe(true);
+});
+
 // --- A short list ----------------------------------------------------------------------
 
 const FRUIT = [{ id: 'a', label: 'Apple' }, { id: 'b', label: 'Banana' }];
