@@ -20,7 +20,9 @@ Pages use the piece built for the job, not the parts:
 |---|---|---|
 | ask "Are you sure?" | `ConfirmDialog` (Base UI's AlertDialog: only its buttons and Escape answer it) | a `Dialog` with two buttons |
 | pick one of a short list | `OptionSelect` | `Select` and its parts |
-| pick from a list worth searching | `SearchPicker` (a `Drawer` on a phone, a dialog from tablet width up) | |
+| pick from a list worth searching | `SearchPicker` (a `Drawer` on a phone, a dialog from tablet width up). The frame alone, for a picker that isn't a list, is `PickerFrame` | |
+| pick a currency | `CurrencyPicker` in a form, `CurrencySelect` beside a setting (`components/form-pickers.tsx`) | an `OptionSelect`: there are 155 |
+| pick a category's icon | `CategoryIconPicker` (`components/category-icon-picker.tsx`) | |
 | label something | `Badge` | a `rounded-full` span |
 | switch a filter or answer on and off | `ToggleChip` | a `button` with `aria-pressed` |
 | tick rows | `CheckList`; one box: `Checkbox` | `<input type="checkbox">` |
@@ -394,6 +396,13 @@ account a transaction touches. Don't count the store's rows.
   `useReturnToRow` in its list put you back on the row you came from.
 - **Another ledger's figures:** `useLedgerFigures` and `useMoney().convert`, printed with
   `Amount currency=…`. `Amount` without a currency is always about the active ledger.
+- **Currencies:** every one finch offers is in `ALL_CURRENCY_CODES` (`lib/currencies.ts`,
+  the same list as FinchCore's); a ledger file can hold others. Print amounts through
+  `lib/data.ts`, never from a table of symbols. Which ones are switched on, and switching
+  one on, is `useTrackedCurrencies`: while nobody has chosen it is those in use, and
+  writing a list worked out any other way switches currencies off on iOS.
+- **A category's icon and colour** are null when it has none of its own.
+  `effectiveCategory` (`lib/category-style.ts`) gives what to draw; never save that.
 - **Replacing the ledger file** (restore, import) goes through `useReplaceLedger`, which
   asks a second time when changes would be lost. While finch can't open the ledger only
   `LEDGER_FILE_PAGES` can be used, below a banner.

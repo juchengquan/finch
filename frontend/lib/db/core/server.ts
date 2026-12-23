@@ -707,7 +707,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
     const full = path.join(dir, name);
     try {
       const st = await fs.stat(full);
-      if (!st.isFile() || (live && st.dev === live.dev && st.ino === live.ino)) continue;
+      if (live && st.dev === live.dev && st.ino === live.ino) continue;
       out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name) });
     } catch {
       // race: file vanished between readdir and stat — skip
