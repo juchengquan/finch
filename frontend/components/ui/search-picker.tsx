@@ -72,7 +72,7 @@ export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPicke
       <DrawerPrimitive.Portal>
         <DrawerPrimitive.Backdrop className="bg-black/40 fixed inset-0 z-50 md:hidden" />
         <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center md:hidden">
-          <DrawerPrimitive.Popup className="bg-background flex max-h-[85dvh] w-full flex-col rounded-t-2xl border border-b-0 shadow-lg outline-none">
+          <DrawerPrimitive.Popup className="bg-background flex h-[85dvh] w-full flex-col rounded-t-2xl border border-b-0 shadow-lg outline-none">
             <div aria-hidden className="bg-border mx-auto mt-2 h-1 w-10 shrink-0 rounded-full" />
             <DrawerPrimitive.Title className="px-4 pt-3 pr-12 pb-3 text-base">{title}</DrawerPrimitive.Title>
             <button
