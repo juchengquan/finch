@@ -10,7 +10,8 @@ import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger } from '@/lib/db/core/entries';
 import { projectState } from '@/lib/db/state';
-import type { Exec, ProjectedState } from '@/lib/db/core/repo';
+import type { Exec } from '@/lib/db/core/repo';
+import type { ProjectedState } from '@/shared/types/state';
 import type { Tx, TransactionEdit } from '@/shared/types/transactions';
 import { txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 

@@ -1,9 +1,9 @@
 // Thin client for the server database API. The server owns the authoritative
 // SQLite file; the store is a mirror hydrated from these calls.
 
-import type { ProjectedState } from './db/core/repo';
+import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
-import type { DbInfoResponse } from '@/app/api/db-info/route';
+import type { DbInfoResponse } from '@/shared/types/audit';
 import { BASE_PATH } from '@/shared/base-path';
 import { API_REQUEST_HEADER } from '@/lib/api-guard';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';

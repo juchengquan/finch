@@ -1,22 +1,12 @@
 import { NextResponse } from 'next/server';
 import { withDb, getCachedAudit } from '@/lib/db/core/server';
-import type { DbAudit } from '@/lib/db/core/entries';
+import type { DbInfoResponse } from '@/shared/types/audit';
 import { readMetadata } from '@/lib/db/domain/_app/metadata';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 import { SCHEMA_VERSION } from '@/lib/db/core/schema';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-export interface DbInfoResponse {
-  path: string;
-  schemaVersion: string;
-  /** The newest ledger version this build reads (its SCHEMA_VERSION): a
-   *  ledger whose floor is above it is refused
-   *  (plans/2026-12-15-contract-and-versions-design.md §2.5). */
-  readsUpTo: string;
-  audit: DbAudit;
-}
 
 export async function GET() {
   try {

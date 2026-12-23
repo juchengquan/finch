@@ -6,6 +6,7 @@
 
 import { createHash } from 'node:crypto';
 import type { Exec } from './repo';
+import type { AuditProblem } from '@/shared/types/audit';
 import type { Tx } from '@/shared/types/transactions';
 import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
@@ -1345,24 +1346,6 @@ export async function interledgerPair(exec: Exec, id: string): Promise<string[]>
     [String(row.link)],
   );
   return rows.map((r) => String(r.id));
-}
-
-export interface AuditProblem {
-  code: 'unsealed' | 'unbalanced' | 'too-few-legs' | 'no-account-leg' | 'currency-mismatch'
-      | 'cross-ledger' | 'base-identity' | 'kind-shape' | 'trial-balance' | 'balance-drift'
-      /** File-wide: a table an older finch brought back, with rows (brought-back.ts). */
-      | 'brought-back-table';
-  entryId?: string;
-  detail: string;
-}
-
-/** The audit-summary shape carried by /api/db-info, the backup-provider
- *  context, and the Settings ▸ Audit Row. One alias so all three reference
- *  the same field set. */
-export interface DbAudit {
-  problems: AuditProblem[];
-  problemCount: number;
-  checkedAt: string;
 }
 
 /** The balance-drift check derives and compares each balance at the precision

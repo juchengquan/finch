@@ -4,7 +4,7 @@ import { applyMutation } from '@/lib/db/mutate';
 import { listCounterparties } from '@/lib/db/queries/counterparties';
 import { addTransaction } from '@/lib/db/domain/transactions/queries';
 import { freshDb, seededDb, seededAndAudited } from './core/test-utils';
-import type { PersistState } from './core/repo';
+import type { PersistState } from '@/shared/types/state';
 
 const sample: PersistState = {
   transactions: [

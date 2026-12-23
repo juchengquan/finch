@@ -8,7 +8,7 @@
 // same check, with the same detail text.
 
 import type { Exec } from './repo';
-import type { AuditProblem } from './entries';
+import type { AuditProblem } from '@/shared/types/audit';
 import { buildVersion, contractSource, shapeOfBuildAt } from './contract';
 
 /** `goals: 1 row`, `goals: 3 rows`: both apps word it the same. */

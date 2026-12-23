@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch, fetchDbInfo, responseError } from '@/lib/api-client';
 import { endAllSessions } from '@/lib/reconcile-session';
-import type { DbAudit } from '../lib/db/core/entries';
+import type { DbAudit } from '@/shared/types/audit';
 
 // The server owns the authoritative SQLite file (see lib/db/server.ts), synced
 // on every change. This provider surfaces where that file lives, downloads a

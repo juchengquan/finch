@@ -2,9 +2,9 @@
 // by it, and the server refuses by the same rules (`deleteAccount`).
 
 import type { Condition } from '@/shared/types/rules';
-import type { FinanceState } from '@/lib/store/state';
+import type { ProjectedState } from '@/shared/types/state';
 
-type State = Pick<FinanceState, 'accounts' | 'transactions' | 'holdings' | 'scheduled' | 'budgets' | 'rules'>;
+type State = Pick<ProjectedState, 'accounts' | 'transactions' | 'holdings' | 'scheduled' | 'budgets' | 'rules'>;
 
 /** Whether a rule's condition names the account anywhere. One that can't be read doesn't. */
 export function conditionNamesAccount(condition: Condition, accountId: string): boolean {
