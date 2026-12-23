@@ -68,9 +68,10 @@ const LOCK_GUARDS: Partial<Record<ActionName, (exec: Exec, args: Record<string, 
 /** Who asked for an action: the user, or the app on its own (§7.2). */
 export type Origin = 'user' | 'ambient';
 
-/** The actions the app runs on its own, which may say so. The web has no rate
- *  updater, so only the page-load generator is here. Anything else marked
- *  ambient is refused: a client can't hide a user's change from the warning. */
+/** The actions a client may say the app runs on its own: the page-load generator.
+ *  Anything else marked ambient is refused, so a client can't hide a user's change
+ *  from the warning. (Fetched exchange rates are ambient too, but the server stores
+ *  them itself: domain/_app/fetched-rates.ts.) */
 export const AMBIENT_CAPABLE: readonly ActionName[] = ['generateDueScheduled'];
 
 export const isAmbientCapable = (action: string): boolean => (AMBIENT_CAPABLE as readonly string[]).includes(action);

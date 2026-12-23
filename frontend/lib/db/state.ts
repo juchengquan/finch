@@ -260,7 +260,7 @@ async function readLedgerOrder(exec: Exec): Promise<string[]> {
 // was never written (the pickers then offer every currency), [] when the user
 // turned everything off. Normalised like the native setter on read too, so a
 // hand-edited blob can't put USD or duplicates in the pickers.
-async function readTrackedCurrencies(exec: Exec): Promise<string[] | null> {
+export async function readTrackedCurrencies(exec: Exec): Promise<string[] | null> {
   const raw = await getAppState(exec, 'fxTrackedCurrencies');
   if (raw == null) return null;
   try {

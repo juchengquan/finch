@@ -6,7 +6,7 @@
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import { HUB_CURRENCY, storedRateToHubAt } from '@/lib/fx';
 
-/** The source of a rate someone typed. What fetches rates on iOS never overwrites one. */
+/** The source of a rate someone typed. Neither app's automatic rates overwrite one. */
 export const MANUAL_SOURCE = 'manual';
 
 export interface RateQuote {

@@ -2,9 +2,13 @@
 
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
 import { AddRateDialog } from '@/components/exchange-rate-dialogs';
 import { ListPage } from '@/components/list-page';
+import { RateControls } from '@/components/rate-controls';
+import { useErrorText } from '@/components/use-error-text';
 import { useHydrated } from '@/components/use-hydrated';
+import { refreshRatesNow, useRateUpdates } from '@/components/use-rate-updates';
 import { useReturnToRow } from '@/components/use-return-to-row';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
@@ -27,6 +31,7 @@ function Currencies() {
   const tNav = useTranslations('nav');
   const tPicker = useTranslations('picker');
   const locale = useLocale();
+  const errorText = useErrorText();
   const rates = useFinanceStore((s) => s.exchangeRates);
   const { tracked, first, setTracked } = useTrackedCurrencies();
   const [addOpen, setAddOpen] = useState(false);
@@ -38,6 +43,13 @@ function Currencies() {
   // for the same reason: the switch says what is on (iOS's `frozenGrouping`).
   const [upTop] = useState(first);
   const listings = useMemo(() => currencyListings(ALL_CURRENCY_CODES, tracked, rates), [tracked, rates]);
+  const canFetch = useRateUpdates((s) => s.status?.allowed === true);
+  // One that is on but has no rate is fetched right away, as on iOS.
+  const turn = (code: string, on: boolean, hasRate: boolean) => {
+    setTracked(on ? [...tracked, code] : tracked.filter((c) => c !== code));
+    if (on && !hasRate && canFetch) refreshRatesNow().catch((err) => toast.error(errorText(err)));
+  };
+
   const q = query.trim().toLowerCase();
   const found = q
     ? listings.filter(({ code }) => `${code}\n${currencySymbol(code) ?? ''}\n${currencyName(code, locale)}`.toLowerCase().includes(q))
@@ -51,6 +63,7 @@ function Currencies() {
       intro={t('intro')}
       add={{ label: t('addRate'), onPress: () => setAddOpen(true) }}
     >
+      {!q && <RateControls />}
       {cards.length === 0 && (
         <div className="text-muted-foreground py-8 text-center text-sm">{tPicker('noMatches', { query: query.trim() })}</div>
       )}
@@ -70,7 +83,7 @@ function Currencies() {
                   <Switch
                     checked={on}
                     aria-label={t('trackAria', { currency: code })}
-                    onCheckedChange={(next) => setTracked(next ? [...tracked, code] : tracked.filter((c) => c !== code))}
+                    onCheckedChange={(next) => turn(code, next, latest !== null)}
                   />
                 }
               />

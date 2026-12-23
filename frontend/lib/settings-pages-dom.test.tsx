@@ -416,6 +416,33 @@ test('Currencies: one row each, its rate beside its switch, and the row opens it
   expect(page.textContent).toMatch(/Dec 22, 2026.*1 USD = 160 JPY.*Dec 20, 2026.*1 USD = 156\.25 JPY/);
 });
 
+test('Refresh now says what it did, and the page shows the new rate', async () => {
+  const { default: CurrenciesPage } = await import('@/app/(main)/settings/currencies/page');
+  const status = { allowed: true, auto: true, lastUpdated: null as string | null, lastFailed: null as string | null };
+  let result: object = { kind: 'failed' };
+  dom.serve((path, init) => {
+    if (path !== 'rates') return undefined;
+    if (init?.method === 'GET') return Response.json(status);
+    if (init?.method === 'PUT') return Response.json(Object.assign(status, JSON.parse(String(init.body))));
+    return Response.json({ result, status, rates: [{ date: '2026-12-22', currency: 'JPY', rate: 0.005, source: 'ECB' }] });
+  });
+  dom.setStore(rates);
+  const el = await dom.render(<CurrenciesPage />);
+  const auto = () => el.querySelector(`[role="switch"][aria-label="${en.exchangeRates.auto.label}"]`)!;
+  expect(auto().getAttribute('aria-checked')).toBe('true');
+  await dom.click(auto());
+  expect(auto().getAttribute('aria-checked')).toBe('false');
+  expect(dom.calls as unknown[]).toEqual([{ auto: false }]);
+
+  await dom.click(button(el, 'Refresh'));
+  expect(el.querySelector('[role="status"]')!.textContent).toBe(en.exchangeRates.auto.unreachable);
+  result = { kind: 'done', written: 1, same: 0, kept: 1, missing: ['KPW'] };
+  await dom.click(button(el, 'Refresh'));
+  expect(el.querySelector('[role="status"]')!.textContent).toBe('Updated 1 rate.Kept a rate you typed.No rate found for KPW.');
+  expect(el.textContent).toContain('1 USD = 200 JPY');
+  expect((dom.calls as unknown[]).at(-1)).toEqual({ force: true });
+});
+
 test('a rate is deleted only after asking, naming its currency and date', async () => {
   const { default: CurrencyPage } = await import('@/app/(main)/settings/currencies/[code]/page');
   dom.setStore(rates);

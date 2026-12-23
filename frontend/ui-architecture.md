@@ -462,6 +462,9 @@ account a transaction touches. Don't count the store's rows.
   `lib/data.ts`, never from a table of symbols. Which ones are switched on, and switching
   one on, is `useTrackedCurrencies`: while nobody has chosen it is those in use, and
   writing a list worked out any other way switches currencies off on iOS.
+- **Automatic rates:** the server fetches them (`lib/rates/`, `README.md`). `RatesOnOpen`
+  asks it when finch is opened; `useRateUpdates` has the switch, the last update and
+  "Refresh now". Not in the finance store: none of it is in the ledger.
 - **A category's icon and colour** are null when it has none of its own.
   `effectiveCategory` (`lib/category-style.ts`) gives what to draw; never save that.
 - **Replacing the ledger file** (restore, import) goes through `useReplaceLedger`, which
