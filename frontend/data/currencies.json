@@ -1,8 +1,12 @@
 {
-  "USD": { "sym": "$",    "code": "USD", "locale": "en-US" },
-  "EUR": { "sym": "€", "code": "EUR", "locale": "de-DE" },
-  "GBP": { "sym": "£", "code": "GBP", "locale": "en-GB" },
-  "JPY": { "sym": "¥", "code": "JPY", "locale": "ja-JP" },
-  "SGD": { "sym": "S$", "code": "SGD", "locale": "en-SG" },
-  "CNY": { "sym": "CN¥", "code": "CNY", "locale": "zh-CN" }
+  "USD": { "sym": "$", "locale": "en-US" },
+  "EUR": { "sym": "€", "locale": "de-DE" },
+  "GBP": { "sym": "£", "locale": "en-GB" },
+  "JPY": { "sym": "¥", "locale": "ja-JP" },
+  "SGD": { "sym": "S$", "locale": "en-SG" },
+  "CNY": { "sym": "CN¥", "locale": "zh-CN" },
+  "AUD": { "sym": "A$", "locale": "en-US" },
+  "CAD": { "sym": "C$", "locale": "en-US" },
+  "HKD": { "sym": "HK$", "locale": "en-US" },
+  "INR": { "sym": "₹", "locale": "en-US" }
 }

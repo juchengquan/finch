@@ -49,6 +49,13 @@ export function splitSumOutOfTolerance(
   return Math.abs(total - allocated) > halfMinorUnit(currency) * rowCount;
 }
 
+/** Whether a figure is something once it is stored: half a cent is, 0.004 isn't. Every
+ *  part of a split has to be, for the server and for the split editor. */
+export const isSplitPart = (amount: number, currency: string): boolean => {
+  const stored = roundToMinorUnits(amount, currency);
+  return Number.isFinite(stored) && stored !== 0;
+};
+
 /** Scale split leg amounts so they sum to `target`, keeping their proportions.
  *  `target` and each leg are rounded to `currency`'s precision (the ledger
  *  base's; #926); the rounding remainder goes to the largest leg, so the sum is
@@ -70,7 +77,7 @@ export function scaleSplitLegs(legs: number[], target: number, currency: string)
 }
 
 /** Whether the split editor's rows can be saved, by the server's own rule: at
- *  least two rows, each with an amount and a category, adding up to the total
+ *  least two rows, each with an amount that isn't nothing once stored and a category, adding up to the total
  *  within half a minor unit per row (#758). `diff` is what is still missing. */
 export function splitEditorState(
   rows: { amount: string; categoryId: string }[],
@@ -79,7 +86,7 @@ export function splitEditorState(
 ): { diff: number; invalidRow: boolean; tooFew: boolean; sumOff: boolean; canSave: boolean } {
   const parsedSum = rows.reduce((s, r) => s + (parseFloat(r.amount) || 0), 0);
   const diff = roundToMinorUnits(targetAbs - parsedSum, currency);
-  const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0) || !r.categoryId);
+  const invalidRow = rows.some((r) => !(parseFloat(r.amount) > 0 && isSplitPart(parseFloat(r.amount), currency)) || !r.categoryId);
   const tooFew = rows.length < 2;
   const sumOff = splitSumOutOfTolerance(targetAbs, parsedSum, currency, rows.length);
   return { diff, invalidRow, tooFew, sumOff, canSave: !tooFew && !invalidRow && !sumOff };

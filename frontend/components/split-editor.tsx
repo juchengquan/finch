@@ -25,6 +25,10 @@ export function firstSplit(amount: number, currency: string, category: string | 
   ];
 }
 
+/** The category of the largest part: where the whole goes when the split is taken off. */
+export const biggestPart = (rows: readonly SplitRow[]): string | null =>
+  rows.reduce((a, b) => (parseFloat(b.amount) > parseFloat(a.amount) ? b : a)).categoryId || null;
+
 /** The rows of a split, in the transaction's own currency. They have to add up to
  *  `amount`; the last line says how far off they are. */
 export function SplitEditor({ rows, amount, currency, ledgerId, income, onChange }: {

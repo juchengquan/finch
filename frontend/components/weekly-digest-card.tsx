@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { InsightsPanel, NothingToShow, useInsights } from '@/components/insights-panel';
 import { useLookups } from '@/components/use-lookups';
 import { cn } from '@/lib/utils';
@@ -22,14 +23,9 @@ export function WeeklyDigestCard() {
   const pctChip = (pct: number, label: string) => {
     const up = pct > 0;
     return (
-      <span
-        className={cn(
-          'rounded-full px-2 py-0.5 text-xs font-medium',
-          up ? 'bg-negative/10 text-negative' : 'bg-success/10 text-success',
-        )}
-      >
+      <Badge size="md" variant={up ? 'negative' : 'success'}>
         {up ? '↑' : '↓'} {Math.abs(Math.round(pct * 100))}% {label}
-      </span>
+      </Badge>
     );
   };
 

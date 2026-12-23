@@ -146,7 +146,7 @@ test('Calendar: days, months and Today; the place it was at outlives an open ite
   const el = await dom.render(<Section />);
   const detail = el.querySelector('[data-slot="column-detail"]')!;
   const at = () => detail.querySelector('[data-day]')!.getAttribute('data-day')!.slice(0, 7);
-  await dom.click(labelled(detail, t.calendar.nextMonth));
+  await dom.click(labelled(detail, en.monthCalendar.nextMonth));
   await dom.click(day(detail, '2027-01-01'));
   expect(headings(detail)).toEqual(['Fri, Jan 1']);
   await act(() => show('item'));
@@ -155,16 +155,16 @@ test('Calendar: days, months and Today; the place it was at outlives an open ite
   expect(at()).toBe('2027-01');
   expect(day(detail, '2027-01-01').getAttribute('aria-pressed')).toBe('true');
   expect(headings(detail)).toEqual(['Fri, Jan 1']);
-  await dom.click(button(detail, t.calendar.wholeMonth));
+  await dom.click(button(detail, en.monthCalendar.wholeMonth));
   expect(Boolean(detail.querySelector('[data-day][aria-pressed="true"]'))).toBe(false);
   await dom.click(day(detail, '2027-01-02'));
   expect(detail.textContent).toContain(t.calendar.nothingOnDay);
   // Another month lets go of the day.
-  await dom.click(labelled(detail, t.calendar.prevMonth));
-  await dom.click(labelled(detail, t.calendar.prevMonth));
+  await dom.click(labelled(detail, en.monthCalendar.prevMonth));
+  await dom.click(labelled(detail, en.monthCalendar.prevMonth));
   expect(at()).toBe('2026-11');
   expect(detail.textContent).toContain(t.calendar.nothingInMonth);
-  await dom.click(button(detail, t.calendar.today));
+  await dom.click(button(detail, en.monthCalendar.today));
   expect(day(detail, '2026-12-22').getAttribute('aria-pressed')).toBe('true');
 });
 
@@ -271,8 +271,9 @@ test('Post and Skip are offered only where they can be done, each naming its dat
   const { list } = await open();
   const offered = (name: string) => labels(row(list, name)).slice(0, -1);
   expect(offered('Rent')).toEqual(['Skip Rent on Dec 22', 'Post Rent for Dec 22']);
-  expect(offered('Power')).toEqual(['Skip Power on Dec 22']);
-  expect(offered('Top up')).toEqual(['Skip Top up on Dec 22']);
+  // Posting one whose amount varies asks for the amount.
+  expect(offered('Power')).toEqual(['Skip Power on Dec 22', 'Post Power for Dec 22']);
+  expect(offered('Top up')).toEqual(['Skip Top up on Dec 22', 'Post Top up for Dec 22']);
   expect(offered('Lost')).toEqual(['Skip Lost on Dec 22']);
   expect(offered('Over')).toEqual([]);
 
@@ -283,8 +284,9 @@ test('Post and Skip are offered only where they can be done, each naming its dat
     await dom.click(labelled(row(list, name), `Actions for ${name}`));
     return text;
   };
-  expect(await menu('Rent')).toEqual(['Edit', 'Post Dec 22', 'Skip Dec 22', 'Delete']);
-  expect(await menu('Top up')).toEqual(['Edit', '(Post Dec 22Variable amount — post it by hand)', 'Skip Dec 22', 'Delete']);
+  expect(await menu('Rent')).toEqual(['Edit', 'Post Dec 22', 'Change before posting Dec 22', 'Skip Dec 22', 'Delete']);
+  // The form it opens is where everything can be changed, so that isn't offered twice.
+  expect(await menu('Top up')).toEqual(['Edit', `Post Dec 22${t.enterAmount}`, 'Skip Dec 22', 'Delete']);
   expect(await menu('Lost')).toEqual(['Edit', '(Post Dec 22This transfer is missing a source account)', 'Skip Dec 22', 'Delete']);
   expect(await menu('Over')).toEqual(['Edit', 'Delete']);
 });
@@ -352,7 +354,7 @@ test('The open item: its row is marked, what is next, each date with Skip or Uns
   const text = detail.textContent!;
   expect(text).toContain('Waiting to be confirmed: Nov 30');
   expect(labels(detail)).toEqual([
-    'Actions for Phone', 'Skip Phone on Dec 31', 'Post Phone for Dec 31',
+    'Actions for Phone', 'Skip Phone on Dec 31', 'Change Phone before posting it for Dec 31', 'Post Phone for Dec 31',
     'Skip Phone on Dec 31', ...['Feb 28', 'Mar 31', 'Apr 30', 'May 31', 'Jun 30'].map((d) => `Skip Phone on ${d}, 2027`),
     'Unskip Phone on Jan 31, 2027',
   ]);

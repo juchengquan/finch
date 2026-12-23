@@ -14,7 +14,6 @@ import { convertToBase } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { ensureSystemCategories, postOpening, recomputeAccountFromPostings } from './entries';
 import { insertSealedEntry, appendResidueIfNeeded, type MoveLeg, type MoveHeader } from './sealed-entry';
-import { defaultIncludeInNetWorth } from '@/lib/account-types';
 import accountsData from '@/data/accounts.json';
 import accountGroupsData from '@/data/account-groups.json';
 import categoriesData from '@/data/categories.json';
@@ -114,7 +113,7 @@ export async function seedReference(exec: Exec): Promise<void> {
     // known seed balance.
     await exec(
       'INSERT INTO accounts (id,ledger_id,group_id,name,type,currency,current_balance,color,include_in_net_worth,is_active,created_at,updated_at) VALUES (?,?,?,?,?,?,0,?,?,?,?,?)',
-      [a.id, ledgerId, a.group, a.name, ACCOUNT_TYPE[a.type] ?? 'savings', ledgerBase, a.color ?? null, defaultIncludeInNetWorth(ACCOUNT_TYPE[a.type] ?? 'savings'), 1, SEED_TS, SEED_TS],
+      [a.id, ledgerId, a.group, a.name, ACCOUNT_TYPE[a.type] ?? 'savings', ledgerBase, a.color ?? null, 1, 1, SEED_TS, SEED_TS],
     );
   }
 

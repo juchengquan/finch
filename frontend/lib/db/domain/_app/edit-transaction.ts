@@ -14,8 +14,8 @@ import { getTransaction } from '../transactions/queries';
 import { deleteAttachment, getAttachmentFile } from '../attachments/queries';
 import { handlers as transactions } from '../transactions/mutations';
 import { handlers as transfers } from '../transfers/mutations';
-import { handlers as tags } from '../tags/mutations';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
+import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { I18nError } from '@/lib/i18n-error';
 import type { Tx } from '@/lib/store';
@@ -51,14 +51,11 @@ async function load(exec: Exec, id: string): Promise<{ entryId: string; tx: Tx; 
     if (partner) other = await shown((await legsOf(partner))[0]?.id);
   }
 
-  // Two values the projection fills in itself: the merchant's name from the
-  // catalog, and the refunded purchase as the id of its row.
+  // The projection fills the merchant's name in from the catalog.
   if (main.counterpartyId) {
     const [cp] = await exec('SELECT name FROM counterparties WHERE id = ?', [main.counterpartyId]);
     if (cp) main.merchant = String(cp.name);
   }
-  const [entry] = await exec('SELECT refunded_entry_id AS r FROM entries WHERE id = ?', [entryId]);
-  if (entry?.r != null) main.refundedTransactionId = (await legsOf(String(entry.r)))[0]?.id;
 
   return { entryId, tx: main, other, now: txSnapshot(main, other) };
 }
@@ -94,15 +91,7 @@ async function write(exec: Exec, request: Args['editTransaction']): Promise<Muta
 
   // Tags first, so rules that run on an edit see them, and only the ones that
   // were added or removed: tags put on somewhere else stay.
-  const addTagIds = [...(args.addTagIds ?? [])];
-  for (const tag of args.newTags ?? []) {
-    const [had] = await exec(
-      'SELECT id FROM tags WHERE id = ? OR (ledger_id = ? AND name = ? COLLATE NOCASE) LIMIT 1',
-      [tag.id, ledgerId, tag.name.trim()],
-    );
-    if (!had) await tags.createTag(exec, { id: tag.id, ledgerId, name: tag.name });
-    addTagIds.push(had ? String(had.id) : tag.id);
-  }
+  const addTagIds = [...(args.addTagIds ?? []), ...await ensureTags(exec, ledgerId, args.newTags)];
   if (addTagIds.length > 0 || args.removeTagIds?.length) {
     const gone = new Set(args.removeTagIds ?? []);
     const kept = (tx.tags ?? []).filter((id) => !gone.has(id));

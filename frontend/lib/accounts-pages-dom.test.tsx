@@ -703,3 +703,55 @@ test('When the ledger a link showed is gone, the tab falls back to the one the u
   dom.setStore(LEDGERS);
   expect((await dom.render(<LedgerSwitcher variant="header" />)).textContent).toContain('Travel');
 });
+
+test('Accounts: money without an exchange rate stays in its own currency and out of the totals, which say so', async () => {
+  const accounts = [account('usd', 'Dollars'), account('kwd', 'Dinars', { currency: 'KWD', balance: 1000 })];
+  dom.setStore({ accounts, exchangeRates: [] });
+  let { list, detail } = await open('kwd');
+  expect(row(list, 'kwd').textContent).toBe('DinarsKWD\u00a01,000.000');
+  expect(list.querySelector('dl')!.textContent).toBe('Net worth$100.00Liabilities$0.00');
+  expect(list.textContent).toContain('No exchange rate for KWD');
+  expect(detail.textContent).not.toContain('≈');
+
+  dom.setStore({ accounts, exchangeRates: [{ date: '2026-12-01', currency: 'KWD', rate: 3.25, source: 'manual' }] });
+  ({ list, detail } = await open('kwd'));
+  expect(row(list, 'kwd').textContent).toBe('Dinars$3,250.00');
+  expect(list.querySelector('dl')!.textContent).toBe('Net worth$3,350.00Liabilities$0.00');
+  expect(list.textContent).not.toContain('No exchange rate');
+  expect(detail.textContent).toContain('≈ $3,250.00');
+});
+
+test('Accounts: a display currency without a rate falls back to the ledger’s own, symbol and all', async () => {
+  dom.setStore({ accounts: [account('usd', 'Dollars')], exchangeRates: [], displayCurrencyByLedger: { personal: 'KWD' } });
+  const { list } = await open();
+  expect(row(list, 'usd').textContent).toBe('Dollars$100.00');
+});
+
+test('Account page: a dinar account can be adjusted by less than half a cent', async () => {
+  const adjustTo = async (target: string) => {
+    dom.setStore({ accounts: [account('kwd', 'Dinars', { currency: 'KWD', balance: 10.001 })] });
+    await pressMenuItem(dom, (await open('kwd')).detail, 'Actions for Dinars', en.accounts.detail.adjustBalance);
+    const dialog = document.querySelector('[data-slot="dialog-content"]')!;
+    await dom.type(dialog.querySelector('input')!, target);
+    await dom.click([...dialog.querySelectorAll('button')].find((b) => b.textContent === en.accounts.detail.adjustDialog.submit)!);
+  };
+  await adjustTo('10.001');
+  expect(dom.calls).toEqual([]);
+  await adjustTo('10.004');
+  expect(dom.calls).toMatchObject([{ action: 'adjustAccountBalance', args: { accountId: 'kwd', targetBalance: 10.004 } }]);
+});
+
+test('Reconcile: a missing transaction is valued at the stored rate for its day', async () => {
+  const t = en.accounts.detail;
+  dom.setStore({
+    accounts: [account('eur', 'Euro', { currency: 'EUR' })],
+    exchangeRates: [{ date: '2026-12-01', currency: 'EUR', rate: 1.2, source: 'manual' }, { date: '2026-12-30', currency: 'EUR', rate: 2, source: 'manual' }],
+  });
+  const page = (await open('eur')).detail;
+  await pressMenuItem(dom, page, 'Actions for Euro', t.reconcile);
+  await dom.click(button(page, t.reconcileCard.addMissing));
+  await dom.type(page.querySelector(`input[aria-label="${t.reconcileCard.merchant}"]`)!, 'Bakery');
+  await dom.type(page.querySelector('input[aria-label="Amount (EUR)"]')!, '10');
+  await dom.click(button(page, t.reconcileCard.addButton));
+  expect(dom.calls.at(-1)).toMatchObject({ action: 'addTransaction', args: { amount: -10, amountBase: -12, currency: 'EUR' } });
+});

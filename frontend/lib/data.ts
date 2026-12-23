@@ -24,25 +24,12 @@ export const LEDGER = {
   exchangeRates: exchangeRatesData,
 };
 
-export const CURRENCIES = currenciesData;
-
-// Units per 1 USD — used by convertAmount as a pre-hydration fallback when the
-// projected exchange_rates map isn't loaded yet. The live server-side rate
-// lookups go through lib/db/queries/rates.
-export const RATE: Record<string, number> = {
-  USD: 1,
-  EUR: 0.92,
-  GBP: 0.79,
-  JPY: 156.4,
-  SGD: 1.35,
-  CNY: 7.24,
-};
-
-export function convertAmount(amount: number, from: string, to: string) {
-  if (from === to) return amount;
-  const usd = amount / (RATE[from] ?? 1);
-  return usd * (RATE[to] ?? 1);
-}
+// How the currencies with a symbol of their own are written; the symbols are FinchCore's
+// (`Money.symbols`), but for the yuan, which iOS writes like the yen. Which currencies
+// can be picked is ALL_CURRENCY_CODES (lib/currencies.ts), and how many decimals one has
+// is `minorUnits` (lib/currency.ts). Read it through the two functions below: most
+// currencies are not in here.
+const CURRENCY_STYLES: Record<string, { sym: string; locale: string } | undefined> = currenciesData;
 
 // Id → name lookups live in components/use-lookups.ts (they read the store;
 // these seed lists are only their pre-hydration fallback).
@@ -50,9 +37,11 @@ export function convertAmount(amount: number, from: string, to: string) {
 /** How a currency's amounts are written. One we have no symbol for goes by its code
  *  (`KWD 12.500`), never by another currency's symbol. */
 export function currencyStyle(currency: string): { sym: string; locale: string } {
-  return (CURRENCIES as Record<string, { sym: string; locale: string } | undefined>)[currency]
-    ?? { sym: `${currency}\u00a0`, locale: 'en-US' };
+  return CURRENCY_STYLES[currency] ?? { sym: `${currency}\u00a0`, locale: 'en-US' };
 }
+
+/** "€", or null for a currency that goes by its code. */
+export const currencySymbol = (currency: string): string | null => CURRENCY_STYLES[currency]?.sym ?? null;
 
 // Formats an amount that is already denominated in `currency` (no FX
 // conversion). Use for ledger data where amounts are stored natively.

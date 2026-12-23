@@ -7,16 +7,8 @@ import { Clock, Doc, Info, List, ShieldCheck, Sync, Wrench } from '@/components/
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useBackup } from '@/components/sqlite-backup-provider';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { useFinanceStore } from '@/lib/store';
 
@@ -28,7 +20,6 @@ export default function AboutPage() {
   const reset = useFinanceStore((s) => s.reset);
   const t = useTranslations('settings.about');
   const tNav = useTranslations('nav');
-  const tCommon = useTranslations('common');
   const locale = useLocale();
   // Not the file's row counts: those include what finch keeps for itself (opening
   // balances, hidden categories).
@@ -108,22 +99,16 @@ export default function AboutPage() {
         </SettingsSection>
       </PageBody>
 
-      <Dialog open={resetOpen} onOpenChange={(o) => !busy && setResetOpen(o)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('reset.dialog.title')}</DialogTitle>
-            <DialogDescription>{t('reset.dialog.description')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={() => void confirmReset()} disabled={busy}>
-              {t('reset.dialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={resetOpen}
+        onOpenChange={setResetOpen}
+        title={t('reset.dialog.title')}
+        description={t('reset.dialog.description')}
+        confirmLabel={t('reset.dialog.confirm')}
+        destructive
+        busy={busy}
+        onConfirm={() => void confirmReset()}
+      />
     </MobilePage>
   );
 }

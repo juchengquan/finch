@@ -28,7 +28,8 @@ export function ListPage({
   /** Where Back goes on a phone. */
   backHref?: string;
   search?: { value: string; onChange: (value: string) => void; label: string; placeholder: string };
-  /** What the page is for, in a line, where the name doesn't say it. */
+  /** What the page is for, in a line, where the name doesn't say it. Below the search box
+   *  when there is one. */
   intro?: ReactNode;
   add?: { label: string; onPress: () => void; disabled?: boolean };
   /** DropdownMenuItems. */
@@ -78,6 +79,7 @@ export function ListPage({
             </div>
           </div>
         )}
+        {search && intro && <p className="text-muted-foreground mb-4 px-4 text-[13px] leading-snug">{intro}</p>}
         {children}
       </PageBody>
     </MobilePage>

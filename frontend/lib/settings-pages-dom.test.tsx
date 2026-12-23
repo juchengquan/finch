@@ -18,17 +18,17 @@ const button = (el: ParentNode, name: string) => {
   if (!found) throw new Error(`no button "${name}"`);
   return found;
 };
-const dialog = () => document.body.querySelector<HTMLElement>('[role="dialog"]')!;
+const dialog = () => document.body.querySelector<HTMLElement>('[role$="dialog"]')!;
 const type = (input: HTMLInputElement, value: string) => act(() => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
-/** Pick an option of a Select, which only takes a press that starts on it. */
-const pick = async (trigger: Element, name: string) => {
-  await dom.click(trigger);
-  const option = [...document.querySelectorAll('[role="option"]')].findLast((o) => o.textContent === name)!; // a closing list lingers
-  await act(() => { option.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); });
-  await dom.click(option);
+/** Pick a currency from the search its box opens. */
+const pickCurrency = async (el: ParentNode, box: string, query: string) => {
+  await dom.click(button(el, box));
+  const search = document.querySelector('[role="combobox"]')!;
+  await dom.type(search, query);
+  await dom.key('Enter', search);
 };
 const sent = () => dom.calls.filter((c) => c.action);
 const rows = (el: ParentNode) => el.querySelectorAll('[data-slot="money-row"]').length;
@@ -166,8 +166,8 @@ test('a ledger that isn’t the active one is edited without switching to it', a
   await type(dialog().querySelector('input')!, 'Trips');
   await dom.click(button(dialog(), 'Save'));
   await dom.click(button(el, 'Make default'));
-  await pick(el.querySelector('[aria-label="Display currency"]')!, 'USD');
-  await pick(el.querySelector('[aria-label="Base currency"]')!, 'JPY');
+  await pickCurrency(el, 'Display currency: EUR', 'US Dollar');
+  await pickCurrency(el, 'Base currency: EUR', 'JPY');
   expect(sent()).toHaveLength(3); // the base asks first: it rewrites every transaction
   expect(dialog().textContent).toContain('2 transactions');
   await dom.click(button(dialog(), 'Change base'));
@@ -416,6 +416,35 @@ test('Currencies: one row each, its rate beside its switch, and the row opens it
   expect(page.textContent).toMatch(/Dec 22, 2026.*1 USD = 160 JPY.*Dec 20, 2026.*1 USD = 156\.25 JPY/);
 });
 
+test('Refresh now says what it did, and the page shows the new rate', async () => {
+  const { default: CurrenciesPage } = await import('@/app/(main)/settings/currencies/page');
+  const status = { allowed: true, auto: true, lastUpdated: null as string | null, lastFailed: null as string | null };
+  let result: object = { kind: 'failed' };
+  dom.serve((path, init) => {
+    if (path !== 'rates') return undefined;
+    if (init?.method === 'GET') return Response.json(status);
+    if (init?.method === 'PUT') return Response.json(Object.assign(status, JSON.parse(String(init.body))));
+    return Response.json({ result, status, rates: [{ date: '2026-12-22', currency: 'JPY', rate: 0.005, source: 'ECB' }] });
+  });
+  dom.setStore(rates);
+  const el = await dom.render(<CurrenciesPage />);
+  const auto = () => el.querySelector(`[role="switch"][aria-label="${en.exchangeRates.auto.label}"]`)!;
+  expect(auto().getAttribute('aria-checked')).toBe('true');
+  await dom.click(auto());
+  expect(auto().getAttribute('aria-checked')).toBe('false');
+  expect(dom.calls as unknown[]).toEqual([{ auto: false }]);
+
+  await dom.click(button(el, 'Refresh'));
+  expect(el.querySelector('[role="status"]')!.textContent).toBe(en.exchangeRates.auto.unreachable);
+  result = { kind: 'done', written: 1, same: 0, kept: 1, held: ['EUR', 'CHF'], missing: ['KPW'] };
+  await dom.click(button(el, 'Refresh'));
+  expect(el.querySelector('[role="status"]')!.textContent).toBe(
+    "Updated 1 rate.Kept a rate you typed.Didn't use the new rates for EUR, CHF: they are too far from the last ones. If they are right, type them in yourself.No rate found for KPW.",
+  );
+  expect(el.textContent).toContain('1 USD = 200 JPY');
+  expect((dom.calls as unknown[]).at(-1)).toEqual({ force: true });
+});
+
 test('a rate is deleted only after asking, naming its currency and date', async () => {
   const { default: CurrencyPage } = await import('@/app/(main)/settings/currencies/[code]/page');
   dom.setStore(rates);
@@ -461,7 +490,7 @@ test('restoring asks, and asks again when it would lose changes', async () => {
   dom.refuse('error.importOverwrite.unknown');
   await dom.click(button(dialog(), 'Restore'));
   expect(dom.calls as unknown[]).toEqual([{ name: 'one.bak' }]);
-  const warning = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
+  const warning = [...document.querySelectorAll('[role$="dialog"]')].at(-1)!;
   expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
   await dom.click(button(warning, 'Replace anyway'));
   expect((dom.calls as unknown[]).at(-1)).toEqual({ name: 'one.bak', confirmOverwrite: true });
@@ -496,7 +525,7 @@ test('importing asks, and asks again when it would lose changes', async () => {
     await choose();
     await dom.click(button(dialog(), 'Import'));
     expect(imports.map((form) => [(form.get('file') as File).name, form.get('confirmOverwrite')])).toEqual([['mine.finch', null]]);
-    const warning = [...document.querySelectorAll('[role="dialog"]')].at(-1)!;
+    const warning = [...document.querySelectorAll('[role$="dialog"]')].at(-1)!;
     expect(warning.textContent).toContain(en.error.importOverwrite.unknown);
     await dom.click(button(warning, 'Replace anyway'));
     expect(imports.map((form) => form.get('confirmOverwrite'))).toEqual([null, 'true']);
@@ -535,4 +564,26 @@ test('with amounts hidden none of these pages prints one', async () => {
     expect(el.textContent).toContain('••••');
     expect(el.textContent).not.toMatch(/[$€£¥]\s?\d|\d[.,]\d\d\b/);
   }
+});
+
+test('a merchant has the same colour on its page and in the picker', async () => {
+  const counterparties = [{ id: 'cp-02', name: 'Grab', verified: true }, { id: 'new', name: 'Corner Kiosk', verified: true }];
+  const colours = (el: ParentNode) => Object.fromEntries([...el.querySelectorAll<HTMLElement>('[data-slot="merchant-glyph"]')].map((g) => [g.textContent, g.style.background]));
+  dom.setStore({ counterparties });
+  const { default: MerchantsPage } = await import('@/app/(main)/merchants/page');
+  const onPage = colours(await dom.render(<MerchantsPage />));
+  expect(Object.keys(onPage).sort()).toEqual(['CO', 'GR']);
+  dom.setStore({ counterparties });
+  const { MerchantPicker } = await import('@/components/form-pickers');
+  await dom.render(<MerchantPicker open onOpenChange={() => {}} onPick={() => {}} />);
+  expect(colours(document)).toEqual(onPage);
+});
+
+test('a display currency without a rate stays chosen, and the figures say what they are in', async () => {
+  dom.setStore({ ...twoLedgers, displayCurrencyByLedger: { travel: 'KWD' } });
+  const { default: Page } = await import('@/app/(main)/settings/ledgers/[id]/page');
+  const el = await dom.render(<Page />, { pathname: '/settings/ledgers/travel', params: { id: 'travel' } });
+  expect(el.textContent).toContain('Net worth€619,00');
+  expect(button(el, `${en.settings.ledgers.displayCurrency}: KWD`).textContent).toBe('KWD');
+  expect(el.textContent).toContain('There is no rate between KWD and EUR yet');
 });

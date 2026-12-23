@@ -4,16 +4,7 @@ import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { isOverwriteWarning, type ImportResult, type OverwriteOptions } from '@/components/sqlite-backup-provider';
-import { Button } from '@/components/ui/button';
-import {
-  Dialog,
-  DialogClose,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { ErrorWithI18n } from '@/lib/i18n-error';
 
 /** What to tell the user when something about the ledger file failed. A refusal from
@@ -45,7 +36,6 @@ interface Replacement {
  */
 export function useReplaceLedger(): { busy: boolean; replace: (r: Replacement) => Promise<void>; prompt: ReactNode } {
   const t = useTranslations('settings.replace');
-  const tCommon = useTranslations('common');
   const reasonOf = useReasonOf();
   const [busy, setBusy] = useState(false);
   const [warning, setWarning] = useState<{ message: string; replacement: Replacement } | null>(null);
@@ -78,22 +68,16 @@ export function useReplaceLedger(): { busy: boolean; replace: (r: Replacement) =
     busy,
     replace: (replacement) => run(replacement, false),
     prompt: (
-      <Dialog open={!!warning} onOpenChange={(o) => !o && !busy && setWarning(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('title')}</DialogTitle>
-            <DialogDescription>{warning?.message}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={() => warning && void run(warning.replacement, true)} disabled={busy}>
-              {busy ? t('busy') : t('confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!warning}
+        onOpenChange={(o) => !o && setWarning(null)}
+        title={t('title')}
+        description={warning?.message}
+        confirmLabel={busy ? t('busy') : t('confirm')}
+        onConfirm={() => warning && void run(warning.replacement, true)}
+        destructive
+        busy={busy}
+      />
     ),
   };
 }

@@ -42,16 +42,19 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     if (!found) throw new Error(`no #${id}`);
     return found as HTMLElement;
   };
-  const asked = () => visible(document.querySelectorAll('[role="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
+  const asked = () => visible(document.querySelectorAll('[role$="dialog"]')).some((d) => d.textContent!.includes(en.form.unsaved.title));
   /** ✓, whatever it is called on this form. */
   const save = () => dom.click(sheet().querySelector('[data-slot="form-bar"] > button:last-of-type')!);
   const close = () => dom.click(button(en.form.close, sheet()));
   const alerts = () => [...sheet().querySelectorAll('[role="alert"], [role="status"]')].map((a) => a.textContent).join('\n');
 
+  /** The search box of the open picker. A page can have short lists too, which are
+   *  comboboxes without a field. */
+  const search = () => document.querySelector('input[role="combobox"]')!;
   /** Pick from the open picker by typing. */
   async function pick(query: string) {
-    await dom.type(document.querySelector('[role="combobox"]')!, query);
-    await dom.key('Enter', document.querySelector('[role="combobox"]')!);
+    await dom.type(search(), query);
+    await dom.key('Enter', search());
   }
   async function choose(label: string, query: string) {
     await dom.click(field(label));
@@ -63,5 +66,5 @@ export function formTester(dom: ReturnType<typeof setupDom>) {
     await React.act(async () => { el.dispatchEvent(new window.Event('change', { bubbles: true })); });
     await dom.flush();
   }
-  return { missing, byId, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
+  return { search, missing, byId, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach };
 }

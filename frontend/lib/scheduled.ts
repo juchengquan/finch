@@ -237,12 +237,19 @@ export function monthCash(occurrences: readonly Occurrence[], base: string, fx: 
 
 /** Why Post can't be offered for an item, or null. An item without a rate isn't among
  *  them: only the server knows, and it says so. */
-export type PostBlock = 'variableAmount' | 'missingAccount';
+export type PostBlock = 'variableSplit' | 'missingAccount';
+
+/** Income paid into several accounts, which the add form can't say. */
+const splitIncome = (t: ScheduledTemplate) => t.type === 'income' && !!t.splits?.length;
 
 export function postBlock(t: ScheduledTemplate): PostBlock | null {
-  if (t.amount == null) return 'variableAmount';
-  return t.type === 'transfer' && !t.fromAccountId ? 'missingAccount' : null;
+  if (t.type === 'transfer' && !t.fromAccountId) return 'missingAccount';
+  return t.amount == null && splitIncome(t) ? 'variableSplit' : null;
 }
+
+/** Whether a date can be posted from the add form, filled in from the item and open to
+ *  change. An item without an amount can be posted in no other way. */
+export const postsFromForm = (t: ScheduledTemplate) => !postBlock(t) && !splitIncome(t);
 
 /** What posting `date` does to each account it touches, signed and in that account's
  *  currency. The amount arriving in another currency is worked out at the rate of the

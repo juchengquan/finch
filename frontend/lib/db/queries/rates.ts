@@ -87,7 +87,7 @@ export async function convertToBase(
   if (rc === null || rb === null) {
     const missing = rc !== null ? base : currency;
     throw new I18nError('error.fx.noRate', { from: currency, to: base, currency: missing },
-      `No exchange rate for ${currency} → ${base} yet. Add a ${missing} rate on the FX page.`);
+      `No exchange rate for ${currency} → ${base} yet. Add a ${missing} rate in Settings › Currencies & rates.`);
   }
   const rate = rb !== 0 ? rc / rb : 1;
   return { amountBase: roundToMinorUnits(native * rate, base), rate: Math.round(rate * 1e6) / 1e6 };

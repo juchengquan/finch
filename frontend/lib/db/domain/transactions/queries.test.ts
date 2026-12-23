@@ -358,3 +358,20 @@ test("FTS5 search matches tokens with internal punctuation (O'Reilly, AT&T)", as
   const apostrophe = await listTransactions(exec, { ledgerId: 'personal', query: "O'Reilly" });
   expect(apostrophe.some((t) => t.merchant === "O'Reilly Auto Parts")).toBe(true);
 });
+
+test('a refund names the purchase by its row, in the list, by itself and in the projection', async () => {
+  const exec = await seeded();
+  const purchase = await addTransaction(exec, { ledgerId: 'personal', accountId: 'chk', amount: -40, merchant: 'Shoes', date: '2026-05-20' });
+  const refund = await addTransaction(exec, {
+    ledgerId: 'personal', accountId: 'chk', amount: 40, kind: 'refund', merchant: 'Shoes', date: '2026-05-25', refundedTransactionId: purchase,
+  });
+  const row = (await getTransaction(exec, purchase))!.id;
+  expect(row).not.toBe(purchase);
+  const one = (await getTransaction(exec, refund))!;
+  expect(one.refundedTransactionId).toBe(row);
+  const listed = await listTransactions(exec, { ledgerId: 'personal' });
+  expect(listed.find((t) => t.id === one.id)?.refundedTransactionId).toBe(row);
+  expect(listed.find((t) => t.id === row)?.refundedTransactionId).toBeUndefined();
+  const { projectState } = await import('@/lib/db/state');
+  expect((await projectState(exec)).transactions.find((t) => t.id === one.id)?.refundedTransactionId).toBe(row);
+});

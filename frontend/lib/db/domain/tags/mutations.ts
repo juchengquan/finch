@@ -1,6 +1,7 @@
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import {
@@ -29,7 +30,7 @@ export const handlers = {
     );
   },
   updateTag: (exec, args: Args['updateTag']) => {
-    const patch = (args.patch ?? {}) as TagPatch;
+    const patch = withTrimmedName(args.patch as TagPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) {
       throw new I18nError('error.required.tagName', {}, 'Tag name is required');
     }

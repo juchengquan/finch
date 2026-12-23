@@ -84,7 +84,6 @@ export function ReceiptsRow({ receipts = NO_RECEIPTS, removed = [], files, onFil
         ref={inputRef}
         type="file"
         accept={RECEIPT_ACCEPT}
-        capture="environment"
         multiple
         aria-label={t('attachReceiptAria')}
         className="hidden"

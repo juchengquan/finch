@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useLocale, useTranslations } from 'next-intl';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 import { Sparkline } from '@/components/primitives';
 import { Amount } from '@/components/ui/amount';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -187,20 +188,9 @@ function ForecastPanel({
         {ACTIVITY_KINDS.map((kind) => {
           const on = include[kind] !== false;
           return (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={on}
-              onClick={() => onIncludeChange({ ...include, [kind]: !on })}
-              className={cn(
-                'min-h-6 cursor-pointer rounded-full border px-2.5 py-0.5 text-xs transition-colors',
-                on
-                  ? 'border-primary/40 bg-primary/10 text-foreground'
-                  : 'border-border text-muted-foreground hover:text-foreground',
-              )}
-            >
+            <ToggleChip key={kind} size="sm" pressed={on} onPressedChange={() => onIncludeChange({ ...include, [kind]: !on })}>
               {t(kind)}
-            </button>
+            </ToggleChip>
           );
         })}
       </div>

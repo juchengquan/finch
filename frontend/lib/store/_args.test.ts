@@ -70,6 +70,7 @@ test('useFinanceStore exposes all expected action names', () => {
     'setOpeningBalance',
     'setTrackedCurrencies',
     'unarchiveAccount',
+    'undoDelete',
     'unverifyCounterparty',
     'updateAccount',
     'updateAccountGroup',
@@ -91,5 +92,5 @@ test('useFinanceStore exposes all expected action names', () => {
   for (const name of expected) {
     expect(typeof stateAsRecord[name]).toBe('function');
   }
-  expect(expected.length).toBe(76);
+  expect(expected.length).toBe(77);
 });

@@ -47,7 +47,7 @@ One folder per first-class domain. Each folder is self-contained. There are 14 f
 | `counterparties/` | Counterparty rows + verify/unverify |
 | `tags/` | Tag rows |
 | `rules/` | Conditional rules + backfill |
-| `scheduled/` | Scheduled templates + postScheduled + generateDueScheduled (honours app_state `scheduledSkips`; never books before `scheduledAutoPostThrough`, see `auto-post-mark.ts`) + deleteTransactionSkippingOccurrence (helpers in `_helpers.ts`) |
+| `scheduled/` | Scheduled templates + postScheduled + generateDueScheduled (honours app_state `scheduledSkips`; never books before `scheduledAutoPostThrough`, see `auto-post-mark.ts`) + deleteTransactionSkippingOccurrence / deleteTransactions (helpers in `_helpers.ts`) |
 | `transfers/` | Transfer rows; I18nError codes |
 | `holdings/` | Holding rows + price updates |
 | `attachments/` | Attachment rows + file resolution; I18nError codes |
@@ -81,8 +81,8 @@ domain/<x>/
 
 Plus two escape hatches:
 
-- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `ids.ts` (newId), `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds), `caller-id.ts` (alreadyAdded: an add that is sent again), `picked-merchant.ts` (keepPickedMerchant). Any domain can import from these.
-- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts` + `system.types.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`). Not first-class domains. `edit-transaction.ts` is the transaction view's one save (`editTransaction`): it composes the handlers of `transactions/`, `transfers/` and `tags/` in one savepoint, and refuses to write over a value that changed since the view read it. `edit-transaction-args.ts` reads the request strictly: anything it doesn't understand is refused with `error.invalidArgs`. The `_app/mutations.ts` file owns the other mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
+- `domain/_shared/` — cross-cutting helpers used by more than one domain. Currently: `with-dedup-message.ts`, `tx-touches.ts`, `ids.ts` (newId), `post-helpers.ts` (postSingle), `reset-tables.ts` (resetDb), `backup-config.ts` (mergeBackupConfig), `attachment-cleanup.ts` (unlinkAttachmentFiles), `mobile-tabs.ts` (setMobileTabIds), `accepted.ts` (which amounts, days and times a request may bring; what is stored already is never judged), `caller-id.ts` (alreadyAdded: an add that is sent again), `open-occurrence.ts` (whether a scheduled date can still be posted, for Post and for an add linked to it), `picked-merchant.ts` (keepPickedMerchant), `undo-offer.ts` (the delete that can still be undone, below). Any domain can import from these.
+- `domain/_app/` — app-wide singletons: `system` (exchange rates, in `system.ts` + `system.types.ts`), `appState` (the `app_state` table, in `appState.ts`), `metadata` (db_metadata, in `metadata.ts` + `metadata.types.ts`), `export` (CSV export, in `export.ts` + `export.types.ts`), `fetched-rates` (which currencies `lib/rates/` fetches, and storing the answer: written past the dispatcher, so not counted as a user's change). Not first-class domains. `edit-transaction.ts` is the transaction view's one save (`editTransaction`): it composes the handlers of `transactions/`, `transfers/` and `tags/` in one savepoint, and refuses to write over a value that changed since the view read it. `edit-transaction-args.ts` reads the request strictly: anything it doesn't understand is refused with `error.invalidArgs`. `undo-delete.ts` reads what a delete takes and puts it back (below). The `_app/mutations.ts` file owns the other mutations that target these (`setExchangeRate`, `deleteExchangeRate`, `setMobileTabIds`, `setDisplayCurrency`, `setBackupFrequency`, `setBackupRetention`, `reset`).
 
 Plus the central types file:
 
@@ -97,6 +97,39 @@ Plus the central types file:
 ### The route layer (outside `lib/db/`)
 
 `app/api/mutate/route.ts` calls `applyMutation(exec, action, args)`. It catches errors and uses `toWireError` (from `lib/i18n-error.ts`) to serialize I18nError to the wire shape. No other route file imports from `lib/db/`.
+
+## Undo after a delete
+
+Every action that deletes transactions runs inside `undoable`
+(`domain/_app/undo-delete.ts`): `deleteTransaction`, `deleteTransactionSkippingOccurrence`,
+`deleteTransactions`, `deleteTransfer` and `deleteInterledgerTransfer`. It reads what the
+delete will take, and the answer carries a token (header `x-finch-undo`). `undoDelete` with
+that token puts everything back in one write. The rows never leave the server, so a request
+can't bring rows of its own. A new action that deletes transactions goes through `undoable`
+too; one that deletes them along with something else (a ledger, a reset) doesn't.
+
+- **What comes back**, under the same ids: entries, postings, tags, receipts, both halves of a
+  transfer between ledgers, the links the delete cleared on rows that stayed
+  (`refunded_entry_id`, `group_id`), and the scheduled dates it skipped, if they weren't
+  skipped before. A new table or link that hangs off an entry has to be added there.
+- **Balances** are recomputed. **Budgets** get the figures they had before the delete: a
+  recount would apply today's limit to old periods. A period that closed in between is closed
+  again by `withWrite`, with the transactions in it.
+- **One offer at a time**, in memory (`domain/_shared/undo-offer.ts`), for `UNDO_HOLD_MS`.
+  `withWrite` ends it after any write that counted as a user's change, except `KEEPS_UNDO`
+  (`lib/undo.ts`: a reviewed or cleared mark), and after any write that added or removed
+  entries. So a scheduled run ends it only when it booked something, and fetched exchange
+  rates don't. Opening the ledger again ends it too: that is an import, a restore or a restart.
+- **Refused** with `error.undo.stale` when the token isn't the open offer's, or when an id is
+  taken or something a row needs is gone. A token that has been used already is answered as
+  done and writes nothing, so asking again after a lost answer is safe.
+- **Receipt files** stay until the offer ends. `<ledger file>.undo.json` lists them beside the
+  ledger meanwhile, and opening the ledger removes what a stopped server left. A file that a
+  receipt still names is never removed.
+- **An entry that wouldn't pass the seal again** (one from a damaged file) is deleted without
+  an offer.
+
+The native engine's `TransactionUndo` is the model; nothing of the offer is in the ledger.
 
 ## Layer rules (enforced by ESLint)
 

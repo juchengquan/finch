@@ -15,6 +15,7 @@ import { localToday } from '@/lib/local-today';
 import { useFinanceStore } from './index';
 import { needsRunAfter } from './scheduled/run-after-save';
 import { sharedSlices } from './structural-share';
+import { closeUndoAfter } from './undo-offer';
 
 /** Put a fresh server state into the store. Every part that didn't change keeps
  *  its old object, so only the components reading what did change re-render
@@ -39,11 +40,12 @@ export interface SyncFailedDetail {
 }
 
 /** What a sync resolved to. `count` is present only for actions that report
- *  one (the copies); `entryId` only for an add that created an entry. A
+ *  one (the copies, the bulk actions); `entryId` only for an add that created an entry;
+ *  `undo` only for a delete that can be undone (`useUndoToast`). A
  *  failure is `ok: false` after the store has been told to reload and the user
  *  has been warned. Callers that just fire a mutation can ignore the promise. */
 export type SyncResult =
-  | { ok: true; count?: number; entryId?: string }
+  | { ok: true; count?: number; entryId?: string; undo?: string }
   | {
       ok: false;
       error: unknown;
@@ -70,6 +72,7 @@ function onItsWay(sent: Promise<SyncResult>, action: string, args?: Record<strin
   inFlight.add(sent);
   void sent.finally(() => inFlight.delete(sent));
   void sent.then(({ ok }) => {
+    if (ok) closeUndoAfter(action);
     const today = localToday();
     // Here, so that it follows a save whichever way a form sends it. Ambient, as on load.
     if (ok && needsRunAfter(action, args, useFinanceStore.getState().scheduled, today)) {
@@ -79,17 +82,17 @@ function onItsWay(sent: Promise<SyncResult>, action: string, args?: Record<strin
   return sent;
 }
 
-export function syncMutation(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+export function syncMutation(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(send(action, args), action, args);
+  return onItsWay(send(action, args, opts), action, args);
 }
 
-function send(action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+function send(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   return import('@/lib/api-client')
-    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args))
-    .then(({ state, count, entryId }) => {
+    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args, opts))
+    .then(({ state, count, entryId, undo }) => {
       applyServerState(state);
-      return { ok: true as const, count, entryId };
+      return { ok: true as const, count, entryId, undo };
     })
     .catch((err) => {
       console.error(`Sync failed (${action})`, err);
@@ -112,9 +115,9 @@ export function trySync(action: string, args?: Record<string, unknown>, opts?: M
 async function sendQuietly(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
   const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
   try {
-    const { state, count, entryId } = await mutateWithOutcome(action, args, opts);
+    const { state, count, entryId, undo } = await mutateWithOutcome(action, args, opts);
     applyServerState(state);
-    return { ok: true, count, entryId };
+    return { ok: true, count, entryId, undo };
   } catch (error) {
     // For a ledger that won't open, which has a notice of its own.
     window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));

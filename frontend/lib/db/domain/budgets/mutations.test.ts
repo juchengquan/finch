@@ -41,3 +41,12 @@ test('an amount-only updateBudget patch stages the change on a recurring budget'
   expect(String(direct.name)).toBe('Stage me too');
   expect(Number(direct.amount)).toBe(700);
 });
+
+test('renaming a budget into another with its cycle says so, in words', async () => {
+  const exec = await seededAndAudited();
+  const b = { ledgerId: 'personal', type: 'expense', amount: 600, frequency: 'monthly', startDate: '2026-05-01' };
+  await applyMutation(exec, 'createBudget', { id: 'bgt-a', name: 'Groceries', ...b });
+  await applyMutation(exec, 'createBudget', { id: 'bgt-b', name: 'Food', ...b });
+  await expect(applyMutation(exec, 'updateBudget', { id: 'bgt-b', patch: { name: 'Groceries ' } }))
+    .rejects.toMatchObject({ code: 'error.duplicate.budget' });
+});

@@ -6,6 +6,7 @@ import { XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from './motion';
 
 // Radix's `asChild` composed a single child element through Slot; Base UI's
 // `render` prop does the same. Translate asChild at the wrapper boundary so
@@ -78,6 +79,7 @@ function DialogOverlay({
       forceRender={forceRender}
       className={cn(
         'state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 fixed inset-0 z-50 bg-black/50',
+        MOBILE_INSTANT_CLOSE,
         className,
       )}
       {...props}
@@ -108,6 +110,7 @@ function DialogContent({
           // tabbable element; keep that behavior.
           className={cn(
             'bg-background state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 fixed top-[50%] left-[50%] z-50 grid w-full grid-cols-[minmax(0,1fr)] max-w-[calc(100%-2rem)] translate-x-[-50%] translate-y-[-50%] gap-4 rounded-2xl border p-6 shadow-lg duration-200 sm:max-w-lg',
+            MOBILE_INSTANT_CLOSE,
             className,
           )}
           {...props}

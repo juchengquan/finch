@@ -3,9 +3,8 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { newId } from '../_shared/ids';
 import { applyRuleLegs } from '../../core/entries';
-import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
-import { canRekind, pruneRulePatch } from '../../core/rule-refs';
+import { canRekind, pruneRulePatch, ruleCounterparty } from '../../core/rule-refs';
 import { txTouches } from '../_shared/tx-touches';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import { roundToMinorUnits } from '@/lib/round';
@@ -130,14 +129,12 @@ export const handlers = {
       const beforeReviewed = r.reviewed_at != null;
 
       const finalDesc = patch.merchant !== undefined ? patch.merchant : beforeDesc;
-      let finalCp: string | null = beforeCp;
-      if (patch.counterpartyId !== undefined) finalCp = patch.counterpartyId;
-      if (patch.merchant !== undefined) finalCp = await resolveCounterpartyIdByName(exec, patch.merchant);
+      const linked = await ruleCounterparty(exec, patch);
+      const finalCp = linked === undefined ? beforeCp : linked;
       const finalNote = patch.note !== undefined ? patch.note : beforeNote;
       const finalKind = patch.kind !== undefined ? String(patch.kind) : beforeKind;
       const descChanged = patch.merchant !== undefined && finalDesc !== beforeDesc;
-      const cpChanged = finalCp !== beforeCp
-        && (patch.counterpartyId !== undefined || patch.merchant !== undefined);
+      const cpChanged = finalCp !== beforeCp;
       const noteChanged = patch.note !== undefined && finalNote !== beforeNote;
       const kindChanged = patch.kind !== undefined && finalKind !== beforeKind;
       const reviewedChanged = patch.reviewed === true && !beforeReviewed;
@@ -160,7 +157,8 @@ export const handlers = {
 
       const effectiveIds = appliedRuleIdsWhere(patch, (a) => {
         switch (a.type) {
-          case 'set_merchant': return descChanged;
+          // Or the link its name gave, where the rule names no merchant itself.
+          case 'set_merchant': return descChanged || (cpChanged && patch.counterpartyId === undefined);
           case 'set_note': return noteChanged;
           case 'set_kind': return kindChanged;
           case 'set_counterparty': return cpChanged;

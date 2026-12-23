@@ -1,0 +1,77 @@
+'use client';
+
+import { useEffect } from 'react';
+import { useLocale, useTranslations } from 'next-intl';
+import { toast } from 'sonner';
+import { Clock, Coins, Sync } from '@/components/icons';
+import { SettingsRow, SettingsSection } from '@/components/settings-section';
+import { Button } from '@/components/ui/button';
+import { Switch } from '@/components/ui/switch';
+import { useErrorText } from '@/components/use-error-text';
+import { loadRateStatus, refreshRatesNow, setAutoRates, useRateUpdates } from '@/components/use-rate-updates';
+import type { RefreshResult } from '@/lib/rates/types';
+
+/** Automatic exchange rates: the switch, when they were last fetched, and fetching them
+ *  now. */
+export function RateControls() {
+  const t = useTranslations('exchangeRates.auto');
+  const locale = useLocale();
+  const errorText = useErrorText();
+  const { status, running, result } = useRateUpdates();
+  useEffect(() => {
+    useRateUpdates.setState({ result: null }); // what it said last time is old
+    loadRateStatus().catch(() => {}); // then the controls can't be used
+  }, []);
+
+  const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const allowed = status?.allowed === true;
+  const said = running > 0 ? [] : describe(result);
+  const lines = said.length > 0 || !status?.lastFailed || running > 0 ? said : [t('unreachableAt', { when: when(status.lastFailed) })];
+
+  function describe(r: RefreshResult | null): string[] {
+    if (r?.kind === 'failed') return [t('unreachable')];
+    if (r?.kind === 'skipped') return [t('noneOn')];
+    if (r?.kind !== 'done') return [];
+    const { written, kept, held, missing } = r;
+    return [
+      written > 0 ? t('updated', { count: written }) : t('nothingNew'),
+      ...(kept > 0 ? [t('kept', { count: kept })] : []),
+      ...(held.length > 0 ? [t(held.length > 5 ? 'heldMany' : 'held', { count: held.length, codes: held.slice(0, 5).join(', ') })] : []),
+      ...(missing.length > 0 ? [t(missing.length > 5 ? 'missingMany' : 'missing', { count: missing.length, codes: missing.slice(0, 5).join(', ') })] : []),
+    ];
+  }
+
+  return (
+    <SettingsSection hint={t('hint')}>
+      <SettingsRow icon={Coins} label={t('label')} hint={status && !allowed ? t('notAllowed') : undefined}>
+        {status && (
+          <Switch
+            checked={allowed && status.auto}
+            disabled={!allowed}
+            aria-label={t('label')}
+            onCheckedChange={(on) => void setAutoRates(on).catch((err) => toast.error(errorText(err)))}
+          />
+        )}
+      </SettingsRow>
+      {status?.lastUpdated && (
+        <SettingsRow icon={Clock} label={t('lastUpdated')}>
+          <span className="text-muted-foreground shrink-0 text-[13px] tabular-nums sm:text-[15px]">{when(status.lastUpdated)}</span>
+        </SettingsRow>
+      )}
+      <SettingsRow
+        icon={Sync}
+        label={t('refresh')}
+        hint={<span role="status">{lines.map((line) => <span key={line} className="block">{line}</span>)}</span>}
+      >
+        <Button
+          variant="outline"
+          size="sm"
+          disabled={!allowed || running > 0}
+          onClick={() => void refreshRatesNow().catch((err) => toast.error(errorText(err)))}
+        >
+          {running > 0 ? t('refreshing') : t('refreshButton')}
+        </Button>
+      </SettingsRow>
+    </SettingsSection>
+  );
+}

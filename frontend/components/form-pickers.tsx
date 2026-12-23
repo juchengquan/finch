@@ -1,41 +1,50 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
-import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { ChevD, Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { MerchantGlyph } from '@/components/merchant-glyph';
 import { useLookups } from '@/components/use-lookups';
+import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
+import { Button } from '@/components/ui/button';
 import { FormPickRow, RowNote, type FormTone } from '@/components/ui/form-row';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
 import { categoryOptions } from '@/lib/category-options';
+import { ALL_CURRENCY_CODES } from '@/lib/currencies';
+import { currencySymbol } from '@/lib/data';
+import { HUB_CURRENCY } from '@/lib/fx';
+import { currencyName } from '@/lib/rate-history';
 import { newId } from '@/lib/store/_shared/ids';
-import { CURRENCIES } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import type { MerchantPick } from '@/lib/transaction-edit';
+import { cn } from '@/lib/utils';
 
 // The searchable pickers of the forms, each with the row that opens it. They only
 // say what was picked. Nothing is written until the form is saved.
 
-const chip = 'shrink-0 rounded-full border px-1.5 text-[11px] leading-[18px]';
-
 /** Accounts the way the Accounts page groups them. `all` lists every ledger's, this
  *  one's first, under the ledger's name. An archived account is there only when it is
- *  the one in use. */
-export function useAccountOptions(ledgerId: string, { current, all = false }: { current?: string; all?: boolean } = {}): PickerOption[] {
+ *  the one in use, or with `archived`. */
+export function useAccountOptions(
+  ledgerId: string,
+  { current, all = false, archived = false }: { current?: string; all?: boolean; archived?: boolean } = {},
+): PickerOption[] {
   const t = useTranslations('picker');
   const accounts = useFinanceStore((s) => s.accounts);
   const groups = useFinanceStore((s) => s.accountGroups);
   const ledgers = useFinanceStore((s) => s.ledgers);
   return useMemo(() => {
-    const usable = accounts.filter((a) => a.isActive !== false || a.id === current);
+    const usable = accounts.filter((a) => archived || a.isActive !== false || a.id === current);
     const option = (a: (typeof accounts)[number], group: string): PickerOption => ({
       id: a.id,
       label: a.name,
       detail: a.currency,
       showDetail: true,
       leading: <AccountTypeGlyph type={a.type} />,
-      badge: a.isActive === false && <span className={`${chip} text-muted-foreground`}>{t('archived')}</span>,
+      badge: a.isActive === false && <Badge variant="outline">{t('archived')}</Badge>,
       group,
     });
     const inLedger = (id: string, group?: string) => {
@@ -49,7 +58,7 @@ export function useAccountOptions(ledgerId: string, { current, all = false }: { 
     };
     if (!all) return inLedger(ledgerId);
     return [...ledgers].sort((a, b) => Number(b.id === ledgerId) - Number(a.id === ledgerId)).flatMap((l) => inLedger(l.id, l.name));
-  }, [accounts, groups, ledgers, ledgerId, current, all, t]);
+  }, [accounts, groups, ledgers, ledgerId, current, all, archived, t]);
 }
 
 export function AccountRow({ label, icon = Wallet, ledgerId, value, onChange, allLedgers, note, disabled }: {
@@ -98,6 +107,26 @@ export function AccountRow({ label, icon = Wallet, ledgerId, value, onChange, al
 /** What the picker calls "no category"; no category has this id. */
 const NONE = '';
 
+/** A ledger's categories as a tree, the income ones first or last. */
+export function useCategoryOptions(ledgerId: string, income: boolean): PickerOption[] {
+  const t = useTranslations('picker');
+  const categories = useFinanceStore((s) => s.categories);
+  return useMemo(() => {
+    const list = categoryOptions(categories, ledgerId, income);
+    const both = list.some((c) => c.income) && list.some((c) => !c.income);
+    // A subcategory's own type can be another than its parent's; it stays under it.
+    const headings = list.map((_, i) => t(list.slice(0, i + 1).findLast((c) => c.depth === 0)?.income ? 'category.income' : 'category.expense'));
+    return list.map((c, i) => ({
+      id: c.id,
+      label: c.name,
+      detail: c.depth > 0 ? c.path : undefined,
+      depth: c.depth,
+      leading: <CategoryGlyph icon={c.icon} color={c.color} />,
+      group: both ? headings[i] : undefined,
+    }));
+  }, [categories, ledgerId, income, t]);
+}
+
 export function CategoryPicker({ open, onOpenChange, ledgerId, income, value, onChange, allowNone }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -110,24 +139,8 @@ export function CategoryPicker({ open, onOpenChange, ledgerId, income, value, on
 }) {
   const t = useTranslations('picker');
   const tCommon = useTranslations('common');
-  const categories = useFinanceStore((s) => s.categories);
-  const options = useMemo<PickerOption[]>(() => {
-    const list = categoryOptions(categories, ledgerId, income);
-    const both = list.some((c) => c.income) && list.some((c) => !c.income);
-    // A subcategory's own type can be another than its parent's; it stays under it.
-    const headings = list.map((_, i) => t(list.slice(0, i + 1).findLast((c) => c.depth === 0)?.income ? 'category.income' : 'category.expense'));
-    return [
-      ...(allowNone ? [{ id: NONE, label: tCommon('uncategorized'), leading: <CategoryGlyph /> }] : []),
-      ...list.map((c, i) => ({
-        id: c.id,
-        label: c.name,
-        detail: c.depth > 0 ? c.path : undefined,
-        depth: c.depth,
-        leading: <CategoryGlyph icon={c.icon} color={c.color} />,
-        group: both ? headings[i] : undefined,
-      })),
-    ];
-  }, [categories, ledgerId, income, allowNone, t, tCommon]);
+  const list = useCategoryOptions(ledgerId, income);
+  const options = allowNone ? [{ id: NONE, label: tCommon('uncategorized'), leading: <CategoryGlyph /> }, ...list] : list;
   return (
     <SearchPicker
       open={open}
@@ -183,6 +196,23 @@ export function CategoryRow({ ledgerId, income, value, onChange, note, allowNone
   );
 }
 
+/** Every merchant, the verified ones first. They are shared by all ledgers. */
+export function useMerchantOptions(): PickerOption[] {
+  const t = useTranslations('merchantPicker');
+  const merchants = useFinanceStore((s) => s.counterparties);
+  return useMemo(
+    () => [...merchants]
+      .sort((a, b) => Number(b.verified) - Number(a.verified) || a.name.localeCompare(b.name))
+      .map((m) => ({
+        id: m.id,
+        label: m.name,
+        leading: <MerchantGlyph merchant={m} className="size-6 rounded-md text-[10px]" />,
+        badge: !m.verified && <Badge variant="outline-warning">{t('unverifiedChip')}</Badge>,
+      })),
+    [merchants, t],
+  );
+}
+
 export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -192,25 +222,7 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
 }) {
   const t = useTranslations('merchantPicker');
   const merchants = useFinanceStore((s) => s.counterparties);
-  const options = useMemo<PickerOption[]>(
-    () => [...merchants]
-      .sort((a, b) => Number(b.verified) - Number(a.verified) || a.name.localeCompare(b.name))
-      .map((m) => ({
-        id: m.id,
-        label: m.name,
-        leading: (
-          <span
-            aria-hidden
-            className="flex size-6 shrink-0 items-center justify-center rounded-md text-[10px] font-semibold text-white"
-            style={{ background: `oklch(0.55 0.13 ${hashHue(m.id)})` }}
-          >
-            {m.name.slice(0, 2).toUpperCase()}
-          </span>
-        ),
-        badge: !m.verified && <span className={`${chip} border-warning/40 text-warning`}>{t('unverifiedChip')}</span>,
-      })),
-    [merchants, t],
-  );
+  const options = useMerchantOptions();
   return (
     <SearchPicker
       open={open}
@@ -225,11 +237,6 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
       emptyText={t('emptyHint')}
     />
   );
-}
-
-/** Stable hue from an id, as the Merchants page, so a merchant keeps its colour. */
-function hashHue(s: string): number {
-  return [...s].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 360;
 }
 
 export function MerchantRow({ value, onChange, note }: {
@@ -290,10 +297,10 @@ export function TagRow({ ledgerId, value, added, onToggle, onCreate }: {
             {value.map((id) => {
               const tag = all.find((x) => x.id === id);
               return (
-                <span key={id} className="bg-secondary text-secondary-foreground flex min-w-0 items-center gap-1.5 rounded-full px-2.5 text-[13px] leading-6">
+                <Badge key={id} size="lg" className="max-w-full min-w-0 gap-1.5">
                   {dot(tag?.color ?? null)}
                   <span className="truncate">{tag?.name ?? id}</span>
-                </span>
+                </Badge>
               );
             })}
           </span>
@@ -345,7 +352,7 @@ export function MultiPickRow({ icon, tone = 'plain', label, options, selected, o
         label={label}
         value={names.length > 0 && (
           <span className="flex flex-wrap gap-1.5 py-0.5">
-            {names.map((name) => <span key={name} className="bg-secondary text-secondary-foreground rounded-full px-2.5 text-[13px] leading-6">{name}</span>)}
+            {names.map((name) => <Badge key={name} size="lg" className="max-w-full min-w-0"><span className="truncate">{name}</span></Badge>)}
           </span>
         )}
         placeholder={emptyLabel}
@@ -364,33 +371,111 @@ export function MultiPickRow({ icon, tone = 'plain', label, options, selected, o
   );
 }
 
-/** Currencies, searchable: there are many.
- */
-export function CurrencyPicker({ id, label, value, onChange, disabled }: {
+/** Every currency there is, the ledger file's own first. Found by code, by symbol or
+ *  by its name in the reader's language. */
+function CurrencySearch({ open, onOpenChange, title, value, onChange, hub }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  value: string;
+  onChange: (code: string) => void;
+  hub: boolean;
+}) {
+  const t = useTranslations('picker.currency');
+  const locale = useLocale();
+  const { first } = useTrackedCurrencies();
+  const options = useMemo<PickerOption[]>(() => {
+    if (!open) return [];
+    const yours = new Set([...first, value].filter(Boolean));
+    const codes = [...new Set([...ALL_CURRENCY_CODES, ...yours])].sort().filter((code) => hub || code !== HUB_CURRENCY);
+    const option = (code: string, group: string): PickerOption => {
+      const symbol = currencySymbol(code);
+      return { id: code, label: symbol ? `${code} (${symbol})` : code, detail: currencyName(code, locale), showDetail: true, group };
+    };
+    return [
+      ...codes.filter((code) => yours.has(code)).map((code) => option(code, t('yours'))),
+      ...codes.filter((code) => !yours.has(code)).map((code) => option(code, t('others'))),
+    ];
+  }, [open, first, value, hub, locale, t]);
+  return (
+    <SearchPicker open={open} onOpenChange={onOpenChange} title={title} searchLabel={t('search')} options={options} selected={value} onPick={onChange} />
+  );
+}
+
+interface CurrencyPickerProps {
   id?: string;
+  /** What the currency is for: the row's label, or the box's name. */
   label: string;
+  /** '' while none is picked. */
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
+}
+
+/** Pick a currency, as a row of a form, or with `inline` as the code at the end of an
+ *  amount's row. `hub` false leaves out the US dollar, which has no rate of its own. */
+export function CurrencyPicker({ id, label, value, onChange, disabled, hub = true, inline = false }: CurrencyPickerProps & {
+  hub?: boolean;
+  inline?: boolean;
 }) {
-  const t = useTranslations('picker');
+  const t = useTranslations('picker.currency');
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
-  const options = useMemo(
-    () => Object.keys(CURRENCIES).sort().map((code) => ({ id: code, label: code, detail: CURRENCIES[code as keyof typeof CURRENCIES]?.sym })),
-    [],
-  );
   return (
     <>
-      <FormPickRow
-        icon={Coins}
-        tone="amount"
-        label={label}
+      {inline ? (
+        <button
+          type="button"
+          id={id}
+          aria-haspopup="dialog"
+          aria-label={`${label}: ${value}`}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 -mr-2 flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[15px] outline-none focus-visible:ring-2 disabled:cursor-default disabled:opacity-60"
+        >
+          {value}
+          <ChevD size={14} aria-hidden />
+        </button>
+      ) : (
+        <FormPickRow
+          icon={Coins}
+          tone="amount"
+          label={label}
+          id={id}
+          value={value && `${value} · ${currencyName(value, locale)}`}
+          placeholder={t('placeholder')}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+        />
+      )}
+      <CurrencySearch {...{ open, onOpenChange: setOpen, title: label, value, onChange, hub }} />
+    </>
+  );
+}
+
+/** The same as a box, beside a setting or in a small dialog: it looks like an
+ *  OptionSelect, and opens the search. */
+export function CurrencySelect({ id, label, value, onChange, disabled, size, className }: CurrencyPickerProps & {
+  size?: 'sm' | 'default';
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
         id={id}
-        value={value}
+        variant="outline"
+        size={size}
+        aria-haspopup="dialog"
+        aria-label={`${label}: ${value}`}
         disabled={disabled}
         onClick={() => setOpen(true)}
-      />
-      <SearchPicker open={open} onOpenChange={setOpen} title={label} searchLabel={t('currency.search')} options={options} selected={value} onPick={onChange} />
+        className={cn('justify-between font-normal', className)}
+      >
+        {value}
+        <ChevD aria-hidden className="text-muted-foreground opacity-50" />
+      </Button>
+      <CurrencySearch {...{ open, onOpenChange: setOpen, title: label, value, onChange, hub: true }} />
     </>
   );
 }

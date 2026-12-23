@@ -9,6 +9,7 @@
 
 import { newId } from '../_shared/ids';
 import { syncMutation, type SyncResult } from '../hydrate';
+import { withAccountOrder, type AccountOrderChanges } from '@/lib/order';
 import type { SetState, GetState } from '../_shared/types';
 import type { AccountPatch } from '@/lib/db/domain/accounts/types';
 
@@ -64,4 +65,18 @@ export const accountActions = (set: SetState, get: GetState) => ({
   unarchiveAccount: (id: string): void => {
     syncMutation('unarchiveAccount', { id });
   },
+
+  /** Put accounts and their groups in another order (`accountOrderChanges`). Sent so that
+   *  it arrives also when the page is on its way out. */
+  saveAccountOrder: (changes: AccountOrderChanges): Promise<SyncResult> => {
+    set((s) => {
+      const { groups, accounts } = withAccountOrder(s.accountGroups, s.accounts, changes);
+      return { accountGroups: groups, accounts };
+    });
+    return syncMutation('setAccountOrder', { ...changes }, { keepalive: true });
+  },
+
+  /** For good, with its opening balance. Offer it only when `accountUnused`. The row
+   *  stays until the server has done it, because it may refuse. */
+  deleteAccount: (id: string): Promise<SyncResult> => syncMutation('deleteAccount', { id }),
 });

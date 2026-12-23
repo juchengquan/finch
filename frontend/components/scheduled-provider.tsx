@@ -3,14 +3,16 @@
 import { createContext, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { useAddExpense } from '@/components/add-expense-dialog';
 import { useLedger } from '@/components/ledger-provider';
-import { Button } from '@/components/ui/button';
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { useToday } from '@/components/use-today';
-import { balanceChanges, postBlock, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
+import { scheduledStart } from '@/lib/add-start';
+import { localDateTime } from '@/lib/local-today';
+import { balanceChanges, postBlock, postsFromForm, scheduledItem, type ScheduledContext, type ScheduledItem } from '@/lib/scheduled';
 import { scheduledCurrencyLookup, scheduledPostedMap } from '@/lib/select';
 import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
 import type { SyncResult } from '@/lib/store/hydrate';
@@ -36,8 +38,10 @@ interface ScheduledValue {
   day: string | null;
   setDay: (day: string | null) => void;
   /** Each acts on the date it is given and no other. A date still to come is asked
-   *  about before it is posted. */
+   *  about before it is posted. An item without an amount opens the add form for it. */
   post: Act;
+  /** Open the add form filled in for the date, to change something before it is posted. */
+  change: Act;
   skip: Act;
   unskip: Act;
   /** Ask, then delete. */
@@ -77,6 +81,7 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
   const { native, base } = useMoney();
   const { acctById } = useLookups();
   const { activeId } = useLedger();
+  const { openAddExpense } = useAddExpense();
   const templates = useFinanceStore((s) => s.scheduled);
   const transactions = useFinanceStore((s) => s.transactions);
   const accounts = useFinanceStore((s) => s.accounts);
@@ -154,6 +159,15 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
     setAsking(true);
   };
 
+  // The form is the question here, so a date still to come isn't asked about as well.
+  // The server checks the date again when it is saved (`expectOpen`).
+  const change: Act = (template, date) => {
+    if (!postsFromForm(template) || held.current.has(template.id)) return;
+    hold(template.id);
+    release(template.id);
+    openAddExpense(scheduledStart(template, date, currencyOf(template), localDateTime().slice(11)));
+  };
+
   const value: ScheduledValue = {
     today,
     items,
@@ -164,9 +178,11 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
     setDay,
     post: (template, date) => {
       if (postBlock(template)) return;
-      if (date > context.today) ask({ ask: 'post', template, date });
+      if (template.amount == null) change(template, date);
+      else if (date > context.today) ask({ ask: 'post', template, date });
       else postNow(template, date);
     },
+    change,
     skip: (template, date) => void send(template, () => skipOccurrence(template.id, date), t('toasts.skipped'), about(template, date)),
     unskip: (template, date) => void send(template, () => unskipOccurrence(template.id, date), t('toasts.unskipped'), about(template, date)),
     remove: (template) => ask({ ask: 'delete', template, date: '' }),
@@ -191,34 +207,19 @@ export function ScheduledProvider({ children }: { children: ReactNode }) {
   return (
     <ScheduledContextObject.Provider value={value}>
       {children}
-      <Dialog open={asking} onOpenChange={setAsking}>
-        <DialogContent>
-          {question && (
-            <DialogHeader>
-              <DialogTitle>{t(`confirm.${question.ask}Title`, { name: question.template.name })}</DialogTitle>
-              <DialogDescription>
-                {question.ask === 'delete' ? t('confirm.deleteDescription') : t('confirm.postDescription', {
-                  date: words.day(question.date),
-                  changes: changes(question),
-                })}
-              </DialogDescription>
-            </DialogHeader>
-          )}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button
-              variant={question?.ask === 'delete' ? 'destructive' : 'default'}
-              className="aria-disabled:opacity-50"
-              aria-disabled={question ? busy.has(question.template.id) : undefined}
-              onClick={answer}
-            >
-              {question?.ask === 'post' ? t('actions.post') : tCommon('delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={asking}
+        onOpenChange={setAsking}
+        title={question && t(`confirm.${question.ask}Title`, { name: question.template.name })}
+        description={question && (question.ask === 'delete' ? t('confirm.deleteDescription') : t('confirm.postDescription', {
+          date: words.day(question.date),
+          changes: changes(question),
+        }))}
+        confirmLabel={question?.ask === 'post' ? t('actions.post') : tCommon('delete')}
+        destructive={question?.ask === 'delete'}
+        waiting={question !== null && busy.has(question.template.id)}
+        onConfirm={answer}
+      />
     </ScheduledContextObject.Provider>
   );
 }

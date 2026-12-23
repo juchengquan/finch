@@ -20,7 +20,7 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import { useAddExpense } from '@/components/add-expense-dialog';
+import { useAddFromHere } from '@/components/add-expense-dialog';
 import { SearchButton } from '@/components/command-palette';
 import { SETTINGS_PAGES } from '@/components/settings-pages';
 import { MOCK } from '@/lib/data';
@@ -216,7 +216,7 @@ export function DesktopTopBar({
   showAdd = false,
 }: ShellChromeProps) {
   const pathname = usePathname();
-  const { openAddExpense } = useAddExpense();
+  const add = useAddFromHere();
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
   const scheduled = useFinanceStore((s) => s.scheduled);
@@ -306,7 +306,7 @@ export function DesktopTopBar({
           <SearchButton />
           {showAdd && (
             <Button
-              onClick={() => openAddExpense()}
+              onClick={add}
               size="icon"
               aria-label={tShell('addExpense')}
               title={tShell('addExpense')}

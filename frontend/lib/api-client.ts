@@ -10,6 +10,7 @@ import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/lib/mutation-entry-id';
 import { mutateBody, type MutateOptions } from '@/lib/mutate-body';
+import { UNDO_HEADER } from '@/lib/undo';
 
 function api(path: string) {
   return `${BASE_PATH}/api/${path}`;
@@ -52,16 +53,18 @@ export async function mutate(action: string, args?: Record<string, unknown>, opt
 
 /** `mutate`, plus how many locked rows the server skipped (legacy) and how many
  *  rows a counting action inserted (`count`, only when the action reports one),
- *  and the entry an add action created (`entryId`). */
+ *  and the entry an add action created (`entryId`), or the token to undo a delete with
+ *  (`undo`). */
 export async function mutateWithOutcome(
   action: string,
   args?: Record<string, unknown>,
   opts?: MutateOptions,
-): Promise<{ state: ProjectedState; skippedLocked: number; count?: number; entryId?: string }> {
+): Promise<{ state: ProjectedState; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
   const res = await apiFetch('mutate', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: mutateBody(action, args, opts),
+    keepalive: opts?.keepalive,
   });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
@@ -72,6 +75,7 @@ export async function mutateWithOutcome(
     skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
     count: count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined,
     entryId: res.headers.get(MUTATION_ENTRY_ID_HEADER) ?? undefined,
+    undo: res.headers.get(UNDO_HEADER) ?? undefined,
   };
 }
 

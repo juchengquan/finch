@@ -76,7 +76,7 @@ export default function CurrencyPage() {
           ))}
         </ListCard>
       )}
-      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} currencies={[code]} />
+      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} currency={code} />
       <DeleteRateDialog open={confirmOpen} onOpenChange={setConfirmOpen} rate={deleting} />
     </ListPage>
   );

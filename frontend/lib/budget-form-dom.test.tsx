@@ -206,3 +206,77 @@ test('a budget limited to an archived account names it, and says it is archived'
   await dom.click(field(t.accounts));
   expect(document.querySelector('[role="listbox"]')!.textContent).toContain('Archived');
 });
+
+describe('the target date and the carry-over limit', () => {
+  const make = async (args: Record<string, unknown>) => {
+    const server = await start(undefined, undefined, (s) => s.elsewhere('createBudget', {
+      id: 'b-x', ledgerId: 'personal', name: 'Car', type: 'income', amount: 5000, frequency: 'monthly', startDate: '2026-05-01', categoryIds: ['food'], ...args,
+    }));
+    const stored = async () => (await budgetOf(server)).find((b) => b.id === 'b-x')!;
+    await dom.render(<BudgetFormDialog open budget={await stored()} onOpenChange={() => {}} />, { pathname: '/budgets' });
+    const patch = () => (dom.calls.filter((c) => c.action === 'updateBudget').at(-1)?.args as { patch: object } | undefined)?.patch;
+    return { server, stored, patch };
+  };
+
+  test('a new goal can have a target date with a time; it is the last day that counts', async () => {
+    const server = await start(undefined, 'income');
+    await dom.type(input(t.name), 'Trip');
+    await dom.type(input(t.target), '900');
+    await dom.click(field(t.categories));
+    await pick('Health');
+    await dom.key('Escape', document.querySelector('[role="combobox"]')!);
+    expect(sheet().querySelector(`input[aria-label="${t.endTime}"]`)).toBeNull(); // no time without a day
+    await dom.type(input(t.targetDate), '2027-06-30');
+    await dom.type(input(t.endTime), '18:30');
+    await save();
+    expect((await budgetOf(server)).find((b) => b.name === 'Trip')).toMatchObject({ type: 'income', endDate: '2027-06-30', endTime: '18:30' });
+  });
+
+  test('renaming a goal from iOS leaves its date and time alone', async () => {
+    const { stored, patch } = await make({ endDate: '2027-06-30', endTime: '18:30:00' });
+    const before = await stored();
+    await dom.type(input(t.name), 'New car');
+    await save();
+    expect(patch()).toEqual({ name: 'New car' });
+    expect(await stored()).toMatchObject({ endDate: before.endDate, endTime: before.endTime });
+  });
+
+  test('clearing the date takes the time along', async () => {
+    const { stored } = await make({ endDate: '2027-06-30', endTime: '18:30' });
+    await dom.click(button(t.clearTargetDate, sheet()));
+    await save();
+    expect(await stored()).toMatchObject({ endDate: null, endTime: null });
+  });
+
+  test('a target date before the goal starts is refused', async () => {
+    const { server } = await make({});
+    await dom.type(input(t.targetDate), '2026-04-30');
+    await save();
+    expect(alerts()).toContain("The target date can't be before");
+    expect(server.writes).toEqual([]);
+  });
+
+  test('the limit is on the form only while it rolls over: set, 0, and none again', async () => {
+    const { stored, patch } = await make({ type: 'expense', isRecurring: 1, rollover: 0 });
+    expect(document.querySelector('#b-rollover-limit')).toBeNull();
+    await dom.click(button(t.rollover, sheet()));
+    await dom.type(input(t.rolloverLimit), '0');
+    await save();
+    expect(patch()).toMatchObject({ rollover: 1, rolloverLimit: 0 });
+    expect((await stored()).rolloverLimit).toBe(0); // nothing carries over: not the same as no limit
+  });
+
+  test('a cleared limit is null, and switching rollover off keeps the stored one', async () => {
+    const cleared = await make({ type: 'expense', isRecurring: 1, rollover: 1, rolloverLimit: 50 });
+    expect(input(t.rolloverLimit).value).toBe('50');
+    await dom.type(input(t.rolloverLimit), '');
+    await save();
+    expect(cleared.patch()).toEqual({ rolloverLimit: null });
+
+    const off = await make({ type: 'expense', isRecurring: 1, rollover: 1, rolloverLimit: 50 });
+    await dom.click(button(t.rollover, sheet()));
+    await save();
+    expect(off.patch()).toEqual({ rollover: 0 });
+    expect((await off.stored()).rolloverLimit).toBe(50);
+  });
+});

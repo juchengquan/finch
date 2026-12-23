@@ -12,11 +12,13 @@ import {
   User, Users, Wallet, WashingMachine, Waves, Wifi, Wine, Wrench, Zap,
 } from '@/components/icons';
 import type { AmountKind } from '@/lib/amount';
+import type { CategoryIconName } from '@/lib/category-icons';
 import { cn } from '@/lib/utils';
 
 // Every icon name either app can store on a category (the native app's
 // `CategoryIcon`, Icons.swift) → its lucide counterpart. An unknown or missing
-// name draws the tag, as it does there: `CATEGORY_ICON[name] ?? Tag`.
+// name draws the tag, as it does there: `CATEGORY_ICON[name] ?? Tag`. The names are
+// lib/category-icons.ts's, all of them or this doesn't compile.
 export const CATEGORY_ICON: Record<string, typeof Tag | undefined> = {
   // Food & drink
   fork: Fork, cup: Coffee, mug: Beer, cart: ShoppingCart, wineglass: Wine, takeout: CupSoda, fish: Fish, carrot: Carrot,
@@ -48,7 +50,7 @@ export const CATEGORY_ICON: Record<string, typeof Tag | undefined> = {
   briefcase: Briefcase, coins: Coins, cash: Banknote, wallet: Wallet, chart: ChartPie, analytics: Chart,
   growth: TrendingUp, crypto: Bitcoin, bank: Landmark, office: Building2, insurance: ShieldCheck, doc: Doc,
   receipt: Receipt, calendar: Calendar, goal: Target, sync: Sync, percent: Percent, charity: HandHeart,
-};
+} satisfies Record<CategoryIconName, typeof Tag>;
 
 /**
  * The leading glyph of a money row: the category's icon in its colour. A

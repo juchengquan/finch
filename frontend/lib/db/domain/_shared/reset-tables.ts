@@ -5,7 +5,7 @@ import { seedReference, insertTransactions, seedTransactionTags } from '../../co
 import transactionsData from '@/data/transactions.json';
 import type { Tx } from '@/lib/store';
 import type { Exec } from '../../core/repo';
-import { unlinkAttachmentFiles } from './attachment-cleanup';
+import { deferAttachmentCleanup } from './attachment-cleanup';
 
 const RESET_TABLES = [
   'holdings',
@@ -37,6 +37,6 @@ export async function resetDb(exec: Exec): Promise<void> {
   await seedReference(exec);
   await insertTransactions(exec, transactionsData as Tx[]);
   await seedTransactionTags(exec);
-  // The rows are gone; now remove the receipt files they pointed at (best-effort).
-  await unlinkAttachmentFiles(relPaths);
+  // The receipt files the rows pointed at go once the reset is committed.
+  deferAttachmentCleanup(exec, relPaths);
 }

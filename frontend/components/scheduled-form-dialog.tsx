@@ -15,15 +15,17 @@ import { HiddenAmount } from '@/components/hidden-amount';
 import { trySync } from '@/lib/store/hydrate';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useLedger } from '@/components/ledger-provider';
-import { PastDatesNote } from '@/components/past-dates-note';
+import { AutoPostNote, type AutoPostBlock } from '@/components/past-dates-note';
 import { AccountRow, CategoryRow, ChoiceRow } from '@/components/form-pickers';
-import { FormCard, FormControlRow, FormRow, FormTextRow } from '@/components/ui/form-row';
+import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { cleanAmount } from '@/lib/transaction-edit';
 import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/lib/store';
+import type { RecurringCharge } from '@/lib/detect-recurring';
 import { parseInstallmentTotal } from '@/lib/installment';
 import { localToday } from '@/lib/local-today';
+import { roundToMinorUnits } from '@/lib/round';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 
 const TYPES = ['expense', 'income', 'transfer'];
@@ -52,6 +54,7 @@ interface DraftForm {
   startDate: string;
   /** 'HH:mm', or '' for unspecified. start_date holds only the date. */
   startTime: string;
+  /** The last day, 'YYYY-MM-DD', or '' for none. */
   endDate: string;
   maxExecutions: string;
   installmentTotal: string;
@@ -75,12 +78,34 @@ const nextSplitKey = (() => {
 
 const EMPTY_DRAFT: DraftForm = {
   id: '', name: '', description: '', amount: '', type: 'expense', frequency: 'monthly',
-  dayOfMonth: '1', weekDay: '', accountId: '', account: '', fromAccountId: '', from: '', autoPost: false, color: '#c96442',
+  dayOfMonth: '1', weekDay: '', accountId: '', account: '', fromAccountId: '', from: '', autoPost: true, color: '#c96442',
   category: '', startDate: '', startTime: '', endDate: '', maxExecutions: '', installmentTotal: '', isRecurring: true,
 };
 // A new item starts today, read when the form opens (not when the page module
 // loaded). The time is left unset: it is optional metadata, not a posting time.
+// Auto-post is on, as on iOS (`ScheduledSheet`); an item without an amount is saved with
+// it off, whatever the switch held.
 const newDraft = (): DraftForm => ({ ...EMPTY_DRAFT, startDate: localToday() });
+
+/** A new item filled in from a detected charge, as iOS's `ScheduledSheet(fromCharge:)`:
+ *  it starts on the day the next one is expected. */
+function draftFromCharge(c: RecurringCharge): DraftForm {
+  const { accounts, categories } = useFinanceStore.getState();
+  // An archived account takes nothing new, and its currency is the amount's: then both
+  // are left to be filled in.
+  const account = accounts.find((a) => a.id === c.accountId && a.isActive !== false);
+  return {
+    ...newDraft(),
+    name: c.merchantName,
+    amount: account ? String(roundToMinorUnits(c.averageAccountAmount ?? c.averageAmount, account.currency)) : '',
+    accountId: account?.id ?? '',
+    account: account?.name ?? '',
+    category: categories.some((x) => x.id === c.categoryId) ? c.categoryId! : '',
+    frequency: c.cadence,
+    dayOfMonth: String(Number(c.nextEstimatedDate.slice(8, 10))),
+    startDate: c.nextEstimatedDate,
+  };
+}
 
 function templateToDraft(t: ScheduledTemplate): DraftForm {
   const start = startFieldsFromTemplate(t);
@@ -102,7 +127,9 @@ function templateToDraft(t: ScheduledTemplate): DraftForm {
     category: t.category ?? '',
     startDate: start.startDate || localToday(),
     startTime: start.startTime,
-    endDate: t.endDate ?? '',
+    // Only the day counts, in both engines (`occurrencesUpTo`). Older web builds stored a
+    // time with it, which a date field would show as blank.
+    endDate: (t.endDate ?? '').slice(0, 10),
     maxExecutions: t.maxExecutions != null ? String(t.maxExecutions) : '',
     installmentTotal: t.installmentTotal != null ? String(t.installmentTotal) : '',
     isRecurring: t.frequency !== 'once',
@@ -111,6 +138,8 @@ function templateToDraft(t: ScheduledTemplate): DraftForm {
 
 interface ScheduledFormValue {
   openCreate: () => void;
+  /** A new item, filled in from a charge that repeats. */
+  openFromCharge: (charge: RecurringCharge) => void;
   openEdit: (t: ScheduledTemplate) => void;
 }
 
@@ -169,10 +198,9 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   };
   const splitsOf = (rows: SplitDraft[]) => JSON.stringify(rows.map((r) => [r.accountId, pctOf(r.pctText)]));
 
-  const openCreate = () => {
+  const openNew = (d: DraftForm) => {
     setIsNew(true);
     setNewId(freshId());
-    const d = newDraft();
     setDraft(d);
     setOpening(d);
     setSplitDraft([]);
@@ -185,6 +213,10 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     sent.current = null;
     setOpen(true);
   };
+
+  const openCreate = () => openNew(newDraft());
+  // What it is filled in with is not an unsaved change.
+  const openFromCharge = (charge: RecurringCharge) => openNew(draftFromCharge(charge));
 
   const openEdit = (tpl: ScheduledTemplate) => {
     setIsNew(false);
@@ -227,17 +259,23 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     return Object.entries(args.patch as Record<string, unknown>).every(([k, v]) => same((row as unknown as Record<string, unknown>)[k], v));
   };
 
+  // The generator passes over an amount that varies and income split across accounts
+  // (`generatesItself`), so the switch is shown off for them, and saved off. The choice
+  // itself stays in the draft and comes back with the amount.
+  const autoPostBlock: AutoPostBlock | null = draft.amount.trim() === '' ? 'amount' : draft.type === 'income' && splitDraft.length > 0 ? 'splits' : null;
+  const autoPosts = draft.autoPost && autoPostBlock === null;
+
   const submit = useOnce(async () => {
     setError(null);
     const name = draft.name.trim();
     const wrong: string[] = [];
     if (!name) wrong.push(t('errors.nameRequired'));
     const amount = draft.amount.trim() === '' ? null : Number(draft.amount);
-    if (amount !== null && !Number.isFinite(amount)) wrong.push(t('errors.amountInvalid'));
+    // Not 0 either: a due date would book it as nothing, or as a transfer fail without a word.
+    if (amount !== null && !(Number.isFinite(amount) && amount > 0)) wrong.push(t('errors.amountInvalid'));
     const type = draft.type;
     const frequency = draft.isRecurring ? draft.frequency : 'once';
-    const recurringDay = draft.isRecurring && !recursOnStartDay(frequency) && !(frequency === 'weekly' || frequency === 'biweekly');
-    if (recurringDay) {
+    if (frequency === 'monthly') {
       const day = Number(draft.dayOfMonth);
       if (!/^\d+$/.test(draft.dayOfMonth) || day < 1 || day > 31) wrong.push(t('errors.dayOfMonth'));
     }
@@ -254,13 +292,18 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     }
     if (isNew) {
       if (!draft.accountId) wrong.push(t('errors.accountRequired'));
-      if (type === 'transfer' && !draft.fromAccountId) wrong.push(t('errors.fromAccountRequired'));
     }
+    if (type === 'transfer') {
+      if (!draft.fromAccountId) wrong.push(t('errors.fromAccountRequired'));
+      // The generator can't book one, and nobody is there to be told.
+      else if (draft.fromAccountId === draft.accountId) wrong.push(t('errors.sameAccount'));
+    }
+    if (draft.endDate && draft.endDate < (draft.startDate || localToday())) wrong.push(t('errors.endBeforeStart'));
     if (wrong.length > 0) return setError([...new Set(wrong)].join(' '));
     const weekDay = draft.weekDay !== '' ? Number(draft.weekDay) : undefined;
     // Quarterly and yearly store their start's day, so the column says what the
-    // engine does; their day-of-month input is hidden and would send a stale 1.
-    const dayOfMonth = (recursOnStartDay(frequency) ? startDayOf(draft.startDate) : Number(draft.dayOfMonth)) || 1;
+    // engine does. The rest have no day of the month: what is stored stays.
+    const dayOfMonth = Number(frequency === 'monthly' ? draft.dayOfMonth : recursOnStartDay(frequency) ? startDayOf(draft.startDate) : opening.dayOfMonth) || 1;
     const category = draft.category || null;
     const { startDate, startTime } = startArgsFromDraft(draft);
     const endDate = draft.endDate || null;
@@ -274,7 +317,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
       sent.current ??= {
         id: newId, ledgerId: activeId, name, description, type, amount, frequency, dayOfMonth, weekDay: weekDay ?? null,
         accountId: draft.accountId, fromAccountId: type === 'transfer' ? draft.fromAccountId : null,
-        autoPost: !!draft.autoPost, color: draft.color, category, startDate, startTime, endDate, maxExecutions,
+        autoPost: autoPosts, color: draft.color, category, startDate: startDate ?? localToday(), startTime, endDate, maxExecutions,
         installmentTotal,
       };
       const res = await trySync('createScheduled', sent.current);
@@ -303,7 +346,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     const patch = {
       name, description, amount, frequency, dayOfMonth, weekDay, accountId: draft.accountId,
       ...(draft.type === 'transfer' ? { fromAccountId: draft.fromAccountId || null } : {}),
-      autoPost: draft.autoPost ? 1 : 0, color: draft.color, category, startDate, startTime, endDate, maxExecutions, installmentTotal,
+      autoPost: autoPosts ? 1 : 0, color: draft.color, category, startDate, startTime, endDate, maxExecutions, installmentTotal,
     };
     sent.current ??= { id: draft.id, patch };
     const res = await trySync('updateScheduled', sent.current);
@@ -319,7 +362,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   const dirty = open && (JSON.stringify(draft) !== JSON.stringify(opening) || splitsOf(splitDraft) !== splitsOf(openingSplits.map((sp) => ({ key: '', accountId: sp.accountId, account: '', pctText: String(sp.pct) }))));
   useFormWork(onWork, dirty, saving, unsure);
 
-  const [value] = useState<ScheduledFormValue>(() => ({ openCreate, openEdit }));
+  const [value] = useState<ScheduledFormValue>(() => ({ openCreate, openFromCharge, openEdit }));
 
   return (
     <ScheduledFormContext.Provider value={value}>
@@ -442,8 +485,9 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                     options={weekdays.map((name, i) => ({ id: String(i), label: name }))}
                     onChange={(v) => setDraft({ ...draft, weekDay: v })}
                   />
-                ) : (draft.frequency === 'quarterly' || draft.frequency === 'yearly') ? null : (
-                  // Quarterly and yearly recur on the start date's day (lib/recurrence.ts).
+                ) : draft.frequency === 'monthly' && (
+                  // Quarterly and yearly recur on the start date's day (lib/recurrence.ts),
+                  // and daily on every one.
                   <FormTextRow
                     id="sch-day"
                     icon={Calendar}
@@ -468,9 +512,6 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                   placeholder={t('form.repeatPlaceholder')}
                   onChange={(e) => setDraft({ ...draft, maxExecutions: e.target.value.replace(/[^0-9]/g, '') })}
                 />
-                <FormRow icon={Calendar} tone="date" label={t('form.untilDate')} htmlFor="sch-until">
-                  <input id="sch-until" type="datetime-local" value={draft.endDate} onChange={(e) => setDraft({ ...draft, endDate: e.target.value })} className="w-full bg-transparent text-base outline-none md:text-[15px]" />
-                </FormRow>
                 <FormTextRow
                   id="sch-installment"
                   icon={Sync}
@@ -485,20 +526,34 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                 />
               </>
             )}
-            {draft.type !== 'transfer' && (
-              <FormControlRow
-                icon={Check}
-                label={t('form.autoPost')}
-                control={<Switch aria-label={t('form.autoPost')} checked={draft.autoPost} onCheckedChange={(v) => setDraft({ ...draft, autoPost: v })} />}
+            {/* A one-off has it only when it came with one, from iOS: it still counts. */}
+            {(draft.isRecurring || draft.endDate || opening.endDate) && (
+              <FormDateRow
+                id="sch-until"
+                label={t('form.untilDate')}
+                value={draft.endDate}
+                min={draft.startDate || undefined}
+                onChange={(endDate) => setDraft({ ...draft, endDate })}
+                clearLabel={t('form.clearUntilDate')}
+                note={draft.endDate && <RowNote>{t('form.untilDateHint')}</RowNote>}
               />
             )}
+            <FormControlRow
+              icon={Check}
+              label={t('form.autoPost')}
+              note={<AutoPostNote block={autoPostBlock} startDate={draft.startDate} recurring={draft.isRecurring} isNew={isNew} autoPost={autoPosts} />}
+              control={(
+                <Switch
+                  aria-label={t('form.autoPost')}
+                  checked={autoPosts}
+                  disabled={autoPostBlock !== null}
+                  onCheckedChange={(v) => setDraft({ ...draft, autoPost: v })}
+                />
+              )}
+            />
             <FormRow icon={Tag} tone="tags" label={t('form.color')} htmlFor="rt-color">
               <input id="rt-color" type="color" value={draft.color} onChange={(e) => setDraft({ ...draft, color: e.target.value })} className="border-border size-9 cursor-pointer rounded-md border bg-transparent" />
             </FormRow>
-            <PastDatesNote
-              startDate={draft.startDate} recurring={draft.isRecurring} isNew={isNew} autoPost={draft.autoPost}
-              generates={draft.amount.trim() !== '' && !(draft.type === 'income' && splitDraft.length > 0)}
-            />
           </FormCard>
 
           {!isNew && draft.type === 'income' && (

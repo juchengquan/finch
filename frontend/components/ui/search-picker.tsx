@@ -3,7 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Plus, Search } from '@/components/icons';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { PickerFrame } from '@/components/ui/picker-frame';
 import { cn } from '@/lib/utils';
 
 export interface PickerOption {
@@ -51,15 +51,9 @@ const MOST = 200;
  */
 export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPickerProps) {
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* The dialog puts the focus in the search box, its first field, and back where it
-          was. `autoFocus` on the box would move it before the dialog has noted where. */}
-      {/* One height, so the box doesn't jump as the search narrows. */}
-      <DialogContent aria-describedby={undefined} className="flex h-[min(34rem,80dvh)] flex-col gap-0 overflow-hidden p-0 sm:max-w-md">
-        <DialogTitle className="px-4 pt-4 pr-12 pb-3 text-base">{title}</DialogTitle>
-        {open && <PickerBody {...body} close={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <PickerFrame open={open} onOpenChange={onOpenChange} title={title}>
+      <PickerBody {...body} close={() => onOpenChange(false)} />
+    </PickerFrame>
   );
 }
 

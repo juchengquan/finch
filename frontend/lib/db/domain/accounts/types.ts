@@ -34,6 +34,17 @@ export interface AccountRow {
    *  `null` while the account is active. Powers the "Archived <date>" subtitle
    *  on the ghost-row variant in the Accounts list. */
   archivedAt: string | null;
+  /** Set (always true) on an archived account that still has holdings. They are left out
+   *  of the state with it, so nothing else says that it can't be deleted. */
+  archivedHoldings?: true;
+  /** The details below are described on AccountPatch. The server always sends them;
+   *  null is "not set". */
+  notes?: string | null;
+  institution?: string | null;
+  accountLast4?: string | null;
+  statementDay?: number | null;
+  dueDay?: number | null;
+  creditLimit?: number | null;
 }
 
 // `currency` is intentionally not editable — it's fixed at account creation
@@ -72,6 +83,8 @@ export interface NewAccount {
   /** Date the opening figure applies FROM; defaults to today when absent. */
   openingDate?: string | null;
   color: string | null;
+  /** 0/1; it counts when absent. */
+  includeInNetWorth?: number;
   icon?: string | null;
   notes?: string | null;
   statementDay?: number | null;

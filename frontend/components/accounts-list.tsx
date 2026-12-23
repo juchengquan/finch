@@ -1,16 +1,19 @@
 'use client';
 
 import { useState } from 'react';
+import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { AccountsReorder } from '@/components/accounts-reorder';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { Amount } from '@/components/ui/amount';
 import { GroupCard } from '@/components/ui/group-card';
 import { HeaderButton } from '@/components/ui/header-button';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
-import { Dots, Edit, Filter, List, Plus, Tags, Wallet, X } from '@/components/icons';
+import { Check, Dots, List, Plus, Swap, Tags, Wallet } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
+import { RowActions } from '@/components/row-actions';
 import { ReconcileSeal } from '@/components/reconcile-status';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchButton } from '@/components/command-palette';
@@ -18,8 +21,9 @@ import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { useLedger } from '@/components/ledger-provider';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { EmptyState } from '@/components/empty-state';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -45,7 +49,7 @@ function AccountRows({
   onUnarchive: (account: AccountRow) => void;
 }) {
   const t = useTranslations('accounts');
-  const { toBase } = useMoney();
+  const { toBase, hasRate } = useMoney();
   return (
     <>
       {accounts.map((a) => (
@@ -56,7 +60,9 @@ function AccountRows({
           leading={<AccountTypeGlyph type={a.type} />}
           title={a.name}
           badge={<ReconcileSeal account={a} />}
-          figure={<Amount value={toBase(a.balance, a.currency)} className="font-medium" />}
+          figure={hasRate(a.currency)
+            ? <Amount value={toBase(a.balance, a.currency)} className="font-medium" />
+            : <Amount value={a.balance} currency={a.currency} className="font-medium" />}
         />
       ))}
       {archived.map((a) => (
@@ -84,7 +90,7 @@ interface GroupDraft {
 }
 const EMPTY_GROUP_DRAFT: GroupDraft = { id: null, name: '' };
 
-/** The list on /accounts, and beside an open account: net worth, All Transactions,
+/** The list on /accounts, and beside an open account: net worth, Transactions (phones),
  *  accounts without a group, then the groups. The same order as on iOS. */
 export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const { toBase } = useMoney();
@@ -101,8 +107,15 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const [createOpen, setCreateOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
-  const [confirmDeleteGroupId, setConfirmDeleteGroupId] = useState<string | null>(null);
   const [showArchived, setShowArchived] = useState(false);
+  // The ledger being put in order. Another ledger ends it, which saves it.
+  const [reordering, setReordering] = useState<string | null>(null);
+  if (reordering !== null && reordering !== activeId) setReordering(null);
+  /** Done goes away with it, and gives the focus back to the menu it was started from. */
+  const endReorder = () => {
+    flushSync(() => setReordering(null));
+    [...document.querySelectorAll<HTMLElement>('[data-list-options]')].find((el) => el.getClientRects().length > 0)?.focus();
+  };
   const { isOpen, setOpen } = useClosedGroups('accounts', activeId);
   const hydrated = useHydrated();
 
@@ -143,13 +156,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     setGroupDialogOpen(false);
   };
 
-  const confirmDelete = () => {
-    if (!confirmDeleteGroupId) return;
-    deleteAccountGroup(confirmDeleteGroupId);
-    toast.success(t('deleteGroupDialog.deletedToast'));
-    setConfirmDeleteGroupId(null);
-  };
-
   const addMenuItems = (
     <>
       <DropdownMenuItem onClick={() => openCreate()}>
@@ -163,15 +169,17 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     </>
   );
 
-  const filterMenu = (
+  const optionsMenu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <HeaderButton aria-label={t('filter.aria')}><Filter size={18} /></HeaderButton>
+        <HeaderButton data-list-options aria-label={t('filter.aria')}><Dots size={18} /></HeaderButton>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
         <DropdownMenuCheckboxItem checked={showArchived} onCheckedChange={(v) => setShowArchived(!!v)}>
           {t('filter.includeArchived')}
         </DropdownMenuCheckboxItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem disabled={ledgerAccounts.length === 0} onClick={() => setReordering(activeId)}><Swap size={14} />{t('reorder.start')}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );
@@ -179,9 +187,11 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   const header = (
     <ScreenHeader
       title={t('title')}
-      trailing={
+      trailing={reordering ? (
+        <HeaderButton variant="default" aria-label={tCommon('done')} title={tCommon('done')} autoFocus onClick={endReorder}><Check size={18} /></HeaderButton>
+      ) : (
         <>
-          {filterMenu}
+          {optionsMenu}
           <SearchButton />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
@@ -190,16 +200,13 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
           </DropdownMenu>
         </>
-      }
+      )}
     />
   );
 
   // Wait for the first server load before painting: until then the store is empty
   // or the seed, never what the ledger actually holds.
   if (!hydrated) return <MobilePage header={header}><PageSkeleton rows={5} /></MobilePage>;
-
-  const deleteTarget = confirmDeleteGroupId ? ledgerGroups.find((g) => g.id === confirmDeleteGroupId) : null;
-  const deleteTargetAcctCount = deleteTarget ? inGroup(ledgerAccounts, deleteTarget.id).length : 0;
 
   const handleUnarchive = (a: AccountRow) => {
     unarchiveAccount(a.id);
@@ -217,9 +224,11 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
         <SectionHeader
           className="-mb-1 max-md:hidden"
           title={t('allAccounts')}
-          action={
+          action={reordering ? (
+            <Button size="sm" autoFocus onClick={endReorder}><Check size={14} />{tCommon('done')}</Button>
+          ) : (
             <>
-              {filterMenu}
+              {optionsMenu}
               <DropdownMenu>
                 <DropdownMenuTrigger asChild>
                   <Button size="sm" variant="outline">
@@ -230,19 +239,22 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
                 <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
               </DropdownMenu>
             </>
-          }
+          )}
         />
 
         <ListCard>
-          <dl className="flex justify-between gap-4 px-4 py-3">
+          {/* One under the other when both don't fit beside each other. */}
+          <dl className="flex flex-wrap justify-between gap-x-4 gap-y-2 px-4 py-3">
             {([['netWorth', totals.netWorth], ['liabilities', totals.liabilities]] as const).map(([key, value]) => (
-              <div key={key} className="last:text-right">
+              <div key={key} className="last:ml-auto last:text-right">
                 <dt className="text-muted-foreground text-[13px]">{t(key)}</dt>
                 <dd><Amount value={value} className="text-[17px] font-semibold whitespace-nowrap" /></dd>
               </div>
             ))}
           </dl>
-          <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} />
+          <NoRateNote ledgerId={activeId} base={active.base} className="px-4 py-2" />
+          {/* A phone's way there; wider screens have it in the sidebar. */}
+          <ListLinkRow href="/activity" icon={List} title={t('allTransactions')} className="md:hidden" />
         </ListCard>
 
         {ledgerAccounts.length === 0 && (
@@ -254,13 +266,15 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
           />
         )}
 
-        {!ungrouped.empty && (
+        {reordering && <AccountsReorder ledgerId={activeId} />}
+
+        {!reordering && !ungrouped.empty && (
           <ListCard>
             <AccountRows {...ungrouped} selectedId={selectedId} onUnarchive={handleUnarchive} />
           </ListCard>
         )}
 
-        {ledgerGroups.map((g) => {
+        {!reordering && ledgerGroups.map((g) => {
           const rows = rowsOf(g.id);
           return (
             <GroupCard
@@ -270,28 +284,19 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
               title={g.name}
               figure={rows.accounts.length > 0 ? <Amount value={subtotal(rows.accounts)} kind="inherit" /> : undefined}
               action={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      aria-label={t('groupActionsAria', { name: g.name })}
-                      className="text-muted-foreground rounded-full"
-                    >
-                      <Dots size={16} />
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem onClick={() => openEditGroup(g.id)}>
-                      <Edit size={14} />
-                      {t('groupActions.rename')}
-                    </DropdownMenuItem>
-                    <DropdownMenuItem variant="destructive" onClick={() => setConfirmDeleteGroupId(g.id)}>
-                      <X size={14} />
-                      {t('groupActions.delete')}
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                <RowActions
+                  triggerLabel={t('groupActionsAria', { name: g.name })}
+                  className="text-muted-foreground rounded-full"
+                  editLabel={t('groupActions.rename')}
+                  onEdit={() => openEditGroup(g.id)}
+                  deleteLabel={t('groupActions.delete')}
+                  confirmTitle={t('deleteGroupDialog.title')}
+                  confirmDescription={[g.name, rows.accounts.length > 0 && t('deleteGroupDialog.moveHint', { count: rows.accounts.length })].filter(Boolean).join(' · ')}
+                  onDelete={() => {
+                    deleteAccountGroup(g.id);
+                    toast.success(t('deleteGroupDialog.deletedToast'));
+                  }}
+                />
               }
             >
               {rows.empty
@@ -330,26 +335,6 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             <Button onClick={saveGroup} disabled={!groupDraft.name.trim()}>
               {groupDraft.id ? tCommon('save') : tCommon('create')}
             </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
-
-      <Dialog open={!!confirmDeleteGroupId} onOpenChange={(o) => !o && setConfirmDeleteGroupId(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteGroupDialog.title')}</DialogTitle>
-            <DialogDescription>
-              {deleteTarget?.name}
-              {deleteTargetAcctCount > 0 && (
-                <> · {t('deleteGroupDialog.moveHint', { count: deleteTargetAcctCount })}</>
-              )}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={confirmDelete}>{tCommon('delete')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

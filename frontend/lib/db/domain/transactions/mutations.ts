@@ -3,22 +3,21 @@ import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { txTouches } from '../_shared/tx-touches';
-import { unlinkAttachmentFiles } from '../_shared/attachment-cleanup';
+import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   addTransaction as qAddTransaction,
   updateTransaction as qUpdateTransaction,
-  deleteTransactionRow as qDeleteTransactionRow,
   confirmTransaction as qConfirmTransaction,
   confirmPendingWithMerchant as qConfirmPendingWithMerchant,
   type AddInput,
 } from './queries';
 import {
   getAttachmentFile,
-  getAttachmentRelPathsForTransaction,
   deleteAttachment,
 } from '../attachments/queries';
 import {
+  deleteEntry,
   postAdjustment,
   rebuildEntry,
   resolveEntryRef,
@@ -31,9 +30,13 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
+import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { alreadyAdded } from '../_shared/caller-id';
+import { refuseUnlessOpen } from '../_shared/open-occurrence';
+import { ensureTags } from '../_shared/new-tags';
+import { undoable } from '../_app/undo-delete';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, isSplitPart, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -61,25 +64,71 @@ async function invalidateForEntry(exec: Exec, id: string): Promise<void> {
   await invalidateRollover(exec, [await txTouches(exec, id)]);
 }
 
-/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
-function isCalendarDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
+/**
+ * Delete transactions, each named by one of its rows or its entry, and give back how
+ * many were still there. A transaction goes whole, whichever leg names it. Half of a
+ * transfer between ledgers takes the other half along, or the survivor would claim
+ * money came from nowhere (#951). A member of a grouped purchase is an ordinary entry:
+ * only it goes (Decision 19), and deleteEntry clears the link when one is left
+ * (Decision 20).
+ *
+ * Balances and budget carry-overs are worked out once, after the last one.
+ *
+ * Only inside `undoable`, which has read what goes, and sees to the receipts' files.
+ */
+export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]): Promise<number> {
+  const touched: (Touched | null)[] = [];
+  const accounts = new Set<string>();
+  let count = 0;
+  for (const id of ids) {
+    const ref = await resolveEntryRef(exec, id);
+    if (!ref) continue;
+    count += 1;
+    const pair = await interledgerPair(exec, ref.entryId);
+    for (const entryId of pair.length ? pair : [ref.entryId]) {
+      touched.push(await txTouches(exec, entryId));
+      await deleteEntry(exec, entryId, { deferRecompute: accounts });
+    }
+  }
+  for (const id of accounts) await recomputeAccountFromPostings(exec, id);
+  await invalidateRollover(exec, touched);
+  return count;
 }
 
 export const handlers = {
-  addTransaction: async (exec, args: Args['addTransaction']) => {
+  addTransaction: async (exec, { newTags, splits: parts, ...args }: Args['addTransaction']) => {
+    const splits = parts?.length ? parts : undefined;
+    // What a rule sees of a split is its first part, as on iOS.
+    const categoryId = splits ? splits[0].categoryId : args.categoryId ?? null;
+    // Before the comparison below, which needs their ids; a refusal takes them back.
+    const tagIds = [...new Set([...(args.tagIds ?? []), ...await ensureTags(exec, args.ledgerId, newTags)])];
     const said = {
       legs: args.accounts?.length
         ? args.accounts
         : [{ accountId: args.accountId, amount: args.amount, currency: args.currency }],
-      date: args.date, time: args.time, note: args.note, merchant: args.merchant,
-      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null,
+      date: args.date, time: args.time, note: args.note, status: args.status, merchant: args.merchant,
+      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId, tagIds, splits,
+      refundOf: args.refundedTransactionId ? (await resolveEntryRef(exec, args.refundedTransactionId))?.entryId : undefined,
+      scheduled: args.sourceTemplateId ? { templateId: args.sourceTemplateId, date: args.occurrenceDate ?? args.date } : undefined,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
+    checkDate(args.date);
+    checkTime(args.time);
+    if (args.occurrenceDate != null) checkDate(args.occurrenceDate);
+    // Several accounts are all in one ledger (`postEntry`), so the first tells.
+    await refuseUnlessOpen(exec, { ...args, accountId: args.accountId ?? args.accounts?.[0]?.accountId });
+    if (splits && args.accounts?.length) {
+      throw new I18nError('error.split.multiAccount', {}, 'A purchase paid from several accounts takes a single category');
+    }
     await keepPickedMerchant(exec, args.merchant, args);
-    const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
+    const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, categoryId, tagIds } as unknown as AddInput));
+    // Over what a rule made of its category: the person said how it is divided. In the
+    // same write, so a split that doesn't add up takes the transaction back with it.
+    if (splits) {
+      await handlers.setTransactionSplits(exec, {
+        id, splits: splits.map((part) => ({ categoryId: part.categoryId, amount: part.amount, description: part.description ?? null })),
+      });
+    }
     // In the same write, so it doesn't depend on the client knowing the new id
     // (it doesn't: it mints its own, and a follow-up setCleared matched nothing).
     if (args.cleared === true) {
@@ -99,23 +148,33 @@ export const handlers = {
   },
   adjustAccountBalance: async (exec, args: Args['adjustAccountBalance']) => {
     const accountId = str(args.accountId);
+    const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
+    // The amount isn't said: it was worked out from the balance of that moment.
+    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date, time: args.time, note: args.note, kind: 'adjustment' })) {
+      return { skippedLocked: 0, entryId: args.id };
+    }
+    checkDate(date);
+    if (args.time) checkTime(args.time);
     const target = Number(args.targetBalance);
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
     const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
     if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+    checkAmount(target, String(acct.currency), { zero: true });
     // In the account's currency, to its own precision (#926).
     const delta = roundToMinorUnits(target - Number(acct.current_balance), String(acct.currency));
     const source = args.source === 'reconcile' ? 'reconcile' : 'manual';
-    await postAdjustment(exec, {
+    const booked = await postAdjustment(exec, {
+      id: args.id,
       ledgerId: String(acct.ledger_id),
       accountId,
       delta,
-      date: args.date ? str(args.date) : new Date().toISOString().slice(0, 10),
+      date,
       time: args.time ? str(args.time) : undefined,
       note: args.note ? str(args.note) : undefined,
       source,
     });
-    return;
+    // Only a caller that chose the id asks for it back.
+    return args.id && booked ? { skippedLocked: 0, entryId: booked.entryId } : undefined;
   },
   updateTransaction: async (exec, args: Args['updateTransaction']) => {
     const id = str(args.id);
@@ -197,7 +256,8 @@ export const handlers = {
     // stays byte-identical for everyone who never sets a time.
     const rawTime = args.statementTime ? str(args.statementTime) : '';
     const statementTime = rawTime && rawTime !== '00:00' ? rawTime : null;
-    if (statementTime && !/^\d{2}:\d{2}$/.test(statementTime)) {
+    checkDate(statementDate);
+    if (statementTime && !(isTimeOfDay(statementTime) && statementTime.length === 5)) {
       throw new I18nError('error.reconcile.timeFormat', {}, 'statementTime must be HH:mm');
     }
     const doPostAdjustment = args.postAdjustment === true;
@@ -216,6 +276,7 @@ export const handlers = {
       // The gap is stored, so it is rounded to the account currency's own
       // precision (#926); the cleared sum only loses its float dust.
       const cleared = roundSum(Number(sum.s));
+      checkAmount(statementBalance, String(acct.currency), { zero: true });
       const delta = roundToMinorUnits(statementBalance - cleared, String(acct.currency));
       // The ledger may have moved since the caller worked out the gap it showed
       // (another tab, a sync). Save what was agreed to, or nothing.
@@ -264,6 +325,9 @@ export const handlers = {
     if (!ids.length) return;
 
     const touched: (Touched | null)[] = [];
+    // How many were changed, not how many were named: what is skipped below is left
+    // as it is, and the user is told so. lib/activity.ts `recategorizableIds` has the rule.
+    let count = 0;
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
@@ -299,7 +363,8 @@ export const handlers = {
       if (Number(acctLegCount) > 1) continue;
 
       const [acctLeg] = await exec(
-        `SELECT id, account_id, amount, amount_base, exchange_rate, currency, cleared_at, memo
+        `SELECT id, account_id, amount, amount_base, exchange_rate, currency,
+                orig_amount, orig_currency, cleared_at, memo
            FROM postings WHERE entry_id = ? AND account_id IS NOT NULL LIMIT 1`,
         [entryId],
       );
@@ -312,6 +377,8 @@ export const handlers = {
           amount: Number(acctLeg.amount),
           amountBase: Number(acctLeg.amount_base),
           exchangeRate: Number(acctLeg.exchange_rate ?? 1),
+          origAmount: acctLeg.orig_amount == null ? null : Number(acctLeg.orig_amount),
+          origCurrency: acctLeg.orig_currency == null ? null : String(acctLeg.orig_currency),
           clearedAt: acctLeg.cleared_at == null ? null : String(acctLeg.cleared_at),
           memo: acctLeg.memo == null ? null : String(acctLeg.memo),
         },
@@ -320,34 +387,21 @@ export const handlers = {
       touched.push(await txTouches(exec, entryId));
       await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
       touched.push(await txTouches(exec, entryId));
+      count += 1;
     }
-
     await invalidateRollover(exec, touched);
-    return;
+    return { skippedLocked: 0, count };
   },
-  deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
-    const id = str(args.id);
-    // A cross-ledger half is half of one thing: deleting it deletes its partner
-    // too, or the survivor would claim money came from nowhere (#951).
-    const pair = await interledgerPair(exec, id);
-    for (const target of pair.length ? pair : [id]) {
-      const before = await txTouches(exec, target);
-      const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
-      // A grid member is an ordinary entry: deleting it takes only that entry
-      // (Decision 19); deleteEntry clears the group link if one member is left
-      // (Decision 20).
-      await qDeleteTransactionRow(exec, target);
-      await invalidateRollover(exec, [before]);
-      await unlinkAttachmentFiles(attachmentPaths);
-    }
-    return;
+  deleteTransaction: (exec, args: Args['deleteTransaction']) => {
+    const ids = [str(args.id)];
+    return undoable(exec, ids, () => deleteTransactionsWhole(exec, ids));
   },
   removeAttachment: async (exec, args: Args['removeAttachment']) => {
     const id = str(args.id);
     const row = await getAttachmentFile(exec, id);
     if (!row) return;
     await deleteAttachment(exec, id);
-    await unlinkAttachmentFiles([row.relPath]);
+    deferAttachmentCleanup(exec, [row.relPath]);
     return;
   },
   confirmTransaction: async (exec, args: Args['confirmTransaction']) => {
@@ -373,14 +427,26 @@ export const handlers = {
   // the web rewrites it when a future row's date arrives. The day is the caller's,
   // because the server's clock can be on a different one. Without it, every pending
   // row is confirmed: the shared default, pinned by the write-parity sequence.
+  //
+  // `entryIds` confirms the pending ones among those entries and says how many: the
+  // rows picked on the Transactions page.
   confirmAllPending: async (exec, args: Args['confirmAllPending']) => {
     const ledgerId = str(args.ledgerId || 'personal');
     const dueAsOf = args.dueAsOf == null ? null : str(args.dueAsOf);
     if (dueAsOf !== null && !isCalendarDate(dueAsOf)) {
       throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as a real YYYY-MM-DD date');
     }
-    const due = `ledger_id = ?${dueAsOf === null ? '' : ' AND date <= ?'}`;
-    const dueArgs = dueAsOf === null ? [ledgerId] : [ledgerId, dueAsOf];
+    // Never "no list, so everything", as in markAllReviewed.
+    if (args.entryIds !== undefined && !Array.isArray(args.entryIds)) {
+      throw new I18nError('error.invalidArgs', {}, 'confirmAllPending takes entryIds as a list');
+    }
+    const named = args.entryIds?.map(str);
+    const due = [
+      'ledger_id = ?',
+      ...(dueAsOf === null ? [] : ['date <= ?']),
+      ...(named ? ['id IN (SELECT value FROM json_each(?))'] : []),
+    ].join(' AND ');
+    const dueArgs = [ledgerId, ...(dueAsOf === null ? [] : [dueAsOf]), ...(named ? [JSON.stringify(named)] : [])];
     // The due rows, and the other halves of the transfers between ledgers among
     // them (#1044), whatever date those carry: a half is due when the row being
     // confirmed is.
@@ -402,7 +468,9 @@ export const handlers = {
     const touched: (Touched | null)[] = [];
     for (const r of confirmed) touched.push(await txTouches(exec, String(r.id)));
     await invalidateRollover(exec, touched);
-    return;
+    if (!named) return;
+    const asked = new Set(named);
+    return { skippedLocked: 0, count: confirmed.filter((r) => asked.has(String(r.id))).length };
   },
   setTransactionTags: async (exec, args: Args['setTransactionTags']) => {
     const txId = str(args.id);
@@ -516,6 +584,18 @@ export const handlers = {
             ? String(acctLeg.orig_currency) : String(acctLeg.currency);
           const splitTarget = Math.abs(hasTyped
             ? Number(acctLeg.orig_amount) : Number(acctLeg.amount));
+          const whole = Number(hasTyped ? acctLeg.orig_amount : acctLeg.amount);
+          for (const { amount } of splits) {
+            checkAmount(amount, splitCcy, { zero: true });
+            if (!isSplitPart(amount, splitCcy)) {
+              throw new I18nError('error.split.zeroPart', {}, 'Each part of a split needs an amount');
+            }
+          }
+          // Either plain sizes, or signed as the whole is. Anything else says that some of it
+          // went the other way, which a split can't hold: that is a refund, on its own.
+          if (splits.some((sp) => sp.amount < 0) && !(whole < 0 && splits.every((sp) => sp.amount < 0))) {
+            throw new I18nError('error.split.signMismatch', {}, 'The parts of a split go the same way as the whole');
+          }
           const splitTotal = splits.reduce((acc, sp) => acc + Math.abs(sp.amount), 0);
           const [ledger] = await exec(
             'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',

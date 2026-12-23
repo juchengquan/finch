@@ -3,6 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { applyMutation } from '@/lib/db/mutate';
+import { flushAttachmentCleanup } from '@/lib/db/domain/_shared/attachment-cleanup';
 import { auditLedger } from './core/entries';
 import { seededDb } from './core/test-utils';
 import type { Exec } from './core/repo';
@@ -64,6 +65,8 @@ test('reset removes attachment files from disk too', async () => {
     await applyMutation(exec, 'reset', {});
 
     expect(await exec('SELECT id FROM entry_attachments')).toHaveLength(0);
+    await fs.access(abs); // until the write is committed, which withWrite does
+    await flushAttachmentCleanup(exec);
     await expect(fs.access(abs)).rejects.toThrow();
   } finally {
     close();

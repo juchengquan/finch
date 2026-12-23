@@ -97,10 +97,142 @@
       "topLevel": "— 一级 —",
       "type": "类型",
       "icon": "图标",
+      "iconSearch": "搜索图标",
       "color": "颜色",
-      "colorAria": "颜色 {color}",
+      "sameAsParent": "与父级相同",
+      "noOwn": "默认",
       "createdToast": "类别已创建",
       "updatedToast": "类别已更新"
+    },
+    "iconGroups": {
+      "food": "餐饮",
+      "shopping": "购物",
+      "transport": "交通",
+      "travel": "旅行",
+      "home": "居家与账单",
+      "health": "健康与健身",
+      "entertainment": "娱乐",
+      "tech": "科技与通讯",
+      "personal": "个人",
+      "money": "财务与工作"
+    },
+    "icons": {
+      "fork": "餐厅",
+      "cup": "咖啡",
+      "mug": "茶饮",
+      "cart": "买菜",
+      "wineglass": "酒水",
+      "takeout": "外卖",
+      "fish": "海鲜",
+      "carrot": "果蔬",
+      "leaf": "有机",
+      "water": "水",
+      "cake": "庆祝",
+      "bag": "购物",
+      "handbag": "配饰",
+      "tshirt": "服装",
+      "jewelry": "珠宝",
+      "gift": "礼物",
+      "giftcard": "礼品卡",
+      "tag": "促销",
+      "sparkles": "美妆",
+      "creditcard": "银行卡",
+      "laptop": "电子产品",
+      "box": "快递",
+      "car": "汽车",
+      "fuel": "加油",
+      "charging": "充电",
+      "plane": "旅行",
+      "tram": "公共交通",
+      "bus": "公交",
+      "ferry": "轮渡",
+      "bike": "骑行",
+      "scooter": "滑板车",
+      "truck": "搬家",
+      "parking": "停车",
+      "hotel": "酒店",
+      "suitcase": "行李",
+      "map": "地图",
+      "beach": "海滩",
+      "mountain": "户外",
+      "globe": "出境",
+      "tent": "露营",
+      "home": "住房",
+      "key": "房租",
+      "bolt": "电费",
+      "drop": "水",
+      "flame": "燃气",
+      "wifi": "网费",
+      "phone": "话费",
+      "wrench": "维修",
+      "paint": "装修",
+      "sofa": "家具",
+      "light": "照明",
+      "washer": "洗衣",
+      "tree": "园艺",
+      "trash": "垃圾处理",
+      "heart": "健康",
+      "pills": "药店",
+      "cross": "医疗",
+      "bandage": "急救",
+      "stethoscope": "看医生",
+      "checkup": "体检",
+      "vision": "眼科",
+      "dumbbell": "健身房",
+      "run": "跑步",
+      "swim": "游泳",
+      "yoga": "瑜伽",
+      "wellness": "养生",
+      "mental": "心理健康",
+      "sports": "运动",
+      "film": "电影",
+      "tv": "电视",
+      "streaming": "流媒体",
+      "music": "音乐",
+      "headphones": "音频",
+      "podcast": "播客",
+      "game": "游戏",
+      "book": "书籍",
+      "school": "教育",
+      "camera": "摄影",
+      "art": "艺术",
+      "concert": "演唱会",
+      "theater": "戏剧",
+      "ticket": "活动",
+      "mail": "邮件",
+      "message": "短信",
+      "computer": "电脑",
+      "device": "设备",
+      "cloud": "云服务",
+      "printer": "打印",
+      "pet": "宠物",
+      "child": "孩子",
+      "baby": "婴儿",
+      "couple": "家庭",
+      "friends": "朋友",
+      "toy": "玩具",
+      "balloon": "聚会",
+      "scissors": "理发",
+      "person": "个人",
+      "crown": "奢侈品",
+      "briefcase": "工作",
+      "coins": "钱",
+      "cash": "现金",
+      "wallet": "钱包",
+      "chart": "投资",
+      "analytics": "分析",
+      "growth": "增长",
+      "crypto": "加密货币",
+      "bank": "银行",
+      "office": "商务",
+      "insurance": "保险",
+      "doc": "账单",
+      "receipt": "收据",
+      "calendar": "订阅",
+      "goal": "目标",
+      "sync": "周期",
+      "percent": "利息",
+      "charity": "捐赠"
     },
     "merge": {
       "action": "合并…",
@@ -312,6 +444,16 @@
       "splitNeedsTwo": "拆分至少需要两行",
       "splitNotBalanced": "拆分占比合计须为 100%",
       "emptyGroup": "空组会匹配全部或什么都不匹配 —— 请移除它或给它添加条件",
+      "amountValue": "请重新输入金额条件中的金额",
+      "conditionText": "请为每个商户或备注条件输入要查找的文本",
+      "conditionPick": "请为每个条件选择一项",
+      "conditionCurrency": "请输入货币条件中的货币",
+      "conditionDays": "请至少选择一个星期几",
+      "actionCategory": "请选择要设置的类别",
+      "actionCounterparty": "请选择要设置的对手方",
+      "actionTag": "请选择要添加或移除的标签",
+      "actionMerchant": "请输入新的商户名称",
+      "actionNote": "请输入要设置的备注",
       "splitZeroRow": "拆分行不能为 0%",
       "splitNeedsCategory": "请为每一行拆分选择类别"
     },
@@ -418,25 +560,23 @@
       "noAccount": "请先添加一个账户,计划项才有地方入账。"
     },
     "calendar": {
-      "month": "月份",
-      "year": "年份",
-      "prevMonth": "上一月",
-      "nextMonth": "下一月",
-      "today": "今天",
       "in": "计划入账",
       "out": "计划支出",
       "unrated": "未计入,缺少汇率:{names}",
       "dayItems": "{count, plural, =0 {无计划} other {# 项}}",
       "daySkipped": "已跳过 {count} 项",
       "nothingOnDay": "当日无计划",
-      "nothingInMonth": "本月无计划",
-      "wholeMonth": "整月"
+      "nothingInMonth": "本月无计划"
     },
     "list": {
-      "ended": "已结束"
+      "ended": "已结束",
+      "detected": "检测到的定期支出,尚未计划",
+      "detectedPerMonth": "每月约 {amount}",
+      "detectedHint": "这些是你定期支付的款项。点按即可加入计划。"
     },
     "row": {
       "next": "下次 {date}",
+      "nextAbout": "下次约 {date}",
       "overdue": "已逾期 {date}",
       "ended": "已于 {date} 结束",
       "complete": "分期已完成",
@@ -448,19 +588,23 @@
     },
     "actions": {
       "post": "入账",
+      "change": "更改…",
       "skip": "跳过",
       "unskip": "取消跳过",
       "postDate": "入账 {date}",
+      "changeDate": "更改后入账 {date}",
       "skipDate": "跳过 {date}",
       "unskipDate": "取消跳过 {date}",
       "postAria": "将 {name} 入账({date})",
+      "changeAria": "更改 {name} 后再入账({date})",
       "skipAria": "跳过 {name}({date})",
       "unskipAria": "取消跳过 {name}({date})"
     },
     "blocked": {
-      "variableAmount": "金额不固定 —— 请手动入账",
+      "variableSplit": "金额不固定,且分到多个账户。请先为该计划项填写金额,再入账。",
       "missingAccount": "该转账缺少来源账户"
     },
+    "enterAmount": "金额不固定,入账时由你输入。",
     "confirm": {
       "deleteTitle": "删除 {name}?",
       "deleteDescription": "将从日历中移除该计划项。",
@@ -533,11 +677,19 @@
       "repeat": "次数",
       "repeatPlaceholder": "无限",
       "untilDate": "截止日期",
+      "untilDateHint": "这是最后一天,之后不再添加。",
+      "clearUntilDate": "清除截止日期",
       "installmentPlan": "分期计划",
       "installmentPlaceholder": "例如 24 表示 24 期",
       "installmentHint": "在该期数后停止自动入账并显示进度。一般循环开支可留空。",
       "color": "颜色",
       "autoPost": "自动入账",
+      "autoPostOn": "到期日自动入账,余额当天变动。",
+      "autoPostConfirm": "到期日放入待确认。",
+      "autoPostOff": {
+        "amount": "需要固定金额。",
+        "splits": "拆分到多个账户的收入不会自动入账,请手动入账。"
+      },
       "past": {
         "auto": "从今天起,每笔都会在到期日自动入账。之前的不会补加。",
         "confirm": "从今天起,每笔都会在到期日放入待确认。之前的不会补加。",
@@ -557,8 +709,10 @@
       "nameRequired": "请输入名称",
       "accountRequired": "请选择账户",
       "fromAccountRequired": "请选择来源账户",
+      "sameAccount": "请选择两个不同的账户",
+      "endBeforeStart": "截止日期不能早于开始日期",
       "invalidInstallment": "分期数必须是整数",
-      "amountInvalid": "请输入有效金额",
+      "amountInvalid": "请输入大于 0 的金额;金额不固定时可留空",
       "dayOfMonth": "日期必须在 1 到 31 之间",
       "repeat": "重复次数必须是大于等于 1 的整数"
     },
@@ -567,6 +721,7 @@
       "updated": "计划项已更新",
       "deleted": "计划项已删除",
       "posted": "计划项已入账",
+      "postedPending": "已添加,待确认",
       "skipped": "已跳过该期",
       "unskipped": "该期已恢复"
     },
@@ -702,14 +857,6 @@
       "fx": "汇率变动",
       "interledger": "其他账本"
     },
-    "netWorthByType": {
-      "cash": "现金",
-      "savings": "储蓄",
-      "investment": "投资",
-      "creditCard": "信用卡",
-      "fx": "外币",
-      "virtual": "虚拟账户"
-    },
     "breakdown": {
       "monthLabel": "月份",
       "categoriesCount": "{count} 个类别",
@@ -729,7 +876,7 @@
   },
   "activity": {
     "showMore": "显示更多（还剩 {total} 条）",
-    "title": "动态",
+    "title": "交易",
     "searchAria": "搜索交易",
     "searchPlaceholder": "搜索交易",
     "filters": {
@@ -743,7 +890,20 @@
       "selectedCount": "已选 {count}",
       "selectAll": "全选 {total}",
       "recategorizePlaceholder": "改类别…",
-      "regionAria": "批量改类别",
+      "regionAria": "已选交易",
+      "confirm": "确认 {count} 笔",
+      "confirmedToast": "已确认 {count} 笔交易",
+      "confirmedElsewhere": "「{ledgers}」中的对应记录也已一并确认。",
+      "keptCategory": "{count} 笔保持不变:转账、调整、拆分交易以及由多个账户支付的消费不能在这里改类别。",
+      "noneRecategorized": "没有类别被更改",
+      "deletedToast": "已删除 {count} 笔交易",
+      "deleteDialog": {
+        "title": "删除 {count} 笔交易?",
+        "description": "交易及其票据将被删除。删除后几秒内可以撤销。",
+        "betweenLedgers": "其中 {count} 笔是跨账本转账,「{ledgers}」中的另一半也会一并删除。",
+        "inPart": "其中 {count} 笔因筛选只显示了一部分,整笔转账或消费都会被删除。",
+        "oneCard": "其中 {count} 笔只是一笔消费中的一张卡,其他卡的记录会保留。"
+      },
       "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
     "reviewCount": "{count} 笔待复核",
@@ -753,10 +913,21 @@
     "filterPanel": {
       "from": "起",
       "to": "止",
-      "minAmount": "最小金额",
-      "maxAmount": "最大金额",
+      "minAmount": "最小金额({currency})",
+      "maxAmount": "最大金额({currency})",
       "direction": "收入或支出",
-      "tags": "标签"
+      "status": "待处理或已入账",
+      "statuses": {
+        "all": "全部",
+        "pending": "待处理",
+        "posted": "已入账"
+      },
+      "any": "不限",
+      "tagsMatch": "匹配",
+      "tagsMatches": {
+        "any": "任一标签",
+        "all": "所有标签"
+      }
     },
     "empty": {
       "title": "暂无交易",
@@ -786,7 +957,15 @@
     "select": "选择交易",
     "saveSearch": "保存此搜索",
     "needsReview": "{count, plural, =0 {待复核} other {待复核 · #}}",
-    "savedTagGone": "「{name}」中的标签已删除,因此不再按它筛选。",
+    "savedPartGone": "「{name}」的部分筛选条件已被删除,因此不再按它筛选。",
+    "sort": {
+      "label": "排序",
+      "newest": "最新在前",
+      "oldest": "最早在前",
+      "largest": "金额从大到小",
+      "smallest": "金额从小到大"
+    },
+    "groupByMonth": "按月分组",
     "reviewDialog": {
       "title": "将 {count} 笔交易标为已复核?",
       "description": "它们会从待复核中移除。打开某一笔可以取消标记。"
@@ -896,6 +1075,18 @@
       },
       "recurring": "循环",
       "rollover": "未用预算结转",
+      "rolloverLimit": "最多结转",
+      "rolloverLimitNone": "不限",
+      "rolloverLimitHint": "最多可转入下一周期的金额。",
+      "rolloverLimitHintEdit": "最多可转入下一周期的金额。新的上限从本周期结束时起生效,已结转的金额不变。",
+      "endDate": "结束日期",
+      "endDateHint": "这是最后一天,之后预算即结束。",
+      "clearEndDate": "清除结束日期",
+      "targetDate": "目标日期",
+      "targetDateHint": "这一天之后的收入不再计入,目标即结束。时间仅供显示:当天全天都计入。",
+      "targetDateNone": "可选。希望在哪天之前达成。",
+      "clearTargetDate": "清除目标日期",
+      "endTime": "时间",
       "categories": "类别",
       "accounts": "账户",
       "tags": "标签",
@@ -912,6 +1103,9 @@
         "name": "请输入预算名称",
         "targetGt0": "请输入大于 0 的目标",
         "limitGt0": "请输入大于 0 的上限",
+        "rolloverLimit": "请输入有效的最多结转金额,或留空",
+        "endBeforeStart": "结束日期不能早于起始日期 {date}",
+        "targetBeforeStart": "目标日期不能早于该目标的起始日 {date}",
         "needDimension": "请至少选择一个类别、账户、标签或商户来跟踪。"
       },
       "toasts": {
@@ -937,6 +1131,8 @@
       "pctUsed": "已用 {pct}%",
       "pctSaved": "已存 {pct}%",
       "carried": "结转 +{amount}",
+      "targetDate": "目标日期:{date}",
+      "carryLimit": "最多结转 {amount}",
       "pendingFromNext": "{period} 起为 {amount}",
       "clearPending": "清除",
       "clearPendingAria": "清除待生效金额",
@@ -972,10 +1168,21 @@
       "deletedToast": "分组已删除"
     }
   },
+  "noRateNote": {
+    "text": "没有 {currencies} 的汇率，合计中未包含。请在「设置 › 货币与汇率」中添加汇率。"
+  },
   "accounts": {
     "title": "账户",
+    "types": {
+      "cash": "现金",
+      "savings": "储蓄",
+      "investment": "投资",
+      "credit_card": "信用卡",
+      "fx": "外币",
+      "virtual": "虚拟账户"
+    },
     "allAccounts": "全部账户",
-    "allTransactions": "全部交易",
+    "allTransactions": "交易",
     "netWorth": "净资产",
     "liabilities": "负债",
     "selectAccount": "选择一个账户",
@@ -1010,6 +1217,7 @@
         "description": "用一条调整分录直接把余额改到目标值 —— 较粗的做法。若要逐条对账单核对,请使用对账。调整不计入支出或收入。",
         "currentBalance": "当前余额",
         "targetBalance": "目标余额",
+        "when": "日期和时间",
         "noteOptional": "备注(可选)",
         "notePlaceholder": "例如:漏掉的银行手续费",
         "submit": "调整",
@@ -1066,14 +1274,29 @@
         "subNormal": "尚未计入余额",
         "confirmAndClearLabel": "确认并清算",
         "confirmAndClearAria": "确认并清算 {merchant}",
-        "confirmAria": "确认 {merchant}",
-        "voidAria": "作废 {merchant}",
-        "confirmAndClearedToast": "已确认并清算",
-        "confirmedToast": "已确认 {merchant}",
-        "voidedToast": "已作废 {merchant}"
+        "confirmAndClearedToast": "已确认并清算"
       },
+      "searchAria": "搜索「{name}」的交易",
+      "searchPlaceholder": "搜索交易",
+      "noMatches": "没有匹配的交易",
       "noTransactions": "暂无交易",
-      "showMore": "显示更多（还剩 {total} 条）"
+      "showMore": "显示更多（还剩 {total} 条）",
+      "delete": "删除",
+      "deleteDialog": {
+        "title": "删除 {name}?",
+        "description": "没有交易、持仓、计划项、预算或规则使用它。只会删除账户本身。此操作不可撤销。",
+        "withOpening": "没有交易、持仓、计划项、预算或规则使用它。账户及其期初余额 {amount} 将被删除。此操作不可撤销。",
+        "deletedToast": "账户已删除"
+      },
+      "last4": "尾号 {digits}",
+      "limit": {
+        "left": "额度 {limit}，剩余 {amount}",
+        "over": "超出额度 {limit} 达 {amount}",
+        "credit": "额度 {limit}，溢缴 {amount}"
+      },
+      "nextPayment": "还款日 {date}",
+      "statementDay": "每月 {day} 日出账单",
+      "notInNetWorth": "不计入净资产"
     },
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
@@ -1081,7 +1304,7 @@
       "delete": "删除"
     },
     "filter": {
-      "aria": "筛选账户",
+      "aria": "列表选项",
       "includeArchived": "显示已归档账户"
     },
     "unarchive": {
@@ -1127,8 +1350,28 @@
       "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。",
       "errors": {
         "name": "请输入名称",
-        "openingBalance": "请输入期初余额"
-      }
+        "openingBalance": "请输入期初余额",
+        "creditLimit": "请输入信用额度"
+      },
+      "notSet": "未设置",
+      "optional": "可选",
+      "dayOfMonth": "每月 {day} 日",
+      "statementDay": "账单日",
+      "dueDay": "还款日",
+      "shortMonths": "遇到天数不足的月份，按当月最后一天计算。",
+      "creditLimit": "信用额度 · {currency}",
+      "institution": "银行",
+      "last4": "后四位",
+      "notes": "备注",
+      "includeInNetWorth": "计入净资产"
+    },
+    "reorder": {
+      "start": "排序",
+      "hint": "用箭头移动账户和分组。位于分组边缘的账户会继续移到相邻分组。",
+      "noGroup": "未分组",
+      "toGroup": "将{name}移到{group}",
+      "outOfGroup": "将{name}移出分组",
+      "empty": "无账户"
     }
   },
   "merchants": {
@@ -1182,7 +1425,6 @@
     "newAria": "新建标签",
     "emptyHint": "暂无标签 —— 点击 + 添加。",
     "noMatches": "无匹配",
-    "colorAria": "颜色 {color}",
     "createDialog": {
       "title": "新建标签",
       "description": "为 {ledger} 添加一个标签。",
@@ -1218,6 +1460,7 @@
   "pendingRow": {
     "merchantLabel": "商户:",
     "pickMerchant": "选择商户:",
+    "didYouMean": "你是指:",
     "saveAs": "保存为:",
     "saveAsPlaceholder": "商户名称",
     "saveAsAria": "新商户名称",
@@ -1242,7 +1485,7 @@
     "otherLedger": "确认或作废这一笔,「{ledger}」中的另一半也会一并处理。",
     "voidDialog": {
       "title": "作废 {name}?",
-      "description": "这笔待处理的交易会被删除,无法撤销。",
+      "description": "这笔待处理的交易会被删除。删除后几秒内可以撤销。",
       "otherLedger": "「{ledger}」中的另一半也会一并删除。"
     }
   },
@@ -1503,7 +1746,10 @@
     },
     "searchFor": "搜索{what}",
     "currency": {
-      "search": "搜索货币"
+      "search": "搜索货币",
+      "placeholder": "选择货币",
+      "yours": "你的货币",
+      "others": "其他货币"
     }
   },
   "txn": {
@@ -1522,6 +1768,7 @@
       "kind": "类型",
       "account": "账户",
       "amount": "金额",
+      "currency": "货币",
       "when": "日期",
       "date": "日期",
       "time": "时间",
@@ -1549,6 +1796,12 @@
       "locked": "{amount} · 汇率 {rate} {from}→{to},{date} 锁定",
       "onSave": "保存时按 {date} 的汇率折算为 {currency}。",
       "effective": "实际汇率:每 1 {from} = {rate} {to}"
+    },
+    "charge": {
+      "out": "按 {date} 的汇率,{account} 扣款 {amount}。",
+      "in": "按 {date} 的汇率,{account} 收到 {amount}。",
+      "noRate": "没有 {missing} 的汇率,因此无法保存。请在“设置 › 货币与汇率”中添加,或改用 {currency} 输入金额。",
+      "tooSmall": "金额太小,折算为 {currency} 后为零。"
     },
     "betweenHint": "这是跨两个账本的一笔转账。在这里修改或删除,两侧会一起改变。",
     "orphanHint": "这笔转账的另一侧已不存在,因此金额、日期和备注无法更改。",
@@ -1587,6 +1840,7 @@
     "actions": {
       "split": "拆分到多个类别",
       "refund": "登记退款",
+      "duplicate": "复制为新交易",
       "delete": "删除交易"
     },
     "refundForm": {
@@ -1647,7 +1901,7 @@
     },
     "deleteDialog": {
       "title": "删除该交易?",
-      "description": "{merchant} · {amount} 将被永久删除。此操作不可撤销。",
+      "description": "{merchant} · {amount} 将被删除。删除后几秒内可以撤销。",
       "transferHint": "转账的两条记录将一并删除。",
       "interledgerHint": "另一个账本中的对应分录也会一并删除。",
       "interledgerOrphanHint": "这是跨账本转账的一侧。",
@@ -1658,6 +1912,8 @@
   },
   "add": {
     "title": "添加",
+    "postTitle": "入账 {name}",
+    "postHint": "这笔计入 {date} 这一期,即使你在下面更改日期。",
     "typeAria": "交易类型",
     "types": {
       "expense": "支出",
@@ -1668,6 +1924,7 @@
     "repeatAria": "重复 {merchant} {amount}",
     "fields": {
       "amount": "金额",
+      "currency": "货币",
       "sent": "发出",
       "received": "收到",
       "from": "从",
@@ -1687,7 +1944,8 @@
     "saveButton": {
       "expense": "保存支出",
       "income": "保存收入",
-      "transfer": "保存转账"
+      "transfer": "保存转账",
+      "refund": "保存退款"
     },
     "errors": {
       "amount": "请输入金额",
@@ -1705,6 +1963,7 @@
       "transferDescription": "{from} → {to} · {amount}",
       "incomeAdded": "收入已添加",
       "expenseAdded": "支出已添加",
+      "refundAdded": "退款已添加",
       "txnDescription": "{merchant} · {amount}"
     },
     "retryReceipts": "重试票据",
@@ -1724,6 +1983,11 @@
     },
     "appearance": {
       "theme": "主题",
+      "themes": {
+        "light": "浅色",
+        "dark": "深色",
+        "system": "跟随系统"
+      },
       "language": "语言",
       "english": "English",
       "chinese": "中文(简体)"
@@ -1755,6 +2019,7 @@
       "baseCurrencyToastDescription": "已重新折算 {count} 笔交易。",
       "displayCurrency": "显示货币",
       "displayCurrencyHint": "金额以此货币显示，存储的数据不变。",
+      "displayNoRate": "{currency} 与 {base} 之间暂无汇率，因此金额仍以 {base} 显示。请在「设置 › 货币与汇率」中添加汇率。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",
@@ -1782,6 +2047,7 @@
       }
     },
     "backups": {
+      "failed": "{date} 的备份失败了。finch 会在下次更改时重试；如果一直如此，请检查磁盘空间，并在「导入与导出」中下载一份副本。",
       "now": {
         "label": "立即备份",
         "button": "创建快照",
@@ -1799,7 +2065,8 @@
       },
       "retention": {
         "row": "保留备份数",
-        "files": "{count} 个文件"
+        "files": "{count} 个文件",
+        "hint": "超出数量时，最早的自动备份会被删除，但最近 30 天内每天的最后一份会保留。标为「保留的副本」的不计入数量，会一直保留，直到你将其删除：包括你手动创建的备份，以及导入或恢复前保存的备份。"
       },
       "restore": {
         "section": "从备份恢复",
@@ -1814,7 +2081,18 @@
         "busy": "正在恢复…",
         "success": "备份已恢复",
         "failure": "恢复失败"
-      }
+      },
+      "delete": {
+        "title": "删除此备份?",
+        "description": "{date} 的备份将被永久删除。你的账本不受影响。",
+        "keptDescription": "这份 {date} 的副本会一直保留，直到你将其删除，它可能是当时状态的唯一一份。它将被永久删除；你的账本不受影响。",
+        "success": "备份已删除",
+        "failure": "无法删除备份"
+      },
+      "download": {
+        "failure": "无法下载备份"
+      },
+      "actionsAria": "{date} 备份的操作"
     },
     "importExport": {
       "exportSection": "导出",
@@ -1892,7 +2170,14 @@
     }
   },
   "ui": {
-    "dialogClose": "关闭"
+    "dialogClose": "关闭",
+    "colorAria": "颜色 {color}"
+  },
+  "undo": {
+    "action": "撤销",
+    "done": "已恢复 {count} 笔交易",
+    "failed": "无法撤销",
+    "retry": "重试"
   },
   "common": {
     "cancel": "取消",
@@ -1902,6 +2187,7 @@
     "merge": "合并",
     "create": "创建",
     "add": "添加",
+    "download": "下载",
     "back": "返回",
     "done": "完成",
     "loading": "加载中…",
@@ -1916,7 +2202,7 @@
     "budgets": "预算",
     "scheduled": "计划",
     "insights": "洞察",
-    "activity": "动态",
+    "activity": "交易",
     "reports": "报表",
     "goals": "目标",
     "add": "添加",
@@ -1952,27 +2238,49 @@
     },
     "addRate": "添加汇率",
     "rateError": "请输入大于 0 的汇率",
-    "setToast": "{currency} → USD 已设置",
-    "setDescription": "{date} 的 {rate}",
+    "currencyError": "请选择货币",
+    "setToast": "{currency} 汇率已保存",
     "dialog": {
       "title": "添加汇率",
-      "description": "1 单位外币等于多少美元(以 USD 为枢纽)。用于显示折算并在新交易插入时锁定。",
       "currency": "货币",
       "date": "日期",
-      "rateLabel": "汇率(1 {currency} = ? USD)",
-      "source": "来源"
+      "rate": "汇率",
+      "turn": "切换方向",
+      "noBaseRate": "{base} 暂无汇率，因此以 {hub} 计算。",
+      "replaces": "当天已有汇率，保存后将被替换。"
     },
-    "intro": "已开启的货币会出现在选择器中，并获取汇率。打开一种货币可查看历史汇率。",
+    "auto": {
+      "label": "自动更新汇率",
+      "hint": "每天打开 finch 时，从免费的公共服务获取已开启货币的最新汇率。仅发送货币代码。你自己输入的汇率不会被替换。此开关属于这台 finch 服务器，不随账本文件保存。",
+      "notAllowed": "已在安装 finch 的地方关闭（FINCH_FETCH_RATES）。",
+      "lastUpdated": "上次更新",
+      "refresh": "立即刷新",
+      "refreshButton": "刷新",
+      "refreshing": "正在刷新…",
+      "updated": "已更新 {count} 个汇率。",
+      "nothingNew": "没有新的汇率。",
+      "kept": "保留了你输入的 {count} 个汇率。",
+      "held": "未采用 {codes} 的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
+      "heldMany": "未采用 {codes} 等 {count} 种货币的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
+      "missing": "未找到 {codes} 的汇率。",
+      "missingMany": "未找到 {codes} 等 {count} 种货币的汇率。",
+      "noneOn": "除美元外没有开启任何货币，无需获取。",
+      "unreachable": "无法连接汇率服务。你的汇率保持不变。",
+      "unreachableAt": "{when} 无法连接汇率服务。你的汇率保持不变。"
+    },
+    "intro": "已开启的货币在选择货币时排在前面，finch 也只获取它们的汇率。打开一种货币可查看历史汇率。",
     "hub": "所有汇率均以其为基准",
     "trackAria": "使用 {currency}",
     "noRate": "无汇率",
     "noRates": "暂无汇率",
     "noSource": "未记录来源",
     "deleteAria": "删除 {date} 的 {currency} 汇率",
-    "dateError": "请输入日期"
-  },
-  "themeToggle": {
-    "aria": "切换主题"
+    "dateError": "请输入日期",
+    "replaceConfirm": {
+      "title": "替换 {date} 的 {currency} 汇率?",
+      "description": "当天已有汇率:{rate}。",
+      "confirm": "替换"
+    }
   },
   "shell": {
     "brand": "Finch",
@@ -2038,6 +2346,8 @@
   },
   "error": {
     "syncFailed": "无法保存此更改",
+    "maybeSaved": "此更改可能已经保存",
+    "checkFirst": "finch 没有响应。再次操作前请先查看。",
     "required": {
       "id": "id 必填",
       "name": "名称必填",
@@ -2082,7 +2392,7 @@
       "mergeKind": "只能合并相同类型的类别",
       "mergeDescendant": "不能将类别合并到自己的子类别中",
       "otherLedger": "类别属于其他账本",
-      "inUse": "类别正被定期拆分使用"
+      "inUse": "类别正被计划项的分账使用"
     },
     "tag": {
       "mergeSelf": "不能将标签合并到自身",
@@ -2114,7 +2424,9 @@
       "minTwo": "拆分至少需要两行",
       "multiAccount": "由多个账户支付的消费只能使用一个类别",
       "noAccount": "交易需要一个账户",
-      "sumMismatch": "拆分金额必须等于交易总额"
+      "sumMismatch": "拆分金额必须等于交易总额",
+      "zeroPart": "拆分的每一部分都需要金额",
+      "signMismatch": "拆分的各部分必须与交易方向一致"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",
@@ -2134,6 +2446,17 @@
       "invalidContribution": "无效的贡献金额",
       "timeFormat": "startTime 必须为 HH:mm"
     },
+    "amount": {
+      "invalid": "请输入数字金额",
+      "tooLarge": "金额过大，finch 无法精确保存。最大为 {max, number} {currency}。",
+      "zero": "该金额折合为 0 {currency}。请输入更大的金额。"
+    },
+    "date": {
+      "invalid": "「{date}」不是有效日期"
+    },
+    "time": {
+      "invalid": "「{time}」不是有效时间"
+    },
     "adjust": {
       "targetRequired": "请输入目标余额"
     },
@@ -2146,8 +2469,12 @@
       "unknownType": "未知账户类型 \"{type}\"",
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
+      "otherLedger": "账户属于其他账本",
       "hasTransactions": "账户已有交易——请改为归档",
-      "inUse": "账户正被定期项目使用——请改为归档"
+      "inUse": "账户正被计划项使用——请改为归档",
+      "inBudget": "预算「{name}」包含此账户——请先从预算中移除，或改为归档",
+      "inRule": "有规则使用此账户——请先修改规则，或改为归档",
+      "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"
     },
     "holding": {
       "sharesGt0": "股数必须大于 0",
@@ -2162,7 +2489,7 @@
       "dateFormat": "日期必须为 YYYY-MM-DD 格式",
       "rateGt0": "汇率必须大于 0",
       "usdHub": "USD 是中转货币,不会被存储",
-      "noRate": "还没有 {from} → {to} 的汇率。请在汇率页面添加 {currency} 的汇率。"
+      "noRate": "还没有 {from} → {to} 的汇率。请在「设置 › 货币与汇率」中添加 {currency} 的汇率。"
     },
     "ledger": {
       "baseISO": "base 必须为 3 字母 ISO 代码",
@@ -2202,9 +2529,15 @@
       "changes": "你将丢失此备份之后所做的 {count} 项更改。你的账本尚未被替换，其中的内容未作任何更改。",
       "unknown": "此账本可能有此备份中没有的更改，替换后这些更改将会丢失。你的账本尚未被替换，其中的内容未作任何更改。"
     },
+    "backup": {
+      "notFound": "该备份已不存在"
+    },
     "unknownAction": "未知操作: {action}",
     "attachment": {
       "invalidKind": "无效的附件类型：{kind}"
+    },
+    "undo": {
+      "stale": "已无法撤销:此后有其他更改,或时间已过。"
     },
     "noAnswer": "finch 没有响应。请确认它正在运行,然后重试。",
     "transaction": {
@@ -2215,5 +2548,31 @@
       "purchaseGone": "该退款对应的消费已不存在",
       "ofItself": "一笔交易不能是自己的退款"
     }
+  },
+  "monthCalendar": {
+    "month": "月份",
+    "year": "年份",
+    "prevMonth": "上一月",
+    "nextMonth": "下一月",
+    "today": "今天",
+    "wholeMonth": "整月"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "视图",
+      "list": "列表",
+      "calendar": "日历"
+    },
+    "about": {
+      "all": "仅统计已入账的交易。你自己账户之间的转账不计入。",
+      "filtered": "仅统计符合搜索和筛选的已入账交易。",
+      "account": "仅统计此账户已入账的交易，包括转账。",
+      "searched": "仅统计此账户中符合搜索的已入账交易。"
+    },
+    "pending": "各日金额另含 {count} 笔待处理交易。",
+    "dayCount": "{count, plural, =0 {无交易} other {# 笔交易}}",
+    "nothingOnDay": "当日无交易",
+    "nothingInMonth": "本月无交易",
+    "showMore": "显示更多（还剩 {total} 条）"
   }
 }

@@ -11,7 +11,8 @@
 //   3. Anchor — the first non-stop token of a candidate is its brand word.
 //      The matcher rejects any candidate whose anchor is missing from the
 //      raw tokens (so "Don Don Donki" never matches "Starbucks" just because
-//      both contain "don").
+//      both contain "don"). A misspelt anchor is only ever a guess: it is
+//      offered beside the result, never taken as the match.
 //   4. Score — for each surviving candidate, score ∈ [0, 1] by how many of
 //      its tokens appear in the raw. Top two must be far enough apart or the
 //      result is "ambiguous" and the user picks.
@@ -49,7 +50,12 @@ export type Match =
   | { kind: 'verified'; candidate: MatchCandidate }
   | { kind: 'unverified'; candidate: MatchCandidate }
   | { kind: 'ambiguous'; candidates: MatchCandidate[] }
-  | { kind: 'none'; suggestedName: string };
+  | {
+      kind: 'none';
+      suggestedName: string;
+      /** Merchants whose name is a typo away. To offer, not to preselect. */
+      guesses?: MatchCandidate[];
+    };
 
 export interface MatchOptions {
   /** Maximum number of candidates to return for an ambiguous match. Default 3. */
@@ -116,6 +122,13 @@ export function titleCase(s: string): string {
     .join(' ');
 }
 
+/** Whether one word is the other with a typo in it. In a short word two wrong letters
+ *  make another word ("rent", "west"), so there only one may be wrong. */
+function misspelt(a: string, b: string): boolean {
+  const allowed = Math.min(a.length, b.length) < 6 ? 1 : 2;
+  return Math.abs(a.length - b.length) <= allowed && levenshtein(a, b) <= allowed;
+}
+
 /** Levenshtein distance, small-string-only. Used for the typo branch. */
 function levenshtein(a: string, b: string): number {
   if (a === b) return 0;
@@ -150,7 +163,7 @@ function scoreCandidate(rawTokens: string[], candTokens: string[]): { score: num
   if (anchorIdx === -1) {
     // Anchor absent — try a typo on the anchor as a last resort.
     for (const t of rawTokens) {
-      if (t.length >= 3 && Math.abs(t.length - anchor.length) <= 2 && levenshtein(anchor, t) <= 2) {
+      if (t.length >= 3 && misspelt(anchor, t)) {
         return { score: 0.6, reason: 'typo' };
       }
     }
@@ -230,6 +243,14 @@ export function matchCounterparty(raw: string, catalog: CatalogEntry[], options:
   }
 
   const [best, second] = scored;
+  // A typo scores below everything else, so here nothing better was found.
+  if (best.reason === 'typo') {
+    return {
+      kind: 'none',
+      suggestedName: suggestNameFromRaw(rawTokens),
+      guesses: scored.slice(0, opts.maxAmbiguous).map(toMatchCandidate),
+    };
+  }
   if (second && best.score - second.score < opts.ambiguityGap) {
     return {
       kind: 'ambiguous',

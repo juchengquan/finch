@@ -9,6 +9,7 @@ import { DialogOverlay } from '@/components/ui/dialog';
 import { HeaderButton } from '@/components/ui/header-button';
 import { useIsDesktop } from '@/components/use-is-desktop';
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
 
 // The one frame of every form: ✕ on the left, ✓ on the right, both always in view,
 // the form's cards scrolling under them. It fills a phone's screen; from tablet
@@ -34,7 +35,7 @@ export function FormBar({ title, center, onClose, onSave, saving, saveDisabled, 
   return (
     <div
       data-slot="form-bar"
-      className="bg-background/95 border-border sticky top-0 z-10 box-content flex shrink-0 items-center gap-2 border-b px-4 pt-[env(safe-area-inset-top)] backdrop-blur-md md:pt-0"
+      className="bg-background md:bg-background/95 border-border sticky top-0 z-10 box-content flex shrink-0 items-center gap-2 border-b px-4 pt-[env(safe-area-inset-top)] md:pt-0 md:backdrop-blur-md"
       style={{ height: MOBILE_SCREEN_HEADER_HEIGHT_PX }}
     >
       <HeaderButton aria-label={t('close')} title={t('close')} onClick={() => onClose()}><X /></HeaderButton>
@@ -106,15 +107,26 @@ export function FormSheet({ open, onLeave, title, variant = 'dialog', size = 'ta
       disablePointerDismissal={!modal}
     >
       <DialogPrimitive.Portal>
-        {modal && <DialogOverlay className={cn(panel && 'md:hidden')} />}
+        {/* On a phone the sheet covers the screen, so the dimming layer is never seen
+            while it is open - only its fade-out flashes the page bright as the sheet
+            slides away. Wide screens keep it. */}
+        {modal && <DialogOverlay className={cn('max-md:hidden', panel && 'md:hidden')} />}
         <DialogPrimitive.Popup
           data-slot="form-sheet"
           ref={popup}
           // The form itself, so a phone's keyboard doesn't come up over it. A form that
           // starts with typing marks that field `data-autofocus`.
-          initialFocus={() => popup.current?.querySelector<HTMLElement>('[data-autofocus]') ?? popup.current}
+          // On a phone, keep focus on the sheet itself: a focused field would raise the
+          // keyboard while the sheet slides in (or out), resizing the page under both
+          // animations - that is the blink. A wide screen has no keyboard, so the field
+          // still takes focus there.
+          initialFocus={() => {
+            const phone = typeof window !== 'undefined' && window.matchMedia('(max-width: 767px)').matches;
+            return (phone ? null : popup.current?.querySelector<HTMLElement>('[data-autofocus]')) ?? popup.current;
+          }}
           className={cn(
             'bg-background state-open:animate-in state-closed:animate-out fixed z-50 flex flex-col overflow-y-auto overscroll-contain outline-none duration-200',
+            MOBILE_INSTANT_CLOSE,
             'max-md:inset-0 max-md:state-open:slide-in-from-bottom max-md:state-closed:slide-out-to-bottom',
             panel
               ? 'md:border-border md:state-open:slide-in-from-right md:state-closed:slide-out-to-right md:inset-y-0 md:right-0 md:w-[27rem] md:border-l md:shadow-2xl'

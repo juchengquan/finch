@@ -3,9 +3,12 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import { editTransaction } from './edit-transaction';
+import { restoreDeleted } from './undo-delete';
 import { setExchangeRate, deleteExchangeRate } from './system';
 import { setMobileTabIds, setDisplayCurrency } from '../_shared/mobile-tabs';
 import { mergeBackupConfig } from '../_shared/backup-config';
+import { isCalendarDate } from '../_shared/accepted';
+import { takeUndo } from '../_shared/undo-offer';
 import { resetDb } from '../_shared/reset-tables';
 import { setBudgetOrder, setLedgerOrder, setTrackedCurrencies } from '../_shared/manual-order';
 
@@ -43,13 +46,19 @@ function assertOrderIds(ids: string[], known: Set<string>): void {
 
 export const handlers = {
   editTransaction,
-  setExchangeRate: (exec, args: Args['setExchangeRate']) => {
+  undoDelete: async (exec, args: Args['undoDelete']) => {
+    const deleted = takeUndo(exec, args.token);
+    if (deleted) await restoreDeleted(exec, deleted);
+  },
+  setExchangeRate: async (exec, args: Args['setExchangeRate']) => {
     const date = str(args.date);
     const currency = str(args.currency).trim().toUpperCase();
     const rate = Number(args.rate);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new I18nError('error.fx.dateFormat', {}, 'Date must be YYYY-MM-DD');
+    // The rate of a day that was stored may still be put right.
+    const stored = async () => (await exec('SELECT 1 FROM exchange_rates WHERE date = ? AND currency = ?', [date, currency])).length > 0;
+    if (!isCalendarDate(date) && !(await stored())) throw new I18nError('error.fx.dateFormat', {}, 'Date must be YYYY-MM-DD');
     if (!currency) throw new I18nError('error.required.currency', {}, 'Currency is required');
-    if (!(rate > 0)) throw new I18nError('error.fx.rateGt0', {}, 'Rate must be greater than 0');
+    if (!(rate > 0 && Number.isFinite(rate))) throw new I18nError('error.fx.rateGt0', {}, 'Rate must be greater than 0');
     if (currency === 'USD') throw new I18nError('error.fx.usdHub', {}, 'USD is the hub currency and is not stored');
     return setExchangeRate(exec, {
       date,

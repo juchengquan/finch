@@ -1,6 +1,8 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
+import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { editBudgetWithRollover } from '@/lib/budgets/rollover';
@@ -27,6 +29,26 @@ type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void
 
 const str = (v: unknown) => String(v);
 
+const currencyOf = async (exec: Exec, ledgerId: unknown) =>
+  String((await exec('SELECT base_currency FROM ledgers WHERE id = ?', [str(ledgerId)]))[0]?.base_currency ?? 'USD');
+
+/** A limit that is being changed. The one it has may be sent back as it is. */
+async function checkNewLimit(exec: Exec, id: string, amount: unknown): Promise<void> {
+  if (amount === undefined) return;
+  const [b] = await exec('SELECT ledger_id, amount, pending_amount FROM budgets WHERE id = ?', [id]);
+  if (!b || [b.amount, b.pending_amount].includes(Number(amount))) return;
+  checkAmount(Number(amount), await currencyOf(exec, b.ledger_id));
+}
+
+/** The days and times of a budget that is changed; those it has may be sent back. */
+async function checkNewTimes(exec: Exec, id: string, patch: Pick<BudgetPatch, 'startDate' | 'startTime' | 'endDate' | 'endTime'>): Promise<void> {
+  const [b] = await exec('SELECT start_date, start_time, end_date, end_time FROM budgets WHERE id = ?', [id]);
+  if (patch.startDate !== undefined) checkDate(patch.startDate, b?.start_date);
+  checkTime(patch.startTime, b?.start_time);
+  if (patch.endDate != null) checkDate(patch.endDate, b?.end_date);
+  checkTime(patch.endTime, b?.end_time);
+}
+
 export const handlers = {
   createBudget: async (exec, args: Args['createBudget']) => {
     const ledgerId = str(args.ledgerId || 'personal');
@@ -35,6 +57,11 @@ export const handlers = {
     const type: BudgetType = str(args.type) === 'income' ? 'income' : 'expense';
     const amount = Number(args.amount);
     if (!(amount > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    checkAmount(amount, await currencyOf(exec, ledgerId));
+    if (args.startDate) checkDate(args.startDate);
+    if (args.startTime) checkTime(args.startTime);
+    if (args.endDate) checkDate(args.endDate);
+    if (args.endTime) checkTime(args.endTime);
     const strList = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).map(str) : []);
     await withDedupMessage(() => qCreateBudget(exec, {
       id: str(args.id || newId('bgt')),
@@ -63,9 +90,11 @@ export const handlers = {
     }));
   },
   updateBudget: async (exec, args: Args['updateBudget']) => {
-    const patch = (args.patch ?? {}) as BudgetPatch;
+    const patch = withTrimmedName(args.patch as BudgetPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.budgetName', {}, 'Budget name is required');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    await checkNewLimit(exec, str(args.id), patch.amount);
+    await checkNewTimes(exec, str(args.id), patch);
     const patchKeys = Object.keys(patch).filter(
       (k) => (patch as Record<string, unknown>)[k] !== undefined && Object.hasOwn(BUDGET_PATCH_COLUMNS, k),
     );
@@ -78,18 +107,21 @@ export const handlers = {
         return;
       }
     }
-    await editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch));
+    await withDedupMessage(() => editBudgetWithRollover(exec, str(args.id), () => qUpdateBudget(exec, str(args.id), patch)));
   },
   updateBudgetCycle: async (exec, args: Args['updateBudgetCycle']) => {
     const patch = (args.patch ?? {}) as BudgetCyclePatch;
     const validFreqs = ['daily','weekly','biweekly','monthly','quarterly','yearly'];
     if (!validFreqs.includes(patch.frequency)) throw new I18nError('error.budget.unknownFreq', { freq: String(patch.frequency) }, `Unknown frequency "${patch.frequency}"`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.startDate)) throw new I18nError('error.budget.dateFormat', {}, 'startDate must be YYYY-MM-DD');
+    const [now] = await exec('SELECT start_date, start_time FROM budgets WHERE id = ?', [str(args.id)]);
+    if (!isCalendarDate(patch.startDate) && (patch.startDate == null || patch.startDate !== now?.start_date)) throw new I18nError('error.budget.dateFormat', {}, 'startDate must be YYYY-MM-DD');
     // The turnover time travels with the start date it belongs to; malformed values
     // are rejected here rather than silently skewing the cycle window, which is
     // plain 'HH:mm' string comparison.
-    if (patch.startTime != null && !/^\d{2}:\d{2}$/.test(String(patch.startTime))) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
+    if (patch.startTime != null && !isTimeOfDay(patch.startTime) && patch.startTime !== now?.start_time) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
+    await checkNewLimit(exec, str(args.id), patch.amount);
+    await checkNewTimes(exec, str(args.id), { endDate: patch.endDate, endTime: patch.endTime });
     await withDedupMessage(() => qUpdateBudgetCycle(exec, str(args.id), patch));
   },
   clearPendingAmount: (exec, args: Args['clearPendingAmount']) =>
@@ -107,7 +139,7 @@ export const handlers = {
     });
   },
   updateBudgetGroup: async (exec, args: Args['updateBudgetGroup']) => {
-    const patch = (args.patch ?? {}) as BudgetGroupPatch;
+    const patch = withTrimmedName(args.patch as BudgetGroupPatch | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.groupName', {}, 'Group name is required');
     await qUpdateBudgetGroup(exec, str(args.id), patch);
   },

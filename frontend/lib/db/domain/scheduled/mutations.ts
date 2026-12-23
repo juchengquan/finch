@@ -1,6 +1,7 @@
 import type { Exec, Row } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
+import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { nowIso } from '../_shared/clock';
 import { txTouches } from '../_shared/tx-touches';
@@ -21,15 +22,26 @@ import {
   getScheduled as qGetScheduled,
   type ScheduledPatch,
 } from './queries';
+import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';
 import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
-import { getAppState, setAppState } from '../../queries/appState';
-import { handlers as transactionHandlers } from '../transactions/mutations';
+import { loadSkips, refuseUnlessPostable, saveSkips } from '../_shared/open-occurrence';
+import { deleteTransactionsWhole } from '../transactions/mutations';
+import { undoable } from '../_app/undo-delete';
 import { resolveEntryRef } from '../../core/entries';
+import type { MutationOutcome } from '../../core/locked-entries';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
+
+/** An item's amount, in the currency of the account it leaves or arrives on; none when it
+ *  varies. */
+async function checkItemAmount(exec: Exec, amount: number | null, accountId: string): Promise<void> {
+  if (amount === null) return;
+  const [account] = await exec('SELECT currency FROM accounts WHERE id = ?', [accountId]);
+  checkAmount(amount, String(account?.currency ?? 'USD'));
+}
 
 // start_time is 'HH:mm' or NULL (unspecified). The form sends '' to clear it,
 // so an empty value normalizes to NULL rather than being stored as ''. Anything
@@ -82,36 +94,6 @@ async function refusedForNoRate(post: () => Promise<unknown>): Promise<boolean> 
   }
 }
 
-// Skipped occurrences: app_state 'scheduledSkips', { templateId: [date, …] },
-// keys and dates sorted. The native app wrote it first (FinchCore
-// `ScheduledSkips`); the web now honours and records it too, so a cancelled
-// occurrence stays cancelled instead of being generated again on the next load.
-const SKIPS_KEY = 'scheduledSkips';
-
-async function loadSkips(exec: Exec): Promise<Record<string, string[]>> {
-  const raw = await getAppState(exec, SKIPS_KEY);
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    // Sanitize like the projection does: a stored {"x": 5} or [1, null] must not
-    // reach `.includes` / spread as if it were a list of dates.
-    const out: Record<string, string[]> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (Array.isArray(v)) out[k] = v.filter((d): d is string => typeof d === 'string');
-    }
-    return out;
-  } catch {
-    return {}; // a malformed blob must not stop generation
-  }
-}
-
-async function saveSkips(exec: Exec, map: Record<string, string[]>): Promise<void> {
-  const sorted: Record<string, string[]> = {};
-  for (const k of Object.keys(map).sort()) sorted[k] = [...map[k]].sort();
-  await setAppState(exec, SKIPS_KEY, JSON.stringify(sorted));
-}
-
 function templateOf(r: Row): ScheduledTemplate {
   return {
     startDate: r.start_date == null ? undefined : String(r.start_date),
@@ -143,36 +125,48 @@ async function skipIfOccurrence(exec: Exec, templateId: string, date: string): P
   await saveSkips(exec, skips);
 }
 
-/** How many rows a template has booked, pending or confirmed — what an
- *  installment plan has spent. Rows, not distinct occurrences: two posts on the
- *  same day are two payments. */
-async function installmentsBooked(exec: Exec, templateId: string): Promise<number> {
-  const [r] = await exec('SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ?', [templateId]);
-  return Number(r?.n ?? 0);
+/** Delete transactions and count the scheduled occurrences they fulfilled as
+ *  skipped, so the generator doesn't post them again on the next load (it used
+ *  to: cancel deleted the pending row, the next load re-created it). Only an
+ *  occurrence dated on or before `today`; one posted early and deleted goes
+ *  back to upcoming. Same as FinchCore `Scheduled.deleteSkippingOccurrence`.
+ *  Gives back how many were there to delete. */
+async function deleteSkippingOccurrences(exec: Exec, ids: readonly string[], today: string): Promise<number> {
+  const fulfilled: Row[] = [];
+  for (const id of ids) {
+    const ref = await resolveEntryRef(exec, id);
+    if (!ref) continue;
+    fulfilled.push(...await exec(
+      `SELECT source_template_id AS t, COALESCE(occurrence_date, date) AS d
+         FROM entries WHERE id = ? AND source_template_id IS NOT NULL`,
+      [ref.entryId],
+    ));
+  }
+  const count = await deleteTransactionsWhole(exec, ids);
+  // After the last one: an occurrence is skipped once nothing is booked for it.
+  for (const o of fulfilled) {
+    if (String(o.d) <= today) await skipIfOccurrence(exec, String(o.t), String(o.d));
+  }
+  return count;
 }
 
 export const handlers = {
-  // Delete a transaction and count the scheduled occurrence it fulfilled as
-  // skipped, so the generator doesn't post it again on the next load (it used
-  // to: cancel deleted the pending row, the next load re-created it). Only an
-  // occurrence dated on or before `today`; one posted early and deleted goes
-  // back to upcoming. Same as FinchCore `Scheduled.deleteSkippingOccurrence`.
   deleteTransactionSkippingOccurrence: async (exec, args: Args['deleteTransactionSkippingOccurrence']) => {
     const today = str(args.today ?? '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
       throw new I18nError('error.invalidArgs', {}, 'deleteTransactionSkippingOccurrence requires today as YYYY-MM-DD');
     }
-    const ref = await resolveEntryRef(exec, str(args.id));
-    if (!ref) return;
-    const fulfilled = await exec(
-      `SELECT DISTINCT source_template_id AS t, COALESCE(occurrence_date, date) AS d
-         FROM entries WHERE id = ? AND source_template_id IS NOT NULL`,
-      [ref.entryId],
-    );
-    await transactionHandlers.deleteTransaction(exec, { id: str(args.id) });
-    for (const o of fulfilled) {
-      if (String(o.d) <= today) await skipIfOccurrence(exec, String(o.t), String(o.d));
+    return undoable(exec, [str(args.id)], () => deleteSkippingOccurrences(exec, [str(args.id)], today));
+  },
+  // The rows picked on the Transactions page, in one write: the server wraps every
+  // action in a transaction, so a refusal leaves all of them.
+  deleteTransactions: async (exec, args: Args['deleteTransactions']) => {
+    const today = str(args.today ?? '');
+    if (!Array.isArray(args.ids) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+      throw new I18nError('error.invalidArgs', {}, 'deleteTransactions requires ids as a list and today as YYYY-MM-DD');
     }
+    const ids = args.ids.map(str);
+    return undoable(exec, ids, () => deleteSkippingOccurrences(exec, ids, today));
   },
   createScheduled: async (exec, args: Args['createScheduled']) => {
     const name = str(args.name).trim();
@@ -185,18 +179,23 @@ export const handlers = {
     }
     const accountId = str(args.accountId ?? '').trim();
     if (!accountId) throw new I18nError('error.required.account', {}, 'An account is required');
+    const amount = args.amount == null || args.amount === '' ? null : Number(args.amount);
+    if (args.startDate) checkDate(args.startDate);
+    if (args.endDate) checkDate(args.endDate);
+    const fromAccountId = type === 'transfer' && args.fromAccountId ? str(args.fromAccountId).trim() : null;
+    await checkItemAmount(exec, amount, fromAccountId ?? accountId);
     await qCreateScheduled(exec, {
       id: str(args.id || newId('sch')),
       ledgerId: str(args.ledgerId || 'personal'),
       name,
       description: args.description ? str(args.description).trim() : null,
       type,
-      amount: args.amount == null || args.amount === '' ? null : Number(args.amount),
+      amount,
       frequency,
       dayOfMonth: Number(args.dayOfMonth) || 1,
       weekDay: args.weekDay != null ? Number(args.weekDay) : null,
       accountId,
-      fromAccountId: type === 'transfer' && args.fromAccountId ? str(args.fromAccountId).trim() : null,
+      fromAccountId,
       autoPost: args.autoPost ? 1 : 0,
       color: args.color ? str(args.color) : null,
       category: args.category ? str(args.category) : null,
@@ -208,7 +207,7 @@ export const handlers = {
     });
   },
   updateScheduled: async (exec, args: Args['updateScheduled']) => {
-    const patch = { ...(args.patch ?? {}) } as ScheduledPatch & { installmentTotal?: unknown };
+    const patch = withTrimmedName(args.patch as (ScheduledPatch & { installmentTotal?: unknown }) | undefined);
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.templateName', {}, 'Template name is required');
     if (patch.accountId !== undefined) {
       const accountId = str(patch.accountId).trim();
@@ -217,6 +216,14 @@ export const handlers = {
     }
     if ('fromAccountId' in patch) {
       patch.fromAccountId = patch.fromAccountId == null ? null : str(patch.fromAccountId).trim() || null;
+    }
+    const [now] = await exec('SELECT amount, account_id, from_account_id, start_date, end_date FROM scheduled_templates WHERE id = ?', [str(args.id)]);
+    // The form sends every field back, so what is stored is taken as it is.
+    if (patch.startDate !== undefined) checkDate(patch.startDate, datePart(now?.start_date));
+    if (patch.endDate === '') patch.endDate = null;
+    if (patch.endDate != null && patch.endDate !== now?.end_date) checkDate(patch.endDate, datePart(now?.end_date));
+    if (now && patch.amount != null && patch.amount !== now.amount) {
+      await checkItemAmount(exec, patch.amount, str(patch.fromAccountId ?? now.from_account_id ?? patch.accountId ?? now.account_id));
     }
     if ('installmentTotal' in patch) {
       patch.installmentTotal = parseInstallmentTotal(patch.installmentTotal);
@@ -263,52 +270,15 @@ export const handlers = {
     const t = await qGetScheduled(exec, templateId);
     if (!t) throw new I18nError('error.notFound.template', {}, 'Template not found');
     const ledgerId = await resolveTemplateLedger(exec, templateId);
-    // Every row booked spends the plan, pending ones too: an auto-posted payment
-    // waiting to be confirmed is a payment. `installmentPaid` counts confirmed rows
-    // only (it is the "3 of 12 paid" figure), so a plan of 3 with 3 pending rows
-    // took a fourth. Mirrors FinchCore `Scheduled.installmentsBooked`.
-    if (t.installmentTotal != null && (await installmentsBooked(exec, t.id)) >= t.installmentTotal) {
-      throw new I18nError(
-        'error.scheduled.installmentDone',
-        { name: t.name, total: t.installmentTotal },
-        `"${t.name}" has finished its ${t.installmentTotal}-payment plan`,
-      );
-    }
     // Explicit date wins; otherwise today (unchanged legacy behaviour). The
     // occurrence defaults to the posting date, so a plain post still resolves
     // its own cell.
     const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
     const occurrenceDate = args.occurrenceDate ? str(args.occurrenceDate) : date;
-    // One occurrence posts once. The UI can double-fire (a second click before
-    // the first reply), and resolution keys on occurrenceDate ?? date, so this
-    // is the same "already posted" test the skip handler uses.
-    const [posted] = await exec(
-      'SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ? AND COALESCE(occurrence_date, date) = ?',
-      [t.id, occurrenceDate],
-    );
-    if (Number(posted?.n ?? 0) > 0) {
-      throw new I18nError(
-        'error.scheduled.alreadyPosted',
-        { name: t.name, date: occurrenceDate },
-        `"${t.name}" was already posted for ${occurrenceDate}`,
-      );
-    }
-    if (args.expectOpen) {
-      if (occurrencesUpTo(t, occurrenceDate).at(-1) !== occurrenceDate) {
-        throw new I18nError(
-          'error.scheduled.notAnOccurrence',
-          { name: t.name, date: occurrenceDate },
-          `${occurrenceDate} is not an occurrence of "${t.name}"`,
-        );
-      }
-      if ((await loadSkips(exec))[t.id]?.includes(occurrenceDate)) {
-        throw new I18nError(
-          'error.scheduled.skipped',
-          { name: t.name, date: occurrenceDate },
-          `"${t.name}" is skipped on ${occurrenceDate}`,
-        );
-      }
-    }
+    checkDate(date);
+    checkDate(occurrenceDate);
+    if (args.time) checkTime(args.time);
+    await refuseUnlessPostable(exec, t, occurrenceDate, { expectOpen: args.expectOpen });
     const desc = t.description || t.name;
     const postTime = postingTime(args.time ? str(args.time) : undefined, t.startTime);
 

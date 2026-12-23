@@ -11,7 +11,7 @@ import { convertToBase, hasRateOnOrBefore } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { listActiveRules } from '../queries/rules';
 import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
-import { pruneRulePatch, canRekind, RULED_KINDS } from './rule-refs';
+import { pruneRulePatch, ruleCounterparty, canRekind, RULED_KINDS } from './rule-refs';
 import { newId } from '../domain/_shared/ids';
 import { nowIso } from '../domain/_shared/clock';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
@@ -137,6 +137,9 @@ export interface NewEntry {
   occurrenceDate?: string | null;
   timestamp?: string;
   skipRules?: boolean;
+  /** Tags the caller chose for the new entry (the Add form). Written with the
+   *  entry, after the rules' own tags. */
+  tagIds?: string[];
 }
 
 interface ResolvedLeg {
@@ -210,8 +213,8 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
   for (const leg of inputs) {
     if (isAccountLeg(leg)) {
       const [acct] = await exec('SELECT currency, ledger_id FROM accounts WHERE id = ?', [leg.accountId]);
-      if (!acct) throw new Error('Account not found');
-      if (String(acct.ledger_id) !== ledgerId) throw new Error('Account is in a different ledger');
+      if (!acct) throw new I18nError('error.notFound.account', {}, 'Account not found');
+      if (String(acct.ledger_id) !== ledgerId) throw new I18nError('error.account.otherLedger', {}, 'Account belongs to a different ledger');
       const currency = String(acct.currency);
       let amountBase = leg.amountBase;
       let exchangeRate = leg.exchangeRate;
@@ -253,8 +256,8 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
     } else {
       if (leg.categoryId != null) {
         const [cat] = await exec('SELECT ledger_id FROM categories WHERE id = ?', [leg.categoryId]);
-        if (!cat) throw new Error('Category not found');
-        if (String(cat.ledger_id) !== ledgerId) throw new Error('Category is in a different ledger');
+        if (!cat) throw new I18nError('error.notFound.category', {}, 'Category does not exist');
+        if (String(cat.ledger_id) !== ledgerId) throw new I18nError('error.category.otherLedger', {}, 'Category belongs to a different ledger');
       }
       // A carried rebuild keeps a category leg's stored base figure verbatim
       // too (#944): the leg is in the ledger base, and rounding a pre-#926
@@ -546,7 +549,8 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
           if (patch.merchant !== undefined) description = patch.merchant;
           if (patch.note !== undefined) notes = patch.note;
           if (patch.kind !== undefined && RULED.includes(patch.kind as EntryKind)) kind = patch.kind as EntryKind;
-          if (patch.counterpartyId !== undefined) counterpartyId = patch.counterpartyId;
+          const linked = await ruleCounterparty(exec, patch);
+          if (linked !== undefined) counterpartyId = linked;
           if (patch.categoryId !== undefined) {
             const cl = legs.find((l) => l.accountId == null);
             if (cl) cl.categoryId = patch.categoryId;
@@ -577,6 +581,19 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
         }
       }
     }
+  }
+
+  // Tags chosen by the user, on top of any the rules added: written with the
+  // entry, and checked here because the join table has no ledger of its own.
+  if (e.tagIds?.length) {
+    for (const tagId of e.tagIds) {
+      const [tag] = await exec('SELECT ledger_id FROM tags WHERE id = ?', [tagId]);
+      if (!tag) throw new I18nError('error.notFound.tag', {}, 'Tag does not exist');
+      if (String(tag.ledger_id) !== e.ledgerId) {
+        throw new I18nError('error.tag.otherLedger', {}, 'Tag belongs to a different ledger');
+      }
+    }
+    tagIdsAdd = [...(tagIdsAdd ?? []), ...e.tagIds];
   }
 
   await appendResidue(exec, e.ledgerId, base, legs);
@@ -636,6 +653,7 @@ export interface SimpleEntryInput {
   skipRules?: boolean;
   id?: string;
   timestamp?: string;
+  tagIds?: string[];
 }
 
 /** One account leg + one auto-balanced category leg — today's addTransaction
@@ -650,6 +668,7 @@ export async function postSimple(exec: Exec, s: SimpleEntryInput): Promise<{ ent
     skipRules: s.skipRules, timestamp: s.timestamp,
     legs: [{ accountId: s.accountId, amount: s.amount }],
     autoBalanceCategoryId: s.categoryId ?? null,
+    tagIds: s.tagIds,
   });
 }
 
@@ -668,7 +687,7 @@ export async function postTransfer(exec: Exec, a: {
   if (a.fromAccountId === a.toAccountId) throw new Error('Pick two different accounts');
   const [from] = await exec('SELECT ledger_id, currency, name FROM accounts WHERE id = ?', [a.fromAccountId]);
   const [to] = await exec('SELECT currency, name FROM accounts WHERE id = ?', [a.toAccountId]);
-  if (!from || !to) throw new Error('Account not found');
+  if (!from || !to) throw new I18nError('error.notFound.account', {}, 'Account not found');
   const ledgerId = a.ledgerId ?? String(from.ledger_id);
   const fromCurrency = String(from.currency);
   const toCurrency = String(to.currency);
@@ -1125,13 +1144,8 @@ export async function rebuildEntry(
             await pruneRulePatch(exec, rpatch, String(eff.ledger_id));
             if (rpatch.appliedRuleIds.length > 0) {
               let newKind: EntryKind = effKind as EntryKind;
-              let desc: string | null = null;
-              let cpId: string | null | undefined;
-              if (rpatch.merchant !== undefined) {
-                desc = rpatch.merchant;
-                cpId = await resolveCounterpartyIdByName(exec, rpatch.merchant);
-              }
-              if (rpatch.counterpartyId !== undefined) cpId = rpatch.counterpartyId;
+              const desc = rpatch.merchant ?? null;
+              const cpId = await ruleCounterparty(exec, rpatch);
               if (rpatch.kind !== undefined && RULED_KINDS.includes(rpatch.kind)
                 && (await canRekind(exec, entryId, rpatch.kind))) {
                 newKind = rpatch.kind as EntryKind;
@@ -1169,7 +1183,8 @@ export async function rebuildEntry(
 
               const effectiveIds = appliedRuleIdsWhere(rpatch, (a) => {
                 switch (a.type) {
-                  case 'set_merchant': return descChanged;
+                  // Or the link its name gave, where the rule names no merchant itself.
+                  case 'set_merchant': return descChanged || (cpChanged && rpatch.counterpartyId === undefined);
                   case 'set_note': return noteChanged;
                   case 'set_kind': return kindChanged;
                   case 'set_counterparty': return cpChanged;
@@ -1248,10 +1263,15 @@ export async function rebuildEntry(
 }
 
 /** Delete the whole entry (postings cascade; the sealed DELETE guard passes
- *  because the parent row goes first), then recompute the touched accounts.
+ *  because the parent row goes first), then recompute the touched accounts, or
+ *  collect them in `opts.deferRecompute` for a caller that deletes many.
  *  In PR B this is the one delete path — deleting any leg's Tx.id removes the
  *  entire entry, killing the orphan-transfer-leg bug class (F1). */
-export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touchedAccountIds: string[] }> {
+export async function deleteEntry(
+  exec: Exec,
+  entryId: string,
+  opts: { deferRecompute?: Set<string> } = {},
+): Promise<{ touchedAccountIds: string[] }> {
   const rows = await exec(
     'SELECT DISTINCT account_id AS a FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
     [entryId],
@@ -1265,7 +1285,8 @@ export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touche
   await exec('DELETE FROM entries WHERE id = ?', [entryId]);
   await clearGroupIfAlone(exec, groupId);
   const ids = rows.map((r) => String(r.a)).sort();
-  for (const id of ids) await recomputeAccountFromPostings(exec, id);
+  if (opts.deferRecompute) for (const id of ids) opts.deferRecompute.add(id);
+  else for (const id of ids) await recomputeAccountFromPostings(exec, id);
   return { touchedAccountIds: ids };
 }
 

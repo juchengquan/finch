@@ -3,20 +3,22 @@
 import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { useAppLocale } from '@/components/i18n-provider';
 import { Banknote, Calendar, Clock, Fork, Sync, Wallet, Tag, Grid } from '@/components/icons';
 import { ChoiceRow, MultiPickRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
-import { FormCard, FormControlRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { Switch } from '@/components/ui/switch';
 import { PillGroup } from '@/components/ui/pill-group';
+import { fullDay } from '@/components/use-budget-words';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce } from '@/components/use-leave-guard';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/lib/budgets/period';
-import { budgetEditPatch } from '@/lib/budgets/form-patch';
+import { budgetEditPatch, budgetEnd } from '@/lib/budgets/form-patch';
 import { localToday } from '@/lib/local-today';
 import { newId } from '@/lib/store/_shared/ids';
 import { trySync } from '@/lib/store/hydrate';
@@ -79,6 +81,10 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const [startDate, setStartDate] = useState(() => budget?.startDate ?? `${localToday().slice(0, 7)}-01`);
   const [recurring, setRecurring] = useState(budget ? budget.isRecurring === 1 : defaultType === 'expense');
   const [rollover, setRollover] = useState(budget ? budget.rollover === 1 : false);
+  /** The most it carries over; '' for no limit. */
+  const [cap, setCap] = useState(budget?.rolloverLimit != null ? String(budget.rolloverLimit) : '');
+  const [endDate, setEndDate] = useState(budget ? budgetEnd(budget).date ?? '' : '');
+  const [endTime, setEndTime] = useState(budget ? budgetEnd(budget).time ?? '' : '');
   const [accountIds, setAccountIds] = useState<string[]>(budget?.accountIds ?? []);
   const [categoryIds, setCategoryIds] = useState<string[]>(budget?.categoryIds ?? []);
   const [tagIds, setTagIds] = useState<string[]>(budget?.tagIds ?? []);
@@ -91,7 +97,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   // The initial state a new budget's draft is compared with.
   const [initial] = useState(() => ({
     type: defaultType, groupId: '', amount: '', frequency: 'monthly' as string,
-    startDate: `${localToday().slice(0, 7)}-01`, recurring: defaultType === 'expense', rollover: false,
+    startDate: `${localToday().slice(0, 7)}-01`, recurring: defaultType === 'expense', rollover: false, cap: '', endDate: '', endTime: '',
     accountIds: [] as string[], categoryIds: [] as string[], tagIds: [] as string[], counterpartyIds: [] as string[], saved: '',
   }));
   const [id] = useState(() => (editing ? budget!.id : newId('bgt', { long: false })));
@@ -101,7 +107,6 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const locked = unsure;
   const hidden = privacy && !revealed;
 
-  const badge = (label: string) => <span className="bg-secondary text-muted-foreground shrink-0 rounded-full px-2 text-[11px] leading-[18px]">{label}</span>;
   const options = {
     group: [{ id: '', label: t('noGroup') }, ...budgetGroups.filter((g) => g.ledgerId === activeId).map((g) => ({ id: g.id, label: g.name }))],
     cycle: FREQUENCIES.map((f) => ({ id: f as string, label: t(`frequencies.${f}`) })),
@@ -109,7 +114,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     // it stays in the list and in the row's summary.
     accounts: accounts
       .filter((a) => a.ledgerId === activeId && (a.isActive !== false || accountIds.includes(a.id)))
-      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? badge(tPicker('archived')) : undefined })),
+      .map((a) => ({ id: a.id, label: a.name, badge: a.isActive === false ? <Badge variant="outline">{tPicker('archived')}</Badge> : undefined })),
     categories: categories.filter((c) => c.ledgerId === activeId).map((c) => ({ id: c.id, label: pathOf(c.id) ?? c.name })),
     tags: tags.filter((tg) => tg.ledgerId === activeId).map((tg) => ({ id: tg.id, label: tg.name })),
     merchants: counterparties.map((c) => ({ id: c.id, label: c.name })),
@@ -119,15 +124,21 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const savedNum = Number.isFinite(parseFloat(saved)) ? parseFloat(saved) : 0;
   const income = type === 'income';
   const recurringNow = editing ? live?.isRecurring === 1 : recurring;
-  const rolloverInt = type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0;
+  const rolloverInt = type === 'expense' && rollover ? 1 : 0;
   const recurringInt = income ? 0 : recurring ? 1 : 0;
+  const capNum = cap.trim() === '' ? null : parseFloat(cap);
+  // A time without a day is none.
+  const end = { date: endDate || null, time: (endDate && endTime) || null };
+  const storedEnd = live ? budgetEnd(live).date ?? '' : '';
+  // A spending budget has the field only when it came with an end, which then counts.
+  const showEnd = income || endDate !== '' || storedEnd !== '';
 
   // What is different from the budget as it is now (the ledger, after a save).
   const patch: Record<string, unknown> = editing && live
     ? { ...budgetEditPatch(live, {
         name: name.trim(), type, groupId: groupId || null, amount: amt || 0,
-        isRecurring: recurringInt, rollover: rolloverInt,
-        accountIds, categoryIds, tagIds, counterpartyIds, saved: savedNum,
+        isRecurring: recurringInt, rollover: rolloverInt, rolloverLimit: capNum,
+        endDate: end.date, endTime: end.time, accountIds, categoryIds, tagIds, counterpartyIds, saved: savedNum,
       }) }
     : {};
   const cycleChanged = editing && !!live && (frequency !== live.frequency || startDate !== live.startDate);
@@ -142,7 +153,8 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const creatingDraft = !editing && (
     name !== '' || type !== initial.type || groupId !== initial.groupId || amount !== initial.amount
     || frequency !== initial.frequency || startDate !== initial.startDate || recurring !== initial.recurring
-    || rollover !== initial.rollover || saved !== initial.saved || !sameIds(accountIds, initial.accountIds)
+    || rollover !== initial.rollover || cap !== initial.cap || saved !== initial.saved
+    || endDate !== initial.endDate || endTime !== initial.endTime || !sameIds(accountIds, initial.accountIds)
     || !sameIds(categoryIds, initial.categoryIds) || !sameIds(tagIds, initial.tagIds)
     || !sameIds(counterpartyIds, initial.counterpartyIds)
   );
@@ -176,6 +188,11 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     const n = name.trim();
     if (!n) return setError(t('errors.name'));
     if (!(amt > 0)) return setError(t(income ? 'errors.targetGt0' : 'errors.limitGt0'));
+    if (rolloverInt && capNum !== null && !Number.isFinite(capNum)) return setError(t('errors.rolloverLimit'));
+    // Only one that was just picked: a stored one must not stand in the way of another edit.
+    if (showEnd && endDate && endDate < startDate && (endDate !== storedEnd || startDate !== live?.startDate)) {
+      return setError(t(income ? 'errors.targetBeforeStart' : 'errors.endBeforeStart', { date: fullDay(startDate, locale) }));
+    }
     if (incomeNoDimension) return setError(t('errors.needDimension'));
     setSaving(true);
 
@@ -221,9 +238,10 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     if (!sent.current) {
       sent.current = {
         id, ledgerId: activeId, groupId: groupId || null, name: n, type, amount: amt,
-        saved: income ? savedNum : 0, frequency, startDate, endDate: null,
-        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0,
-        rolloverLimit: null, accountIds, categoryIds,
+        saved: income ? savedNum : 0, frequency, startDate: startDate || localToday(),
+        endDate: showEnd ? end.date : null, endTime: showEnd ? end.time : null,
+        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: rolloverInt,
+        rolloverLimit: rolloverInt ? capNum : null, accountIds, categoryIds,
         tagIds: income ? tagIds : [], counterpartyIds: income ? counterpartyIds : [], warningPct: 80,
       };
     }
@@ -238,6 +256,19 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
     toast.success(t('toasts.created'), { description: n });
     onDone();
   });
+
+  const endRow = showEnd && (
+    <FormDateRow
+      id="b-end"
+      label={t(income ? 'targetDate' : 'endDate')}
+      value={endDate}
+      min={startDate || undefined}
+      onChange={setEndDate}
+      time={{ label: t('endTime'), value: endTime, onChange: setEndTime }}
+      clearLabel={t(income ? 'clearTargetDate' : 'clearEndDate')}
+      note={<RowNote>{t(!income ? 'endDateHint' : endDate ? 'targetDateHint' : 'targetDateNone')}</RowNote>}
+    />
+  );
 
   return (
     <>
@@ -296,13 +327,30 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
               <input id="b-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full bg-transparent text-base outline-none md:text-[15px]" />
             </FormRow>
             <FormControlRow icon={Sync} label={t('recurring')} control={<Switch aria-label={t('recurring')} checked={recurring} onCheckedChange={setRecurring} />} />
-            <FormControlRow icon={Sync} label={t('rollover')} control={<Switch aria-label={t('rollover')} checked={rollover && frequency !== 'daily'} disabled={frequency === 'daily'} onCheckedChange={setRollover} />} />
+            <FormControlRow icon={Sync} label={t('rollover')} control={<Switch aria-label={t('rollover')} checked={rollover} onCheckedChange={setRollover} />} />
+            {rollover && (hidden ? <HiddenAmount label={t('rolloverLimit')} onShow={() => setRevealed(true)} /> : (
+              <FormTextRow
+                id="b-rollover-limit"
+                icon={Banknote}
+                tone="amount"
+                label={t('rolloverLimit')}
+                value={cap}
+                inputMode="decimal"
+                placeholder={t('rolloverLimitNone')}
+                className="tabular-nums"
+                onChange={(e) => setCap(cleanAmount(e.target.value))}
+                trailing={<span className="text-muted-foreground text-[15px]">{active.base}</span>}
+                note={<RowNote>{t(editing && recurringNow ? 'rolloverLimitHintEdit' : 'rolloverLimitHint')}</RowNote>}
+              />
+            ))}
+            {endRow}
           </FormCard>
         ) : (
           <FormCard>
             {hidden ? <HiddenAmount label={t('savedSoFar')} onShow={() => setRevealed(true)} /> : (
               <FormTextRow icon={Banknote} tone="amount" label={t('savedSoFar')} value={saved} inputMode="decimal" placeholder="0" onChange={(e) => setSaved(cleanAmount(e.target.value))} note={<RowNote>{t('savedSoFarHelp')}</RowNote>} />
             )}
+            {endRow}
           </FormCard>
         )}
         <FormCard>

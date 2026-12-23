@@ -3,6 +3,7 @@
 import { useMemo, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { ColorSwatches } from '@/components/ui/color-swatches';
 import { Download, Swap } from '@/components/icons';
 import { ListPage } from '@/components/list-page';
 import { TransactionCount } from '@/components/transaction-count';
@@ -23,29 +24,6 @@ import { useLedger } from '@/components/ledger-provider';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
 import { TAG_PALETTE, DEFAULT_TAG_HEX } from '@/lib/colors';
-import { cn } from '@/lib/utils';
-
-// The shared 8-swatch tag palette (same hexes as the native app).
-const COLOR_CHOICES = TAG_PALETTE;
-
-function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslations('tags');
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {COLOR_CHOICES.map((c) => (
-        <button
-          key={c}
-          type="button"
-          aria-label={t('colorAria', { color: c })}
-          aria-pressed={value === c}
-          onClick={() => onChange(c)}
-          className={cn('size-7 rounded-full border-2 transition-transform', value === c ? 'border-foreground scale-110' : 'border-transparent')}
-          style={{ background: c }}
-        />
-      ))}
-    </div>
-  );
-}
 
 export default function TagsPage() {
   const t = useTranslations('tags');
@@ -161,12 +139,12 @@ function TagsList() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('createDialog.name')}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Label htmlFor="new-tag-name">{t('createDialog.name')}</Label>
+              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
             </Field>
             <div className="flex flex-col gap-1.5">
               <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>
-              <ColorPicker value={color} onChange={setColor} />
+              <ColorSwatches palette={TAG_PALETTE} value={color} onChange={setColor} />
             </div>
           </div>
           <DialogFooter>
@@ -187,12 +165,12 @@ function TagsList() {
           {editing && (
             <div className="flex flex-col gap-3">
               <Field className="flex flex-col gap-1.5">
-                <Label>{t('createDialog.name')}</Label>
-                <Input value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
+                <Label htmlFor="tag-name">{t('createDialog.name')}</Label>
+                <Input id="tag-name" value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
               </Field>
               <div className="flex flex-col gap-1.5">
                 <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>
-                <ColorPicker value={editing.color} onChange={(v) => setEditing((p) => (p ? { ...p, color: v } : p))} />
+                <ColorSwatches palette={TAG_PALETTE} value={editing.color} onChange={(v) => setEditing((p) => (p ? { ...p, color: v } : p))} />
               </div>
             </div>
           )}

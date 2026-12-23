@@ -35,7 +35,7 @@ const pressAgain = (el: Element, detail: number) => act(() => {
 });
 
 const button = (el: ParentNode, text: string) => [...el.querySelectorAll('button')].find((b) => b.textContent === text)!;
-const question = () => document.querySelector('[role="dialog"]')!;
+const question = () => document.querySelector('[role$="dialog"]')!;
 /** Press ✕ and answer the question. */
 async function voidIt(el: ParentNode, name: string) {
   await pressAgain(named(el, `Void ${name}`), 1);
@@ -152,7 +152,7 @@ test('a double press confirms one row; the one that moved up is left alone', asy
   await pressAgain(first(), 2);
   await pressAgain(first(), 0); // Enter, on the button that got the focus
   await pressAgain(el.querySelector('[data-slot="money-row"] button')!, 3);
-  expect(document.querySelector('[role="dialog"]')).toBeNull();
+  expect(document.querySelector('[role$="dialog"]')).toBeNull();
   await dom.click(document.body);
   expect(dom.calls).toEqual([{ action: 'confirmTransaction', args: { id: 'one' } }] as never);
   // A click of its own, on another row, is always meant.
@@ -283,4 +283,13 @@ test('a refusal says nothing was confirmed or voided', async () => {
   await voidIt(el, 'kept');
   expect(dom.calls).toHaveLength(2);
   expect(JSON.stringify(toast.getHistory())).not.toMatch(/(Confirmed|Voided) (refused|kept)/);
+});
+
+test('a merchant one typo away is offered, not chosen: confirming keeps the name', async () => {
+  const el = await draw([pending({ merchant: 'STARBUKCS' })], { counterparties: [shop('cp-1', 'Starbucks', false)] });
+  expect(withText(el, 'Starbucks').getAttribute('aria-pressed')).toBe('false');
+  expect(named(el, `${words.confirm.create}: STARBUKCS`).disabled).toBe(false);
+  await dom.click(withText(el, 'Starbucks'));
+  await dom.click(named(el, `${words.confirm.default}: STARBUKCS`));
+  expect(dom.calls).toEqual([{ action: 'confirmPendingWithMerchant', args: { id: 't1', counterpartyId: 'cp-1', newCounterpartyName: null } }] as never);
 });

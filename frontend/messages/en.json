@@ -97,10 +97,142 @@
       "topLevel": "— Top-level —",
       "type": "Type",
       "icon": "Icon",
+      "iconSearch": "Search icons",
       "color": "Color",
-      "colorAria": "color {color}",
+      "sameAsParent": "Same as parent",
+      "noOwn": "Default",
       "createdToast": "Category created",
       "updatedToast": "Category updated"
+    },
+    "iconGroups": {
+      "food": "Food & Drink",
+      "shopping": "Shopping",
+      "transport": "Transport",
+      "travel": "Travel",
+      "home": "Home & Bills",
+      "health": "Health & Fitness",
+      "entertainment": "Entertainment",
+      "tech": "Tech & Comms",
+      "personal": "Personal",
+      "money": "Money & Work"
+    },
+    "icons": {
+      "fork": "Dining",
+      "cup": "Coffee",
+      "mug": "Tea",
+      "cart": "Groceries",
+      "wineglass": "Drinks",
+      "takeout": "Takeout",
+      "fish": "Seafood",
+      "carrot": "Produce",
+      "leaf": "Organic",
+      "water": "Water",
+      "cake": "Celebration",
+      "bag": "Shopping",
+      "handbag": "Accessories",
+      "tshirt": "Clothing",
+      "jewelry": "Jewelry",
+      "gift": "Gifts",
+      "giftcard": "Gift Card",
+      "tag": "Sale",
+      "sparkles": "Beauty",
+      "creditcard": "Card",
+      "laptop": "Electronics",
+      "box": "Package",
+      "car": "Car",
+      "fuel": "Fuel",
+      "charging": "Charging",
+      "plane": "Travel",
+      "tram": "Transit",
+      "bus": "Bus",
+      "ferry": "Ferry",
+      "bike": "Cycling",
+      "scooter": "Scooter",
+      "truck": "Moving",
+      "parking": "Parking",
+      "hotel": "Hotel",
+      "suitcase": "Luggage",
+      "map": "Map",
+      "beach": "Beach",
+      "mountain": "Outdoors",
+      "globe": "Abroad",
+      "tent": "Camping",
+      "home": "Home",
+      "key": "Rent",
+      "bolt": "Electricity",
+      "drop": "Water",
+      "flame": "Gas",
+      "wifi": "Internet",
+      "phone": "Phone",
+      "wrench": "Repairs",
+      "paint": "Improvement",
+      "sofa": "Furniture",
+      "light": "Lighting",
+      "washer": "Laundry",
+      "tree": "Garden",
+      "trash": "Waste",
+      "heart": "Health",
+      "pills": "Pharmacy",
+      "cross": "Medical",
+      "bandage": "First Aid",
+      "stethoscope": "Doctor",
+      "checkup": "Checkup",
+      "vision": "Vision",
+      "dumbbell": "Gym",
+      "run": "Running",
+      "swim": "Swimming",
+      "yoga": "Yoga",
+      "wellness": "Wellness",
+      "mental": "Mental Health",
+      "sports": "Sports",
+      "film": "Movies",
+      "tv": "TV",
+      "streaming": "Streaming",
+      "music": "Music",
+      "headphones": "Audio",
+      "podcast": "Podcasts",
+      "game": "Games",
+      "book": "Books",
+      "school": "Education",
+      "camera": "Photography",
+      "art": "Art",
+      "concert": "Concerts",
+      "theater": "Theater",
+      "ticket": "Events",
+      "mail": "Mail",
+      "message": "Messages",
+      "computer": "Computer",
+      "device": "Devices",
+      "cloud": "Cloud",
+      "printer": "Printing",
+      "pet": "Pets",
+      "child": "Kids",
+      "baby": "Baby",
+      "couple": "Family",
+      "friends": "Friends",
+      "toy": "Toys",
+      "balloon": "Party",
+      "scissors": "Grooming",
+      "person": "Personal",
+      "crown": "Luxury",
+      "briefcase": "Work",
+      "coins": "Money",
+      "cash": "Cash",
+      "wallet": "Wallet",
+      "chart": "Investments",
+      "analytics": "Analytics",
+      "growth": "Growth",
+      "crypto": "Crypto",
+      "bank": "Bank",
+      "office": "Business",
+      "insurance": "Insurance",
+      "doc": "Bills",
+      "receipt": "Receipts",
+      "calendar": "Subscriptions",
+      "goal": "Goals",
+      "sync": "Recurring",
+      "percent": "Interest",
+      "charity": "Donations"
     },
     "merge": {
       "action": "Merge…",
@@ -312,6 +444,16 @@
       "splitNeedsTwo": "A split needs at least two rows",
       "splitNotBalanced": "Split shares must total 100%",
       "emptyGroup": "An empty group matches everything or nothing — remove it or give it a condition",
+      "amountValue": "Enter the amount of the amount condition again",
+      "conditionText": "Enter the text to look for in every merchant and note condition",
+      "conditionPick": "Pick something in every condition",
+      "conditionCurrency": "Enter the currency of the currency condition",
+      "conditionDays": "Pick at least one day of the week",
+      "actionCategory": "Pick the category to set",
+      "actionCounterparty": "Pick the counterparty to set",
+      "actionTag": "Pick the tag to add or remove",
+      "actionMerchant": "Enter the new merchant name",
+      "actionNote": "Enter the note to set",
       "splitZeroRow": "A split row cannot be 0%",
       "splitNeedsCategory": "Pick a category for every split row"
     },
@@ -418,25 +560,23 @@
       "noAccount": "Add an account first, so there is somewhere for it to go."
     },
     "calendar": {
-      "month": "Month",
-      "year": "Year",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "today": "Today",
       "in": "Scheduled in",
       "out": "Scheduled out",
       "unrated": "Not counted, no exchange rate: {names}",
       "dayItems": "{count, plural, =0 {nothing scheduled} one {# item} other {# items}}",
       "daySkipped": "{count} skipped",
       "nothingOnDay": "Nothing on this day",
-      "nothingInMonth": "Nothing scheduled this month",
-      "wholeMonth": "Whole month"
+      "nothingInMonth": "Nothing scheduled this month"
     },
     "list": {
-      "ended": "Ended"
+      "ended": "Ended",
+      "detected": "Detected, not scheduled",
+      "detectedPerMonth": "~{amount} a month",
+      "detectedHint": "You pay these regularly. Press one to schedule it."
     },
     "row": {
       "next": "next {date}",
+      "nextAbout": "next ~{date}",
       "overdue": "overdue {date}",
       "ended": "ended {date}",
       "complete": "plan complete",
@@ -448,19 +588,23 @@
     },
     "actions": {
       "post": "Post",
+      "change": "Change…",
       "skip": "Skip",
       "unskip": "Unskip",
       "postDate": "Post {date}",
+      "changeDate": "Change before posting {date}",
       "skipDate": "Skip {date}",
       "unskipDate": "Unskip {date}",
       "postAria": "Post {name} for {date}",
+      "changeAria": "Change {name} before posting it for {date}",
       "skipAria": "Skip {name} on {date}",
       "unskipAria": "Unskip {name} on {date}"
     },
     "blocked": {
-      "variableAmount": "Variable amount — post it by hand",
+      "variableSplit": "The amount varies and goes to several accounts. Give the item an amount, then post it.",
       "missingAccount": "This transfer is missing a source account"
     },
+    "enterAmount": "The amount varies. You enter it when you post.",
     "confirm": {
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "This removes the scheduled item from your calendar.",
@@ -533,11 +677,19 @@
       "repeat": "Repeat",
       "repeatPlaceholder": "Infinite",
       "untilDate": "Until date",
+      "untilDateHint": "The last day. Nothing is added after it.",
+      "clearUntilDate": "Clear the until date",
       "installmentPlan": "Installment plan",
       "installmentPlaceholder": "e.g. 24 for a 24-month plan",
       "installmentHint": "Stops auto-posting after this many payments and shows progress. Leave blank for an ordinary recurring expense.",
       "color": "Color",
       "autoPost": "Auto-post",
+      "autoPostOn": "Posted by itself on its due date. The balance changes that day.",
+      "autoPostConfirm": "Waits in To confirm on its due date.",
+      "autoPostOff": {
+        "amount": "Needs a fixed amount.",
+        "splits": "Income split across accounts isn't added by itself. Post it by hand."
+      },
       "past": {
         "auto": "From today on, each one is posted on its due date. Earlier ones aren't added.",
         "confirm": "From today on, each one waits in To confirm on its due date. Earlier ones aren't added.",
@@ -557,8 +709,10 @@
       "nameRequired": "Enter a name",
       "accountRequired": "Pick an account",
       "fromAccountRequired": "Pick a source account",
+      "sameAccount": "Pick two different accounts",
+      "endBeforeStart": "The until date can't be before the start date",
       "invalidInstallment": "Installment plan must be a whole number",
-      "amountInvalid": "Enter a valid amount",
+      "amountInvalid": "Enter an amount greater than 0, or leave it empty if it varies",
       "dayOfMonth": "Day of month must be between 1 and 31",
       "repeat": "Repeat must be a whole number of 1 or more"
     },
@@ -567,6 +721,7 @@
       "updated": "Scheduled item updated",
       "deleted": "Scheduled item deleted",
       "posted": "Scheduled item posted",
+      "postedPending": "Added, waiting to be confirmed",
       "skipped": "Occurrence skipped",
       "unskipped": "Occurrence is due again"
     },
@@ -702,14 +857,6 @@
       "fx": "Exchange rates",
       "interledger": "Other ledgers"
     },
-    "netWorthByType": {
-      "cash": "Cash",
-      "savings": "Savings",
-      "investment": "Investment",
-      "creditCard": "Credit card",
-      "fx": "FX",
-      "virtual": "Virtual"
-    },
     "breakdown": {
       "monthLabel": "Month",
       "categoriesCount": "{count, plural, one {# category} other {# categories}}",
@@ -729,7 +876,7 @@
   },
   "activity": {
     "showMore": "Show more ({total} left)",
-    "title": "Activity",
+    "title": "Transactions",
     "searchAria": "Search transactions",
     "searchPlaceholder": "Search transactions",
     "filters": {
@@ -743,7 +890,20 @@
       "selectedCount": "{count} selected",
       "selectAll": "Select all {total}",
       "recategorizePlaceholder": "Recategorize…",
-      "regionAria": "Bulk recategorize",
+      "regionAria": "Selected transactions",
+      "confirm": "Confirm {count}",
+      "confirmedToast": "{count, plural, one {Confirmed # transaction} other {Confirmed # transactions}}",
+      "confirmedElsewhere": "What goes with them in {ledgers} is confirmed too.",
+      "keptCategory": "{count, plural, one {# was} other {# were}} left as before: transfers, adjustments, splits and purchases paid from several accounts can't be changed here.",
+      "noneRecategorized": "No category was changed",
+      "deletedToast": "{count, plural, one {Transaction deleted} other {# transactions deleted}}",
+      "deleteDialog": {
+        "title": "{count, plural, one {Delete # transaction?} other {Delete # transactions?}}",
+        "description": "{count, plural, one {It is} other {They are}} deleted, with any receipts. You can undo it for a few seconds.",
+        "betweenLedgers": "{count, plural, one {# is a transfer between ledgers: its other half, in {ledgers}, is deleted too.} other {# are transfers between ledgers: their other halves, in {ledgers}, are deleted too.}}",
+        "inPart": "{count, plural, one {# is only partly shown because of the filter: the whole transfer or purchase is deleted.} other {# are only partly shown because of the filter: each whole transfer or purchase is deleted.}}",
+        "oneCard": "{count, plural, one {# is one card of a bigger purchase: the other cards stay.} other {# are single cards of a bigger purchase: its other cards stay.}}"
+      },
       "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
     "reviewCount": "{count, plural, one {# transaction to review} other {# transactions to review}}",
@@ -753,10 +913,21 @@
     "filterPanel": {
       "from": "From",
       "to": "To",
-      "minAmount": "Min amount",
-      "maxAmount": "Max amount",
+      "minAmount": "Min amount ({currency})",
+      "maxAmount": "Max amount ({currency})",
       "direction": "Money in or out",
-      "tags": "Tags"
+      "status": "Pending or posted",
+      "statuses": {
+        "all": "All",
+        "pending": "Pending",
+        "posted": "Posted"
+      },
+      "any": "Any",
+      "tagsMatch": "Match",
+      "tagsMatches": {
+        "any": "Any tag",
+        "all": "All tags"
+      }
     },
     "empty": {
       "title": "No transactions",
@@ -786,7 +957,15 @@
     "select": "Select transactions",
     "saveSearch": "Save this search",
     "needsReview": "{count, plural, =0 {Needs review} other {Needs review · #}}",
-    "savedTagGone": "The tag in “{name}” was deleted, so it is left out.",
+    "savedPartGone": "Something “{name}” filters by was deleted, so it is left out.",
+    "sort": {
+      "label": "Sort",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "largest": "Largest first",
+      "smallest": "Smallest first"
+    },
+    "groupByMonth": "Group by month",
     "reviewDialog": {
       "title": "Mark {count} transactions reviewed?",
       "description": "They leave the review queue. You can unmark one by opening it."
@@ -896,6 +1075,18 @@
       },
       "recurring": "Recurring",
       "rollover": "Roll over unused budget",
+      "rolloverLimit": "Carry over at most",
+      "rolloverLimitNone": "No limit",
+      "rolloverLimitHint": "The most that moves on to the next period.",
+      "rolloverLimitHintEdit": "The most that moves on to the next period. A new limit counts from the end of this one: what was carried over already stays.",
+      "endDate": "End date",
+      "endDateHint": "The last day. After it the budget has ended.",
+      "clearEndDate": "Clear the end date",
+      "targetDate": "Target date",
+      "targetDateHint": "Income after this day no longer counts, and the goal has ended. The time is only shown: the whole day counts.",
+      "targetDateNone": "Optional. When you want to have it by.",
+      "clearTargetDate": "Clear the target date",
+      "endTime": "Time",
       "categories": "Categories",
       "accounts": "Accounts",
       "tags": "Tags",
@@ -912,6 +1103,9 @@
         "name": "Enter a budget name",
         "targetGt0": "Enter a target greater than 0",
         "limitGt0": "Enter a limit greater than 0",
+        "rolloverLimit": "Enter a valid amount to carry over at most, or leave it empty",
+        "endBeforeStart": "The end date can't be before the start date, {date}",
+        "targetBeforeStart": "The target date can't be before {date}, the day this goal starts",
         "needDimension": "Pick at least one category, account, tag, or merchant to track."
       },
       "toasts": {
@@ -937,6 +1131,8 @@
       "pctUsed": "{pct}% used",
       "pctSaved": "{pct}% saved",
       "carried": "+{amount} carried over",
+      "targetDate": "Target date: {date}",
+      "carryLimit": "Carries over {amount} at most",
       "pendingFromNext": "{amount} from {period}",
       "clearPending": "Clear",
       "clearPendingAria": "Clear the pending amount",
@@ -972,10 +1168,21 @@
       "deletedToast": "Group deleted"
     }
   },
+  "noRateNote": {
+    "text": "No exchange rate for {currencies}, so the totals leave it out. Add a rate in Settings › Currencies & rates."
+  },
   "accounts": {
     "title": "Accounts",
+    "types": {
+      "cash": "Cash",
+      "savings": "Savings",
+      "investment": "Investment",
+      "credit_card": "Credit card",
+      "fx": "FX",
+      "virtual": "Virtual"
+    },
     "allAccounts": "All accounts",
-    "allTransactions": "All Transactions",
+    "allTransactions": "Transactions",
     "netWorth": "Net worth",
     "liabilities": "Liabilities",
     "selectAccount": "Select an account",
@@ -1010,6 +1217,7 @@
         "description": "Force the balance to a target value with a single adjustment entry — the blunt path. For a guided session that ticks off real statement rows, use Reconcile. Adjustments don't count toward spending or income.",
         "currentBalance": "Current balance",
         "targetBalance": "Target balance",
+        "when": "Date and time",
         "noteOptional": "Note (optional)",
         "notePlaceholder": "e.g. Bank fee I missed",
         "submit": "Adjust",
@@ -1066,14 +1274,29 @@
         "subNormal": "Not in your balance yet",
         "confirmAndClearLabel": "Confirm & clear",
         "confirmAndClearAria": "Confirm and clear {merchant}",
-        "confirmAria": "Confirm {merchant}",
-        "voidAria": "Void {merchant}",
-        "confirmAndClearedToast": "Confirmed & cleared",
-        "confirmedToast": "Confirmed {merchant}",
-        "voidedToast": "Voided {merchant}"
+        "confirmAndClearedToast": "Confirmed & cleared"
       },
+      "searchAria": "Search transactions in {name}",
+      "searchPlaceholder": "Search transactions",
+      "noMatches": "No matching transactions",
       "noTransactions": "No transactions yet",
-      "showMore": "Show more ({total} left)"
+      "showMore": "Show more ({total} left)",
+      "delete": "Delete",
+      "deleteDialog": {
+        "title": "Delete {name}?",
+        "description": "No transaction, holding, scheduled item, budget or rule uses it. Only the account itself is deleted. This can't be undone.",
+        "withOpening": "No transaction, holding, scheduled item, budget or rule uses it. The account and its opening balance of {amount} are deleted. This can't be undone.",
+        "deletedToast": "Account deleted"
+      },
+      "last4": "Ends in {digits}",
+      "limit": {
+        "left": "{amount} of {limit} left",
+        "over": "{amount} over the {limit} limit",
+        "credit": "{limit} limit, {amount} in credit"
+      },
+      "nextPayment": "Payment due {date}",
+      "statementDay": "Statement on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "notInNetWorth": "Not in net worth"
     },
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
@@ -1081,7 +1304,7 @@
       "delete": "Delete"
     },
     "filter": {
-      "aria": "Filter accounts",
+      "aria": "List options",
       "includeArchived": "Include archived accounts"
     },
     "unarchive": {
@@ -1127,8 +1350,28 @@
       "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again.",
       "errors": {
         "name": "Enter a name",
-        "openingBalance": "Enter an opening balance"
-      }
+        "openingBalance": "Enter an opening balance",
+        "creditLimit": "Enter a credit limit"
+      },
+      "notSet": "Not set",
+      "optional": "Optional",
+      "dayOfMonth": "{day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "statementDay": "Statement day",
+      "dueDay": "Payment due day",
+      "shortMonths": "In a shorter month, that is its last day.",
+      "creditLimit": "Credit limit · {currency}",
+      "institution": "Bank",
+      "last4": "Last 4 digits",
+      "notes": "Note",
+      "includeInNetWorth": "Include in net worth"
+    },
+    "reorder": {
+      "start": "Reorder",
+      "hint": "Move accounts and groups with the arrows. An account at the edge of its group moves on into the next one.",
+      "noGroup": "No group",
+      "toGroup": "Move {name} to {group}",
+      "outOfGroup": "Move {name} out of its group",
+      "empty": "No accounts"
     }
   },
   "merchants": {
@@ -1182,7 +1425,6 @@
     "newAria": "New tag",
     "emptyHint": "No tags yet — tap + to add one.",
     "noMatches": "No matches",
-    "colorAria": "color {color}",
     "createDialog": {
       "title": "New tag",
       "description": "Add a tag to {ledger}.",
@@ -1218,6 +1460,7 @@
   "pendingRow": {
     "merchantLabel": "Merchant:",
     "pickMerchant": "Pick a merchant:",
+    "didYouMean": "Did you mean:",
     "saveAs": "Save as:",
     "saveAsPlaceholder": "Merchant name",
     "saveAsAria": "New merchant name",
@@ -1242,7 +1485,7 @@
     "otherLedger": "Confirming or voiding this does the same in {ledger}.",
     "voidDialog": {
       "title": "Void {name}?",
-      "description": "This deletes the pending transaction. It can't be undone.",
+      "description": "This deletes the pending transaction. You can undo it for a few seconds.",
       "otherLedger": "Its other half in {ledger} is deleted too."
     }
   },
@@ -1503,7 +1746,10 @@
     },
     "searchFor": "Search {what}",
     "currency": {
-      "search": "Search currencies"
+      "search": "Search currencies",
+      "placeholder": "Pick a currency",
+      "yours": "Your currencies",
+      "others": "All other currencies"
     }
   },
   "txn": {
@@ -1522,6 +1768,7 @@
       "kind": "Type",
       "account": "Account",
       "amount": "Amount",
+      "currency": "Currency",
       "when": "Date",
       "date": "Date",
       "time": "Time",
@@ -1549,6 +1796,12 @@
       "locked": "{amount} · rate {rate} {from}→{to}, locked {date}",
       "onSave": "Converted to {currency} at the rate for {date} when you save.",
       "effective": "Effective rate: {rate} {to} per {from}"
+    },
+    "charge": {
+      "out": "{account} is charged {amount}, at the rate for {date}.",
+      "in": "{account} receives {amount}, at the rate for {date}.",
+      "noRate": "There is no exchange rate for {missing}, so this can't be saved. Add one in Settings › Currencies & rates, or enter the amount in {currency}.",
+      "tooSmall": "Too small: it comes to zero in {currency}."
     },
     "betweenHint": "One transfer in two ledgers. What you change or delete here changes on both sides.",
     "orphanHint": "The other half of this transfer is gone, so its amount, date and note can't be changed.",
@@ -1587,6 +1840,7 @@
     "actions": {
       "split": "Split across categories",
       "refund": "Record a refund",
+      "duplicate": "Duplicate",
       "delete": "Delete transaction"
     },
     "refundForm": {
@@ -1647,7 +1901,7 @@
     },
     "deleteDialog": {
       "title": "Delete transaction?",
-      "description": "{merchant} · {amount} will be permanently removed. This can't be undone.",
+      "description": "{merchant} · {amount} will be deleted. You can undo it for a few seconds.",
       "transferHint": "This deletes both sides of the transfer.",
       "interledgerHint": "This deletes the other ledger's entry too.",
       "interledgerOrphanHint": "This is one half of a transfer between ledgers.",
@@ -1658,6 +1912,8 @@
   },
   "add": {
     "title": "Add",
+    "postTitle": "Post {name}",
+    "postHint": "This counts for {date}, also when you change the date below.",
     "typeAria": "Transaction type",
     "types": {
       "expense": "Expense",
@@ -1668,6 +1924,7 @@
     "repeatAria": "Repeat {merchant} {amount}",
     "fields": {
       "amount": "Amount",
+      "currency": "Currency",
       "sent": "Sent",
       "received": "Received",
       "from": "From",
@@ -1687,7 +1944,8 @@
     "saveButton": {
       "expense": "Save expense",
       "income": "Save income",
-      "transfer": "Save transfer"
+      "transfer": "Save transfer",
+      "refund": "Save refund"
     },
     "errors": {
       "amount": "Enter an amount",
@@ -1705,6 +1963,7 @@
       "transferDescription": "{from} → {to} · {amount}",
       "incomeAdded": "Income added",
       "expenseAdded": "Expense added",
+      "refundAdded": "Refund added",
       "txnDescription": "{merchant} · {amount}"
     },
     "retryReceipts": "Retry receipts",
@@ -1724,6 +1983,11 @@
     },
     "appearance": {
       "theme": "Theme",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "Same as device"
+      },
       "language": "Language",
       "english": "English",
       "chinese": "中文(简体)"
@@ -1755,6 +2019,7 @@
       "baseCurrencyToastDescription": "{count, plural, one {# transaction} other {# transactions}} reconverted.",
       "displayCurrency": "Display currency",
       "displayCurrencyHint": "What its amounts are shown in. Nothing stored changes.",
+      "displayNoRate": "There is no rate between {currency} and {base} yet, so amounts stay in {base}. Add one in Settings › Currencies & rates.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",
@@ -1782,6 +2047,7 @@
       }
     },
     "backups": {
+      "failed": "The last backup failed on {date}. finch tries again at the next change; if this stays, check that the disk isn't full, and download a copy under Import & export.",
       "now": {
         "label": "Back up now",
         "button": "Snapshot",
@@ -1799,7 +2065,8 @@
       },
       "retention": {
         "row": "Backups kept",
-        "files": "{count} files"
+        "files": "{count} files",
+        "hint": "When there are more, the oldest automatic ones are deleted, except the last of each day for 30 days. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
       },
       "restore": {
         "section": "Restore from a backup",
@@ -1814,7 +2081,18 @@
         "busy": "Restoring…",
         "success": "Backup restored",
         "failure": "Restore failed"
-      }
+      },
+      "delete": {
+        "title": "Delete this backup?",
+        "description": "The backup of {date} is deleted for good. Your ledgers aren't touched.",
+        "keptDescription": "This copy of {date} is kept until you delete it, and may be the only one of how things were then. It is deleted for good; your ledgers aren't touched.",
+        "success": "Backup deleted",
+        "failure": "Could not delete the backup"
+      },
+      "download": {
+        "failure": "Could not download the backup"
+      },
+      "actionsAria": "Actions for the backup of {date}"
     },
     "importExport": {
       "exportSection": "Export",
@@ -1892,7 +2170,14 @@
     }
   },
   "ui": {
-    "dialogClose": "Close"
+    "dialogClose": "Close",
+    "colorAria": "color {color}"
+  },
+  "undo": {
+    "action": "Undo",
+    "done": "{count, plural, one {Transaction restored} other {# transactions restored}}",
+    "failed": "Couldn't undo",
+    "retry": "Try again"
   },
   "common": {
     "cancel": "Cancel",
@@ -1902,6 +2187,7 @@
     "merge": "Merge",
     "create": "Create",
     "add": "Add",
+    "download": "Download",
     "back": "Back",
     "done": "Done",
     "loading": "Loading…",
@@ -1916,7 +2202,7 @@
     "budgets": "Budgets",
     "scheduled": "Scheduled",
     "insights": "Insights",
-    "activity": "Activity",
+    "activity": "Transactions",
     "reports": "Reports",
     "goals": "Goals",
     "add": "Add",
@@ -1952,27 +2238,49 @@
     },
     "addRate": "Add rate",
     "rateError": "Enter a rate greater than 0",
-    "setToast": "{currency} → USD set",
-    "setDescription": "{rate} on {date}",
+    "currencyError": "Pick a currency",
+    "setToast": "{currency} rate saved",
     "dialog": {
-      "title": "Add exchange rate",
-      "description": "How many USD equals one unit of the foreign currency (USD-pivoted). Used by display conversion and locked into new transactions at insert time.",
+      "title": "Add a rate",
       "currency": "Currency",
       "date": "Date",
-      "rateLabel": "Rate (1 {currency} = ? USD)",
-      "source": "Source"
+      "rate": "Rate",
+      "turn": "Turn it round",
+      "noBaseRate": "{base} has no rate yet, so this one is against {hub}.",
+      "replaces": "This day has a rate already. Saving replaces it."
     },
-    "intro": "Currencies that are on are offered in pickers and have their rates fetched. Open one for its past rates.",
+    "auto": {
+      "label": "Auto-update exchange rates",
+      "hint": "Once a day, when you open finch, it gets the latest rates for the currencies that are on from free public services. Only currency codes are sent. A rate you typed yourself is never replaced. The switch belongs to this finch server, not to the ledger file.",
+      "notAllowed": "Turned off where finch is installed (FINCH_FETCH_RATES).",
+      "lastUpdated": "Last updated",
+      "refresh": "Refresh now",
+      "refreshButton": "Refresh",
+      "refreshing": "Refreshing…",
+      "updated": "Updated {count, plural, one {# rate} other {# rates}}.",
+      "nothingNew": "Nothing new.",
+      "kept": "{count, plural, one {Kept a rate you typed.} other {Kept # rates you typed.}}",
+      "held": "{count, plural, one {Didn't use the new rate for {codes}: it is too far from the last one. If it is right, type it in yourself.} other {Didn't use the new rates for {codes}: they are too far from the last ones. If they are right, type them in yourself.}}",
+      "heldMany": "Didn't use the new rates for {codes} and others ({count} in all): they are too far from the last ones. If they are right, type them in yourself.",
+      "missing": "No rate found for {codes}.",
+      "missingMany": "No rate found for {codes} and others ({count} in all).",
+      "noneOn": "No currency is on besides the US dollar, so there is nothing to get.",
+      "unreachable": "Couldn't reach the rate services. Your rates are as they were.",
+      "unreachableAt": "Couldn't reach the rate services on {when}. Your rates are as they were."
+    },
+    "intro": "Currencies that are on come first when you pick one, and are the ones finch gets rates for. Open a currency for its past rates.",
     "hub": "every rate is against it",
     "trackAria": "Use {currency}",
     "noRate": "No rate",
     "noRates": "No rates yet",
     "noSource": "Source not recorded",
     "deleteAria": "Delete the {currency} rate for {date}",
-    "dateError": "Enter a date"
-  },
-  "themeToggle": {
-    "aria": "Toggle theme"
+    "dateError": "Enter a date",
+    "replaceConfirm": {
+      "title": "Replace the {currency} rate for {date}?",
+      "description": "That day has one already: {rate}.",
+      "confirm": "Replace"
+    }
   },
   "shell": {
     "brand": "Finch",
@@ -2038,6 +2346,8 @@
   },
   "error": {
     "syncFailed": "Couldn't save that change",
+    "maybeSaved": "That change may have been saved",
+    "checkFirst": "finch didn't answer. Check before you do it again.",
     "required": {
       "id": "id is required",
       "name": "Name is required",
@@ -2114,7 +2424,9 @@
       "minTwo": "Splits require at least two rows",
       "multiAccount": "A purchase paid from several accounts takes a single category",
       "noAccount": "A transaction needs an account",
-      "sumMismatch": "Split amounts must sum to the transaction total"
+      "sumMismatch": "Split amounts must sum to the transaction total",
+      "zeroPart": "Each part of a split needs an amount",
+      "signMismatch": "All parts of a split must go the same way as the transaction"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",
@@ -2134,6 +2446,17 @@
       "invalidContribution": "Invalid contribution amount",
       "timeFormat": "startTime must be HH:mm"
     },
+    "amount": {
+      "invalid": "Enter the amount as a number",
+      "tooLarge": "That is more than finch can keep exactly. The most is {max, number} {currency}.",
+      "zero": "This amount comes to 0 {currency}. Enter a larger one."
+    },
+    "date": {
+      "invalid": "\"{date}\" is not a real date"
+    },
+    "time": {
+      "invalid": "\"{time}\" is not a time of day"
+    },
     "adjust": {
       "targetRequired": "Enter a target balance"
     },
@@ -2146,8 +2469,12 @@
       "unknownType": "Unknown account type \"{type}\"",
       "splitTypeUnknown": "Unknown type \"{type}\"",
       "splitFreqUnknown": "Unknown frequency \"{freq}\"",
+      "otherLedger": "Account belongs to a different ledger",
       "hasTransactions": "Account has transactions — archive it instead",
-      "inUse": "Account is in use by a scheduled item — archive it instead"
+      "inUse": "Account is in use by a scheduled item — archive it instead",
+      "inBudget": "The budget \"{name}\" is on this account — take it off there, or archive the account instead",
+      "inRule": "A rule names this account — change the rule, or archive the account instead",
+      "hasHoldings": "Account has holdings — delete them or archive the account instead"
     },
     "holding": {
       "sharesGt0": "Shares must be greater than 0",
@@ -2162,7 +2489,7 @@
       "dateFormat": "Date must be YYYY-MM-DD",
       "rateGt0": "Rate must be greater than 0",
       "usdHub": "USD is the hub currency and is not stored",
-      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate on the FX page."
+      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate in Settings › Currencies & rates."
     },
     "ledger": {
       "baseISO": "base must be a 3-letter ISO code",
@@ -2202,9 +2529,15 @@
       "changes": "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
       "unknown": "This ledger may have changes this backup doesn't have, and you'd lose them. Your ledger hasn't been replaced yet. Nothing in it has been changed."
     },
+    "backup": {
+      "notFound": "That backup is no longer there"
+    },
     "unknownAction": "Unknown action: {action}",
     "attachment": {
       "invalidKind": "Invalid attachment kind: {kind}"
+    },
+    "undo": {
+      "stale": "This can't be undone any more: something else changed since, or too much time has passed."
     },
     "noAnswer": "finch didn't answer. Check that it is running and try again.",
     "transaction": {
@@ -2215,5 +2548,31 @@
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
     }
+  },
+  "monthCalendar": {
+    "month": "Month",
+    "year": "Year",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "wholeMonth": "Whole month"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "View",
+      "list": "List",
+      "calendar": "Calendar"
+    },
+    "about": {
+      "all": "Posted transactions. Transfers between your accounts count in neither.",
+      "filtered": "Posted transactions that match the search and filters.",
+      "account": "Posted transactions of this account, transfers included.",
+      "searched": "Posted transactions of this account that match the search."
+    },
+    "pending": "{count, plural, one {The days also count # pending one.} other {The days also count # pending ones.}}",
+    "dayCount": "{count, plural, =0 {no transactions} one {# transaction} other {# transactions}}",
+    "nothingOnDay": "Nothing on this day",
+    "nothingInMonth": "Nothing in this month",
+    "showMore": "Show more ({total} left)"
   }
 }

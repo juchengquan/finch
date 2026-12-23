@@ -2,6 +2,7 @@
 
 import { useId, useMemo, type ComponentType } from 'react';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { ArrowD, ArrowU, Calendar, Check, Chev, Doc, Fork, Sparkle, Tag } from '@/components/icons';
 import { InsightsPanel, NothingToShow, useInsights, usePeriod, type InsightsCardProps } from '@/components/insights-panel';
 import { NetWorthByTypeCard } from '@/components/net-worth-by-type-card';
@@ -13,6 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card } from '@/components/ui/list-card';
 import { useLookups } from '@/components/use-lookups';
 import { useMediaQuery } from '@/components/use-media-query';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
 import { useStored } from '@/components/use-stored';
 import { WeeklyDigestCard } from '@/components/weekly-digest-card';
@@ -23,7 +25,7 @@ import { WIDE_QUERY, type InsightsCardId } from '@/lib/insights-layout';
 import { dayName, monthRange, monthShort } from '@/lib/month-label';
 import { roundTo } from '@/lib/round';
 import {
-  dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
+  accountsWithoutRate, dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
   savingsRate, spendingByCategory, topCategoryDeltas, UNCATEGORIZED,
 } from '@/lib/select';
 import { cn } from '@/lib/utils';
@@ -75,7 +77,7 @@ function HighlightsCard() {
             className="focus-visible:ring-ring/60 -mx-2 -mt-2 mb-1 flex min-h-10 w-[calc(100%+1rem)] cursor-pointer items-center gap-2 rounded-md px-2 text-left outline-none focus-visible:ring-2"
           >
             {title}
-            <span className="bg-secondary text-muted-foreground rounded-full px-2 py-0.5 text-xs font-semibold tabular-nums">{tips.length}</span>
+            <Badge size="md" className="tabular-nums">{tips.length}</Badge>
             <Chev size={16} aria-hidden className={cn('text-muted-foreground ml-auto transition-transform duration-200', open && 'rotate-90')} />
           </button>
         ) : title}
@@ -160,14 +162,17 @@ function CashflowCard({ months }: InsightsCardProps) {
 function NetWorthCard({ months }: InsightsCardProps) {
   const t = useTranslations('insights');
   const { transactions, accounts, ledgerId, base, month } = useInsights();
-  const { toBase } = useMoney();
+  const { toBase, hasRate } = useMoney();
   const { points, period } = usePeriod(months);
-  const values = netWorthByMonth(transactions, accounts, ledgerId, month, months, toBase, base).map((p) => p.v);
+  // An account the total can't value is left out with its transactions.
+  const unrated = new Set(accountsWithoutRate(accounts, ledgerId, hasRate));
+  const values = netWorthByMonth(transactions, accounts.filter((a) => !unrated.has(a)), ledgerId, month, months, toBase, base).map((p) => p.v);
   return (
     <InsightsPanel id="netWorth" period={period}>
       {values.some((v) => v !== 0) ? (
         <MoneyChart kind="line" label={t('cards.netWorth')} points={points} series={[{ key: 'netWorth', label: t('cards.netWorth'), color: 'var(--primary)', values }]} />
       ) : <NothingToShow>{t('noBalances')}</NothingToShow>}
+      <NoRateNote ledgerId={ledgerId} base={base} className="mt-3" />
     </InsightsPanel>
   );
 }
@@ -273,9 +278,9 @@ function ForecastCard() {
         <span className="text-2xl font-semibold tracking-tight tabular-nums">{fmt(f.projected)}</span>
         <span className="text-muted-foreground text-[13px]">{t('forecast.projected')}</span>
         {change !== null && change !== 0 && (
-          <span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', change > 0 ? 'bg-negative/10 text-negative' : 'bg-success/10 text-success')}>
+          <Badge size="md" variant={change > 0 ? 'negative' : 'success'}>
             {t('forecast.vsPrev', { dir: change > 0 ? '↑' : '↓', pct: Math.abs(change), month: monthShort(previous, locale) })}
-          </span>
+          </Badge>
         )}
       </div>
       {whole > 0 && (

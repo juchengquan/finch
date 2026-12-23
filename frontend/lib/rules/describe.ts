@@ -73,15 +73,17 @@ export type DescribeDict = typeof DEFAULT_DICT;
 
 const listOf = (ids: readonly string[], name: (id: string) => string) => `{${ids.map(name).join(', ')}}`;
 
+/** Bare numbers: a rule compares an amount in the currency it was paid in, so it has
+ *  no currency of its own to print. */
 function describeAmount(op: string, value: number | [number, number], dict: DescribeDict): string {
-  if (op === 'between' && Array.isArray(value)) return `${dict.ops.between} $${value[0]} ${dict.conditions.and.trim()} $${value[1]}`;
+  if (op === 'between' && Array.isArray(value)) return `${dict.ops.between} ${value[0]} ${dict.conditions.and.trim()} ${value[1]}`;
   const v = Array.isArray(value) ? value[0] : value;
-  if (op === 'gt') return `> $${v}`;
-  if (op === 'gte') return `≥ $${v}`;
-  if (op === 'lt') return `< $${v}`;
-  if (op === 'lte') return `≤ $${v}`;
-  if (op === 'eq') return `= $${v}`;
-  return `${op} $${v}`;
+  if (op === 'gt') return `> ${v}`;
+  if (op === 'gte') return `≥ ${v}`;
+  if (op === 'lt') return `< ${v}`;
+  if (op === 'lte') return `≤ ${v}`;
+  if (op === 'eq') return `= ${v}`;
+  return `${op} ${v}`;
 }
 
 function describeLeaf(leaf: Leaf, dict: DescribeDict): string {

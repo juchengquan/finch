@@ -3,11 +3,13 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Card } from '@/components/ui/list-card';
 import { Edit, Plus, Sync, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
+import { HideAmount } from '@/components/hidden-amount';
 import {
   Dialog,
   DialogClose,
@@ -49,7 +51,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
   const updateHolding = useFinanceStore((s) => s.updateHolding);
   const setHoldingPrice = useFinanceStore((s) => s.setHoldingPrice);
   const deleteHolding = useFinanceStore((s) => s.deleteHolding);
-  const { fmtFrom, native } = useMoney();
+  const { fmtFrom, native, hasRate, display } = useMoney();
   const t = useTranslations('holdings');
   const tCommon = useTranslations('common');
 
@@ -136,7 +138,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
               <span className="font-semibold tabular-nums">{native(totalValue, accountCurrency)}</span>
             </div>
             <div className="text-muted-foreground mt-1 flex items-center justify-between text-[13px]">
-              <span>{t('approxPrefix', { amount: fmtFrom(totalValue, accountCurrency) })}</span>
+              <span>{hasRate(accountCurrency, display) && t('approxPrefix', { amount: fmtFrom(totalValue, accountCurrency) })}</span>
               <span className={cn('tabular-nums', totalGain >= 0 ? 'text-success' : 'text-destructive')}>
                 {t('unrealized', { amount: `${totalGain >= 0 ? '+' : ''}${native(totalGain, accountCurrency)}` })}
               </span>
@@ -176,31 +178,21 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
         }}
       />
 
-      <Dialog open={deleteTarget != null} onOpenChange={(o) => !o && setDeleteTarget(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteDialog.title', { symbol: deleteTarget?.symbol ?? '' })}</DialogTitle>
-            <DialogDescription>
-              {t('deleteDialog.description')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild><Button variant="outline">{tCommon('cancel')}</Button></DialogClose>
-            <Button
-              variant="destructive"
-              onClick={async () => {
-                if (!deleteTarget) return;
-                const res = await deleteHolding(deleteTarget.id);
-                if (!res.ok) return;
-                toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
-                setDeleteTarget(null);
-              }}
-            >
-              {tCommon('delete')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={deleteTarget != null}
+        onOpenChange={(o) => !o && setDeleteTarget(null)}
+        title={t('deleteDialog.title', { symbol: deleteTarget?.symbol ?? '' })}
+        description={t('deleteDialog.description')}
+        confirmLabel={tCommon('delete')}
+        destructive
+        onConfirm={async () => {
+          if (!deleteTarget) return;
+          const res = await deleteHolding(deleteTarget.id);
+          if (!res.ok) return;
+          toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
+          setDeleteTarget(null);
+        }}
+      />
     </Card>
   );
 }
@@ -436,10 +428,12 @@ function EditHoldingForm({
             <Label htmlFor="he-shares">{tAdd('shares')}</Label>
             <Input id="he-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
           </Field>
-          <Field className="flex flex-col gap-1.5">
-            <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
-            <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
-          </Field>
+          <HideAmount label={tAdd('costBasis')} className="col-span-2">
+            <Field className="flex flex-col gap-1.5">
+              <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
+              <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
+            </Field>
+          </HideAmount>
         </div>
       </div>
       <DialogFooter>
@@ -517,10 +511,12 @@ function PriceForm({
       </DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field className="flex flex-col gap-1.5">
-            <Label htmlFor="hp-price">{t('price')}</Label>
-            <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
-          </Field>
+          <HideAmount label={t('price')} className="col-span-2">
+            <Field className="flex flex-col gap-1.5">
+              <Label htmlFor="hp-price">{t('price')}</Label>
+              <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+            </Field>
+          </HideAmount>
           <Field className="flex flex-col gap-1.5">
             <Label htmlFor="hp-date">{t('asOf')}</Label>
             <Input id="hp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

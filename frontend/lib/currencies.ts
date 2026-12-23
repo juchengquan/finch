@@ -2,13 +2,26 @@
 // (store, pickers). USD is the hub: every rate is quoted against it and it is
 // never itself "tracked".
 
-import { CURRENCIES } from './data';
+import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
-/** Every currency the web knows about, hub included. */
-export const ALL_CURRENCY_CODES = Object.keys(CURRENCIES).sort();
-
-/** The currencies a tracked set can hold: everything but the hub. */
-export const TRACKABLE_CURRENCY_CODES = ALL_CURRENCY_CODES.filter((c) => c !== 'USD');
+/** Every currency finch offers, hub included: the active ISO 4217 codes, sorted. The
+ *  same list as FinchCore's `Currencies.iso`; change both together. A ledger file can
+ *  hold a code that isn't here, and it still shows and converts. */
+export const ALL_CURRENCY_CODES: readonly string[] = [
+  'AED', 'AFN', 'ALL', 'AMD', 'ANG', 'AOA', 'ARS', 'AUD', 'AWG', 'AZN', 'BAM', 'BBD',
+  'BDT', 'BGN', 'BHD', 'BIF', 'BMD', 'BND', 'BOB', 'BRL', 'BSD', 'BTN', 'BWP', 'BYN',
+  'BZD', 'CAD', 'CDF', 'CHF', 'CLP', 'CNY', 'COP', 'CRC', 'CUP', 'CVE', 'CZK', 'DJF',
+  'DKK', 'DOP', 'DZD', 'EGP', 'ERN', 'ETB', 'EUR', 'FJD', 'FKP', 'GBP', 'GEL', 'GHS',
+  'GIP', 'GMD', 'GNF', 'GTQ', 'GYD', 'HKD', 'HNL', 'HTG', 'HUF', 'IDR', 'ILS', 'INR',
+  'IQD', 'IRR', 'ISK', 'JMD', 'JOD', 'JPY', 'KES', 'KGS', 'KHR', 'KMF', 'KPW', 'KRW',
+  'KWD', 'KYD', 'KZT', 'LAK', 'LBP', 'LKR', 'LRD', 'LSL', 'LYD', 'MAD', 'MDL', 'MGA',
+  'MKD', 'MMK', 'MNT', 'MOP', 'MRU', 'MUR', 'MVR', 'MWK', 'MXN', 'MYR', 'MZN', 'NAD',
+  'NGN', 'NIO', 'NOK', 'NPR', 'NZD', 'OMR', 'PAB', 'PEN', 'PGK', 'PHP', 'PKR', 'PLN',
+  'PYG', 'QAR', 'RON', 'RSD', 'RUB', 'RWF', 'SAR', 'SBD', 'SCR', 'SDG', 'SEK', 'SGD',
+  'SHP', 'SLE', 'SOS', 'SRD', 'SSP', 'STN', 'SYP', 'SZL', 'THB', 'TJS', 'TMT', 'TND',
+  'TOP', 'TRY', 'TTD', 'TWD', 'TZS', 'UAH', 'UGX', 'USD', 'UYU', 'UZS', 'VED', 'VES',
+  'VND', 'VUV', 'WST', 'XAF', 'XCD', 'XOF', 'XPF', 'YER', 'ZAR', 'ZMW', 'ZWL',
+];
 
 /** The same normalisation the native `setTrackedCurrencies` applies: trim,
  *  uppercase, drop empties and USD, de-duplicate, sort. */
@@ -21,11 +34,35 @@ export function normalizeTrackedCurrencies(codes: readonly string[]): string[] {
   return [...out].sort();
 }
 
-/** What the pickers and FX manager should offer.
+/** The currencies the ledger file uses: of its accounts, its ledgers and its rates.
+ *  FinchCore's `RateAutoUpdater.currenciesInUse`, but over the accounts of every
+ *  ledger and not only the active one's, so the answer doesn't change with it. */
+export function currenciesInUse(
+  accounts: readonly { currency: string }[],
+  ledgers: readonly { base: string }[],
+  rates: readonly Pick<ExchangeRate, 'currency'>[],
+): string[] {
+  return normalizeTrackedCurrencies([
+    ...accounts.map((a) => a.currency),
+    ...ledgers.map((l) => l.base),
+    ...rates.map((r) => r.currency),
+  ]);
+}
+
+/** The currencies that are switched on. `null` means nobody ever chose, and then they
+ *  are the ones in use, as on iOS (`fxEffectiveTracked`). An empty list stays empty:
+ *  everything was switched off.
  *
- *  `null` means the user never chose: the native app treats that as the seeded
- *  default, which on the web is every currency we know. An explicit empty list
- *  stays empty (the user turned everything off). */
-export function effectiveTrackedCurrencies(stored: readonly string[] | null): string[] {
-  return stored === null ? TRACKABLE_CURRENCY_CODES : [...stored];
+ *  Change the list from this answer, never from the stored one: the first change
+ *  writes the automatic list down, and what is missing from it is off on both apps. */
+export function effectiveTrackedCurrencies(stored: readonly string[] | null, inUse: readonly string[]): string[] {
+  return [...(stored ?? inUse)];
+}
+
+/** The switched-on list once `code` is part of it, or null when there is nothing to
+ *  write: it is on already, or it is the hub, which always is (iOS's
+ *  `fxTrackedAfterActivating`). */
+export function trackedAfterActivating(code: string, tracked: readonly string[]): string[] | null {
+  const next = normalizeTrackedCurrencies([...tracked, code]);
+  return next.length > normalizeTrackedCurrencies(tracked).length ? next : null;
 }

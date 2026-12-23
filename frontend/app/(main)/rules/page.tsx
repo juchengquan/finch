@@ -5,6 +5,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Check, Edit, Plus, Sync, Trash, X } from '@/components/icons';
 import { ListPage } from '@/components/list-page';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { ListCard, ListLinkRow } from '@/components/ui/list-card';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
@@ -12,7 +13,7 @@ import { useHydrated } from '@/components/use-hydrated';
 import { TransactionRow } from '@/components/transaction-row';
 import { EmptyState } from '@/components/empty-state';
 import { Button } from '@/components/ui/button';
-import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter, DialogClose } from '@/components/ui/dialog';
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 import { describeAction, describeActions, describeCondition } from '@/lib/rules/describe';
@@ -40,7 +41,6 @@ function useRelativeDays(): (iso: string | null) => string | null {
 export default function RulesPage() {
   const { activeId, active } = useLedger();
   const t = useTranslations('rules');
-  const tCommon = useTranslations('common');
   const relativeDays = useRelativeDays();
   const describeDict = useDescribeDict();
   const hydrated = useHydrated();
@@ -162,65 +162,50 @@ export default function RulesPage() {
 
       <RuleBuilderDialog rule={builderRule} open={builderOpen} onClose={closeBuilder} />
 
-      <Dialog open={!!confirmBackfill} onOpenChange={(o) => !o && setConfirmBackfill(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('backfillDialog.title')}</DialogTitle>
-            <DialogDescription>{t('backfillDialog.description')}</DialogDescription>
-          </DialogHeader>
-          {confirmBackfill && (() => {
-            const { matched, total } = previewBackfill(confirmBackfill);
-            const samples = matched.slice(0, 5);
-            return (
-              <div className="text-sm">
-                <div className="mb-2">
-                  {t('backfillDialog.matchSummary', { matched: matched.length, total })}
-                </div>
-                {samples.length > 0 ? (
-                  <>
-                    <ListCard>
-                      {samples.map((tx) => <TransactionRow key={tx.id} tx={tx} readOnly amountIn="typed" />)}
-                    </ListCard>
-                    {matched.length > samples.length && (
-                      <div className="text-muted-foreground mt-2 text-[13px]">
-                        {t('backfillDialog.moreCount', { count: matched.length - samples.length })}
-                      </div>
-                    )}
-                  </>
-                ) : (
-                  <div className="text-muted-foreground">{t('backfillDialog.noMatches')}</div>
-                )}
+      <ConfirmDialog
+        open={!!confirmBackfill}
+        onOpenChange={(o) => !o && setConfirmBackfill(null)}
+        title={t('backfillDialog.title')}
+        description={t('backfillDialog.description')}
+        confirmLabel={<><Check size={14} />{t('backfillDialog.confirm')}</>}
+        onConfirm={() => confirmBackfill && onBackfill(confirmBackfill)}
+      >
+        {confirmBackfill && (() => {
+          const { matched, total } = previewBackfill(confirmBackfill);
+          const samples = matched.slice(0, 5);
+          return (
+            <div className="text-sm">
+              <div className="mb-2">
+                {t('backfillDialog.matchSummary', { matched: matched.length, total })}
               </div>
-            );
-          })()}
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button onClick={() => confirmBackfill && onBackfill(confirmBackfill)}>
-              <Check size={14} />
-              {t('backfillDialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+              {samples.length > 0 ? (
+                <>
+                  <ListCard>
+                    {samples.map((tx) => <TransactionRow key={tx.id} tx={tx} readOnly amountIn="typed" />)}
+                  </ListCard>
+                  {matched.length > samples.length && (
+                    <div className="text-muted-foreground mt-2 text-[13px]">
+                      {t('backfillDialog.moreCount', { count: matched.length - samples.length })}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <div className="text-muted-foreground">{t('backfillDialog.noMatches')}</div>
+              )}
+            </div>
+          );
+        })()}
+      </ConfirmDialog>
 
-      <Dialog open={!!confirmDelete} onOpenChange={(o) => !o && setConfirmDelete(null)}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('deleteDialog.title')}</DialogTitle>
-            <DialogDescription>{t('deleteDialog.description')}</DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={() => confirmDelete && onDelete(confirmDelete)}>
-              {t('deleteDialog.confirm')}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={!!confirmDelete}
+        onOpenChange={(o) => !o && setConfirmDelete(null)}
+        title={t('deleteDialog.title')}
+        description={t('deleteDialog.description')}
+        confirmLabel={t('deleteDialog.confirm')}
+        destructive
+        onConfirm={() => confirmDelete && onDelete(confirmDelete)}
+      />
     </ListPage>
   );
 }

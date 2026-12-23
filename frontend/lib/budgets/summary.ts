@@ -7,7 +7,7 @@
 import type { Tx } from '@/lib/store';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import { budgetProgress, type BudgetProgress, type CycleWindow } from '@/lib/select';
-import { roundSum, roundToMinorUnits } from '@/lib/round';
+import { roundSum, roundTo, roundToMinorUnits } from '@/lib/round';
 
 /** The periods a budget repeats over, in the order a tie is decided: monthly, then
  *  the shorter one. */
@@ -135,7 +135,8 @@ function total(rows: BudgetFigures[], currency: string): BudgetTotal {
     used,
     base,
     remaining: roundToMinorUnits(base - used, currency),
-    pct: base > 0 ? Math.round((used / base) * 100) : 0,
+    // As a row rounds it (`budgetProgress`), and iOS: half away from zero.
+    pct: base > 0 ? roundTo((used / base) * 100, 0) : 0,
   };
 }
 

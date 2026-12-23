@@ -223,6 +223,11 @@ test('monthlyCashflow splits income vs expense per month (both positive)', () =>
   expect(out[1].exp).toBeCloseTo(200, 2);
 });
 
+test('topCategoryDeltas: a drop on the half rounds away from zero, as on iOS', () => {
+  const txns = [tx({ amount: -80, category: 'food', date: '2026-04-10' }), tx({ amount: -70, category: 'food', date: '2026-05-10' })];
+  expect(topCategoryDeltas(txns, 'personal', '2026-05', [{ id: 'food', name: 'Food' }])[0].d).toBe(-13); // −12.5%
+});
+
 test('topCategoryDeltas: % change vs prev month, sorted by absolute delta', () => {
   const txns = [
     // Food: 100 → 150 (+50)

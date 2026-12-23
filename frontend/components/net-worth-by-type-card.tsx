@@ -4,18 +4,10 @@ import { useTranslations } from 'next-intl';
 import { InsightsPanel, NothingToShow, useInsights } from '@/components/insights-panel';
 import { BarList } from '@/components/primitives';
 import { Amount } from '@/components/ui/amount';
+import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
+import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { netWorthByAccountType, netWorthTotals } from '@/lib/select';
-import type { AccountType } from '@/lib/account-types';
-
-const TYPE_LABEL_KEYS: Record<AccountType, string> = {
-  cash: 'cash',
-  savings: 'savings',
-  investment: 'investment',
-  credit_card: 'creditCard',
-  fx: 'fx',
-  virtual: 'virtual',
-};
 
 /** What net worth is made of now, by type of account: a bar for each type that holds
  *  something, the other way for what is owed. */
@@ -23,6 +15,7 @@ export function NetWorthByTypeCard() {
   const t = useTranslations('insights');
   const { accounts, ledgerId, base } = useInsights();
   const { toBase } = useMoney();
+  const typeLabel = useAccountTypeLabel();
   const rows = netWorthByAccountType(accounts, ledgerId, toBase, base).filter((b) => b.balance !== 0);
   return (
     <InsightsPanel id="netWorthByType" period={t('today')}>
@@ -35,7 +28,7 @@ export function NetWorthByTypeCard() {
           <BarList
             rows={rows.map((b) => ({
               key: b.type,
-              name: t(`netWorthByType.${TYPE_LABEL_KEYS[b.type]}`),
+              name: typeLabel(b.type),
               value: b.balance,
               figure: <Amount value={b.balance} />,
               color: b.balance < 0 ? 'var(--negative)' : 'var(--primary)',
@@ -43,6 +36,7 @@ export function NetWorthByTypeCard() {
           />
         </>
       )}
+      <NoRateNote ledgerId={ledgerId} base={base} className="mt-3" />
     </InsightsPanel>
   );
 }

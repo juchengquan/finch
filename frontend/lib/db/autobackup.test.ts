@@ -1,8 +1,13 @@
-import { test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { autoBackup, listBackups, _resetServerDbForTests } from './core/server';
+import {
+  autoBackup, backUpAfterChange, backUpIfBehind, backupFailedAt, exportPackBytes, getServerDb, importPackBytes, listBackups,
+  restoreBackup, withWrite, _clearBackupTimerForTests, _resetServerDbForTests,
+} from './core/server';
+import { applyMutation } from './mutate';
+import { setAppState } from '@/lib/db/queries/appState';
 import { detectFileKind } from './core/pack';
 
 // Each test gets a fresh tmp dir + resets the cached server connection so it
@@ -24,6 +29,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  _clearBackupTimerForTests();
   _resetServerDbForTests();
   if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
   else process.env.FINCH_DB_DIR = originalDir;
@@ -65,12 +71,31 @@ test('autoBackup retention: prunes oldest beyond FINCH_BACKUP_KEEP', async () =>
     const name = `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`;
     const p = path.join(tmpDir, name);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (10 + i) * 86400000);
+    const past = new Date(Date.now() - (40 + i) * 86400000);
     await fs.utimes(p, past, past);
   }
   await autoBackup(); // real one — should retain 3 newest (incl. itself), prune 2
   const all = await listBackups();
   expect(all.length).toBe(3);
+});
+
+test('the last backup of each of the past 30 days stays, beside the newest ones', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const at = async (daysAgo: number, hour: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    d.setHours(hour, 0, 0, 0);
+    const p = path.join(tmpDir, `finch-${daysAgo}d-${hour}h.finch.bak`);
+    await fs.writeFile(p, 'x');
+    await fs.utimes(p, d, d);
+  };
+  for (const day of [1, 2, 29, 30]) for (const hour of [0, 9, 23]) await at(day, hour);
+  const { path: now } = await autoBackup();
+  // The newest two are today's and yesterday's last; day 30 before today is too old.
+  expect((await listBackups()).map((b) => b.name)).toEqual([
+    path.basename(now), 'finch-1d-23h.finch.bak', 'finch-2d-23h.finch.bak', 'finch-29d-23h.finch.bak',
+  ]);
 });
 
 test('listBackups returns newest first; mixes new .finch.bak and legacy .sqlite3.bak', async () => {
@@ -141,13 +166,25 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   for (let i = 0; i < 3; i++) {
     const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (10 + i) * 86400000);
+    const past = new Date(Date.now() - (40 + i) * 86400000);
     await fs.utimes(p, past, past);
   }
   await autoBackup();
   const all = await listBackups();
   expect(all.filter((b) => !b.kept)).toHaveLength(2);
   expect(all.filter((b) => b.kept).map((b) => b.name)).toEqual(['finch-2024-01-01T00-00-00Z.kept.finch.bak']);
+});
+
+test('a backup asked for, and the one before an import, are never pruned nor counted', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const { path: asked } = await autoBackup({ force: true });
+  const { bytes } = await exportPackBytes();
+  const { backupPath } = await importPackBytes(bytes, { confirmOverwrite: true });
+  for (let i = 0; i < 4; i++) await autoBackup();
+  const all = await listBackups();
+  expect(all.filter((b) => b.kept).map((b) => b.path).sort()).toEqual([asked, backupPath].sort());
+  expect(all.filter((b) => !b.kept)).toHaveLength(2);
 });
 
 test('a fresh .kept. copy doesn\'t delay the next scheduled backup', async () => {
@@ -168,5 +205,143 @@ test('listBackups lists .kept. copies, marked', async () => {
   expect(Object.fromEntries(all.map((b) => [b.name, b.kept]))).toEqual({
     'finch-2026-01-01T00-00-00Z.kept.finch.bak': true,
     'finch-2026-01-02T00-00-00Z.finch.bak': false,
+  });
+});
+
+describe('backUpAfterChange', () => {
+  const setFrequency = async (frequencyMs: number) =>
+    setAppState((await getServerDb()).exec, 'backupConfig', JSON.stringify({ frequencyMs, retention: 14 }));
+
+  test('the first change is backed up; one soon after waits instead of being forgotten', async () => {
+    await setFrequency(60 * 60 * 1000);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(false);
+
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('a change that waited is backed up once the time has passed', async () => {
+    await setFrequency(1500);
+    await backUpAfterChange();
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 2200));
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  test('off means off', async () => {
+    await setFrequency(-1);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(0);
+    expect(_clearBackupTimerForTests()).toBe(false);
+  });
+
+  test('a copy kept by hand neither counts as the last backup nor is pruned', async () => {
+    await setFrequency(60 * 60 * 1000);
+    await fs.writeFile(path.join(tmpDir, 'finch-by-hand.kept.finch.bak'), 'x');
+    await backUpAfterChange();
+    expect((await listBackups()).map((b) => b.kept).sort()).toEqual([false, true]);
+  });
+
+  test('a backup dated ahead by a wrong clock does not hold the next one back', async () => {
+    await setFrequency(60 * 60 * 1000);
+    const ahead = path.join(tmpDir, 'finch-2099-01-01T00-00-00Z.finch.bak');
+    await fs.writeFile(ahead, 'x');
+    await fs.utimes(ahead, new Date('2099-01-01'), new Date('2099-01-01'));
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  test('a failure is swallowed: the change it followed is saved already', async () => {
+    await setFrequency(0);
+    await fs.chmod(tmpDir, 0o500);
+    try {
+      await backUpAfterChange();
+    } finally {
+      await fs.chmod(tmpDir, 0o700);
+    }
+    expect(await listBackups()).toHaveLength(0);
+  });
+});
+
+describe('automatic backups that must not be fooled', () => {
+  const HOUR = 60 * 60 * 1000;
+  const setFrequency = async (frequencyMs: number) =>
+    setAppState((await getServerDb()).exec, 'backupConfig', JSON.stringify({ frequencyMs, retention: 14 }));
+  const change = (name: string) =>
+    withWrite(async (exec) => void (await applyMutation(exec, 'createTag', { ledgerId: 'personal', name })));
+
+  test('a shorter frequency takes effect at once, not after the old wait', async () => {
+    await setFrequency(7 * 24 * HOUR);
+    await backUpAfterChange();
+    await backUpAfterChange(); // waits for a week
+    expect(await listBackups()).toHaveLength(1);
+    await setFrequency(0);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(2);
+    expect(_clearBackupTimerForTests()).toBe(false);
+  });
+
+  test('a frequency too long for a timer waits instead of spinning', async () => {
+    await setFrequency(400 * 24 * HOUR);
+    await backUpAfterChange();
+    await backUpAfterChange();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('two backups in the same second are two files', async () => {
+    const made = [await autoBackup({ force: true }), await autoBackup({ force: true }), await autoBackup({ force: true })];
+    expect(new Set(made.map((b) => b.path)).size).toBe(3);
+    expect(await listBackups()).toHaveLength(3);
+  });
+
+  test('a failed backup is told, leaves no file, and the next one clears it', async () => {
+    await setFrequency(0);
+    await fs.chmod(tmpDir, 0o500);
+    try {
+      await backUpAfterChange();
+    } finally {
+      await fs.chmod(tmpDir, 0o700);
+    }
+    expect(backupFailedAt()).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await listBackups()).toHaveLength(0);
+    await backUpAfterChange();
+    expect(backupFailedAt()).toBeNull();
+    expect(await listBackups()).toHaveLength(1);
+    expect((await fs.readdir(tmpDir)).filter((n) => n.includes('partial'))).toEqual([]);
+  });
+
+  test('opening finch picks up a change that waited when the server stopped, and only then', async () => {
+    await setFrequency(HOUR);
+    await change('one');
+    await backUpAfterChange();
+    await backUpIfBehind();
+    expect(_clearBackupTimerForTests()).toBe(false); // everything is in a backup
+
+    await change('two');
+    _resetServerDbForTests(); // stopped before its backup
+    await backUpIfBehind();
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('a backup is restored whatever its size; an upload is not', async () => {
+    const before = process.env.FINCH_IMPORT_MAX_MB;
+    process.env.FINCH_IMPORT_MAX_MB = '1';
+    try {
+      const { path: file } = await autoBackup({ force: true });
+      const big = new Uint8Array(1024 * 1024 + 1);
+      await expect(importPackBytes(big)).rejects.toThrow(/too large/i);
+      // The same size as a backup gets past the size check and fails for what it is.
+      await fs.writeFile(file, big);
+      await expect(restoreBackup(path.basename(file))).rejects.toThrow(/format/i);
+    } finally {
+      if (before === undefined) delete process.env.FINCH_IMPORT_MAX_MB;
+      else process.env.FINCH_IMPORT_MAX_MB = before;
+    }
   });
 });

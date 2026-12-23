@@ -1,34 +1,22 @@
 'use client';
 
 import { useCallback, useSyncExternalStore } from 'react';
+import type { ActivityFilter } from '@/lib/activity';
 
 // Saved searches are a client-only convenience: pinned Activity filter sets,
 // persisted to localStorage (NOT the server DB). They never travel with a DB
 // export/backup and aren't mirrored through the Zustand store — they're a
 // per-browser preference, like a bookmark.
 
-export type SavedSearchDirection = 'all' | 'in' | 'out';
-
-export interface SavedSearch {
+/** A filter of the Transactions page, search text included, under a name. */
+export interface SavedSearch extends Omit<ActivityFilter, 'review'> {
   id: string;
   ledgerId: string;
   /** User label shown on the chip, e.g. "Subscriptions > $20". */
   name: string;
-  /** Free-text merchant query (matches the Activity search box). */
-  query: string;
-  direction: SavedSearchDirection;
-  /** Tag id to filter by, or null for "any tag". */
-  tagId: string | null;
-  /** Inclusive YYYY-MM-DD bounds; '' = unbounded. */
-  fromDate: string;
-  toDate: string;
-  /** Absolute-amount bounds (magnitude); null = unbounded. */
-  minAmount: number | null;
-  maxAmount: number | null;
 }
 
 const STORAGE_KEY = 'finch.savedSearches';
-const DIRECTIONS: ReadonlySet<string> = new Set(['all', 'in', 'out']);
 
 /** Coerce one unknown value into a SavedSearch, or null if it's unusable —
  *  so a hand-edited / legacy localStorage value can't crash the page. */
@@ -39,17 +27,29 @@ function parseOne(v: unknown): SavedSearch | null {
     return null;
   }
   const num = (x: unknown): number | null => (typeof x === 'number' && Number.isFinite(x) ? x : null);
+  const text = (x: unknown): string => (typeof x === 'string' ? x : '');
+  const id = (x: unknown): string | null => text(x) || null;
+  const oneOf = <T extends string>(x: unknown, known: readonly T[]): T => known.find((k) => k === x) ?? known[0];
+  // One saved before there could be several tags has a single `tagId`.
+  const tagIds = (Array.isArray(o.tagIds) ? o.tagIds : [o.tagId]).filter((x): x is string => typeof x === 'string');
   return {
     id: o.id,
     ledgerId: o.ledgerId,
     name: o.name,
-    query: typeof o.query === 'string' ? o.query : '',
-    direction: typeof o.direction === 'string' && DIRECTIONS.has(o.direction) ? (o.direction as SavedSearchDirection) : 'all',
-    tagId: typeof o.tagId === 'string' ? o.tagId : null,
-    fromDate: typeof o.fromDate === 'string' ? o.fromDate : '',
-    toDate: typeof o.toDate === 'string' ? o.toDate : '',
+    query: text(o.query),
+    direction: oneOf(o.direction, ['all', 'in', 'out']),
+    status: oneOf(o.status, ['all', 'pending', 'posted']),
+    accountId: id(o.accountId),
+    categoryId: id(o.categoryId),
+    merchantId: id(o.merchantId),
+    tagIds,
+    tagsMatch: oneOf(o.tagsMatch, ['any', 'all']),
+    fromDate: text(o.fromDate),
+    toDate: text(o.toDate),
     minAmount: num(o.minAmount),
     maxAmount: num(o.maxAmount),
+    // Before there was one, the limits were in the ledger's base.
+    amountCurrency: id(o.amountCurrency),
   };
 }
 

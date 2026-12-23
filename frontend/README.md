@@ -66,6 +66,22 @@ lib/
 
 Amounts are stored in the active ledger's base currency. Use `useMoney()` to display (auto-converts to user's chosen display currency). Use `fmtNative()` / `fmtNativeShort()` from `lib/data.ts` for amounts already denominated in their own currency.
 
+### Exchange rates, and what leaves the machine
+
+About once a day, when finch is opened, the **server** (never the browser) gets the latest rates for the currencies that are on in Settings › Currencies & rates, and stores them in the ledger as the iOS app does (`lib/rates/`). These are the only outside calls finch's own code makes (Next.js has anonymous telemetry of its own; `NEXT_TELEMETRY_DISABLED=1` stops it). It asks three free services, in this order, each only when the ones before left a currency out or didn't answer:
+
+| Service | Address | What the request holds |
+|---|---|---|
+| Frankfurter (central banks' rates) | `api.frankfurter.dev` | the currency codes that are on, e.g. `EUR,JPY` |
+| open.er-api.com | `open.er-api.com` | nothing: it sends every currency |
+| currency-api (fawazahmed0) | `cdn.jsdelivr.net` | nothing: it sends every currency |
+
+No names, amounts, cookies or anything naming finch. Like any website, they see your network address.
+
+- **Settings › Currencies & rates** has the switch (on by default) and "Refresh now". The switch and the time of the last update are in `<ledger file>.rates.json` beside the ledger, not in it: they belong to this server, and a restored backup doesn't change them.
+- **`FINCH_FETCH_RATES=0`** turns every one of these calls off for good, "Refresh now" too. Set it where the server is started.
+- A rate typed by hand is never replaced, past days are not filled in, and transactions already stored keep the rate they were booked at.
+
 ### DB layer
 
 `lib/db/` is layered (`core/` → `domain/` → `mutate.ts`) with one folder per first-class domain. See `frontend/db-architecture.md` for the full layout, the layer rules (enforced by ESLint), and a worked example for adding a new action.
@@ -74,7 +90,7 @@ Amounts are stored in the active ledger's base currency. Use `useMoney()` to dis
 
 Every ledger records the oldest finch that can read it. Before the server opens its ledger, and before any import or restore, it checks that version and refuses a ledger it can't read correctly, without writing to it (`lib/db/core/version-probe.ts`; `plans/2026-12-15-contract-and-versions-design.md` §2). A refused live ledger isn't shown; it can still be exported as it is, and an import or restore replaces it only after keeping a copy, `finch-<stamp>.kept.finch.bak`, which backup retention never deletes. `/api/db-info`'s `readsUpTo` says which versions this build reads.
 
-An import or restore that would lose changes the file doesn't have asks first: the server answers `409 error.importOverwrite.*` and changes nothing until the same request comes back with `confirmOverwrite` (design §7). Only the user's own changes count: `/api/mutate` accepts `origin: 'ambient'` only for `generateDueScheduled`, which the page load sends.
+An import or restore that would lose changes the file doesn't have asks first: the server answers `409 error.importOverwrite.*` and changes nothing until the same request comes back with `confirmOverwrite` (design §7). Only the user's own changes count: `/api/mutate` accepts `origin: 'ambient'` only for `generateDueScheduled`, which the page load sends. Exchange rates the server fetches don't count either.
 
 **Builds from before these checks can't refuse anything.** Don't deploy or run a build older than the newest one that has opened the ledger: an old build opens a newer ledger, can lower its recorded version, and can restore an old backup over newer data (design §2.6).
 
@@ -94,6 +110,8 @@ bun run build && bun run start
 tailscale serve --bg --set-path /finch http://127.0.0.1:3000
 ```
 
+If other apps installed on an iPhone's home screen are served from the same host, give finch a port of its own: `tailscale serve --bg --https=8443 --set-path /finch http://127.0.0.1:3000`. On one address, closing and reopening one of them made iOS reload the others (seen 2026-12-23).
+
 ### How it works
 
 - `next.config.ts` sets `basePath: '/finch'` so Next.js prefixes all links and asset URLs.
@@ -102,7 +120,9 @@ tailscale serve --bg --set-path /finch http://127.0.0.1:3000
 
 ### Who can reach the API
 
-There is no login, and `next start` listens on every network interface, so anyone who can reach the port on your network can use the API directly. What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`lib/api-guard.ts`), in dev and production:
+There is no login, so `bun run start` listens on `127.0.0.1` only: this machine, and Tailscale Serve, which forwards to it. Start it that way, not with a bare `next start`, which listens on every network interface and lets anyone on your network read and change the ledger (`bun dev` does too). `-H 127.0.0.1` doesn't work behind Tailscale Serve: Next calls the machine `localhost`, takes the rewrite in `proxy.ts` for another server, and answers 500. So the script binds `localhost`, resolved to IPv4, where Tailscale connects.
+
+What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`lib/api-guard.ts`), in dev and production:
 
 - **Writes need the `x-finch-request: 1` header.** The app's own fetches add it (`apiFetch` in `lib/api-client.ts`). Another site can't add a custom header without a CORS preflight, which the server never approves. Scripts that POST to the API (curl, etc.) must send it.
 - **The `Host` must be one an outsider can't point at your machine** (DNS rebinding): an IP address, `localhost`, a single-label machine name, `*.local`, or `*.ts.net`. Reaching the app through any other name answers `403 Host not allowed` until you add it: `FINCH_ALLOWED_HOSTS=finch.example.com,.home.arpa` (a leading dot allows subdomains).

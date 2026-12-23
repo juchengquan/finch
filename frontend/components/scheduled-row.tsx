@@ -1,7 +1,8 @@
 'use client';
 
-import type { KeyboardEvent, ReactElement } from 'react';
+import type { ReactElement } from 'react';
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { CategoryGlyph } from '@/components/category-glyph';
 import { CircleCheck, Clock, Dots, Edit, SkipForward, Trash, Undo } from '@/components/icons';
 import { useScheduledForm } from '@/components/scheduled-form-dialog';
@@ -13,13 +14,11 @@ import { MoneyRow, RowDetails } from '@/components/ui/money-row';
 import { useLookups } from '@/components/use-lookups';
 import { useScheduledWords } from '@/components/use-scheduled-words';
 import { amountKindFor } from '@/lib/amount';
-import { isOpen, postBlock, type Occurrence, type OccurrenceState, type ScheduledItem } from '@/lib/scheduled';
+import { isOpen, postBlock, postsFromForm, type Occurrence, type OccurrenceState, type ScheduledItem } from '@/lib/scheduled';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
 import type { ScheduledTemplate } from '@/lib/store';
+import { noRepeat } from '@/lib/no-repeat';
 import { cn } from '@/lib/utils';
-
-/** Holding Enter down presses a button over and over. */
-const noRepeat = (e: KeyboardEvent) => { if (e.repeat) e.preventDefault(); };
 
 /** The dates an item's actions would act on: one date's own, or for the whole item the
  *  one it is next due (and the latest skip). Null for what can't be done. */
@@ -32,10 +31,14 @@ function actionDates(item: ScheduledItem, occurrence?: Occurrence) {
   };
 }
 
-const ACTION_ICON = { post: CircleCheck, skip: SkipForward, unskip: Undo };
+const ACTION_ICON = { post: CircleCheck, change: Edit, skip: SkipForward, unskip: Undo };
+
+/** Post as it is, or change something first. Without an amount Post opens the form too, so
+ *  there is nothing to choose. */
+const canChange = (template: ScheduledTemplate) => template.amount != null && postsFromForm(template);
 
 /** Skip and Post, or Unskip, for the one date shown beside them. `iconOnly` in a row,
- *  where words would cover that date. */
+ *  where words would cover that date; changing before posting is in its ⋯ menu then. */
 export function DateActions({ template, date, state, small, iconOnly, noPost }: {
   template: ScheduledTemplate;
   date: string;
@@ -46,9 +49,10 @@ export function DateActions({ template, date, state, small, iconOnly, noPost }: 
 }) {
   const t = useTranslations('scheduled.actions');
   const words = useScheduledWords();
-  const { post, skip, unskip, isBusy } = useScheduled();
+  const { post, change, skip, unskip, isBusy } = useScheduled();
   const actions = [
     ...(isOpen(state) ? [['skip', skip] as const] : []),
+    ...(isOpen(state) && !noPost && !iconOnly && canChange(template) ? [['change', change] as const] : []),
     ...(isOpen(state) && !noPost && !postBlock(template) ? [['post', post] as const] : []),
     ...(state === 'skipped' ? [['unskip', unskip] as const] : []),
   ];
@@ -75,14 +79,14 @@ export function DateActions({ template, date, state, small, iconOnly, noPost }: 
 }
 
 /** Everything that can be done with an item, or with one date of it: the row's ⋯ menu
- *  and the one on its page. Post, Skip and Unskip name the date they act on. */
+ *  and the one on its page. Post, Change, Skip and Unskip name the date they act on. */
 export function ScheduledMenu({ item, occurrence, trigger }: { item: ScheduledItem; occurrence?: Occurrence; trigger?: ReactElement }) {
   const { template } = item;
   const t = useTranslations('scheduled');
   const tCommon = useTranslations('common');
   const words = useScheduledWords();
   const { openEdit } = useScheduledForm();
-  const { post, skip, unskip, remove, isBusy } = useScheduled();
+  const { post, change, skip, unskip, remove, isBusy } = useScheduled();
   const dates = actionDates(item, occurrence);
   const block = postBlock(template);
   const busy = isBusy(template.id);
@@ -102,8 +106,13 @@ export function ScheduledMenu({ item, occurrence, trigger }: { item: ScheduledIt
             <CircleCheck size={14} />
             <span>
               {t('actions.postDate', { date: words.day(dates.open) })}
-              {block && <span className="block text-xs">{t(`blocked.${block}`)}</span>}
+              {(block || template.amount == null) && <span className="block text-xs">{t(block ? `blocked.${block}` : 'enterAmount')}</span>}
             </span>
+          </DropdownMenuItem>
+        )}
+        {dates.open && canChange(template) && (
+          <DropdownMenuItem disabled={busy} onClick={() => change(template, dates.open!)}>
+            <Edit size={14} />{t('actions.changeDate', { date: words.day(dates.open) })}
           </DropdownMenuItem>
         )}
         {dates.open && (
@@ -155,7 +164,6 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
   const kind = amountKindFor(template.type, template.amount ?? 0);
   const frequency = <span className="inline-block first-letter:uppercase">{words.frequency(template.frequency)}</span>;
   const time = startFieldsFromTemplate(template).startTime;
-  const chip = 'bg-secondary text-secondary-foreground shrink-0 rounded-full px-2 text-xs leading-[18px]';
   const { installmentTotal: total, installmentPaid: paid = 0 } = template;
   const actions = occurrence ?? (due && { date: due.date, state: 'upcoming' as const });
   return (
@@ -176,10 +184,10 @@ export function ScheduledRow({ item, occurrence, current }: { item: ScheduledIte
             // The first to go where the name needs the room: it wraps out of sight.
             <span className="flex h-[18px] min-w-0 shrink-[1000] flex-wrap overflow-hidden">
               <span aria-hidden className="h-[18px] w-px" />
-              <span className={chip}>{t('autoChip')}</span>
+              <Badge>{t('autoChip')}</Badge>
             </span>
           ) : null}
-          {total != null && <span className={cn(chip, paid >= total && 'bg-success/10 text-success')}>{paid}/{total}</span>}
+          {total != null && <Badge variant={paid >= total ? 'success' : 'default'}>{paid}/{total}</Badge>}
         </>
       }
       subtitle={occurrence ? (

@@ -49,9 +49,14 @@ async function addReceipt(entryId: string, ledgerId: string, name: string): Prom
   return abs;
 }
 
+/** Any other change ends the Undo offer, and with it the receipts it held on to. */
+const changeSomethingElse = () => withWrite(async (exec) => {
+  await applyMutation(exec, 'createTag', { ledgerId: 'personal', name: `tag ${Math.random()}` });
+});
+
 const exists = (abs: string) => fs.access(abs).then(() => true, () => false);
 
-test('deleteTransfer removes the receipt files too, after the transaction commits', async () => {
+test('deleteTransfer removes the receipt files too, once it can no longer be undone', async () => {
   await getServerDb();
   await withWrite(async (exec) => {
     await applyMutation(exec, 'createTransfer', {
@@ -69,6 +74,8 @@ test('deleteTransfer removes the receipt files too, after the transaction commit
   });
 
   expect(await withDb(async ({ exec }) => exec('SELECT id FROM entry_attachments'))).toHaveLength(0);
+  expect(await exists(abs)).toBe(true);
+  await changeSomethingElse();
   expect(await exists(abs)).toBe(false);
 });
 
@@ -94,6 +101,8 @@ test('deleteInterledgerTransfer removes receipts from both halves', async () => 
   });
 
   expect(await withDb(async ({ exec }) => exec('SELECT id FROM entry_attachments'))).toHaveLength(0);
+  for (const abs of files) expect(await exists(abs)).toBe(true);
+  await changeSomethingElse();
   for (const abs of files) expect(await exists(abs)).toBe(false);
 });
 
@@ -120,4 +129,26 @@ test('deferred unlinks run only after commit; a rollback keeps the files', async
     deferAttachmentCleanup(exec, [goneRel]);
   });
   expect(await exists(goneAbs)).toBe(false);
+});
+
+test('deleting a transaction, a receipt or a ledger, and a reset: a rollback keeps the files, a commit removes them', async () => {
+  await getServerDb();
+  for (const action of ['removeAttachment', 'deleteTransaction', 'deleteLedger', 'reset'] as const) {
+    const [entry] = await withDb(({ exec }) => exec("SELECT id, ledger_id FROM entries WHERE ledger_id = 'family' AND kind = 'expense' LIMIT 1"));
+    const abs = await addReceipt(String(entry.id), 'family', `${action}.jpg`);
+    const args = { removeAttachment: { id: `att-${action}.jpg` }, deleteTransaction: { id: String(entry.id) }, deleteLedger: { id: 'family' }, reset: {} }[action];
+    await expect(withWrite(async (exec) => {
+      await applyMutation(exec, action, args);
+      throw new Error('boom');
+    })).rejects.toThrow('boom');
+    expect([action, await exists(abs)]).toEqual([action, true]);
+    await withWrite(async (exec) => { await applyMutation(exec, action, args); });
+    if (action === 'deleteTransaction') {
+      // It can still be undone.
+      expect([action, await exists(abs)]).toEqual([action, true]);
+      await changeSomethingElse();
+    }
+    expect([action, await exists(abs)]).toEqual([action, false]);
+    if (action === 'deleteLedger') await withWrite(async (exec) => { await applyMutation(exec, 'reset', {}); });
+  }
 });

@@ -18,6 +18,7 @@ const ACCOUNTS: TabSeed = { id: 'accounts', icon: 'wallet', path: '/accounts' };
 const BUDGETS: TabSeed = { id: 'budgets', icon: 'target', path: '/budgets' };
 const SCHEDULED: TabSeed = { id: 'scheduled', icon: 'calendar', path: '/scheduled' };
 const INSIGHTS: TabSeed = { id: 'insights', icon: 'chart', path: '/insights' };
+/** Called "Transactions" on screen; the address and the code say activity. */
 const ACTIVITY: TabSeed = { id: 'activity', icon: 'list', path: '/activity' };
 const SETTINGS: TabSeed = { id: 'settings', icon: 'cog', path: '/settings' };
 

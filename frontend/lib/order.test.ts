@@ -1,5 +1,5 @@
 import { test, expect } from 'bun:test';
-import { applyIdOrder, ledgerBudgetList, moveAmongVisible } from './order';
+import { applyIdOrder, currentSections, ledgerBudgetList, moveAmongVisible } from './order';
 
 const rows = (...ids: string[]) => ids.map((id) => ({ id }));
 
@@ -81,4 +81,17 @@ test('ledgerBudgetList: groups and ungrouped split the list in stored order', ()
     ['empty', []],
   ]);
   expect(view.ungrouped.map((b) => b.id)).toEqual(['u2', 'u1', 'orphan']);
+});
+
+// ─── an order of accounts that is being made ────────────────────────────────
+
+test('currentSections: over a ledger that changed meanwhile, what is gone is left out and what is new comes last', () => {
+  const draft = [{ groupId: null, ids: ['x'] }, { groupId: 'g2', ids: ['c', 'a', 'gone'] }, { groupId: 'g1', ids: ['b'] }, { groupId: 'dropped', ids: ['d'] }];
+  const now = [{ groupId: null, ids: ['x', 'd'] }, { groupId: 'g1', ids: ['a', 'b', 'new'] }, { groupId: 'g2', ids: ['c'] }, { groupId: 'g3', ids: ['e'] }];
+  expect(currentSections(draft, now)).toEqual([
+    // Its group was deleted, so it is where the server put it.
+    { groupId: null, ids: ['x', 'd'] },
+    { groupId: 'g2', ids: ['c', 'a'] }, { groupId: 'g1', ids: ['b', 'new'] }, { groupId: 'g3', ids: ['e'] },
+  ]);
+  expect(currentSections(now, now)).toEqual(now);
 });

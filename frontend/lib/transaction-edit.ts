@@ -9,7 +9,7 @@
 // and the person picks which one stays.
 
 import { minorUnits } from '@/lib/currency';
-import { convertAtDate } from '@/lib/fx';
+import { convertAtDate, rateToHubAt } from '@/lib/fx';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { scaleSplitLegs, splitEditorState } from '@/lib/split-allocation';
 import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
@@ -44,6 +44,8 @@ export interface TxDraft {
   amount?: string;
   otherAmount?: string;
   currency?: string;
+  /** A person chose the currency, so another account doesn't change it. */
+  currencyPicked?: boolean;
   /** The amount is one the form converted, not one a person typed. */
   converted?: boolean;
   /** The new account's currency has no rate, so the amount has to be typed. */
@@ -82,6 +84,18 @@ export function convertAmountAtDate(
   return converted == null ? null : roundToMinorUnits(converted, to);
 }
 
+/** What an amount typed in another currency than the account's does to the account:
+ *  the figure the server will book there. Without a rate it says for which currency,
+ *  as the server's refusal does. null when there is nothing to convert. */
+export function accountCharge(
+  amount: number, currency: string, accountCurrency: string, date: string, rates: readonly ExchangeRate[],
+): { charged: number } | { missing: string } | null {
+  if (currency === accountCurrency) return null;
+  const missing = [currency, accountCurrency].find((code) => rateToHubAt([...rates], code, date) === null);
+  if (missing) return { missing };
+  return { charged: convertAmountAtDate(amount, currency, accountCurrency, date, rates) ?? NaN };
+}
+
 /** What the amount becomes when the account changes to one in another currency:
  *  converted at the transaction's date (the rate the server will lock on save).
  *  null without a rate: one is never made up, the person types the amount. */
@@ -100,6 +114,10 @@ export const amountText = (amount: number, currency: string) => Math.abs(amount)
 
 /** What an amount field accepts. */
 export const cleanAmount = (text: string) => text.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
+
+/** The same for a balance, which may be negative. Its field is a text field: a phone's
+ *  number pad has no minus. */
+export const cleanBalance = (text: string) => (text.trimStart().startsWith('-') ? '-' : '') + cleanAmount(text);
 
 const splitSignature = (rows: readonly { categoryId: string; amount: number }[]) =>
   rows.map((r) => `${r.categoryId}:${r.amount}`).join('|');
@@ -158,7 +176,7 @@ function same(key: SnapshotKey, a: TxSnapshot[SnapshotKey], b: TxSnapshot[Snapsh
 const TOGETHER: Partial<Record<SnapshotKey, SnapshotKey>> = { currency: 'amount', amount: 'currency' };
 
 const DRAFT_FIELDS: Record<SnapshotKey, readonly (keyof TxDraft)[]> = {
-  kind: ['kind'], merchant: ['merchant'], account: ['account'], currency: ['currency'],
+  kind: ['kind'], merchant: ['merchant'], account: ['account'], currency: ['currency', 'currencyPicked'],
   amount: ['amount', 'converted', 'rateMissing'], otherAmount: ['otherAmount'],
   date: ['date'], time: ['time'], note: ['note'], status: ['status'],
   category: ['category', 'adoptedCategory'], splits: ['splits'], refundOf: ['refundOf'], reviewed: ['reviewed'],
@@ -216,7 +234,7 @@ export function shown(draft: TxDraft, live: TxSnapshot, liveTags: readonly strin
     // A new amount scales the split, by the rule the server will use.
     const rows = parseSplits(live.splits);
     const magnitudes = rows.map((r) => Math.abs(r.amount));
-    const scaled = same('amount', values.amount, live.amount, currency) || !Number.isFinite(values.amount)
+    const scaled = (currency === live.currency && same('amount', values.amount, live.amount, currency)) || !Number.isFinite(values.amount)
       ? magnitudes
       : scaleSplitLegs(magnitudes, Math.abs(values.amount), currency);
     splits = rows.map((r, i) => ({ key: `live-${i}`, categoryId: r.categoryId, amount: amountText(scaled[i], currency) }));
@@ -279,6 +297,10 @@ export const takeTheirs = (draft: TxDraft, key: SnapshotKey): TxDraft =>
 export function changeAccount(
   draft: TxDraft, live: TxSnapshot, accountId: string, currencyOf: (id: string) => string | undefined, rates: readonly ExchangeRate[],
 ): TxDraft {
+  if (draft.currencyPicked) {
+    const others = drop(draft, ['account']);
+    return accountId === live.account ? others : change(others, live, { account: accountId });
+  }
   const typed = draft.amount !== undefined && !draft.converted;
   const from = typed ? draft : drop(draft, ['amount', 'currency']);
   if (accountId === live.account && !typed) return change(drop(from, ['account']), live, {});
@@ -291,6 +313,13 @@ export function changeAccount(
     ? change(next, live, { ...converted, converted: !typed, rateMissing: undefined })
     : change(next, live, { amount: '', currency: to, converted: true, rateMissing: { from: now.currency, to } });
 }
+
+/** Say which currency the amount is in. The figure stays as it is: it was right, and
+ *  only its currency was not. What the account is charged follows from the rate. */
+export const changeCurrency = (draft: TxDraft, live: TxSnapshot, currency: string): TxDraft =>
+  change(draft, live, {
+    currency, currencyPicked: true, amount: shown(draft, live).amountText, converted: false, rateMissing: undefined,
+  });
 
 /** Change the type. A refund's link, and the category that came with it, belong to
  *  that type and go with it. */
@@ -314,7 +343,8 @@ export function problems(draft: TxDraft, live: TxSnapshot): DraftProblem[] {
   const now = shown(draft, live);
   const keys = editedKeys(draft, live);
   const out: DraftProblem[] = [];
-  if (keys.includes('amount') && !(Math.abs(now.amount) > 0)) out.push('amount');
+  // As it will be stored: half a yen is no amount.
+  if (keys.includes('amount') && !(Math.abs(roundToMinorUnits(now.amount, now.currency)) > 0)) out.push('amount');
   if (keys.includes('otherAmount') && !(Math.abs(now.otherAmount ?? 0) > 0)) out.push('otherAmount');
   if (!now.account) out.push('account');
   if (!now.date) out.push('date');
@@ -352,7 +382,7 @@ export function buildEdit(
     if (keys.has('kind')) patch.kind = draft.kind;
     if (keys.has('merchant') && now.merchant.trim()) patch.merchant = now.merchant.trim();
     if (keys.has('account')) patch.account = now.account;
-    if (keys.has('amount')) patch.amount = now.amount;
+    if (keys.has('amount')) patch.amount = roundToMinorUnits(now.amount, now.currency);
     if (keys.has('currency')) patch.currency = now.currency;
     if (keys.has('refundOf')) patch.refundedTransactionId = now.refundOf;
     // A split has its own categories. Taking it off leaves none, so the one that

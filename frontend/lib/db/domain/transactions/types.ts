@@ -7,6 +7,7 @@ import type { Tx } from '@/lib/store';
 import type { TxSnapshot } from '@/lib/transaction-snapshot';
 import type { TransferPatch } from '../transfers/types';
 import type { PickedMerchant } from '../_shared/picked-merchant';
+import type { OccurrenceLink } from '../_shared/open-occurrence';
 
 export type Direction = 'all' | 'in' | 'out';
 
@@ -26,7 +27,7 @@ export interface ListOptions {
   offset?: number;
 }
 
-export interface AddInput extends PickedMerchant {
+export interface AddInput extends PickedMerchant, OccurrenceLink {
   /** The new entry's id, minted by the caller (`newId('e')`). Sending the same id
    *  again returns the entry it already made, so a retry after a lost answer
    *  never books it twice. */
@@ -64,6 +65,15 @@ export interface AddInput extends PickedMerchant {
   counterpartyId?: string | null;
   /** Bypass the rules engine for this insert. */
   skipRules?: boolean;
+  /** Tags the Add form chose for the new entry. */
+  tagIds?: string[];
+  /** Tags typed in the Add form: created with the entry when the ledger has none
+   *  of that name. Web only. */
+  newTags?: { id: string; name: string }[];
+  /** The categories it is divided over, booked in the same write: at least two parts,
+   *  in the transaction's own currency, that add up to `amount`. They stand in for
+   *  `categoryId`. Not together with `accounts`. Web only. */
+  splits?: { categoryId: string | null; amount: number; description?: string | null }[];
   /** Links this entry to the scheduled template it fulfils (posting a
    *  scheduled occurrence through the normal add-transaction flow). Optional
    *  — omitted/undefined behaves exactly as before. */

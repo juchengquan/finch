@@ -1,6 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
+import { Badge } from '@/components/ui/badge';
 import { Bell } from '@/components/icons';
 import { useMoney } from '@/components/use-money';
 
@@ -15,12 +16,12 @@ export function AnomalyBadge({ zScore, mean, currency }: { zScore: number; mean:
   const { native, fmt } = useMoney();
   const x = Math.round((zScore + Number.EPSILON) * 10) / 10;
   return (
-    <span
-      className="bg-warning/10 text-warning inline-flex shrink-0 items-center gap-1 rounded-full px-2 text-[11px] leading-[18px]"
+    <Badge
+      variant="warning"
       title={t('unusualTitle', { multiplier: x.toFixed(1), mean: currency ? native(mean, currency) : fmt(mean) })}
     >
       <Bell size={9} />
       {t('unusual')}
-    </span>
+    </Badge>
   );
 }

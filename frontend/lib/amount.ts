@@ -2,7 +2,7 @@
 // React so the rules are testable; components/ui/amount.tsx renders them.
 
 import { minorUnits } from '@/lib/currency';
-import { CURRENCIES, fmtNative } from '@/lib/data';
+import { currencyStyle, fmtNative } from '@/lib/data';
 import { MONEY_MASK } from '@/lib/money-mask';
 import { roundToMinorUnits } from '@/lib/round';
 
@@ -119,7 +119,7 @@ export function formatAmount(value: number, { currency, signed, privacy }: Forma
  * are any ("1,850", "9.99"). Exact, as on iOS (`displayExactBase`).
  */
 export function plainAmount(value: number, currency: string): string {
-  const { locale } = CURRENCIES[currency as keyof typeof CURRENCIES] ?? CURRENCIES.USD;
+  const { locale } = currencyStyle(currency);
   const exact = roundToMinorUnits(Math.abs(value), currency);
   const digits = Number.isInteger(exact) ? 0 : minorUnits(currency);
   return exact.toLocaleString(locale, { minimumFractionDigits: digits, maximumFractionDigits: digits });

@@ -9,6 +9,8 @@
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { OptionSelect } from '@/components/ui/option-select';
+import { CheckList, type CheckListItem } from '@/components/ui/check-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -19,20 +21,9 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 
-export interface CopyItem {
-  id: string;
+export interface CopyItem extends CheckListItem {
   ledgerId: string;
-  label: string;
-  /** Secondary line under the label (e.g. a category path). */
-  hint?: string;
 }
 
 interface CopyFromLedgerDialogProps {
@@ -120,23 +111,15 @@ export function CopyFromLedgerDialog({
                 {t('noSource')}
               </div>
             ) : (
-              <Select
+              <OptionSelect
+                className="w-full"
                 value={effectiveFrom}
-                onValueChange={(v) => {
+                onChange={(v) => {
                   setFrom(v);
                   setSelected(new Set());
                 }}
-                items={Object.fromEntries(sources.map((l) => [l.id, l.name]))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {sources.map((l) => (
-                    <SelectItem key={l.id} value={l.id}>{l.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+                options={sources.map((l) => ({ id: l.id, label: l.name }))}
+              />
             )}
           </div>
 
@@ -146,29 +129,7 @@ export function CopyFromLedgerDialog({
                 <div className="text-sm font-medium">{t('items')}</div>
                 <div className="text-muted-foreground text-[11px]">{t('allHint')}</div>
               </div>
-              <div className="border-border max-h-52 overflow-y-auto rounded-lg border">
-                {sourceItems.length === 0 ? (
-                  <div className="text-muted-foreground px-3 py-2 text-sm">{t('noItems')}</div>
-                ) : (
-                  sourceItems.map((item) => (
-                    <label
-                      key={item.id}
-                      className="hover:bg-secondary/50 flex cursor-pointer items-center gap-2.5 px-3 py-2 text-sm"
-                    >
-                      <input
-                        type="checkbox"
-                        className="accent-foreground size-3.5"
-                        checked={selected.has(item.id)}
-                        onChange={() => toggle(item.id)}
-                      />
-                      <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                      {item.hint && (
-                        <span className="text-muted-foreground truncate text-xs">{item.hint}</span>
-                      )}
-                    </label>
-                  ))
-                )}
-              </div>
+              <CheckList label={t('items')} items={sourceItems} checked={selected} onToggle={toggle} emptyText={t('noItems')} />
             </div>
           )}
         </div>

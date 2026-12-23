@@ -2,9 +2,11 @@
 // curve from snapshots, net worth, and editing account details.
 
 import type { Exec } from '../core/repo';
-import { defaultIncludeInNetWorth } from '@/lib/account-types';
 import { recomputeAccountFromPostings, postOpening, deleteEntry, resolveEntryRef } from '../core/entries';
+import { conditionNamesAccount } from '@/lib/account-unused';
 import { I18nError } from '@/lib/i18n-error';
+import { listBudgets } from './budgets';
+import { listRules } from './rules';
 import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
 import type { AccountRow, AccountPatch, NewAccount } from '@/lib/db/domain/accounts/types';
 // convertToBase removed — opening_balance derivation now uses postOpening (entries layer)
@@ -28,6 +30,55 @@ export async function recomputeForTransaction(exec: Exec, txnId: string): Promis
   if (ref?.accountId) await recomputeAccount(exec, ref.accountId);
 }
 
+// What both lists read. The opening balance comes from the opening entry's account leg
+// (id-agnostic), which avoids a redundant column; postOpening is the write path.
+const SELECT_ACCOUNTS = `
+     SELECT a.id, a.ledger_id AS ledgerId, a.name, a.type, a.currency, a.current_balance AS balance,
+            COALESCE(op.amount, 0) AS openingBalance,
+            COALESCE(op.amount_base, 0) AS openingBalanceBase,
+            a.group_id AS groupId, g.name AS groupName, a.color,
+            a.sort_order AS sortOrder, a.include_in_net_worth AS inw,
+            a.is_active AS isActive,
+            a.last_reconciled_at AS lastReconciledAt,
+            a.last_reconciled_balance AS lastReconciledBalance,
+            a.archived_at AS archivedAt,
+            a.notes, a.institution, a.account_last4 AS accountLast4,
+            a.statement_day AS statementDay, a.due_day AS dueDay, a.credit_limit AS creditLimit,
+            a.is_active = 0 AND EXISTS (SELECT 1 FROM holdings h WHERE h.account_id = a.id) AS archivedHoldings
+       FROM accounts a
+       LEFT JOIN account_groups g ON a.group_id = g.id
+       LEFT JOIN postings op ON op.entry_id = 'open-' || a.id AND op.account_id = a.id`;
+
+const text = (v: unknown): string | null => (v == null ? null : String(v));
+const number = (v: unknown): number | null => (v == null ? null : Number(v));
+
+const accountRow = (r: Record<string, unknown>): AccountRow => ({
+  id: String(r.id),
+  ledgerId: String(r.ledgerId),
+  name: String(r.name),
+  type: String(r.type),
+  currency: String(r.currency),
+  balance: Number(r.balance),
+  openingBalance: Number(r.openingBalance ?? 0),
+  openingBalanceBase: Number(r.openingBalanceBase ?? 0),
+  groupId: text(r.groupId),
+  groupName: text(r.groupName),
+  includeInNetWorth: Number(r.inw),
+  isActive: Number(r.isActive ?? 0) !== 0,
+  color: text(r.color),
+  sortOrder: Number(r.sortOrder ?? 0),
+  lastReconciledAt: text(r.lastReconciledAt),
+  lastReconciledBalance: number(r.lastReconciledBalance),
+  archivedAt: text(r.archivedAt),
+  notes: text(r.notes),
+  institution: text(r.institution),
+  accountLast4: text(r.accountLast4),
+  statementDay: number(r.statementDay),
+  dueDay: number(r.dueDay),
+  creditLimit: number(r.creditLimit),
+  ...(Number(r.archivedHoldings) ? { archivedHoldings: true as const } : {}),
+});
+
 /** List accounts; pass a ledgerId to scope, or omit for all ledgers.
  *  Archived rows are excluded unless `includeArchived` is set (the projection
  *  asks for them so old transactions can still name their account). */
@@ -40,88 +91,16 @@ export async function listAccounts(
   if (ledgerId) clauses.push('a.ledger_id = ?');
   if (!opts.includeArchived) clauses.push('a.is_active = 1');
   const where = clauses.length ? `WHERE ${clauses.join(' AND ')}` : '';
-  const rows = await exec(
-    `SELECT a.id, a.ledger_id AS ledgerId, a.name, a.type, a.currency, a.current_balance AS balance,
-            -- Opening balance projected from the opening entry's account leg (id-agnostic):
-            -- avoids storing a redundant column; postOpening is the write path.
-            COALESCE(op.amount, 0) AS openingBalance,
-            COALESCE(op.amount_base, 0) AS openingBalanceBase,
-            a.group_id AS groupId, g.name AS groupName, a.color,
-            a.sort_order AS sortOrder, a.include_in_net_worth AS inw,
-            a.is_active AS isActive,
-            a.last_reconciled_at AS lastReconciledAt,
-            a.last_reconciled_balance AS lastReconciledBalance,
-            a.archived_at AS archivedAt
-       FROM accounts a
-       LEFT JOIN account_groups g ON a.group_id = g.id
-       LEFT JOIN postings op ON op.entry_id = 'open-' || a.id AND op.account_id = a.id
-      ${where}
-      ORDER BY g.sort_order, a.sort_order, a.name`,
-    ledgerId ? [ledgerId] : [],
-  );
-  return rows.map((r) => ({
-    id: String(r.id),
-    ledgerId: String(r.ledgerId),
-    name: String(r.name),
-    type: String(r.type),
-    currency: String(r.currency),
-    balance: Number(r.balance),
-    openingBalance: Number(r.openingBalance ?? 0),
-    openingBalanceBase: Number(r.openingBalanceBase ?? 0),
-    groupId: r.groupId == null ? null : String(r.groupId),
-    groupName: r.groupName == null ? null : String(r.groupName),
-    includeInNetWorth: Number(r.inw),
-    isActive: Number(r.isActive ?? 0) !== 0,
-    color: r.color == null ? null : String(r.color),
-    sortOrder: Number(r.sortOrder ?? 0),
-    lastReconciledAt: r.lastReconciledAt == null ? null : String(r.lastReconciledAt),
-    lastReconciledBalance: r.lastReconciledBalance == null ? null : Number(r.lastReconciledBalance),
-    archivedAt: r.archivedAt == null ? null : String(r.archivedAt),
-  }));
+  const rows = await exec(`${SELECT_ACCOUNTS} ${where} ORDER BY g.sort_order, a.sort_order, a.name`, ledgerId ? [ledgerId] : []);
+  return rows.map(accountRow);
 }
 
 /** List archived (is_active=0) accounts; pass a ledgerId to scope, or omit for
- *  all ledgers. Same row shape as listAccounts (the mapper is duplicated
- *  below; both queries return the canonical AccountRow so consumers can
- *  treat them uniformly). Ordered by archived_at DESC (most recent first). */
+ *  all ledgers. Ordered by archived_at DESC (most recent first). */
 export async function listArchivedAccounts(exec: Exec, ledgerId?: string): Promise<AccountRow[]> {
   const where = ledgerId ? 'WHERE a.ledger_id = ? AND a.is_active = 0' : 'WHERE a.is_active = 0';
-  const rows = await exec(
-    `SELECT a.id, a.ledger_id AS ledgerId, a.name, a.type, a.currency, a.current_balance AS balance,
-            COALESCE(op.amount, 0) AS openingBalance,
-            COALESCE(op.amount_base, 0) AS openingBalanceBase,
-            a.group_id AS groupId, g.name AS groupName, a.color,
-            a.sort_order AS sortOrder, a.include_in_net_worth AS inw,
-            a.is_active AS isActive,
-            a.archived_at AS archivedAt,
-            a.last_reconciled_at AS lastReconciledAt,
-            a.last_reconciled_balance AS lastReconciledBalance
-       FROM accounts a
-       LEFT JOIN account_groups g ON a.group_id = g.id
-       LEFT JOIN postings op ON op.entry_id = 'open-' || a.id AND op.account_id = a.id
-      ${where}
-      ORDER BY a.archived_at DESC`,
-    ledgerId ? [ledgerId] : [],
-  );
-  return rows.map((r) => ({
-    id: String(r.id),
-    ledgerId: String(r.ledgerId),
-    name: String(r.name),
-    type: String(r.type),
-    currency: String(r.currency),
-    balance: Number(r.balance),
-    openingBalance: Number(r.openingBalance ?? 0),
-    openingBalanceBase: Number(r.openingBalanceBase ?? 0),
-    groupId: r.groupId == null ? null : String(r.groupId),
-    groupName: r.groupName == null ? null : String(r.groupName),
-    includeInNetWorth: Number(r.inw),
-    isActive: Number(r.isActive ?? 0) !== 0,
-    archivedAt: r.archivedAt == null ? null : String(r.archivedAt),
-    color: r.color == null ? null : String(r.color),
-    sortOrder: Number(r.sortOrder ?? 0),
-    lastReconciledAt: r.lastReconciledAt == null ? null : String(r.lastReconciledAt),
-    lastReconciledBalance: r.lastReconciledBalance == null ? null : Number(r.lastReconciledBalance),
-  }));
+  const rows = await exec(`${SELECT_ACCOUNTS} ${where} ORDER BY a.archived_at DESC`, ledgerId ? [ledgerId] : []);
+  return rows.map(accountRow);
 }
 
 /** Net worth = sum of balances for accounts that count (assets minus liabilities). */
@@ -186,7 +165,8 @@ export async function createAccount(exec: Exec, a: NewAccount): Promise<void> {
     a.groupId == null ? [a.ledgerId] : [a.ledgerId, a.groupId],
   );
   const sortOrder = Number(rows[0]?.n ?? 0);
-  const inw = defaultIncludeInNetWorth(a.type);
+  // Every type counts, a card too: what is owed on it is taken off. As in FinchCore.
+  const inw = a.includeInNetWorth ?? 1;
   const today = new Date().toISOString().slice(0, 10);
   await exec(
     `INSERT INTO accounts
@@ -219,11 +199,17 @@ export async function unarchiveAccount(exec: Exec, id: string): Promise<void> {
   );
 }
 
-/** Hard delete — only safe when the account has no postings beyond the
- *  optional opening entry. If the ONLY postings are from the opening entry,
- *  auto-delete that entry first, then delete the account. If there are other
- *  postings (real transactions), throw so the caller can archive instead. */
+/** Hard delete: the account and its opening entry, nothing else. Any other posting (a
+ *  transaction, posted or pending) refuses it, so the caller can archive instead. So do
+ *  positions, which the schema would silently delete with the account, and scheduled
+ *  items, by their foreign key (see `deleteAccount` in the mutations), and a budget or a
+ *  rule that names it, which would go on naming an account that is gone. The page offers
+ *  it by the same rules (lib/account-unused.ts). */
 export async function deleteAccount(exec: Exec, id: string): Promise<void> {
+  const [{ held }] = (await exec('SELECT COUNT(*) AS held FROM holdings WHERE account_id = ?', [id])) as { held: number }[];
+  if (Number(held) > 0) {
+    throw new I18nError(ACCOUNT_ERROR_CODES.hasHoldings, {}, 'Account has holdings — delete them or archive the account instead');
+  }
   const [{ total }] = (await exec('SELECT COUNT(*) AS total FROM postings WHERE account_id = ?', [id])) as { total: number }[];
   const totalCount = Number(total);
 
@@ -241,8 +227,15 @@ export async function deleteAccount(exec: Exec, id: string): Promise<void> {
         'Account has transactions — archive it instead',
       );
     }
-    // Only the opening entry exists — delete it first.
-    await deleteEntry(exec, openEntryId);
   }
+  const budget = (await listBudgets(exec)).find((b) => b.accountIds?.includes(id));
+  if (budget) {
+    throw new I18nError(ACCOUNT_ERROR_CODES.inBudget, { name: budget.name }, `The budget "${budget.name}" is on this account — take it off there, or archive the account instead`);
+  }
+  if ((await listRules(exec)).some((r) => conditionNamesAccount(r.condition, id))) {
+    throw new I18nError(ACCOUNT_ERROR_CODES.inRule, {}, 'A rule names this account — change the rule, or archive the account instead');
+  }
+  // The opening entry is all there is — delete it first.
+  if (totalCount > 0) await deleteEntry(exec, `open-${id}`);
   await exec('DELETE FROM accounts WHERE id = ?', [id]);
 }

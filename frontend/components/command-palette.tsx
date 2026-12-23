@@ -28,10 +28,12 @@ const ICON_FOR: Record<string, typeof Wallet> = {
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
+import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
+import { effectiveCategory } from '@/lib/category-style';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
 import { useTransactionDialog } from '@/components/transaction-dialog';
-import { useAddExpense } from '@/components/add-expense-dialog';
+import { useAddFromHere } from '@/components/add-expense-dialog';
 import { usePrivacy } from '@/lib/use-privacy';
 
 // The set of pages we expose to the palette. `labelKey` is looked up under
@@ -42,7 +44,7 @@ import { usePrivacy } from '@/lib/use-privacy';
 // under one key (React warned about the duplicate). `id` is the result key.
 const PAGES: { id: string; labelKey: string; href?: string; action?: 'add-expense' | 'toggle-privacy'; icon: string | LucideIcon; keywords: string[] }[] = [
   { id: 'accounts', labelKey: 'accounts', href: '/accounts', icon: 'wallet', keywords: ['balance', 'net worth'] },
-  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['transactions', 'feed'] },
+  { id: 'activity', labelKey: 'activity', href: '/activity', icon: 'list', keywords: ['activity', 'feed', 'history'] },
   { id: 'budgets', labelKey: 'budgets', href: '/budgets', icon: 'target', keywords: ['spending', 'limit', 'goals', 'save', 'income'] },
   { id: 'insights', labelKey: 'insights', href: '/insights', icon: 'chart', keywords: ['analytics', 'reports'] },
   { id: 'scheduled', labelKey: 'scheduled', href: '/scheduled', icon: 'calendar', keywords: ['bills', 'upcoming', 'subscriptions', 'templates'] },
@@ -145,7 +147,7 @@ function CommandPaletteDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent
         showCloseButton={false}
-        className="top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl"
+        className={cn('top-[15%] max-w-[calc(100%-2rem)] translate-y-0 gap-0 overflow-hidden p-0 sm:max-w-xl', MOBILE_INSTANT_CLOSE)}
       >
         <DialogTitle className="sr-only">{tPalette('title')}</DialogTitle>
         <DialogDescription className="sr-only">{tPalette('description')}</DialogDescription>
@@ -160,7 +162,7 @@ function PaletteBody({ close }: { close: () => void }) {
   const router = useRouter();
   const { activeId } = useLedger();
   const { openTransaction, leaveTransaction } = useTransactionDialog();
-  const { openAddExpense } = useAddExpense();
+  const add = useAddFromHere();
   const { toggle: togglePrivacy } = usePrivacy();
   const transactions = useFinanceStore((s) => s.transactions);
   const counterparties = useFinanceStore((s) => s.counterparties);
@@ -195,7 +197,7 @@ function PaletteBody({ close }: { close: () => void }) {
         label: tNav(p.labelKey),
         icon: p.icon,
         run: () => {
-          if (p.action === 'add-expense') openAddExpense();
+          if (p.action === 'add-expense') add();
           else if (p.action === 'toggle-privacy') togglePrivacy();
           else if (p.href) go(p.href);
           close();
@@ -241,17 +243,19 @@ function PaletteBody({ close }: { close: () => void }) {
       }
 
       // Categories — their transactions.
+      const catById = new Map(categories.map((c) => [c.id, c]));
       const catMatches = categories
         .filter((c) => c.ledgerId === activeId)
         .filter((c) => matches(q, c.name))
         .slice(0, 5);
       for (const c of catMatches) {
+        const style = effectiveCategory(c, catById);
         out.push({
           key: `cat:${c.id}`,
           group: tGroups('categories'),
           label: c.name,
-          icon: c.icon ?? 'tag',
-          iconColor: c.color ?? undefined,
+          icon: style.icon ?? 'tag',
+          iconColor: style.color,
           run: () => {
             go(`/categories/${c.id}`);
             close();
@@ -297,7 +301,7 @@ function PaletteBody({ close }: { close: () => void }) {
     }
 
     return out;
-  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, openAddExpense, togglePrivacy, close, tNav, tGroups, fmt]);
+  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, add, togglePrivacy, close, tNav, tGroups, fmt]);
 
   // Group results in source order so the headings appear in the natural order
   // each kind was appended above. A Map preserves insertion order.

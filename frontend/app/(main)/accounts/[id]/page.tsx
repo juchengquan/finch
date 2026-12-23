@@ -1,20 +1,25 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
 import { HeaderButton } from '@/components/ui/header-button';
+import { SearchField } from '@/components/ui/search-field';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
+import { TransactionsCalendar, useCalendarView, ViewSwitch } from '@/components/transactions-calendar';
 import { TransactionRow } from '@/components/transaction-row';
-import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet, X } from '@/components/icons';
+import { Archive, Check, Dots, Edit, Plus, Sliders, Trash, Wallet } from '@/components/icons';
 import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
 import { EmptyState } from '@/components/empty-state';
+import { HideAmount } from '@/components/hidden-amount';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { MonthHeader } from '@/components/month-header';
+import { PendingButtons, usePendingActions } from '@/components/pending-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -35,26 +40,32 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
-import {
-} from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
-import { convertAmount } from '@/lib/data';
-import { useFinanceStore } from '@/lib/store';
+import { halfMinorUnit } from '@/lib/currency';
+import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
+import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { accountTypeLabel } from '@/lib/account-types';
-import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import { accountUnused } from '@/lib/account-unused';
+import { activityRows } from '@/lib/activity';
+import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import { rowsAt } from '@/lib/month-cash';
+import { limitUse, nextMonthDay } from '@/lib/credit-card';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
 import { ReconcileSeal, ReconcileStatus } from '@/components/reconcile-status';
 import { cn } from '@/lib/utils';
-import { localToday } from '@/lib/local-today';
+import { localDateTime, localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useAccountTypeLabel } from '@/components/use-account-type-label';
+import { useDayWords } from '@/components/use-day-words';
+import { useItemGone } from '@/components/use-item-gone';
 import { useReconcileSession } from '@/components/use-reconcile-session';
+import { useSearchNames } from '@/components/use-search-names';
 import { useToday } from '@/components/use-today';
 
 /** Transactions shown at first, and added by each "Show more". */
@@ -65,6 +76,7 @@ export default function AccountDetailPage() {
   const hydrated = useHydrated();
   const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
   const ledgerReady = useFollowLedger(account, '/accounts');
+  const gone = useItemGone(accountId, !!account, '/accounts');
 
   // Until the first server load the store is empty or the seed: a deep link would
   // paint Not Found, or the seed's figures.
@@ -75,6 +87,7 @@ export default function AccountDetailPage() {
       </MobilePage>
     );
   }
+  if (gone) return null;
   if (!account) return <AccountNotFound id={accountId} />;
   // Another account starts clean, from its first page of rows. What was typed while
   // reconciling is kept per account (useReconcileSession).
@@ -104,20 +117,26 @@ function AccountNotFound({ id }: { id: string }) {
 
 function AccountDetail({ account }: { account: AccountRow }) {
   const { active } = useLedger();
-  const { display, fmtFrom, toBase, fmt, base, native } = useMoney();
+  const { display, fmtFrom, toBase, hasRate, fmt, base, native } = useMoney();
+  const rates = useFinanceStore((s) => s.exchangeRates);
   const router = useRouter();
   const t = useTranslations('accounts.detail');
   const tAccounts = useTranslations('accounts');
   const tCommon = useTranslations('common');
+  const tCalendar = useTranslations('transactionsCalendar');
   const { id: accountId, ledgerId, name, type, currency, balance } = account;
   const allTxns = useFinanceStore((s) => s.transactions);
   const holdings = useFinanceStore((s) => s.holdings);
   const archiveAccount = useFinanceStore((s) => s.archiveAccount);
   const unarchiveAccount = useFinanceStore((s) => s.unarchiveAccount);
+  const deleteAccount = useFinanceStore((s) => s.deleteAccount);
+  const unused = useFinanceStore((s) => accountUnused(s, accountId));
+  const words = useDayWords();
+  const typeLabel = useAccountTypeLabel();
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
-  const cancelPending = useFinanceStore((s) => s.cancelPending);
+  const pendingActions = usePendingActions();
 
   // The posted list is confirmed-only; unconfirmed (pending) rows surface in
   // sections of their own and don't affect the balance until confirmed: "To
@@ -125,13 +144,22 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const txs = selectTransactions(allTxns, { ledgerId, accountId, status: 'confirmed' });
   const today = useToday();
   const pending = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
+  // As on iOS a search leaves the rows that match, the months total those, and a row
+  // keeps the balance it has in the whole list. No figure of the account follows it.
+  const [query, setQuery] = useState('');
+  const search = useDeferredValue(query.trim());
+  const searchNames = useSearchNames();
+  const matching = (rows: typeof txs) => (search ? rows.filter((tx) => txMatchesQuery(tx, search, searchNames)) : rows);
+  const found = matching(txs);
   const pendingSections = (['due', 'upcoming'] as const)
-    .map((kind) => ({ kind, rows: pending.filter((tx) => pendingKindOf(tx, today) === kind) }))
+    .map((kind) => ({ kind, rows: matching(pending).filter((tx) => pendingKindOf(tx, today) === kind) }))
     .filter(({ rows }) => rows.length > 0);
+  /** The whole transaction behind a row, both sides of a transfer, to confirm or void. */
+  const wholeOf = (tx: Tx) => activityRows(allTxns.filter((o) => (o.entryId ?? o.id) === (tx.entryId ?? tx.id)), ledgerId)[0];
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
-  const fxDelta = currency !== active.base ? unrealizedFx(account, allTxns, toBase, active.base) : 0;
+  const fxDelta = currency !== active.base && hasRate(currency) ? unrealizedFx(account, allTxns, toBase, active.base) : 0;
   // Investment accounts have positions in `holdings` separate from cash; the
   // total account value is cash + Σ holdings_value (in the account's currency).
   // iOS can also record positions on a non-investment account, so the panel and
@@ -144,8 +172,11 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const [limit, setLimit] = useState(TXN_PAGE);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState('');
+  const [adjustWhen, setAdjustWhen] = useState('');
   const [adjustNote, setAdjustNote] = useState('');
   const [openingOpen, setOpeningOpen] = useState(false);
   const [openingAmount, setOpeningAmount] = useState('');
@@ -155,13 +186,16 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
   const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(account);
   const reconcileMode = session !== null;
+  // Reconciling needs every row to tick, so the calendar waits until it is over.
+  const { view, setView, place } = useCalendarView();
+  const inCalendar = view === 'calendar' && !reconcileMode;
   const reconcileRef = useRef<HTMLDivElement>(null);
   // It is started from the ⋯ menu, which is there however far down the rows are.
   useEffect(() => {
     if (reconcileMode) reconcileRef.current?.scrollIntoView({ block: 'start' });
   }, [reconcileMode]);
   // In the account's currency, like the rows: the heading adds them up.
-  const { sections, remaining } = monthFeed(txs, accountAmountOf, reconcileMode ? undefined : limit);
+  const { sections, remaining } = monthFeed(found, accountAmountOf, reconcileMode ? undefined : limit);
   // Until the user edits them they follow the account: a statement that matches is
   // the common case, and the figure must not be one from an earlier visit.
   const statementBalance = session?.statementBalance ?? String(balance);
@@ -173,12 +207,13 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const setCleared = useFinanceStore((s) => s.setCleared);
   const reconcileAccount = useFinanceStore((s) => s.reconcileAccount);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
-  const storeCategories = useFinanceStore((s) => s.categories);
+  const merchants = useFinanceStore((s) => s.counterparties);
 
   const openEdit = () => setEditOpen(true);
 
   const openAdjust = () => {
     setAdjustTarget(String(balance));
+    setAdjustWhen(localDateTime());
     setAdjustNote('');
     setAdjustOpen(true);
   };
@@ -194,7 +229,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const submitOpening = () => {
     const amount = Number.parseFloat(openingAmount);
     if (!Number.isFinite(amount)) return void toast.error(t('openingDialog.amountError'));
-    setOpeningBalance(accountId, amount, openingDate || undefined);
+    // Without an opening entry there is no date to keep: today, by the user's calendar.
+    setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday()));
     // The handler removes the entry when the amount rounds to zero in the
     // account's currency (JPY 0.4), so the toast must judge it the same way.
     const removed = roundToMinorUnits(amount, currency) === 0;
@@ -240,19 +276,22 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // Add a missing transaction during reconcile, then auto-clear it so it counts
   // toward the cleared balance immediately (§10.2(1)). The entry is in the
   // account's currency; mirror add-expense-form's optimistic base figure (the
-  // server re-derives + locks it on sync). Defaults the category to the first
-  // expense/income category in the ledger; the user recategorises later.
+  // server re-derives + locks it on sync). Spending goes under the category this
+  // merchant usually has; without one, and for income, there is none.
   const addMissing = () => {
     const value = parseFloat(addAmount);
     if (!value || Number.isNaN(value)) return void toast.error(t('reconcileCard.amountError'));
     if (!addMerchant.trim()) return void toast.error(t('reconcileCard.merchantError'));
     const signed = addExpense ? -Math.abs(value) : Math.abs(value);
-    const baseAmount = currency === base ? signed : Math.round(convertAmount(signed, currency, base) * 100) / 100;
-    const fallbackCat = storeCategories.find((c) => c.ledgerId === ledgerId)?.id ?? null;
+    // Without a rate the server refuses the add, so this row goes again.
+    const baseAmount = convertAmountAtDate(signed, currency, base, statementDate, rates) ?? signed;
+    const merchant = addMerchant.trim();
+    const merchantId = merchants.find((c) => c.name.trim().toLowerCase() === merchant.toLowerCase())?.id;
+    const usual = addExpense ? suggestCategory(allTxns, ledgerId, merchant, merchantId) : null;
     // Booked cleared in the same write: it's on the statement, that's why we're adding it.
     addTransaction({
-      merchant: addMerchant.trim(),
-      category: fallbackCat,
+      merchant,
+      category: usual?.categoryId ?? null,
       amount: baseAmount,
       currency,
       nativeAmount: signed,
@@ -263,7 +302,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       pending: false,
       ledgerId,
     }, { cleared: true });
-    toast.success(t('reconcileCard.addedClearedToast'), { description: `${addMerchant.trim()} · ${native(Math.abs(value), currency)}` });
+    toast.success(t('reconcileCard.addedClearedToast'), { description: `${merchant} · ${native(Math.abs(value), currency)}` });
     updateSession({ addMerchant: '', addAmount: '', addOpen: false });
   };
 
@@ -276,12 +315,14 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const submitAdjust = () => {
     const target = parseFloat(adjustTarget);
     if (!Number.isFinite(target)) return void toast.error(t('adjustDialog.targetError'));
-    if (Math.abs(target - balance) < 0.005) {
+    if (Math.abs(target - balance) < halfMinorUnit(currency)) {
       toast.info(t('adjustDialog.alreadyAtToast'));
       setAdjustOpen(false);
       return;
     }
-    adjustAccountBalance(accountId, target, adjustNote.trim() || undefined);
+    // A cleared field falls back to now.
+    const [date, time] = (adjustWhen || localDateTime()).split('T');
+    adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined });
     toast.success(t('adjustDialog.adjustedToast'), { description: `${name} → ${native(target, currency)}` });
     setAdjustOpen(false);
   };
@@ -301,6 +342,14 @@ function AccountDetail({ account }: { account: AccountRow }) {
     toast.success(tAccounts('unarchive.toast', { name }));
   };
 
+  const doDelete = async () => {
+    setDeleting(true);
+    // The page closes with the account (useItemGone). A refusal is told by the store.
+    if ((await deleteAccount(accountId)).ok) toast.success(t('deleteDialog.deletedToast'), { description: name });
+    setDeleting(false);
+    setConfirmDelete(false);
+  };
+
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -317,17 +366,67 @@ function AccountDetail({ account }: { account: AccountRow }) {
         ) : (
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmArchive(true)}><Archive size={14} />{t('archive')}</DropdownMenuItem>
         )}
+        {unused && (
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}><Trash size={14} />{t('delete')}</DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
+  // A card's figures only while it is one: iOS keeps them through a change of type.
+  const card = type === 'credit_card' ? account : null;
+  const creditLimit = card?.creditLimit ?? null;
+  const use = creditLimit === null ? null : limitUse(balance, creditLimit, currency);
+  const bank = [account.institution, account.accountLast4 && t('last4', { digits: account.accountLast4 })].filter(Boolean).join(' · ');
+
   // What else the account is and is worth, quietly under the header.
   const facts = [
-    `${accountTypeLabel(type)} · ${currency}`,
-    currency !== display && `≈ ${fmtFrom(balance, currency)}`,
+    `${typeLabel(type)} · ${currency}`,
+    bank !== '' && bank,
+    creditLimit !== null && use !== null && t(`limit.${use.state}`, { amount: native(use.amount, currency), limit: native(creditLimit, currency) }),
+    card?.dueDay != null && today !== null && t('nextPayment', { date: words.day(nextMonthDay(card.dueDay, today)) }),
+    card?.statementDay != null && t('statementDay', { day: card.statementDay }),
+    currency !== display && hasRate(currency, display) && `≈ ${fmtFrom(balance, currency)}`,
     Math.abs(fxDelta) >= 0.01 && (fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })),
     holdingsTotal > 0 && t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) }),
+    (account.includeInNetWorth ?? 1) === 0 && t('notInNetWorth'),
   ].filter((fact) => fact !== false);
+
+  const pendingRow = (tx: Tx) => (
+    <TransactionRow
+      key={tx.id}
+      tx={tx}
+      amountIn="account"
+      readOnly={reconcileMode}
+      trailing={reconcileMode ? (
+        <Button
+          size="sm" variant="outline"
+          aria-label={t('pending.confirmAndClearAria', { merchant: tx.merchant })}
+          onClick={() => confirmAndClear(tx.id)}
+        >
+          {t('pending.confirmAndClearLabel')}
+        </Button>
+      ) : (
+        <PendingButtons row={wholeOf(tx)} actions={pendingActions} />
+      )}
+    />
+  );
+  const postedRow = (tx: Tx) => (
+    <TransactionRow
+      key={tx.id}
+      tx={tx}
+      // Both figures in the account's own currency, so each balance is
+      // the one above it less that row's amount.
+      amountIn="account"
+      balance={balances.has(tx.id) ? { value: balances.get(tx.id)!, currency } : undefined}
+      selection={reconcileMode
+        ? { tone: 'clear', on: Boolean(tx.clearedAt), onToggle: () => setCleared(tx.id, !tx.clearedAt) }
+        : undefined}
+    />
+  );
+  const noMatches = <EmptyState icon="search" title={t('noMatches')} />;
+  // Posted and pending together, as on iOS.
+  const everyRow = inCalendar ? matching(selectTransactions(allTxns, { ledgerId, accountId })) : [];
 
   return (
     <MobilePage
@@ -344,6 +443,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 px-4 text-[13px] tabular-nums">
           {facts.map((fact) => <span key={fact}>{fact}</span>)}
           <ReconcileStatus account={account} />
+          {account.notes && <p className="w-full break-words whitespace-pre-line">{account.notes}</p>}
         </div>
 
         {account.isActive === false && (
@@ -369,19 +469,21 @@ function AccountDetail({ account }: { account: AccountRow }) {
               </button>
             </div>
             <div className="grid grid-cols-2 gap-3 px-4 py-3.5">
-              <Field className="flex flex-col gap-1.5">
-                <Label htmlFor="recon-balance" className="text-muted-foreground text-xs">
-                  {t('reconcileCard.statementBalance', { currency })}
-                </Label>
-                <Input
-                  id="recon-balance"
-                  type="number"
-                  inputMode="decimal"
-                  value={statementBalance}
-                  onChange={(e) => updateSession({ statementBalance: e.target.value })}
-                  className="h-8 text-right text-[13px]"
-                />
-              </Field>
+              <HideAmount label={t('reconcileCard.statementBalance', { currency })} className="col-span-2">
+                <Field className="flex flex-col gap-1.5">
+                  <Label htmlFor="recon-balance" className="text-muted-foreground text-xs">
+                    {t('reconcileCard.statementBalance', { currency })}
+                  </Label>
+                  <Input
+                    id="recon-balance"
+                    inputMode="text"
+                    autoComplete="off"
+                    value={statementBalance}
+                    onChange={(e) => updateSession({ statementBalance: cleanBalance(e.target.value) })}
+                    className="h-8 text-right text-[13px]"
+                  />
+                </Field>
+              </HideAmount>
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="recon-date" className="text-muted-foreground text-xs">{t('reconcileCard.asOf')}</Label>
                 <Input
@@ -503,106 +605,102 @@ function AccountDetail({ account }: { account: AccountRow }) {
           <AccountHoldings accountId={accountId} ledgerId={ledgerId} accountCurrency={currency} />
         )}
 
-        {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
-            clears together (§10.2(2)). Pending rows can't be cleared while
-            pending, so this is the bridge. */}
-        {pendingSections.map(({ kind, rows }) => (
-          <section key={kind}>
-            <SectionHeader
-              title={kind === 'upcoming'
-                ? t('pending.headerUpcoming', { count: rows.length })
-                : reconcileMode
-                  ? t('pending.headerReconcile', { count: rows.length })
-                  : t('pending.headerNormal', { count: rows.length })}
-              figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
+        {txs.length + pending.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            {!reconcileMode && <ViewSwitch value={view} onChange={setView} />}
+            <SearchField
+              value={query}
+              onChange={(next) => { setQuery(next); setLimit(TXN_PAGE); }}
+              label={t('searchAria', { name })}
+              placeholder={t('searchPlaceholder')}
+              className="flex-1"
             />
-            <ListCard>
-              {rows.map((tx) => (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  amountIn="account"
-                  readOnly={reconcileMode}
-                  trailing={reconcileMode ? (
-                    <Button
-                      size="sm" variant="outline"
-                      aria-label={t('pending.confirmAndClearAria', { merchant: tx.merchant })}
-                      onClick={() => confirmAndClear(tx.id)}
-                    >
-                      {t('pending.confirmAndClearLabel')}
-                    </Button>
-                  ) : (
-                    <>
-                      <Button
-                        size="icon" variant="ghost" className="rounded-full" aria-label={t('pending.confirmAria', { merchant: tx.merchant })}
-                        onClick={() => { confirmPending(tx.id); toast.success(t('pending.confirmedToast', { merchant: tx.merchant })); }}
-                      >
-                        <Check size={16} strokeWidth={2} />
-                      </Button>
-                      <Button
-                        size="icon" variant="ghost" className="text-muted-foreground rounded-full" aria-label={t('pending.voidAria', { merchant: tx.merchant })}
-                        onClick={() => { cancelPending(tx.id); toast(t('pending.voidedToast', { merchant: tx.merchant })); }}
-                      >
-                        <X size={16} />
-                      </Button>
-                    </>
-                  )}
-                />
-              ))}
-            </ListCard>
-          </section>
-        ))}
+          </div>
+        )}
 
-        {sections.map(({ month, moneyIn, moneyOut, txns }) => (
-          <section key={month}>
-            <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
-            <ListCard>
-              {txns.map((tx) => (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  // Both figures in the account's own currency, so each balance is
-                  // the one above it less that row's amount.
-                  amountIn="account"
-                  balance={balances.has(tx.id) ? { value: balances.get(tx.id)!, currency } : undefined}
-                  selection={reconcileMode
-                    ? { tone: 'clear', on: Boolean(tx.clearedAt), onToggle: () => setCleared(tx.id, !tx.clearedAt) }
-                    : undefined}
-                />
-              ))}
-            </ListCard>
-          </section>
-        ))}
-        {txs.length === 0 && <EmptyState title={t('noTransactions')} />}
-        {remaining > 0 && (
-          <button
-            type="button"
-            onClick={() => setLimit(limit + TXN_PAGE)}
-            className="bg-secondary text-foreground h-10 w-full shrink-0 cursor-pointer rounded-xl text-sm font-medium"
+        {inCalendar && txs.length + pending.length > 0 ? (
+          <TransactionsCalendar
+            rows={everyRow}
+            listed={rowsAt(everyRow, place)}
+            amountOf={accountAmountOf}
+            currency={currency}
+            place={place}
+            about={tCalendar(search ? 'about.searched' : 'about.account')}
+            empty={noMatches}
           >
-            {t('showMore', { total: remaining })}
-          </button>
+            {(tx) => (tx.pending ? pendingRow(tx) : postedRow(tx))}
+          </TransactionsCalendar>
+        ) : (
+          <>
+            {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
+                clears together (§10.2(2)). Pending rows can't be cleared while
+                pending, so this is the bridge. */}
+            {pendingSections.map(({ kind, rows }) => (
+              <section key={kind} data-pending-section>
+                <SectionHeader
+                  title={kind === 'upcoming'
+                    ? t('pending.headerUpcoming', { count: rows.length })
+                    : reconcileMode
+                      ? t('pending.headerReconcile', { count: rows.length })
+                      : t('pending.headerNormal', { count: rows.length })}
+                  figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
+                />
+                <ListCard>
+                  {rows.map(pendingRow)}
+                </ListCard>
+              </section>
+            ))}
+
+            {sections.map(({ month, moneyIn, moneyOut, txns }) => (
+              <section key={month}>
+                <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
+                <ListCard>
+                  {txns.map(postedRow)}
+                </ListCard>
+              </section>
+            ))}
+            {search !== '' && found.length === 0 && pendingSections.length === 0
+              ? noMatches
+              : txs.length === 0 && <EmptyState title={t('noTransactions')} />}
+            {remaining > 0 && (
+              <button
+                type="button"
+                onClick={() => setLimit(limit + TXN_PAGE)}
+                className="bg-secondary text-foreground h-10 w-full shrink-0 cursor-pointer rounded-xl text-sm font-medium"
+              >
+                {t('showMore', { total: remaining })}
+              </button>
+            )}
+          </>
         )}
       </PageBody>
 
+      {pendingActions.prompt}
+
       <AccountFormDialog open={editOpen} onOpenChange={setEditOpen} account={account} />
 
-      <Dialog open={confirmArchive} onOpenChange={setConfirmArchive}>
-        <DialogContent>
-          <DialogHeader>
-            <DialogTitle>{t('archiveDialog.title', { name })}</DialogTitle>
-            <DialogDescription>
-              {t('archiveDialog.description')}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter>
-            <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
-            </DialogClose>
-            <Button variant="destructive" onClick={doArchive}>{t('archiveDialog.confirm')}</Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <ConfirmDialog
+        open={confirmArchive}
+        onOpenChange={setConfirmArchive}
+        title={t('archiveDialog.title', { name })}
+        description={t('archiveDialog.description')}
+        confirmLabel={t('archiveDialog.confirm')}
+        destructive
+        onConfirm={doArchive}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t('deleteDialog.title', { name })}
+        description={account.openingBalance
+          ? t('deleteDialog.withOpening', { amount: native(account.openingBalance, currency) })
+          : t('deleteDialog.description')}
+        confirmLabel={tCommon('delete')}
+        destructive
+        busy={deleting}
+        onConfirm={doDelete}
+      />
 
       <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>
         <DialogContent>
@@ -617,15 +715,26 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <label data-slot="label" className={labelClassName}>{t('adjustDialog.currentBalance')}</label>
               <div className="text-muted-foreground text-sm">{native(balance, currency)}</div>
             </div>
+            <HideAmount label={t('adjustDialog.targetBalance')}>
+              <Field className="flex flex-col gap-1.5">
+                <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
+                <Input
+                  id="adjust-target"
+                  inputMode="text"
+                  autoComplete="off"
+                  value={adjustTarget}
+                  onChange={(e) => setAdjustTarget(cleanBalance(e.target.value))}
+                  autoFocus
+                />
+              </Field>
+            </HideAmount>
             <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
+              <Label htmlFor="adjust-when">{t('adjustDialog.when')}</Label>
               <Input
-                id="adjust-target"
-                type="number"
-                inputMode="decimal"
-                value={adjustTarget}
-                onChange={(e) => setAdjustTarget(e.target.value)}
-                autoFocus
+                id="adjust-when"
+                type="datetime-local"
+                value={adjustWhen}
+                onChange={(e) => setAdjustWhen(e.target.value)}
               />
             </Field>
             <Field className="flex flex-col gap-1.5">
@@ -656,17 +765,19 @@ function AccountDetail({ account }: { account: AccountRow }) {
             </DialogDescription>
           </DialogHeader>
           <div className="flex flex-col gap-3">
-            <Field className="flex flex-col gap-1.5">
-              <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
-              <Input
-                id="opening-amount"
-                type="number"
-                inputMode="decimal"
-                value={openingAmount}
-                onChange={(e) => setOpeningAmount(e.target.value)}
-                autoFocus
-              />
-            </Field>
+            <HideAmount label={t('openingDialog.amount', { currency })}>
+              <Field className="flex flex-col gap-1.5">
+                <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
+                <Input
+                  id="opening-amount"
+                  inputMode="text"
+                  autoComplete="off"
+                  value={openingAmount}
+                  onChange={(e) => setOpeningAmount(cleanBalance(e.target.value))}
+                  autoFocus
+                />
+              </Field>
+            </HideAmount>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="opening-date">{t('openingDialog.dateOptional')}</Label>
               <Input

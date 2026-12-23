@@ -5,6 +5,7 @@ import { Select as SelectPrimitive } from '@base-ui/react/select';
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon } from 'lucide-react';
 
 import { cn } from '@/lib/utils';
+import { MOBILE_INSTANT_CLOSE } from './motion';
 
 // Base UI's Select is generic over its value type and reports a clearing
 // selection as `null`. The call sites all use string values, so keep the
@@ -38,15 +39,6 @@ function Select({ onValueChange, ...props }: SelectRootProps) {
       onValueChange={toSelectValueChangeHandler(onValueChange)}
     />
   );
-}
-
-type SelectGroupProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.Group>,
-  'className'
-> & { className?: string };
-
-function SelectGroup(props: SelectGroupProps) {
-  return <SelectPrimitive.Group data-slot="select-group" {...props} />;
 }
 
 type SelectValueProps = Omit<
@@ -131,6 +123,7 @@ function SelectContent({
           data-slot="select-content"
           className={cn(
             'bg-popover text-popover-foreground state-open:animate-in state-closed:animate-out state-closed:fade-out-0 state-open:fade-in-0 state-closed:zoom-out-95 state-open:zoom-in-95 relative min-w-[8rem] origin-[var(--transform-origin)] overflow-hidden rounded-md border shadow-md outline-hidden',
+            MOBILE_INSTANT_CLOSE,
             className,
           )}
         >
@@ -142,24 +135,6 @@ function SelectContent({
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
-  );
-}
-
-// Radix's SelectLabel was the heading inside a group of options; Base UI
-// names that part GroupLabel (its Select.Label is the trigger's accessible
-// label). Keep the wrapper's SelectLabel on the in-popup part.
-type SelectLabelProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.GroupLabel>,
-  'className'
-> & { className?: string };
-
-function SelectLabel({ className, ...props }: SelectLabelProps) {
-  return (
-    <SelectPrimitive.GroupLabel
-      data-slot="select-label"
-      className={cn('text-muted-foreground px-2 py-1.5 text-xs', className)}
-      {...props}
-    />
   );
 }
 
@@ -189,21 +164,6 @@ function SelectItem({
       </span>
       <SelectPrimitive.ItemText>{children}</SelectPrimitive.ItemText>
     </SelectPrimitive.Item>
-  );
-}
-
-type SelectSeparatorProps = Omit<
-  React.ComponentProps<typeof SelectPrimitive.Separator>,
-  'className'
-> & { className?: string };
-
-function SelectSeparator({ className, ...props }: SelectSeparatorProps) {
-  return (
-    <SelectPrimitive.Separator
-      data-slot="select-separator"
-      className={cn('bg-border pointer-events-none -mx-1 my-1 h-px', className)}
-      {...props}
-    />
   );
 }
 
@@ -249,13 +209,10 @@ function SelectScrollDownButton({ className, ...props }: SelectScrollDownButtonP
 
 export {
   Select,
-  SelectGroup,
   SelectValue,
   SelectTrigger,
   SelectContent,
-  SelectLabel,
   SelectItem,
-  SelectSeparator,
   SelectScrollUpButton,
   SelectScrollDownButton,
 };

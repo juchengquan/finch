@@ -1,3 +1,4 @@
+import { flushAttachmentCleanup } from '@/lib/db/domain/_shared/attachment-cleanup';
 import { test, expect } from 'bun:test';
 import { migrate, SCHEMA_VERSION } from './core/schema';
 import { readMetadata } from '@/lib/db/queries/metadata';
@@ -561,7 +562,9 @@ test('removeAttachment deletes the row + unlinks the file (best-effort)', async 
 
     // DB row gone.
     expect((await exec('SELECT id FROM entry_attachments WHERE id = ?', ['att-1'])).length).toBe(0);
-    // File on disk gone.
+    // File on disk gone, once the write is committed (withWrite flushes the queue).
+    expect(await fs.access(absPath).then(() => true, () => false)).toBe(true);
+    await flushAttachmentCleanup(exec);
     expect(await fs.access(absPath).then(() => true, () => false)).toBe(false);
 
     // Idempotent: a second call is a no-op.

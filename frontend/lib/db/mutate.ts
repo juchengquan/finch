@@ -16,7 +16,9 @@
 import type { Exec } from './core/repo';
 import type { Args, ActionName } from './domain/_args';
 import { I18nError } from '@/lib/i18n-error';
+import { KEEPS_UNDO } from '@/lib/undo';
 import { countingUserChange } from './core/timeline';
+import { keepUndoOffer } from './domain/_shared/undo-offer';
 import {
   assertLedgerDeletable,
   assertLedgerRebaseable,
@@ -68,9 +70,10 @@ const LOCK_GUARDS: Partial<Record<ActionName, (exec: Exec, args: Record<string, 
 /** Who asked for an action: the user, or the app on its own (§7.2). */
 export type Origin = 'user' | 'ambient';
 
-/** The actions the app runs on its own, which may say so. The web has no rate
- *  updater, so only the page-load generator is here. Anything else marked
- *  ambient is refused: a client can't hide a user's change from the warning. */
+/** The actions a client may say the app runs on its own: the page-load generator.
+ *  Anything else marked ambient is refused, so a client can't hide a user's change
+ *  from the warning. (Fetched exchange rates are ambient too, but the server stores
+ *  them itself: domain/_app/fetched-rates.ts.) */
 export const AMBIENT_CAPABLE: readonly ActionName[] = ['generateDueScheduled'];
 
 export const isAmbientCapable = (action: string): boolean => (AMBIENT_CAPABLE as readonly string[]).includes(action);
@@ -96,10 +99,12 @@ export async function applyMutation(
   // The handler alone is measured: not the guard (it only reads), and not the
   // rollover and updated_at stamp withWrite runs after it.
   const run = (): Promise<void | MutationOutcome> => handler(exec, args as never);
+  if (KEEPS_UNDO.includes(action)) keepUndoOffer(exec);
   const outcome = origin === 'user' ? await countingUserChange(exec, run) : await run();
   return {
     skippedLocked: outcome?.skippedLocked ?? 0,
     ...(outcome?.count !== undefined ? { count: outcome.count } : {}),
     ...(outcome?.entryId !== undefined ? { entryId: outcome.entryId } : {}),
+    ...(outcome?.undo !== undefined ? { undo: outcome.undo } : {}),
   };
 }

@@ -9,7 +9,7 @@ import type { Exec } from '../db/core/repo';
 import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from './period';
 import { roundToMinorUnits } from '@/lib/round';
 import { minorUnits } from '@/lib/currency';
-import { nowIso } from '../db/domain/_shared/clock';
+import { today as todayHere } from '../db/domain/_shared/clock';
 
 interface BudgetRow {
   id: string;
@@ -299,7 +299,7 @@ export interface Touched { date: string; categoryIds: string[]; accountIds: stri
 export async function invalidateRollover(
   exec: Exec,
   touches: (Touched | null)[],
-  today: string = nowIso().slice(0, 10),
+  today: string = todayHere(),
 ): Promise<{ invalidated: number }> {
   const touched = touches.filter((t) => t !== null);
   if (!touched.length) return { invalidated: 0 };
@@ -337,7 +337,7 @@ export async function editBudgetWithRollover(
   exec: Exec,
   id: string,
   edit: () => Promise<void>,
-  today: string = nowIso().slice(0, 10),
+  today: string = todayHere(),
 ): Promise<void> {
   const [before] = await loadBudgets(exec, id);
   await edit();
@@ -363,7 +363,7 @@ export async function editBudgetWithRollover(
 export async function editCategoriesWithRollover(
   exec: Exec,
   edit: () => Promise<void>,
-  today: string = nowIso().slice(0, 10),
+  today: string = todayHere(),
 ): Promise<void> {
   const closedLegs = async (b: BudgetRow, lastRolled: string): Promise<string[]> => {
     const from = periodOf(b.start_date, b.frequency, b.start_date);

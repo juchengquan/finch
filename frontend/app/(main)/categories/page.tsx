@@ -3,30 +3,17 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import {
-  Bag,
-  Car,
-  Chart,
-  Chev,
-  ChevD,
-  Coins,
-  Doc,
-  Download,
-  Film,
-  Fork,
-  Heart,
-  Home,
-  Swap,
-  Sync,
-  Tag,
-  Wallet,
-} from '@/components/icons';
+import { Chev, ChevD, Download, Swap } from '@/components/icons';
+import { OptionSelect } from '@/components/ui/option-select';
+import { ColorSwatches } from '@/components/ui/color-swatches';
 import { ListPage } from '@/components/list-page';
 import { ListCard, ListLinkRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { PillGroup } from '@/components/ui/pill-group';
+import { ToggleChip } from '@/components/ui/toggle-chip';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { CategoryGlyph } from '@/components/category-glyph';
+import { CategoryIconPicker } from '@/components/category-icon-picker';
 import { TransactionCount } from '@/components/transaction-count';
 import { useHydrated } from '@/components/use-hydrated';
 import { openedRowId, useReturnToRow } from '@/components/use-return-to-row';
@@ -44,25 +31,15 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 import { useLedger } from '@/components/ledger-provider';
 import { RowActions } from '@/components/row-actions';
 import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
-import { CATEGORY_PALETTE, DEFAULT_CATEGORY_HEX } from '@/lib/colors';
-import {
-  categoryPath,
-  resolveCategoryColor,
-  type CategoryRow,
-} from '@/lib/db/domain/categories/queries';
+import { effectiveCategory } from '@/lib/category-style';
+import { CATEGORY_PALETTE } from '@/lib/colors';
+import { categoryPath, type CategoryPatch, type CategoryRow } from '@/lib/db/domain/categories/queries';
 import { MAX_CATEGORY_DEPTH } from '@/lib/db/domain/categories/types';
 import { cn } from '@/lib/utils';
 import { categoryDropMoves, type DropPosition, type ReorderRow } from '@/lib/category-reorder';
@@ -71,78 +48,14 @@ const TYPES = ['expense', 'income'] as const;
 type Kind = (typeof TYPES)[number];
 /** Which side of the spending/income switch a category is on. */
 const kindOfCategory = (c: { type: string }): Kind => (c.type === 'income' ? 'income' : 'expense');
-const ICON_CHOICES = ['fork', 'home', 'car', 'bag', 'film', 'heart', 'sync', 'tag', 'coins', 'wallet', 'chart', 'doc'] as const;
-// ICON_CHOICES values are short-names; resolve them to the typed lucide
-// component so both the IconPicker buttons and the per-row icons stay
-// declarative. Extend ICON_CHOICES + this map together when a new glyph
-// is added to the picker.
-const ICON_FOR: Record<string, typeof Fork> = {
-  fork: Fork,
-  home: Home,
-  car: Car,
-  bag: Bag,
-  film: Film,
-  heart: Heart,
-  sync: Sync,
-  tag: Tag,
-  coins: Coins,
-  wallet: Wallet,
-  chart: Chart,
-  doc: Doc,
-};
-// The shared 8-swatch category palette (same hexes as the native app).
-const COLOR_CHOICES = CATEGORY_PALETTE;
-
-function IconPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {ICON_CHOICES.map((ic) => {
-        const Glyph = ICON_FOR[ic] ?? Fork;
-        return (
-          <button
-            key={ic}
-            type="button"
-            aria-label={ic}
-            aria-pressed={value === ic}
-            onClick={() => onChange(ic)}
-            className={cn(
-              'flex size-9 items-center justify-center rounded-lg border transition-colors',
-              value === ic ? 'border-foreground bg-secondary' : 'border-border text-muted-foreground hover:text-foreground',
-            )}
-          >
-            <Glyph size={16} />
-          </button>
-        );
-      })}
-    </div>
-  );
-}
-
-function ColorPicker({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslations('categories.dialog');
-  return (
-    <div className="flex flex-wrap gap-1.5">
-      {COLOR_CHOICES.map((c) => (
-        <button
-          key={c}
-          type="button"
-          aria-label={t('colorAria', { color: c })}
-          aria-pressed={value === c}
-          onClick={() => onChange(c)}
-          className={cn('size-7 rounded-full border-2 transition-transform', value === c ? 'border-foreground scale-110' : 'border-transparent')}
-          style={{ background: c }}
-        />
-      ))}
-    </div>
-  );
-}
 
 type CatDraft = {
   id: string | null; // null = create
   name: string;
   type: string;
-  icon: string;
-  color: string;
+  /** null = none of its own: the parent's is shown, or the default one at the top level. */
+  icon: string | null;
+  color: string | null;
   /** null = top-level; otherwise the id of the parent category. */
   parentId: string | null;
 };
@@ -151,10 +64,14 @@ const EMPTY_DRAFT: CatDraft = {
   id: null,
   name: '',
   type: 'expense',
-  icon: 'tag',
-  color: DEFAULT_CATEGORY_HEX,
+  icon: null,
+  color: null,
   parentId: null,
 };
+
+const draftOf = (c: CategoryRow): CatDraft => ({
+  id: c.id, name: c.name, type: c.type, icon: c.icon || null, color: c.color || null, parentId: c.parentId,
+});
 
 /** One row of the category forest and everything nested under it. */
 type ForestNode = { node: CategoryRow; children: ForestNode[] };
@@ -268,9 +185,6 @@ function Categories() {
     }
     return false;
   };
-  // Effective color: walk up the chain looking for a non-null color.
-  // Falls back to the palette default when the whole chain has no colour.
-  const colorOf = (c: CategoryRow) => resolveCategoryColor(c, byId) ?? DEFAULT_CATEGORY_HEX;
 
   // Drag reorder: one drop becomes one setCategoryOrder batch (the drop math
   // lives in lib/category-reorder.ts, a port of the native CategoryReorder).
@@ -407,6 +321,8 @@ function Categories() {
     });
 
   const [draft, setDraft] = useState<CatDraft>(EMPTY_DRAFT);
+  // The edited category as it was when the dialog opened: only what differs is saved.
+  const [opened, setOpened] = useState<CatDraft>(EMPTY_DRAFT);
   const [dialogOpen, setDialogOpen] = useState(false);
 
   const openCreateTop = () => {
@@ -414,27 +330,15 @@ function Categories() {
     setDialogOpen(true);
   };
   // New child at any level — pre-fills the parent + inherits its type so the
-  // user only has to type a name.
+  // user only has to type a name. Icon and colour stay the parent's.
   const openCreateUnder = (parent: CategoryRow) => {
-    setDraft({
-      ...EMPTY_DRAFT,
-      parentId: parent.id,
-      type: parent.type,
-      icon: parent.icon ?? EMPTY_DRAFT.icon,
-      color: parent.color ?? colorOf(parent),
-    });
+    setDraft({ ...EMPTY_DRAFT, parentId: parent.id, type: parent.type });
     setDialogOpen(true);
   };
 
   const openEdit = (c: CategoryRow) => {
-    setDraft({
-      id: c.id,
-      name: c.name,
-      type: c.type,
-      icon: c.icon ?? 'tag',
-      color: colorOf(c),
-      parentId: c.parentId,
-    });
+    setDraft(draftOf(c));
+    setOpened(draftOf(c));
     setDialogOpen(true);
   };
 
@@ -442,20 +346,22 @@ function Categories() {
     const n = draft.name.trim();
     if (!n) return void toast.error(t('dialog.nameRequired'));
     if (draft.id) {
-      updateCategory(draft.id, {
-        name: n,
-        type: draft.type,
-        icon: draft.icon,
-        color: draft.color,
-        parentId: draft.parentId,
-      });
-      toast.success(t('dialog.updatedToast'), { description: n });
+      const patch: CategoryPatch = {};
+      if (n !== opened.name) patch.name = n;
+      if (draft.type !== opened.type) patch.type = draft.type;
+      if (draft.icon !== opened.icon) patch.icon = draft.icon;
+      if (draft.color !== opened.color) patch.color = draft.color;
+      if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
+      if (Object.keys(patch).length > 0) {
+        updateCategory(draft.id, patch);
+        toast.success(t('dialog.updatedToast'), { description: n });
+      }
     } else {
       createCategory({
         name: n,
         type: draft.type,
-        icon: draft.icon,
-        color: draft.color,
+        icon: draft.icon ?? undefined,
+        color: draft.color ?? undefined,
         parentId: draft.parentId,
         ledgerId: activeId,
       });
@@ -481,6 +387,11 @@ function Categories() {
     .sort((a, b) => a.label.localeCompare(b.label));
 
   const isCreate = draft.id == null;
+  // What it looks like without an icon or a colour of its own.
+  const inherited = effectiveCategory<Pick<CategoryRow, 'id' | 'parentId' | 'icon' | 'color'>>(
+    { id: draft.id ?? '', parentId: draft.parentId, icon: null, color: null }, byId,
+  );
+  const noneLabel = draft.parentId ? t('dialog.sameAsParent') : t('dialog.noOwn');
 
   const dialog = (
     <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
@@ -497,8 +408,9 @@ function Categories() {
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <Field className="flex flex-col gap-1.5">
-            <Label>{t('dialog.name')}</Label>
+            <Label htmlFor="category-name">{t('dialog.name')}</Label>
             <Input
+              id="category-name"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={t('dialog.namePlaceholder')}
@@ -512,45 +424,41 @@ function Categories() {
               full `Parent › Child › Leaf` path so they stay unambiguous. */}
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.parent')}</Label>
-            <Select
+            <OptionSelect
+              className="w-full"
               value={draft.parentId ?? '__top__'}
-              onValueChange={(v) => setDraft({ ...draft, parentId: v === '__top__' ? null : v })}
-              items={{
-                __top__: t('dialog.topLevel'),
-                ...Object.fromEntries(reparentChoices.map((p) => [p.id, p.label])),
-              }}
-            >
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="__top__">{t('dialog.topLevel')}</SelectItem>
-                {reparentChoices.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>{p.label}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(v) => setDraft({ ...draft, parentId: v === '__top__' ? null : v })}
+              options={[{ id: '__top__', label: t('dialog.topLevel') }, ...reparentChoices]}
+            />
           </Field>
           <Field className="flex flex-col gap-1.5">
             <Label>{t('dialog.type')}</Label>
-            <Select
+            <OptionSelect
+              className="w-full"
               value={draft.type}
-              onValueChange={(v) => setDraft({ ...draft, type: v })}
-              items={Object.fromEntries(TYPES.map((ty) => [ty, t(`types.${ty}`)]))}
-            >
-              <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                {TYPES.map((ty) => (
-                  <SelectItem key={ty} value={ty}>{t(`types.${ty}`)}</SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
+              onChange={(type) => setDraft({ ...draft, type })}
+              options={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
+            />
           </Field>
           <div className="flex flex-col gap-1.5">
             <label data-slot="label" className={labelClassName}>{t('dialog.icon')}</label>
-            <IconPicker value={draft.icon} onChange={(v) => setDraft({ ...draft, icon: v })} />
+            <CategoryIconPicker
+              value={draft.icon}
+              onChange={(icon) => setDraft({ ...draft, icon })}
+              color={draft.color ?? inherited.color}
+              inherited={inherited}
+              noneLabel={noneLabel}
+            />
           </div>
           <div className="flex flex-col gap-1.5">
             <label data-slot="label" className={labelClassName}>{t('dialog.color')}</label>
-            <ColorPicker value={draft.color} onChange={(v) => setDraft({ ...draft, color: v })} />
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-2">
+              <ColorSwatches palette={CATEGORY_PALETTE} value={draft.color ?? ''} onChange={(color) => setDraft({ ...draft, color })} />
+              <ToggleChip size="sm" pressed={draft.color === null} onPressedChange={() => setDraft({ ...draft, color: null })}>
+                <span aria-hidden className="border-background size-3 shrink-0 rounded-full border" style={{ background: inherited.color }} />
+                {noneLabel}
+              </ToggleChip>
+            </div>
           </div>
         </div>
         <DialogFooter>
@@ -566,7 +474,7 @@ function Categories() {
   // One row per category, styled and indented by its level, with its expanded
   // descendants rendered under it. Levels past 2 share the compact leaf style;
   // only the indent keeps growing, so levels 4 and 5 stay readable.
-  const renderNode = (n: ForestNode, depth: number, inheritedIcon: string | null): ReactNode[] => {
+  const renderNode = (n: ForestNode, depth: number): ReactNode[] => {
     const c = n.node;
     const hasChildren = n.children.length > 0;
     // While searching, a node with any matching descendant is forced open so
@@ -577,7 +485,7 @@ function Categories() {
     const forcedOpen = !!q && hasMatchingDescendant(n);
     const open = expanded.has(c.id) || forcedOpen;
     const canHaveMore = depth < MAX_CATEGORY_DEPTH;
-    const iconName = c.icon ?? inheritedIcon ?? 'tag';
+    const style = effectiveCategory(c, byId);
     const isTop = depth === 1;
     const isSecond = depth === 2;
     const isDeep = depth >= 4;
@@ -619,7 +527,7 @@ function Categories() {
           className="min-w-0 flex-1"
           leading={
             <span style={{ marginLeft: indentFor(depth) }}>
-              <CategoryGlyph icon={iconName} color={colorOf(c)} />
+              <CategoryGlyph icon={style.icon} color={style.color} />
             </span>
           }
           title={c.name}
@@ -659,7 +567,7 @@ function Categories() {
       </div>
     );
     if (!hasChildren || !open) return [row];
-    return [row, ...n.children.flatMap((child) => renderNode(child, depth + 1, iconName))];
+    return [row, ...n.children.flatMap((child) => renderNode(child, depth + 1))];
   };
 
   // A search looks on both sides of the switch, which steps aside meanwhile.
@@ -700,7 +608,7 @@ function Categories() {
           {shown.map((k) => (
             <section key={k}>
               {q && <SectionHeader title={t(`kinds.${k}`)} />}
-              <ListCard>{filteredForests[k].flatMap((root) => renderNode(root, 1, null))}</ListCard>
+              <ListCard>{filteredForests[k].flatMap((root) => renderNode(root, 1))}</ListCard>
             </section>
           ))}
         </div>

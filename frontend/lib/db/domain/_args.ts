@@ -11,6 +11,7 @@
 import type { AddInput, TransactionEdit, TransactionPatch } from './transactions/types';
 import type { AccountPatch, NewAccount } from './accounts/types';
 import type { AccountGroupPatch, NewAccountGroup } from './accountGroups/types';
+import type { AccountOrderChanges } from '@/lib/order';
 import type {
   BudgetCyclePatch,
   BudgetPatch,
@@ -39,6 +40,8 @@ export type Args = {
     time?: string;
     note?: string;
     source?: 'reconcile' | 'manual';
+    /** As `AddInput.id`. */
+    id?: string;
   };
   updateTransaction: { id: string; patch: TransactionPatch };
   /** One save of the transaction view: all of it, or nothing (#1038). */
@@ -59,6 +62,9 @@ export type Args = {
   };
   bulkRecategorize: { ids: string[]; categoryId: string | null };
   deleteTransaction: { id: string };
+  /** Put back what a delete took. `token` came with its answer (MutationOutcome.undo);
+   *  only the last delete's counts, and only while nothing else has changed. */
+  undoDelete: { token: string };
   removeAttachment: { id: string };
   confirmTransaction: { id: string };
   confirmPendingWithMerchant: {
@@ -73,9 +79,10 @@ export type Args = {
   };
 
   // --- counterparties (7) ---
-  /** `dueAsOf` (YYYY-MM-DD) limits it to rows dated on or before that day;
-   *  without it every pending row is confirmed, as on iOS. */
-  confirmAllPending: { ledgerId?: string; dueAsOf?: string };
+  /** `dueAsOf` (YYYY-MM-DD) limits it to rows dated on or before that day, and
+   *  `entryIds` to those entries; without them every pending row is confirmed, as
+   *  on iOS. */
+  confirmAllPending: { ledgerId?: string; dueAsOf?: string; entryIds?: string[] };
   createCounterparty: NewCounterparty;
   updateCounterparty: { id: string; patch: CounterpartyPatch };
   deleteCounterparty: { id: string };
@@ -92,9 +99,10 @@ export type Args = {
   unarchiveAccount: { id: string };
   deleteAccount: { id: string };
 
-  // --- account groups (3) ---
+  // --- account groups (4) ---
   createAccountGroup: NewAccountGroup;
   updateAccountGroup: { id: string; patch: AccountGroupPatch };
+  setAccountOrder: AccountOrderChanges;
   deleteAccountGroup: { id: string };
 
   // --- budgets (5) ---
@@ -208,6 +216,8 @@ export type Args = {
   unskipScheduledOccurrence: { templateId: string; date: string };
   generateDueScheduled: { today?: string; time?: string };
   deleteTransactionSkippingOccurrence: { id: string; today: string };
+  /** The same for several: all of them or, when one is refused, none. */
+  deleteTransactions: { ids: string[]; today: string };
 
   // --- transfers (3) ---
   createTransfer: {
@@ -218,8 +228,12 @@ export type Args = {
     date: string;
     time?: string;
     note?: string | null;
+    /** Confirmed when left out. */
+    status?: 'pending' | 'confirmed';
     sourceTemplateId?: string;
     occurrenceDate?: string;
+    /** As `AddInput.expectOpen`. */
+    expectOpen?: boolean;
     /** As `AddInput.id`. */
     id?: string;
   };

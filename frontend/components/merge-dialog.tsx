@@ -11,6 +11,8 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
+import { OptionSelect } from '@/components/ui/option-select';
+import { CheckList, type CheckListItem } from '@/components/ui/check-list';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -21,20 +23,8 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from '@/components/ui/select';
 
-export interface MergeItem {
-  id: string;
-  label: string;
-  /** Secondary line under the label (e.g. a category path). */
-  hint?: string;
-}
+export type MergeItem = CheckListItem;
 
 interface MergeDialogProps {
   open: boolean;
@@ -102,33 +92,13 @@ export function MergeDialog({
         <div className="flex flex-col gap-3">
           <div className="flex flex-col gap-1.5">
             <div className="text-sm font-medium">{sourceLabel}</div>
-            <div className="border-border max-h-52 overflow-y-auto rounded-lg border">
-              {items.map((item) => {
-                const checked = sources.has(item.id);
-                const disabled = !multi
-                  || (isSourceDisabled?.(item.id, sourceIds) ?? false);
-                return (
-                  <label
-                    key={item.id}
-                    className={`flex items-center gap-2.5 px-3 py-2 text-sm ${
-                      disabled ? 'cursor-not-allowed opacity-50' : 'hover:bg-secondary/50 cursor-pointer'
-                    }`}
-                  >
-                    <input
-                      type="checkbox"
-                      className="accent-foreground size-3.5"
-                      checked={checked}
-                      disabled={disabled}
-                      onChange={() => toggle(item.id)}
-                    />
-                    <span className="min-w-0 flex-1 truncate">{item.label}</span>
-                    {item.hint && (
-                      <span className="text-muted-foreground truncate text-xs">{item.hint}</span>
-                    )}
-                  </label>
-                );
-              })}
-            </div>
+            <CheckList
+              label={sourceLabel}
+              items={items}
+              checked={sources}
+              onToggle={toggle}
+              isDisabled={(id) => !multi || (isSourceDisabled?.(id, sourceIds) ?? false)}
+            />
           </div>
 
           <div className="flex flex-col gap-1.5">
@@ -138,20 +108,7 @@ export function MergeDialog({
                 {noTargetsHint}
               </div>
             ) : (
-              <Select
-                value={effectiveTarget}
-                onValueChange={setTargetId}
-                items={Object.fromEntries(options.map((o) => [o.id, o.label]))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue placeholder={targetLabel} />
-                </SelectTrigger>
-                <SelectContent>
-                  {options.map((o) => (
-                    <SelectItem key={o.id} value={o.id}>{o.label}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <OptionSelect className="w-full" value={effectiveTarget} onChange={setTargetId} options={options} placeholder={targetLabel} />
             )}
           </div>
         </div>

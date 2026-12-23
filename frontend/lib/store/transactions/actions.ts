@@ -11,6 +11,7 @@
 
 import { newId } from '../_shared/ids';
 import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
+import { closeUndo } from '../undo-offer';
 import { localToday } from '@/lib/local-today';
 import { isDuePending } from '@/lib/select';
 import type { SetState, GetState } from '../_shared/types';
@@ -79,13 +80,17 @@ function confirmedWith(rows: readonly Tx[], named: (t: Tx) => boolean): (t: Tx) 
 }
 
 /** A transaction to add, with what its merchant picker asked for. */
-export type NewTransaction = Omit<Tx, 'id'> & { counterpartyId?: string | null } & PickedMerchant;
+export type NewTransaction = Omit<Tx, 'id'> & {
+  counterpartyId?: string | null;
+  /** Tags typed in the form that don't exist yet: the server creates them with it. */
+  newTags?: { id: string; name: string }[];
+} & PickedMerchant;
 
 /** Insert a transaction optimistically. Returns the client id and the arguments
  *  of its server write. */
 function insertTransaction(
   set: SetState,
-  { createMerchant, verifyMerchantId, ...tx }: NewTransaction,
+  { createMerchant, verifyMerchantId, newTags, ...tx }: NewTransaction,
   opts?: { cleared?: boolean },
 ): { id: string; args: Record<string, unknown> } {
   const id = newId('t', { long: false });
@@ -113,6 +118,13 @@ function insertTransaction(
     cleared: opts?.cleared === true,
     createMerchant,
     verifyMerchantId,
+    tagIds: tx.tags,
+    newTags,
+    splits: tx.splits?.map(({ categoryId, amount, description }) => ({ categoryId, amount, description })),
+    // Fulfilling a scheduled date: refused when it was posted or skipped meanwhile.
+    sourceTemplateId: tx.sourceTemplateId,
+    occurrenceDate: tx.occurrenceDate,
+    expectOpen: tx.sourceTemplateId !== undefined ? true : undefined,
   };
   return { id, args };
 }
@@ -136,6 +148,7 @@ export async function addOnce(action: string, args: Record<string, unknown>, ent
 async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
   applyServerState(await uploadAttachment(transactionId, file, receiptId(file)));
+  closeUndo();
 }
 
 /** The id a picked file gets as a receipt, the same however often it is sent. */
@@ -198,18 +211,27 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     failed: { file: File; error: unknown }[];
   }> => uploadReceipts(get, transactionId, files),
 
-  adjustAccountBalance: (accountId: string, targetBalance: number, note?: string): void => {
+  /** `date` and `time` are the user's own: left out, the server takes its UTC day. */
+  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): void => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
-    syncMutation('adjustAccountBalance', { accountId, targetBalance, note });
+    syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
   },
 
-  bulkRecategorize: (ids: string[], categoryId: string | null): void => {
-    if (!ids.length) return;
+  /** The same for a form that stays open until it is saved, under an entry id of its
+   *  own: sent again it never adjusts twice. */
+  adjustBalance: (
+    input: { accountId: string; targetBalance: number; date: string; time?: string; note?: string }, entryId: string,
+  ): Promise<SyncResult> => addOnce('adjustAccountBalance', input, entryId, get),
+
+  /** `count` in the answer is how many entries were changed: the server leaves the
+   *  ones that can't take a single category (`recategorizableIds`, lib/activity.ts). */
+  bulkRecategorize: (ids: string[], categoryId: string | null): Promise<SyncResult> => {
+    if (!ids.length) return Promise.resolve({ ok: true, count: 0 });
     const idSet = new Set(ids);
     set((s) => ({
       transactions: s.transactions.map((t) => (idSet.has(t.id) ? { ...t, category: categoryId } : t)),
     }));
-    syncMutation('bulkRecategorize', { ids, categoryId });
+    return syncMutation('bulkRecategorize', { ids, categoryId });
   },
 
   setCleared: (transactionId: string, cleared: boolean): void => {
@@ -266,10 +288,23 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     return syncMutation('reconcileAccount', { accountId, statementBalance, statementDate, postAdjustment, expectedAdjustment });
   },
 
-  deleteTransaction: (id: string): void => {
+  // Every delete's answer can carry `undo`: hand it to `useUndoToast`.
+  deleteTransaction: (id: string): Promise<SyncResult> => {
     set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
-    syncMutation('deleteTransaction', { id });
+    // As voiding and deleting several do, and iOS: the scheduled date it was posted for
+    // counts as skipped, or the next load would book it again.
+    return syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
+
+  /** Put back what a delete took, by the token in its answer. Safe to send again. The
+   *  caller tells a refusal. */
+  undoDelete: (token: string): Promise<SyncResult> => trySync('undoDelete', { token }),
+
+  /** Several at once, all or nothing; `count` in the answer is how many were still
+   *  there. Not optimistic: the rows go when they are gone. Occurrences are skipped as
+   *  in `cancelPending`. */
+  deleteTransactions: (ids: string[]): Promise<SyncResult> =>
+    syncMutation('deleteTransactions', { ids, today: localToday() }),
 
   // Pending items are transactions with status='pending'. Confirming flips the
   // status (flowing into reports/balances); cancelling voids the transaction.
@@ -351,5 +386,16 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
     return syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
+  },
+
+  /** Confirm the pending ones among these entries, in one write; `count` in the answer
+   *  is how many of them it confirmed. */
+  confirmEntries: (ledgerId: string, entryIds: string[]): Promise<SyncResult> => {
+    const named = new Set(entryIds);
+    set((s) => {
+      const confirms = confirmedWith(s.transactions, (t) => (t.ledgerId ?? 'personal') === ledgerId && named.has(t.entryId ?? t.id));
+      return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
+    });
+    return syncMutation('confirmAllPending', { ledgerId, entryIds });
   },
 });

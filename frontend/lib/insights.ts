@@ -10,6 +10,7 @@ import type { Tx } from '@/lib/store';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import { budgetPhase } from '@/lib/budgets/summary';
+import { roundTo } from '@/lib/round';
 import { budgetProgress, byPurchase, kindOf, monthlySpending, netWorthSeries, spendingByCategory } from '@/lib/select';
 
 type Params = Record<string, string | number>;
@@ -74,7 +75,7 @@ const spendingTrend: Rule = (ctx) => {
   if (!ctx.month) return null;
   const [{ v: prev }, { v: cur }] = monthlySpending(ctx.transactions, ctx.ledgerId, ctx.month, 2);
   if (prev <= 0) return null;
-  const pct = Math.round(((cur - prev) / prev) * 100);
+  const pct = roundTo(((cur - prev) / prev) * 100, 0);
   if (pct === 0) return null;
   const down = cur < prev;
   return {

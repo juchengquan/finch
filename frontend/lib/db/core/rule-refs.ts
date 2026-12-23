@@ -8,6 +8,7 @@
 // `RuleRefs` (ios/FinchCore/Sources/FinchCore/Rules/RuleRefs.swift).
 import type { Exec } from './repo';
 import type { RulePatch } from '@/lib/rules/types';
+import { resolveCounterpartyIdByName } from '../queries/counterparties';
 
 /** The kinds a rule may give an entry — the set `postEntry` lets a rule choose
  *  between. "transfer" or "adjustment" describes an entry with a different number
@@ -41,6 +42,14 @@ export async function pruneRulePatch(exec: Exec, patch: RulePatch, ledgerId: str
     }
     patch.tagIdsAdd = kept;
   }
+}
+
+/** The merchant link `patch` (pruned) leaves an entry with, the same on add, edit and
+ *  backfill: the merchant it names, or takes off (null); else the one its new name
+ *  belongs to, null when there is none. undefined when it says nothing about either. */
+export async function ruleCounterparty(exec: Exec, patch: RulePatch): Promise<string | null | undefined> {
+  if (patch.counterpartyId !== undefined) return patch.counterpartyId;
+  return patch.merchant === undefined ? undefined : resolveCounterpartyIdByName(exec, patch.merchant);
 }
 
 /** Whether a rule may re-kind an existing income/expense/refund entry to `kind`.

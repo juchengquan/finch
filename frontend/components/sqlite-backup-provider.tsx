@@ -27,8 +27,8 @@ export interface BackupEntry {
   name: string;
   size: number;
   createdAt: string;
-  /** A copy kept of a ledger finch couldn't open, before it was replaced:
-   *  never pruned, restorable, deleted only by hand. */
+  /** Made by hand, or saved before a ledger was replaced: never pruned, restorable,
+   *  deleted only by hand. */
   kept: boolean;
 }
 
@@ -52,6 +52,8 @@ interface BackupContextValue {
   audit: DbAudit | null;
   metadata: DbMetadataView | null;
   backups: BackupEntry[];
+  /** When the last backup failed, ISO, or null. */
+  backupFailedAt: string | null;
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
   /** A printable PDF report for one ledger over an inclusive date range,
@@ -63,6 +65,8 @@ interface BackupContextValue {
   backupNow: () => Promise<{ path: string }>;
   refreshBackups: () => Promise<void>;
   restore: (name: string, opts?: OverwriteOptions) => Promise<ImportResult>;
+  deleteBackup: (name: string) => Promise<void>;
+  downloadBackup: (name: string) => Promise<void>;
   refreshMetadata: () => Promise<void>;
 }
 
@@ -73,6 +77,7 @@ const BackupContext = createContext<BackupContextValue>({
   audit: null,
   metadata: null,
   backups: [],
+  backupFailedAt: null,
   download: noop,
   downloadCsv: noop,
   downloadPdf: noop,
@@ -80,6 +85,8 @@ const BackupContext = createContext<BackupContextValue>({
   backupNow: async () => ({ path: '' }),
   refreshBackups: noop,
   restore: async () => ({ ok: true, metadata: {} as DbMetadataView, backupPath: '' }),
+  deleteBackup: noop,
+  downloadBackup: noop,
   refreshMetadata: noop,
 });
 
@@ -92,6 +99,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [audit, setAudit] = useState<DbAudit | null>(null);
   const [metadata, setMetadata] = useState<DbMetadataView | null>(null);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
   const refreshMetadata = useCallback(async () => {
     try {
@@ -108,8 +116,9 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     try {
       const res = await apiFetch(`backups`);
       if (!res.ok) return;
-      const data = (await res.json()) as { backups: BackupEntry[] };
+      const data = (await res.json()) as { backups: BackupEntry[]; failedAt?: string | null };
       setBackups(data.backups);
+      setBackupFailedAt(data.failedAt ?? null);
     } catch (err) {
       console.error('Could not list backups', err);
     }
@@ -228,6 +237,22 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     [refreshMetadata, refreshBackups],
   );
 
+  const deleteBackup = useCallback(async (name: string) => {
+    const res = await apiFetch(`backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    // Also after a refusal: it is gone already, and the list is old.
+    await refreshBackups();
+    if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
+  }, [refreshBackups]);
+
+  const downloadBackup = useCallback(async (name: string) => {
+    const res = await apiFetch(`backups/${encodeURIComponent(name)}`);
+    if (!res.ok) throw await responseError(res, `Download failed (${res.status})`);
+    const bytes = new Uint8Array(await res.arrayBuffer());
+    const { downloadBytes } = await import('../lib/db/core/storage');
+    // As the server names it: without ".bak" it can be imported.
+    downloadBytes(bytes, name.replace(/\.bak$/, ''), 'application/octet-stream');
+  }, []);
+
   return (
     <BackupContext.Provider
       value={{
@@ -235,6 +260,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         audit,
         metadata,
         backups,
+        backupFailedAt,
         download,
         downloadCsv,
         downloadPdf,
@@ -242,6 +268,8 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         backupNow,
         refreshBackups,
         restore,
+        deleteBackup,
+        downloadBackup,
         refreshMetadata,
       }}
     >

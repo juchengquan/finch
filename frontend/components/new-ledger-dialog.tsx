@@ -3,6 +3,8 @@
 import { useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
+import { CurrencySelect } from '@/components/form-pickers';
+import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import { Button } from '@/components/ui/button';
 import {
   Dialog,
@@ -14,11 +16,8 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { CURRENCIES } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 
-const CURRENCY_CODES = Object.keys(CURRENCIES).sort();
 const DEFAULT_COLOR = '#c96442';
 
 /** Create a ledger. It doesn't become the active one unless `onCreated` says so. */
@@ -35,6 +34,7 @@ export function NewLedgerDialog({
   createdNote?: string;
 }) {
   const createLedger = useFinanceStore((s) => s.createLedger);
+  const { activate } = useTrackedCurrencies();
   const t = useTranslations('ledgerSwitcher.newDialog');
   const tCommon = useTranslations('common');
   const [name, setName] = useState('');
@@ -65,6 +65,8 @@ export function NewLedgerDialog({
         color,
         tagline: tagline.trim() || null,
       });
+      // As on iOS, a ledger's base is always one of the currencies that are on.
+      activate(base);
       onCreated?.(id);
       toast.success(t('createdToast', { name: trimmed }), { description: createdNote });
       reset();
@@ -103,16 +105,7 @@ export function NewLedgerDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-base">{t('base')}</Label>
-              <Select value={base} onValueChange={setBase}>
-                <SelectTrigger id="new-ledger-base">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {CURRENCY_CODES.map((c) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <CurrencySelect id="new-ledger-base" label={t('base')} value={base} onChange={setBase} />
             </Field>
             <Field className="grid gap-1.5">
               <Label htmlFor="new-ledger-color">{t('color')}</Label>

@@ -2,26 +2,27 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { I18nError } from '@/lib/i18n-error';
 import {
-  deleteEntry,
   ensureInterledgerCategory,
   interledgerPair,
   postEntry,
   postTransfer,
   rebuildEntry,
-  resolveEntryRef,
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
+import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
+import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
-import { getAttachmentRelPathsForTransaction } from '../attachments/queries';
-import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
+import { deleteTransactionsWhole } from '../transactions/mutations';
+import { undoable } from '../_app/undo-delete';
+import type { MutationOutcome } from '../../core/locked-entries';
 import { TRANSFER_ERROR_CODES } from './errors';
 import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from './types';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
 
@@ -85,18 +86,10 @@ async function postHalf(
 }
 
 /** Delete both halves of the pair `id` belongs to (deleting either half must
- *  not leave an orphan). Not part of a pair: deletes just what `id` names.
- *  Receipts cascade with the entries, so collect their files first and queue
- *  them for removal after the transaction commits. */
-async function deletePair(exec: Exec, id: string): Promise<void> {
-  const ids = await interledgerPair(exec, id);
-  const relPaths: string[] = [];
-  for (const entryId of ids.length ? ids : [(await resolveEntryRef(exec, id))?.entryId ?? id]) {
-    relPaths.push(...(await getAttachmentRelPathsForTransaction(exec, entryId)));
-    await deleteEntry(exec, entryId);
-  }
-  deferAttachmentCleanup(exec, relPaths);
-}
+ *  not leave an orphan). Not part of a pair: deletes just what `id` names. A
+ *  transfer is a transaction, so it goes the way every other one does. */
+const deletePair = (exec: Exec, id: string): Promise<MutationOutcome> =>
+  undoable(exec, [id], () => deleteTransactionsWhole(exec, [id]));
 
 /** Both sides of a transfer, as an earlier try would have booked them. */
 const saidTransfer = (args: Args['createTransfer'] | Args['createInterledgerTransfer']): AddSaid => ({
@@ -105,12 +98,19 @@ const saidTransfer = (args: Args['createTransfer'] | Args['createInterledgerTran
     // Left out, it was worked out by the server.
     { accountId: str(args.toAccountId), amount: args.toAmount == null ? undefined : Math.abs(Number(args.toAmount)) },
   ],
-  date: str(args.date), time: args.time, note: args.note,
+  date: str(args.date), time: args.time, note: args.note, status: args.status,
 });
 
 export const handlers = {
   createTransfer: async (exec, args: Args['createTransfer']) => {
-    if (await alreadyAdded(exec, args.id, saidTransfer(args))) return;
+    const scheduled = args.sourceTemplateId
+      ? { templateId: str(args.sourceTemplateId), date: str(args.occurrenceDate ?? args.date) }
+      : undefined;
+    if (await alreadyAdded(exec, args.id, { ...saidTransfer(args), scheduled })) return;
+    checkDate(args.date);
+    if (args.time) checkTime(args.time);
+    if (args.occurrenceDate) checkDate(args.occurrenceDate);
+    await refuseUnlessOpen(exec, { ...args, date: str(args.date), accountId: str(args.fromAccountId) });
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     const fromAmount = Math.abs(Number(args.fromAmount));
@@ -130,6 +130,8 @@ export const handlers = {
 
     const fromCurrency = String(from.currency);
     const toCurrency = String(to.currency);
+    checkAmount(fromAmount, fromCurrency, { zero: true });
+    if (explicitToAmount != null) checkAmount(explicitToAmount, toCurrency, { zero: true });
     // As STORED (#937): 0.004 USD or 0.4 JPY rounds to 0 and would move nothing,
     // and the iPhone refuses it. 0.005 USD and 0.5 JPY still pass, as 0.01 and 1.
     if (!(roundToMinorUnits(fromAmount, fromCurrency) > 0)) {
@@ -154,6 +156,7 @@ export const handlers = {
       date,
       time,
       note,
+      status: args.status,
       sourceTemplateId,
       occurrenceDate,
     });
@@ -166,6 +169,8 @@ export const handlers = {
 
   createInterledgerTransfer: async (exec, args: Args['createInterledgerTransfer']) => {
     if (await alreadyAdded(exec, args.id, saidTransfer(args))) return;
+    checkDate(args.date);
+    checkTime(args.time);
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     if (fromId === toId) {
@@ -190,12 +195,14 @@ export const handlers = {
     let toAmount: number;
     if (args.toAmount != null) {
       toAmount = Math.abs(Number(args.toAmount));
-      if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
-        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
-      }
     } else {
       toAmount = (await convertToBase(exec, fromAmount, from.currency, to.currency, str(args.date))).amountBase;
     }
+    if (!(roundToMinorUnits(toAmount, to.currency) > 0)) {
+      throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+    }
+    checkAmount(fromAmount, from.currency);
+    checkAmount(toAmount, to.currency);
 
     const input: InterledgerTransferInput = { ...args, date: str(args.date) };
     const outId = await postHalf(exec, from, to, -fromAmount, input, args.id);
@@ -214,6 +221,7 @@ export const handlers = {
       entryId: string;
       ledgerId: string;
       date: string;
+      time: unknown;
       accountId: string;
       currency: string;
       amount: number;
@@ -221,7 +229,7 @@ export const handlers = {
     const halves: Half[] = [];
     for (const entryId of ids) {
       const [r] = await exec(
-        `SELECT e.ledger_id, e.date, p.account_id, p.amount, a.currency
+        `SELECT e.ledger_id, e.date, e.time, p.account_id, p.amount, a.currency
            FROM entries e
            JOIN postings p ON p.entry_id = e.id AND p.account_id IS NOT NULL
            JOIN accounts a ON a.id = p.account_id
@@ -233,6 +241,7 @@ export const handlers = {
         entryId,
         ledgerId: String(r.ledger_id),
         date: String(r.date),
+        time: r.time,
         accountId: String(r.account_id),
         currency: String(r.currency),
         amount: Number(r.amount),
@@ -243,6 +252,8 @@ export const handlers = {
     if (!out || !inc) {
       throw new I18nError(TRANSFER_ERROR_CODES.notInterledger, {}, 'Not a cross-ledger transfer');
     }
+    if (patch.date != null) checkDate(patch.date, out.date);
+    checkTime(patch.time, out.time);
     const oldFrom = Math.abs(out.amount);
     const oldTo = inc.amount;
     const newFrom = patch.fromAmount != null ? Math.abs(Number(patch.fromAmount)) : oldFrom;
@@ -263,6 +274,15 @@ export const handlers = {
       newTo = oldFrom > 0
         ? roundToMinorUnits((newFrom * oldTo) / oldFrom, inc.currency)
         : oldTo;
+    }
+
+    // Unless an amount was given, both are what is stored.
+    if (patch.fromAmount != null || patch.toAmount != null) {
+      if (!(roundToMinorUnits(newTo, inc.currency) > 0)) {
+        throw new I18nError(TRANSFER_ERROR_CODES.receivedGt0, {}, 'Received amount must be greater than 0');
+      }
+      checkAmount(newFrom, out.currency);
+      checkAmount(newTo, inc.currency);
     }
 
     for (const [half, signed] of [

@@ -4,6 +4,9 @@
 
 export const ACCOUNT_ERROR_CODES = {
   hasTransactions: 'error.account.hasTransactions',
+  hasHoldings: 'error.account.hasHoldings',
+  inBudget: 'error.account.inBudget',
+  inRule: 'error.account.inRule',
   unknownType: 'error.account.unknownType',
   required: {
     name: 'error.required.accountName',

@@ -1,13 +1,19 @@
 // A finch server for screen tests: the real write path over a seeded ledger in
 // memory, so a test sees what a press on ✓ did to the books, not only what was sent.
 
+import os from 'node:os';
+import path from 'node:path';
 import type { setupDom } from './dom.fixtures';
 import { applyMutation } from './db/mutate';
 import { insertAttachment, resolveAttachmentTarget } from './db/domain/attachments/queries';
+import { commitUndo, discardUndo, planUndo, undoMark } from './db/domain/_shared/undo-offer';
 import { seededDb } from './db/core/test-utils';
 import { auditLedger } from './db/core/entries';
 import { projectState } from './db/state';
 import { toWireError } from './i18n-error';
+import { MUTATION_COUNT_HEADER } from './mutation-count';
+import { MUTATION_ENTRY_ID_HEADER } from './mutation-entry-id';
+import { UNDO_HEADER } from './undo';
 import type { ProjectedState } from './db/core/repo';
 import type { Tx } from './store';
 
@@ -17,6 +23,8 @@ export type Trouble = 'refused' | 'lost';
 
 export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
   const { exec } = await seededDb();
+  /** Only for the note of receipts to remove, which an undo offer keeps beside it. */
+  const file = path.join(os.tmpdir(), `finch-test-${process.pid}-${Math.random().toString(36).slice(2)}.sqlite3`);
   /** Every write that reached the server: actions, and receipts as `upload:<name>`. */
   const writes: string[] = [];
   let offline = false;
@@ -29,16 +37,20 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     await gate;
     const wrong = trouble?.(name);
     if (wrong === 'refused') return json({ error: { message: 'Refused by the test' } }, 400);
+    const before = await undoMark(exec);
     await exec('SAVEPOINT request');
     let headers: Record<string, string>;
     try {
       headers = await run();
     } catch (err) {
       await exec('ROLLBACK TO request');
+      discardUndo(exec);
       return json({ error: toWireError(err) }, 400);
     } finally {
       await exec('RELEASE request');
     }
+    // As `withWrite` does around every write.
+    await commitUndo(exec, file, await planUndo(exec, file, before));
     if (wrong === 'lost') throw new TypeError('Failed to fetch');
     return json(await projectState(exec), 200, headers);
   };
@@ -51,8 +63,12 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     if (path === 'mutate') {
       const { action, args } = JSON.parse(String(init!.body)) as { action: string; args: Record<string, unknown> };
       return write(action, async () => {
-        const { entryId } = await applyMutation(exec, action, args);
-        return entryId ? { 'x-finch-entry-id': entryId } : {} as Record<string, string>;
+        const { entryId, count, undo } = await applyMutation(exec, action, args);
+        return {
+          ...(entryId && { [MUTATION_ENTRY_ID_HEADER]: entryId }),
+          ...(count !== undefined && { [MUTATION_COUNT_HEADER]: String(count) }),
+          ...(undo && { [UNDO_HEADER]: undo }),
+        };
       });
     }
     if (path === 'attachments') {
@@ -91,7 +107,12 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     /** The state can't be read. */
     offline(on: boolean) { offline = on; },
     /** Do something from another tab: the screen under test doesn't hear of it. */
-    elsewhere: (action: string, args: Record<string, unknown>) => applyMutation(exec, action, args),
+    async elsewhere(action: string, args: Record<string, unknown>) {
+      const before = await undoMark(exec);
+      const outcome = await applyMutation(exec, action, args);
+      await commitUndo(exec, file, await planUndo(exec, file, before));
+      return outcome;
+    },
     /** Put the ledger on screen, as the first load does. */
     async load() { dom.setStore({ ...(await state()) }); },
     async find(match: (t: Tx) => boolean): Promise<Tx> {
