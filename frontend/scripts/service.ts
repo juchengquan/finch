@@ -6,7 +6,8 @@
 // It runs the build of the checkout it is installed from, on the ledger in --data (this
 // checkout's .data unless given). Installing again from another checkout moves finch there: so an
 // update is built in a folder of its own while the old one runs, and installing from the old
-// folder is the way back. The ledger never moves.
+// folder is the way back. A version that doesn't answer is taken back at once. The ledger never
+// moves.
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
 import { join, resolve } from 'node:path';
@@ -37,12 +38,15 @@ export function parseArgs(args: string[], tree: string): { data: string; port: n
   return out;
 }
 
+/** The port an installed agent answers on. */
+export const portOf = (plist: string): number | null => Number(/<string>-p<\/string>\s*<string>(\d+)</.exec(plist)?.[1]) || null;
+
 /** Why it can't be installed, or null. A port someone else holds would have launchd start finch
  *  again and again; a mistyped folder would give the owner an empty ledger. */
-export function refusal(s: Service, now: { loaded: boolean; portTaken: boolean; dataGiven: boolean }): string | null {
+export function refusal(s: Service, now: { ownPort: number | null; portTaken: boolean; dataGiven: boolean }): string | null {
   if (!existsSync(join(s.tree, '.next', 'BUILD_ID'))) return `${s.tree} has no build: run bun run build there first`;
   if (now.dataGiven && !existsSync(s.data)) return `${s.data} doesn't exist`;
-  if (now.portTaken && !now.loaded) return `something else answers on port ${s.port}: stop it first`;
+  if (now.portTaken && now.ownPort !== s.port) return `something else answers on port ${s.port}: stop it first`;
   return null;
 }
 
@@ -78,18 +82,27 @@ async function main(action: string | undefined, args: string[]): Promise<void> {
   if (action !== 'install') throw new Error('usage: bun run service:install [--data <folder>] [--port <port>] | service:uninstall');
 
   const service: Service = { tree: TREE, home, ...parseArgs(args, TREE) };
+  const before = loaded() && existsSync(plistPath(home)) ? readFileSync(plistPath(home), 'utf8') : null;
   const url = `http://127.0.0.1:${service.port}`;
   const portTaken = await fetch(url).then(() => true, () => false);
-  const why = refusal(service, { loaded: loaded(), portTaken, dataGiven: args.includes('--data') });
+  const why = refusal(service, { ownPort: before && portOf(before), portTaken, dataGiven: args.includes('--data') });
   if (why) throw new Error(`service: not installed: ${why}`);
 
   mkdirSync(join(home, 'Library', 'Logs', 'finch'), { recursive: true });
   mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
-  await stop();
-  writeFileSync(plistPath(home), renderPlist(service));
-  if (!run('launchctl', 'bootstrap', `gui/${process.getuid!()}`, plistPath(home))) throw new Error(`service: launchd refused ${plistPath(home)}`);
-  const answers = () => fetch(`${url}/api/db-info`).then((r) => r.ok, () => false);
-  if (!(await until(answers, 30))) throw new Error('service: installed, but finch doesn\'t answer. See ~/Library/Logs/finch/finch.log');
+  const start = async (plist: string) => {
+    await stop();
+    writeFileSync(plistPath(home), plist);
+    const at = `http://127.0.0.1:${portOf(plist)}/api/db-info`;
+    return run('launchctl', 'bootstrap', `gui/${process.getuid!()}`, plistPath(home))
+      && until(() => fetch(at).then((r) => r.ok, () => false), 30);
+  };
+  if (!(await start(renderPlist(service)))) {
+    const log = 'See ~/Library/Logs/finch/finch.log';
+    if (!before) throw new Error(`service: installed, but finch doesn't answer. ${log}`);
+    const back = await start(before);
+    throw new Error(`service: finch didn't answer from ${service.tree}. ${back ? 'The version before runs again' : 'THE VERSION BEFORE DOESN\'T ANSWER EITHER'}. ${log}`);
+  }
   console.log(`${LABEL} runs ${service.tree} on port ${service.port}, with the ledger in ${service.data}`);
 }
 

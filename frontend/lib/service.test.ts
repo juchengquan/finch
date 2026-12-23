@@ -3,12 +3,12 @@ import { afterAll, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseArgs, refusal, renderPlist, type Service } from '../scripts/service';
+import { parseArgs, portOf, refusal, renderPlist, type Service } from '../scripts/service';
 
 const tree = mkdtempSync(join(tmpdir(), 'finch-service-'));
 afterAll(() => rmSync(tree, { recursive: true, force: true }));
 const service: Service = { tree, data: join(tree, '.data'), port: 3000, home: '/Users/x' };
-const quiet = { loaded: false, portTaken: false, dataGiven: false };
+const quiet = { ownPort: null, portTaken: false, dataGiven: false };
 
 test('the agent runs this checkout’s start script on the given ledger', () => {
   const plist = renderPlist({ tree: '/a/R&D <1>', data: '/b/__HOME__/.data', port: 3005, home: '/Users/x' });
@@ -16,6 +16,7 @@ test('the agent runs this checkout’s start script on the given ledger', () => 
   expect(plist).toContain('<key>FINCH_DB_DIR</key>\n\t\t<string>/b/__HOME__/.data</string>');
   expect(plist).toContain('<string>-p</string>\n\t\t<string>3005</string>');
   expect(plist).toContain('<string>/Users/x/Library/Logs/finch/finch.log</string>');
+  expect(portOf(plist)).toBe(3005);
   expect(plist.replace('/b/__HOME__', '')).not.toMatch(/__[A-Z]+__|undefined/);
 });
 
@@ -37,5 +38,6 @@ test('not without a build, on a ledger folder that isn’t there, or on a port s
   expect(refusal(service, quiet)).toBeNull(); // a new Mac: finch makes its ledger
   expect(refusal(service, { ...quiet, dataGiven: true })).toContain("doesn't exist");
   expect(refusal(service, { ...quiet, portTaken: true })).toContain('port 3000');
-  expect(refusal(service, { ...quiet, portTaken: true, loaded: true })).toBeNull(); // finch itself
+  expect(refusal(service, { ...quiet, portTaken: true, ownPort: 3000 })).toBeNull(); // finch itself
+  expect(refusal({ ...service, port: 4000 }, { ...quiet, portTaken: true, ownPort: 3000 })).toContain('port 4000');
 });

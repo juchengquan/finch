@@ -124,7 +124,7 @@ To update, build the new version in another folder (a git worktree) while the ol
 bun run build && bun run service:install --data <the folder with finch.sqlite3>
 ```
 
-Installing again from the old folder is the way back. `bun run service:uninstall` removes the agent; the ledger stays.
+If the new version doesn't answer, the old one is put back. Installing again from the old folder is the way back later on. `bun run service:uninstall` removes the agent; the ledger stays.
 
 ### How it works
 
