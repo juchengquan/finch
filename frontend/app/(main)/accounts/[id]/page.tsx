@@ -42,7 +42,7 @@ import {
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/lib/currency';
-import { convertAmountAtDate } from '@/lib/transaction-edit';
+import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
@@ -473,10 +473,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
                 </Label>
                 <Input
                   id="recon-balance"
-                  type="number"
-                  inputMode="decimal"
+                  inputMode="text"
+                  autoComplete="off"
                   value={statementBalance}
-                  onChange={(e) => updateSession({ statementBalance: e.target.value })}
+                  onChange={(e) => updateSession({ statementBalance: cleanBalance(e.target.value) })}
                   className="h-8 text-right text-[13px]"
                 />
               </Field>
@@ -715,10 +715,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
               <Input
                 id="adjust-target"
-                type="number"
-                inputMode="decimal"
+                inputMode="text"
+                autoComplete="off"
                 value={adjustTarget}
-                onChange={(e) => setAdjustTarget(e.target.value)}
+                onChange={(e) => setAdjustTarget(cleanBalance(e.target.value))}
                 autoFocus
               />
             </Field>
@@ -763,10 +763,10 @@ function AccountDetail({ account }: { account: AccountRow }) {
               <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
               <Input
                 id="opening-amount"
-                type="number"
-                inputMode="decimal"
+                inputMode="text"
+                autoComplete="off"
                 value={openingAmount}
-                onChange={(e) => setOpeningAmount(e.target.value)}
+                onChange={(e) => setOpeningAmount(cleanBalance(e.target.value))}
                 autoFocus
               />
             </Field>

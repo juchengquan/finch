@@ -16,19 +16,12 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
+import { cleanAmount, cleanBalance } from '@/lib/transaction-edit';
 import { trySync } from '@/lib/store/hydrate';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { AccountPatch, AccountRow, NewAccount } from '@/lib/db/domain/accounts/types';
-
-/** An opening balance, which may be negative (a card in debt): digits, one dot, a
- *  leading minus. */
-function cleanSignedAmount(text: string): string {
-  const negative = text.trimStart().startsWith('-');
-  const digits = text.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
-  return (negative ? '-' : '') + digits;
-}
 
 /** The descriptive fields as they are typed; '' is "not set". */
 const detailsOf = (account?: AccountRow) => ({
@@ -232,7 +225,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
                 inputMode="decimal"
                 placeholder={t('notSet')}
                 className="tabular-nums"
-                onChange={(e) => { change({ creditLimit: cleanSignedAmount(e.target.value).replace('-', '') }); setFieldErrors((f) => ({ ...f, creditLimit: undefined })); }}
+                onChange={(e) => { change({ creditLimit: cleanAmount(e.target.value) }); setFieldErrors((f) => ({ ...f, creditLimit: undefined })); }}
                 error={fieldErrors.creditLimit}
               />
             )}
@@ -247,10 +240,10 @@ function AccountForm({ account, leave, onDone, onWork }: {
                 tone="amount"
                 label={t('openingBalance', { currency })}
                 value={opening}
-                inputMode="decimal"
+                inputMode="text"
                 placeholder="0"
                 className="tabular-nums"
-                onChange={(e) => { setOpening(cleanSignedAmount(e.target.value)); setFieldErrors((f) => ({ ...f, opening: undefined })); }}
+                onChange={(e) => { setOpening(cleanBalance(e.target.value)); setFieldErrors((f) => ({ ...f, opening: undefined })); }}
                 error={fieldErrors.opening}
               />
             )}
