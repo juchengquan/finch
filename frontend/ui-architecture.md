@@ -192,6 +192,8 @@ function BudgetForm({ leave, onDone, onWork }) {
 | A date that may be left out | `FormDateRow`: it has a clear button, and `time` adds a time of day once there is a date |
 | A field that opens a picker | `AccountRow`, `CategoryRow`, `MerchantRow`, `TagRow` (`components/form-pickers.tsx`), or your own `FormPickRow` with a `SearchPicker` |
 | A switch or a segmented control | `FormControlRow`; `note` says what the switch does now, or why it can't be used |
+| The currency an amount is typed in | `CurrencyPicker inline`, as the amount row's `trailing`, with `ChargeNote` under it: what the account is charged, or which rate is missing (`accountCharge`). Not on a transfer: each side is in its account's currency |
+| A split over categories | `SplitEditor`, in the transaction view and in the add form; `splitEditorState` says whether it can be saved |
 | Posted or pending | `StatusRow` (`components/status-row.tsx`) |
 | A value that can't be changed | `FormRow` |
 | Something to do (split, delete) | `FormActionRow` |
@@ -215,9 +217,18 @@ function BudgetForm({ leave, onDone, onWork }) {
   pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
   send exactly the same again, as `add-expense-form.tsx` does.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
-  (`components/add-expense-dialog.tsx`). What it starts with is not an unsaved change. The
-  + in the shell and in ⌘K use `useAddFromHere`, which starts on the account whose page is
-  open. Nothing else is guessed: no category until one is picked.
+  (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
+  start with. What it starts with is not an unsaved change. The + in the shell and in ⌘K
+  use `useAddFromHere`, which starts on the account whose page is open. Nothing else is
+  guessed: no category until one is picked.
+- **Filled in from something that exists**, the form takes that one's accounts or asks for
+  them, never the first of the list. `duplicateStart` copies a transaction: dated now, and
+  without its note, receipts and scheduled item. `scheduledStart` is one date of a
+  scheduled item (see "Scheduled").
+- **The currency** of an amount is the account's until one is picked; from then on another
+  account doesn't change it. The figure stays as typed either way.
+- **An add is one write**, its split included (`splits` of `addTransaction`). A retry is
+  compared with what was booked, split and scheduled date too (`_shared/caller-id.ts`).
 - Focus goes to the form itself, so a phone's keyboard stays down; mark a field
   `data-autofocus` where the form is for typing it.
 
@@ -245,6 +256,10 @@ its row's id or its entry's. There is one view for every kind and no separate ed
 - **The draft** (`lib/transaction-edit.ts`) holds only what was edited. Everything else
   is read from the store, so a change made in another tab shows up by itself. When the
   same field changed on both sides the view asks which one stays.
+- **Duplicate** opens the add form as a copy of what is saved, after asking about unsaved
+  changes. It isn't offered where the form can't say the same: a purchase paid from several
+  accounts, and half of a transfer whose other half is gone. An adjustment is copied as a
+  balance to reach (`AdjustBalanceForm`).
 - **Saving** is one server action, `editTransaction`: all of it or nothing. It sends
   only changed fields, and with them the values they were changed from (`expect`); the
   server refuses the save when one of those is different by now. Receipts follow, one
@@ -357,10 +372,17 @@ any of them out in a component.
   What one date books is `bookedShares` (`lib/scheduled-shares.ts`), which the server
   posts from too: income split 60/30 books 90% of its amount.
 - **State and actions** are in `ScheduledProvider`, in the section's layout: the
-  calendar's month and day, and `post`, `skip`, `unskip` and `remove`. Every action takes
-  the date shown beside its button, asks before posting one still to come, and ignores a
-  second press for a moment, because the row has moved to its next date by then. Use
-  `DateActions` and `ScheduledMenu` rather than calling them from a new button.
+  calendar's month and day, and `post`, `change`, `skip`, `unskip` and `remove`. Every
+  action takes the date shown beside its button, asks before posting one still to come, and
+  ignores a second press for a moment, because the row has moved to its next date by then.
+  Use `DateActions` and `ScheduledMenu` rather than calling them from a new button.
+- **Posting with changes**: `change` opens the add form filled in for the date, and so does
+  `post` when the item has no amount. What it saves is linked to the item and to the *due*
+  date (`sourceTemplateId`, `occurrenceDate`), whatever date the entry gets, so counts, plan
+  and overdue marks move as with Post. `expectOpen` has the server refuse a date that was
+  posted or skipped meanwhile, by the same check as Post
+  (`lib/db/domain/_shared/open-occurrence.ts`). Income split over several accounts can only
+  be posted as it is: the add form books to one account (`postsFromForm`).
 - **Auto-post** is on for a new item, as on iOS, so saving one due today books it at once.
   It can do nothing for an amount that varies or for split income: the form shows the
   switch off with the reason (`AutoPostNote`) and saves it off. A transfer has it like any

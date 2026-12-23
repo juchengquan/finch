@@ -104,11 +104,11 @@ export function setupDom() {
           <LedgerProvider>
             <SqliteBackupProvider>
               <MerchantPickerDialogProvider>
-                <TransactionDialogProvider>
-                  <AddExpenseDialogProvider>
+                <AddExpenseDialogProvider>
+                  <TransactionDialogProvider>
                     <CommandPaletteProvider>{children}</CommandPaletteProvider>
-                  </AddExpenseDialogProvider>
-                </TransactionDialogProvider>
+                  </TransactionDialogProvider>
+                </AddExpenseDialogProvider>
               </MerchantPickerDialogProvider>
             </SqliteBackupProvider>
           </LedgerProvider>

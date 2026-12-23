@@ -594,19 +594,23 @@
     },
     "actions": {
       "post": "入账",
+      "change": "更改…",
       "skip": "跳过",
       "unskip": "取消跳过",
       "postDate": "入账 {date}",
+      "changeDate": "更改后入账 {date}",
       "skipDate": "跳过 {date}",
       "unskipDate": "取消跳过 {date}",
       "postAria": "将 {name} 入账({date})",
+      "changeAria": "更改 {name} 后再入账({date})",
       "skipAria": "跳过 {name}({date})",
       "unskipAria": "取消跳过 {name}({date})"
     },
     "blocked": {
-      "variableAmount": "金额不固定 —— 请手动入账",
+      "variableSplit": "金额不固定,且分到多个账户。请先为该计划项填写金额,再入账。",
       "missingAccount": "该转账缺少来源账户"
     },
+    "enterAmount": "金额不固定,入账时由你输入。",
     "confirm": {
       "deleteTitle": "删除 {name}?",
       "deleteDescription": "将从日历中移除该计划项。",
@@ -1732,6 +1736,7 @@
       "kind": "类型",
       "account": "账户",
       "amount": "金额",
+      "currency": "货币",
       "when": "日期",
       "date": "日期",
       "time": "时间",
@@ -1759,6 +1764,12 @@
       "locked": "{amount} · 汇率 {rate} {from}→{to},{date} 锁定",
       "onSave": "保存时按 {date} 的汇率折算为 {currency}。",
       "effective": "实际汇率:每 1 {from} = {rate} {to}"
+    },
+    "charge": {
+      "out": "按 {date} 的汇率,{account} 扣款 {amount}。",
+      "in": "按 {date} 的汇率,{account} 收到 {amount}。",
+      "noRate": "没有 {missing} 的汇率,因此无法保存。请在“设置 › 货币与汇率”中添加,或改用 {currency} 输入金额。",
+      "tooSmall": "金额太小,折算为 {currency} 后为零。"
     },
     "betweenHint": "这是跨两个账本的一笔转账。在这里修改或删除,两侧会一起改变。",
     "orphanHint": "这笔转账的另一侧已不存在,因此金额、日期和备注无法更改。",
@@ -1797,6 +1808,7 @@
     "actions": {
       "split": "拆分到多个类别",
       "refund": "登记退款",
+      "duplicate": "复制为新交易",
       "delete": "删除交易"
     },
     "refundForm": {
@@ -1868,6 +1880,8 @@
   },
   "add": {
     "title": "添加",
+    "postTitle": "入账 {name}",
+    "postHint": "这笔计入 {date} 这一期,即使你在下面更改日期。",
     "typeAria": "交易类型",
     "types": {
       "expense": "支出",
@@ -1878,6 +1892,7 @@
     "repeatAria": "重复 {merchant} {amount}",
     "fields": {
       "amount": "金额",
+      "currency": "货币",
       "sent": "发出",
       "received": "收到",
       "from": "从",
@@ -1897,7 +1912,8 @@
     "saveButton": {
       "expense": "保存支出",
       "income": "保存收入",
-      "transfer": "保存转账"
+      "transfer": "保存转账",
+      "refund": "保存退款"
     },
     "errors": {
       "amount": "请输入金额",
@@ -1915,6 +1931,7 @@
       "transferDescription": "{from} → {to} · {amount}",
       "incomeAdded": "收入已添加",
       "expenseAdded": "支出已添加",
+      "refundAdded": "退款已添加",
       "txnDescription": "{merchant} · {amount}"
     },
     "retryReceipts": "重试票据",

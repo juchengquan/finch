@@ -3,54 +3,60 @@
 import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowD, ArrowU, Banknote, Bell, Calendar, Note, Sync } from '@/components/icons';
-import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
+import { ChargeNote } from '@/components/charge-note';
+import { ArrowD, ArrowU, Banknote, Bell, Calendar, Grid, Note, Split, Sync } from '@/components/icons';
+import { AccountRow, CategoryRow, CurrencyPicker, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
+import { HiddenAmount } from '@/components/hidden-amount';
 import { useLedger } from '@/components/ledger-provider';
+import { RefundOfRow } from '@/components/refund-of-row';
+import { SplitEditor, biggestPart, firstSplit } from '@/components/split-editor';
 import { StatusRow, type TxStatus } from '@/components/status-row';
 import { ReceiptsRow } from '@/components/transaction-attachments';
-import { FORM_INPUT, FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FORM_INPUT, FormActionRow, FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { useMoney } from '@/components/use-money';
+import { useScheduledWords } from '@/components/use-scheduled-words';
 import { useToday } from '@/components/use-today';
+import type { AddStart, AddType } from '@/lib/add-start';
 import { receiptSavePlan } from '@/lib/attachments/pending';
 import { categoryOptions } from '@/lib/category-options';
 import { localDateTime } from '@/lib/local-today';
+import { roundToMinorUnits } from '@/lib/round';
 import { findDuplicate, recentExpenses, suggestCategory } from '@/lib/select';
+import { scaleSplitLegs, splitEditorState } from '@/lib/split-allocation';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
-import { amountText, cleanAmount, convertAmountAtDate, type MerchantPick } from '@/lib/transaction-edit';
+import { accountCharge, amountText, cleanAmount, convertAmountAtDate, type MerchantPick, type SplitRow } from '@/lib/transaction-edit';
 
-export type AddType = 'expense' | 'income' | 'transfer';
+export type { AddStart, AddType };
 
 const TYPES: readonly AddType[] = ['expense', 'income', 'transfer'];
 
-/** What the form starts with, from where it was opened. None of it is a change by the
- *  person, so closing doesn't ask about it. */
-export interface AddStart {
-  type?: AddType;
-  /** Of a transfer, the account it goes from. Left out of account when it is archived
-   *  or another ledger's. */
-  accountId?: string;
-  categoryId?: string;
-}
+type Field = 'amount' | 'charge' | 'splits' | 'accounts' | 'received';
 
-type Field = 'amount' | 'accounts' | 'received';
-
-/** Adds spending, income or a transfer (also between ledgers). Nothing is written
- *  until ✓. */
-export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
-  start?: AddStart;
+/** Adds spending, income or a transfer (also between ledgers): blank, as a copy of a
+ *  transaction, or for one date of a scheduled item. Nothing is written until ✓. */
+export function AddExpenseForm({ start, leave, onDone, onWork }: {
+  start: AddStart;
   leave: () => void;
   onDone: () => void;
   onWork: (work: FormWork) => void;
 }) {
   const t = useTranslations('add');
   const errorText = useErrorText();
-  const { activeId } = useLedger();
-  const { base, native } = useMoney();
+  const tTxn = useTranslations('txn');
+  const tScheduled = useTranslations('scheduled');
+  const words = useScheduledWords();
+  const { activeId: ledgerNow } = useLedger();
+  const { base: baseNow, native, privacy } = useMoney();
+  const activeId = start.ledgerId ?? ledgerNow;
+  const base = useFinanceStore((s) => s.ledgers.find((l) => l.id === activeId)?.base) ?? baseNow;
+  const { scheduled } = start;
+  /** Filled in from something that exists: its accounts are the ones meant. */
+  const given = scheduled !== undefined || start.copyOf !== undefined;
   const pathOf = useCategoryPath();
   const categories = useFinanceStore((s) => s.categories);
   const allAccounts = useFinanceStore((s) => s.accounts);
@@ -63,26 +69,35 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   const createTransfer = useFinanceStore((s) => s.createTransfer);
   const createInterledgerTransfer = useFinanceStore((s) => s.createInterledgerTransfer);
 
-  const [startedAt] = useState(localDateTime);
+  const [startedAt] = useState(() => start.when ?? localDateTime());
   // One transaction however often ✓ is pressed: a retry carries the same id.
   const [entryId] = useState(() => newId('e'));
 
   // What the person chose; undefined is "the default", worked out below.
-  const [type, setType] = useState<AddType>(start.type ?? 'expense');
-  const [amount, setAmount] = useState('');
-  const [merchant, setMerchant] = useState<MerchantPick | null>(null);
+  // A refund is only ever a copy of one, and stays one.
+  const [type, setType] = useState<AddType | 'refund'>(start.type === 'adjustment' ? 'expense' : start.type ?? 'expense');
+  const [amount, setAmount] = useState(start.amount ?? '');
+  /** The currency the person chose. Until then it is the account's. */
+  const [pickedCurrency, setCurrency] = useState(start.currency);
+  const [merchant, setMerchant] = useState<MerchantPick | null>(start.merchant ? { name: start.merchant } : null);
   const [pickedCategory, setCategory] = useState<string | null>();
+  /** The split as it was typed; [] took off the one it started with. */
+  const [typedSplits, setSplits] = useState<SplitRow[]>();
+  const [refundOf, setRefundOf] = useState(start.refundOf ?? null);
   const [pickedAccount, setAccount] = useState<string>();
   const [pickedTo, setTo] = useState<string>();
   /** What arrived; undefined follows the amount sent. */
-  const [typedReceived, setReceived] = useState<string>();
+  const [typedReceived, setReceived] = useState(start.received);
   const [when, setWhen] = useState(startedAt);
   const [pickedStatus, setStatus] = useState<TxStatus>();
-  const [note, setNote] = useState('');
-  const [pickedTags, setPickedTags] = useState<string[]>([]);
+  const [note, setNote] = useState(start.note ?? '');
+  const [pickedTags, setPickedTags] = useState<string[]>(start.tagIds ?? []);
   /** Tags typed here that don't exist yet; saved with the transaction. */
   const [newTags, setNewTags] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<File[]>([]);
+  // In privacy mode the amount it was filled in with is hidden, like every other one.
+  const [revealed, setRevealed] = useState(false);
+  const hidden = privacy && !revealed && start.amount !== undefined;
 
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -97,6 +112,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
 
   const income = type === 'income';
   const transfer = type === 'transfer';
+  const refund = type === 'refund';
   const own = allAccounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   const options = useMemo(() => categoryOptions(categories, activeId, income), [categories, activeId, income]);
   const categoryHere = (id: string | null | undefined) => options.find((c) => c.id === id)?.id ?? null;
@@ -104,17 +120,28 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   // where nobody put it. A choice from before the ledger changed may not be there any more.
   const startCategory = categoryHere(start.categoryId);
   const category = pickedCategory === undefined ? startCategory : categoryHere(pickedCategory);
-  const tagIds = pickedTags.filter((id) => allTags.some((tag) => tag.id === id && tag.ledgerId === activeId));
+  const known = (ids: readonly string[]) => ids.filter((id) => allTags.some((tag) => tag.id === id && tag.ledgerId === activeId));
+  const tagIds = known(pickedTags);
+  const startTags = known(start.tagIds ?? []);
   const accountById = (id: string | undefined) => allAccounts.find((a) => a.id === id);
-  const startAccount = own.find((a) => a.id === start.accountId) ?? own[0];
   // Only a transfer can reach another ledger's account.
-  const picked = accountById(pickedAccount);
-  const account = picked && (transfer || picked.ledgerId === activeId) ? picked : startAccount;
-  const to = accountById(pickedTo) ?? own.find((a) => a.id !== account?.id);
-  const currency = account?.currency ?? base;
+  const inReach = (a: ReturnType<typeof accountById>) => (a && (transfer || a.ledgerId === activeId) ? a : undefined);
+  // Money that has a place already is never put on some other account: without its own it
+  // is asked for. A scheduled item keeps an archived one, which Post books to as well.
+  const givenAccount = (id: string | undefined) => {
+    const a = accountById(id);
+    return a && (a.isActive !== false || scheduled) ? a : undefined;
+  };
+  const startAccount = given ? givenAccount(start.accountId) : own.find((a) => a.id === start.accountId) ?? own[0];
+  const account = inReach(accountById(pickedAccount)) ?? inReach(startAccount);
+  const to = accountById(pickedTo) ?? (given ? givenAccount(start.toAccountId) : own.find((a) => a.id !== account?.id));
+  const accountCurrency = account?.currency ?? base;
+  const currency = transfer ? accountCurrency : pickedCurrency ?? accountCurrency;
   const toCurrency = to?.currency ?? base;
-  const between = transfer && !!account && !!to && account.ledgerId !== to.ledgerId;
-  const value = parseFloat(amount);
+  // A scheduled date can only be booked inside the item's ledger.
+  const between = transfer && !scheduled && !!account && !!to && account.ledgerId !== to.ledgerId;
+  // As it will be stored: half a yen is no amount.
+  const value = roundToMinorUnits(parseFloat(amount), currency);
   // A cleared date field falls back to now.
   const moment = when || localDateTime();
   const day = moment.slice(0, 10);
@@ -125,16 +152,29 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   const usualStatus: TxStatus = today !== null && day > today ? 'pending' : 'confirmed';
   const status = pickedStatus ?? usualStatus;
 
+  const charge = transfer || !account ? null : accountCharge(value, currency, account.currency, day, rates);
+
+  // What a copy was split into follows the amount, by the rule the server uses for an
+  // amount that is edited, until the split itself is changed.
+  const scaledTo = value > 0 && start.splits ? scaleSplitLegs(start.splits.map((r) => parseFloat(r.amount)), value, currency) : null;
+  const startSplits = scaledTo ? start.splits?.map((r, i) => ({ ...r, amount: amountText(scaledTo[i], currency) })) : start.splits;
+  const allSplits = typedSplits ?? startSplits;
+  const splits = !transfer && allSplits?.length ? allSplits : null;
+
   // The other side of a transfer starts at what the rate for that day gives, in view
   // and open to change: what is on screen is what is booked.
-  const asksReceived = transfer && (between || currency !== toCurrency);
+  const asksReceived = transfer && !!to && (between || currency !== toCurrency);
   const expected = value > 0 ? convertAmountAtDate(value, currency, toCurrency, day, rates) : null;
   const received = typedReceived ?? (expected === null ? '' : amountText(expected, toCurrency));
   const receivedValue = parseFloat(received);
 
-  const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || tagIds.length > 0 || newTags.length > 0 || typedReceived !== undefined
+  const dirty = amount !== (start.amount ?? '') || (merchant?.name ?? '') !== (start.merchant ?? '') || note !== (start.note ?? '')
+    || files.length > 0 || newTags.length > 0 || tagIds.length !== startTags.length || tagIds.some((id) => !startTags.includes(id))
+    || typedReceived !== start.received || (pickedCurrency ?? accountCurrency) !== (start.currency ?? accountCurrency)
+    || (typedSplits !== undefined && (typedSplits.length > 0 || start.splits !== undefined)) || refundOf !== (start.refundOf ?? null)
     || when !== startedAt || category !== startCategory
-    || (pickedAccount !== undefined && pickedAccount !== startAccount?.id) || pickedTo !== undefined || status !== usualStatus;
+    || (pickedAccount !== undefined && pickedAccount !== startAccount?.id) || (pickedTo !== undefined && pickedTo !== start.toAccountId)
+    || status !== usualStatus;
   useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
 
   const name = merchant?.name ?? '';
@@ -148,14 +188,14 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   );
   const suggestedName = suggestion && suggestion.categoryId !== category ? pathOf(suggestion.categoryId) : null;
   // Recent spending as chips, so a daily purchase takes one tap.
-  const recents = useMemo(() => (type === 'expense' ? recentExpenses(transactions, activeId, 5) : []), [transactions, activeId, type]);
+  const recents = useMemo(() => (type === 'expense' && !given ? recentExpenses(transactions, activeId, 5) : []), [transactions, activeId, type, given]);
   // Warns, never blocks. A transfer has two sides, so it isn't compared.
   const accountId = account?.id ?? '';
   const duplicate = useMemo(
-    () => (transfer || !name.trim() || !value || saved || saving
+    () => (transfer || refund || !name.trim() || !parseFloat(amount) || saved || saving
       ? null
-      : findDuplicate(transactions, activeId, { merchant: name, amount: value, accountId, date: when })),
-    [transfer, name, value, saved, saving, transactions, activeId, accountId, when],
+      : findDuplicate(transactions, activeId, { merchant: name, amount: parseFloat(amount), accountId, date: when, excludeId: start.copyOf })),
+    [transfer, refund, name, amount, saved, saving, transactions, activeId, accountId, when, start.copyOf],
   );
 
   const failed = ({ error, unknown = false }: { error?: unknown; unknown?: boolean }) => {
@@ -164,6 +204,9 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
     if (!unknown) sent.current = null;
     setError(unknown ? t('noAnswer') : t('failed', { reason: errorText(error) }));
   };
+
+  /** The date it fulfils. The server refuses it when that was posted or skipped since. */
+  const link = scheduled && { sourceTemplateId: scheduled.templateId, occurrenceDate: scheduled.date };
 
   const saveTransfer = async () => {
     const input = {
@@ -175,23 +218,33 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       time: moment.slice(11, 16) || undefined,
       note: note.trim() || undefined,
       status,
+      ...(link && { ...link, expectOpen: true }),
     };
     const result = await (between ? createInterledgerTransfer(input, entryId) : createTransfer(input, entryId));
     if (!result.ok) return failed(result);
-    toast.success(t('toasts.transferCreated'), {
+    toast.success(scheduled ? tScheduled('toasts.posted') : t('toasts.transferCreated'), {
       description: t('toasts.transferDescription', { from: account!.name, to: to!.name, amount: native(value, currency) }),
     });
     onDone();
   };
 
   const saveTransaction = async () => {
-    const signed = income ? value : -value;
+    const signed = income || refund ? value : -value;
+    const inBase = (figure: number) => convertAmountAtDate(figure, currency, base, day, rates) ?? figure;
     const title = name.trim() || t(income ? 'fallback.income' : 'fallback.untitled');
     const result = await addTransaction({
       merchant: title,
-      category,
+      category: splits ? biggestPart(splits) : category,
+      splits: splits?.map((r) => {
+        const part = Math.sign(signed) * parseFloat(r.amount);
+        return { id: r.key, categoryId: r.categoryId, amount: part, amountBase: inBase(part), description: null };
+      }),
+      kind: refund ? 'refund' : undefined,
+      refundedTransactionId: refund ? refundOf ?? undefined : undefined,
+      ...link,
       // For the row on screen until the server answers; it works out the real base.
-      amount: convertAmountAtDate(signed, currency, base, day, rates) ?? signed,
+      amount: inBase(signed),
+      accountAmount: charge && 'charged' in charge ? Math.sign(signed) * charge.charged : undefined,
       currency,
       nativeAmount: signed,
       account: account!.id,
@@ -208,7 +261,7 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
     const plan = receiptSavePlan(result);
     if (plan.kind === 'keepOpen') return failed(result);
     setUnsure(false);
-    toast.success(t(income ? 'toasts.incomeAdded' : 'toasts.expenseAdded'), {
+    toast.success(scheduled ? tScheduled('toasts.posted') : t(`toasts.${type === 'transfer' ? 'expense' : type}Added`), {
       description: t('toasts.txnDescription', { merchant: title, amount: native(value, currency) }),
     });
     if (plan.kind === 'retry') receiptsLeft(plan.entryId, plan.failed);
@@ -234,28 +287,38 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       const { failed: left } = await uploadAttachments(saved.entryId, files);
       return left.length > 0 ? receiptsLeft(saved.entryId, left.map((f) => f.file)) : onDone();
     }
-    const problems: Field[] = [
-      ...(value > 0 ? [] : ['amount' as const]),
-      ...(!account || (transfer && (!to || to.id === account.id)) ? ['accounts' as const] : []),
-      ...(asksReceived && !(receivedValue > 0) ? ['received' as const] : []),
-    ];
-    setWrong(problems);
-    if (problems.length > 0) return;
+    // Not when a try is still without an answer: that one is only sent again.
+    if (!sent.current) {
+      const problems: Field[] = [
+        ...(value > 0 ? [] : ['amount' as const]),
+        ...(charge && ('missing' in charge || charge.charged === 0) ? ['charge' as const] : []),
+        ...(splits && !splitEditorState(splits, value, currency).canSave ? ['splits' as const] : []),
+        ...(!account || (transfer && (!to || to.id === account.id)) ? ['accounts' as const] : []),
+        ...(asksReceived && !(receivedValue > 0) ? ['received' as const] : []),
+      ];
+      setWrong(problems);
+      if (problems.some((p) => p !== 'accounts')) setRevealed(true);
+      if (problems.length > 0) return;
+    }
     setSaving(true);
     // This drawing's function, so it sends this drawing's values however often.
     sent.current ??= transfer ? saveTransfer : saveTransaction;
     await sent.current();
   });
 
-  const fix = (field: Field) => setWrong((w) => w.filter((f) => f !== field));
-  const changeAmount = (text: string) => { setAmount(cleanAmount(text)); fix('amount'); };
+  const fix = (...fields: Field[]) => setWrong((w) => w.filter((f) => !fields.includes(f)));
+  /** What arrived the last time says nothing about another amount or account: a copy's
+   *  figure goes back to following the rate. One that was typed stays. */
+  const forgetReceived = () => setReceived((r) => (r === start.received ? undefined : r));
+  const changeAmount = (text: string) => { setAmount(cleanAmount(text)); forgetReceived(); fix('amount', 'charge', 'splits'); };
+  const changeAccount = (id: string) => { setAccount(id); forgetReceived(); fix('accounts', 'charge'); };
   const toggleTag = (id: string) => {
     if (newTags.some((tag) => tag.id === id)) setNewTags((list) => list.filter((tag) => tag.id !== id));
     else setPickedTags((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
   };
   const unit = (code: string) => <span className="text-muted-foreground text-[15px]">{code}</span>;
 
-  const amountRow = (
+  const amountRow = hidden ? <HiddenAmount label={transfer ? t('fields.sent') : t('fields.amount')} onShow={() => setRevealed(true)} /> : (
     <FormTextRow
       icon={Banknote}
       tone="amount"
@@ -267,7 +330,10 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       placeholder="0"
       className="tabular-nums"
       error={wrong.includes('amount') && t('errors.amount')}
-      trailing={unit(currency)}
+      note={account && <ChargeNote charge={charge} account={account} date={day} incoming={income || refund} refused={wrong.includes('charge')} />}
+      trailing={transfer ? unit(currency) : (
+        <CurrencyPicker inline label={t('fields.currency')} value={currency} onChange={(code) => { setCurrency(code); fix('charge', 'splits'); }} />
+      )}
     />
   );
   const dateRow = (
@@ -279,8 +345,9 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
   return (
     <>
       <FormBar
-        title={t('title')}
-        center={(
+        title={scheduled ? t('postTitle', { name: scheduled.name }) : refund ? tTxn('kinds.refund') : t('title')}
+        // What a scheduled item or a refund is, is settled.
+        center={!scheduled && type !== 'refund' && (
           <PillGroup
             aria-label={t('typeAria')}
             items={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
@@ -298,6 +365,8 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
       />
       <div className={FORM_BODY} aria-busy={saving} inert={saving}>
         {error && <FormAlert>{error}</FormAlert>}
+        {wrong.includes('splits') && <FormAlert>{tTxn('errors.splits')}</FormAlert>}
+        {scheduled && <p className="text-muted-foreground px-4 text-[13px] leading-snug">{t('postHint', { date: words.day(scheduled.date) })}</p>}
 
         {recents.length > 0 && !locked && (
           <div>
@@ -313,6 +382,10 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
                     setMerchant({ name: r.merchant });
                     setCategory(r.categoryId);
                     setAccount(r.accountId);
+                    // It may have been typed in another currency than the account's.
+                    setCurrency(accountById(r.accountId)?.currency === r.currency ? undefined : r.currency);
+                    setSplits(undefined);
+                    fix('charge', 'accounts');
                   }}
                   aria-label={t('repeatAria', { merchant: r.merchant, amount: native(r.amount, r.currency) })}
                   className="bg-secondary text-secondary-foreground hover:bg-secondary/80 focus-visible:ring-ring/60 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset"
@@ -331,16 +404,16 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
           {transfer ? (
             <FormCard>
               <AccountRow
-                label={t('fields.from')} icon={ArrowU} ledgerId={activeId} allLedgers value={account?.id ?? ''}
-                onChange={(id) => { setAccount(id); fix('accounts'); }}
+                label={t('fields.from')} icon={ArrowU} ledgerId={activeId} allLedgers={!scheduled} value={account?.id ?? ''}
+                onChange={changeAccount}
               />
               <AccountRow
-                label={t('fields.to')} icon={ArrowD} ledgerId={activeId} allLedgers value={to?.id ?? ''}
-                onChange={(id) => { setTo(id); fix('accounts'); }}
-                note={wrong.includes('accounts') ? <RowNote tone="error">{t(to ? 'errors.sameAccount' : 'errors.accounts')}</RowNote> : undefined}
+                label={t('fields.to')} icon={ArrowD} ledgerId={activeId} allLedgers={!scheduled} value={to?.id ?? ''}
+                onChange={(id) => { setTo(id); forgetReceived(); fix('accounts'); }}
+                note={wrong.includes('accounts') ? <RowNote tone="error">{t(to && account ? 'errors.sameAccount' : 'errors.accounts')}</RowNote> : undefined}
               />
               {amountRow}
-              {asksReceived && (
+              {asksReceived && (hidden ? <HiddenAmount label={t('fields.received')} onShow={() => setRevealed(true)} /> : (
                 <FormTextRow
                   icon={Banknote}
                   tone="amount"
@@ -356,20 +429,22 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
                     ? <RowNote>{t(typedReceived === undefined ? 'fields.expectedRate' : 'fields.effectiveRate', { rate: (receivedValue / value).toFixed(6), to: toCurrency, from: currency })}</RowNote>
                     : <RowNote tone="warning">{t('fields.noRate', { currency: toCurrency })}</RowNote>)}
                 />
-              )}
+              ))}
               {dateRow}
             </FormCard>
           ) : (
             <FormCard>
               <AccountRow
                 ledgerId={activeId} value={account?.id ?? ''}
-                onChange={(id) => { setAccount(id); fix('accounts'); }}
+                onChange={changeAccount}
                 note={wrong.includes('accounts') ? <RowNote tone="error">{t('errors.account')}</RowNote> : undefined}
               />
               {amountRow}
               {dateRow}
-              <CategoryRow ledgerId={activeId} income={income} value={category} onChange={setCategory} allowNone />
-              {suggestion && suggestedName && (
+              {splits
+                ? <FormRow icon={Grid} tone="category" label={tTxn('fields.category')}>{tTxn('split.summary', { count: splits.length })}</FormRow>
+                : <CategoryRow ledgerId={activeId} income={income} value={category} onChange={setCategory} allowNone />}
+              {suggestion && suggestedName && !splits && (
                 <button
                   type="button"
                   onClick={() => setCategory(suggestion.categoryId)}
@@ -382,6 +457,16 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
                 </button>
               )}
               <MerchantRow value={name} onChange={setMerchant} />
+              {refund && (
+                <RefundOfRow
+                  refund={entryId}
+                  ledgerId={activeId}
+                  amount={convertAmountAtDate(value, currency, base, day, rates) ?? value}
+                  value={refundOf}
+                  unlinked={refundOf === null}
+                  onChange={(purchase) => { setRefundOf(purchase.id); setCategory(purchase.category); }}
+                />
+              )}
               <TagRow
                 ledgerId={activeId}
                 value={[...tagIds, ...newTags.map((tag) => tag.id)]}
@@ -389,6 +474,28 @@ export function AddExpenseForm({ start = {}, leave, onDone, onWork }: {
                 onToggle={toggleTag}
                 onCreate={(tag) => setNewTags((list) => [...list, tag])}
               />
+            </FormCard>
+          )}
+          {splits && !hidden && (
+            <SplitEditor
+              rows={splits}
+              amount={value}
+              currency={currency}
+              ledgerId={activeId}
+              income={income}
+              onChange={(rows) => {
+                setSplits(rows);
+                fix('splits');
+                // Without the split it goes where most of it went.
+                if (rows.length === 0 && category === null) setCategory(biggestPart(splits));
+              }}
+            />
+          )}
+          {!transfer && !splits && !hidden && (
+            <FormCard>
+              <FormActionRow icon={Split} disabled={!(value > 0)} onClick={() => setSplits(firstSplit(value, currency, category))}>
+                {tTxn('actions.split')}
+              </FormActionRow>
             </FormCard>
           )}
           <FormCard><StatusRow value={status} onChange={setStatus} /></FormCard>

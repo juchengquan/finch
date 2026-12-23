@@ -594,19 +594,23 @@
     },
     "actions": {
       "post": "Post",
+      "change": "Change…",
       "skip": "Skip",
       "unskip": "Unskip",
       "postDate": "Post {date}",
+      "changeDate": "Change before posting {date}",
       "skipDate": "Skip {date}",
       "unskipDate": "Unskip {date}",
       "postAria": "Post {name} for {date}",
+      "changeAria": "Change {name} before posting it for {date}",
       "skipAria": "Skip {name} on {date}",
       "unskipAria": "Unskip {name} on {date}"
     },
     "blocked": {
-      "variableAmount": "Variable amount — post it by hand",
+      "variableSplit": "The amount varies and goes to several accounts. Give the item an amount, then post it.",
       "missingAccount": "This transfer is missing a source account"
     },
+    "enterAmount": "The amount varies. You enter it when you post.",
     "confirm": {
       "deleteTitle": "Delete {name}?",
       "deleteDescription": "This removes the scheduled item from your calendar.",
@@ -1732,6 +1736,7 @@
       "kind": "Type",
       "account": "Account",
       "amount": "Amount",
+      "currency": "Currency",
       "when": "Date",
       "date": "Date",
       "time": "Time",
@@ -1759,6 +1764,12 @@
       "locked": "{amount} · rate {rate} {from}→{to}, locked {date}",
       "onSave": "Converted to {currency} at the rate for {date} when you save.",
       "effective": "Effective rate: {rate} {to} per {from}"
+    },
+    "charge": {
+      "out": "{account} is charged {amount}, at the rate for {date}.",
+      "in": "{account} receives {amount}, at the rate for {date}.",
+      "noRate": "There is no exchange rate for {missing}, so this can't be saved. Add one in Settings › Currencies & rates, or enter the amount in {currency}.",
+      "tooSmall": "Too small: it comes to zero in {currency}."
     },
     "betweenHint": "One transfer in two ledgers. What you change or delete here changes on both sides.",
     "orphanHint": "The other half of this transfer is gone, so its amount, date and note can't be changed.",
@@ -1797,6 +1808,7 @@
     "actions": {
       "split": "Split across categories",
       "refund": "Record a refund",
+      "duplicate": "Duplicate",
       "delete": "Delete transaction"
     },
     "refundForm": {
@@ -1868,6 +1880,8 @@
   },
   "add": {
     "title": "Add",
+    "postTitle": "Post {name}",
+    "postHint": "This counts for {date}, also when you change the date below.",
     "typeAria": "Transaction type",
     "types": {
       "expense": "Expense",
@@ -1878,6 +1892,7 @@
     "repeatAria": "Repeat {merchant} {amount}",
     "fields": {
       "amount": "Amount",
+      "currency": "Currency",
       "sent": "Sent",
       "received": "Received",
       "from": "From",
@@ -1897,7 +1912,8 @@
     "saveButton": {
       "expense": "Save expense",
       "income": "Save income",
-      "transfer": "Save transfer"
+      "transfer": "Save transfer",
+      "refund": "Save refund"
     },
     "errors": {
       "amount": "Enter an amount",
@@ -1915,6 +1931,7 @@
       "transferDescription": "{from} → {to} · {amount}",
       "incomeAdded": "Income added",
       "expenseAdded": "Expense added",
+      "refundAdded": "Refund added",
       "txnDescription": "{merchant} · {amount}"
     },
     "retryReceipts": "Retry receipts",

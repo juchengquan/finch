@@ -412,24 +412,42 @@ interface CurrencyPickerProps {
   disabled?: boolean;
 }
 
-/** Pick a currency, as a row of a form. `hub` false leaves out the US dollar, which has
- *  no rate of its own. */
-export function CurrencyPicker({ id, label, value, onChange, disabled, hub = true }: CurrencyPickerProps & { hub?: boolean }) {
+/** Pick a currency, as a row of a form, or with `inline` as the code at the end of an
+ *  amount's row. `hub` false leaves out the US dollar, which has no rate of its own. */
+export function CurrencyPicker({ id, label, value, onChange, disabled, hub = true, inline = false }: CurrencyPickerProps & {
+  hub?: boolean;
+  inline?: boolean;
+}) {
   const t = useTranslations('picker.currency');
   const locale = useLocale();
   const [open, setOpen] = useState(false);
   return (
     <>
-      <FormPickRow
-        icon={Coins}
-        tone="amount"
-        label={label}
-        id={id}
-        value={value && `${value} · ${currencyName(value, locale)}`}
-        placeholder={t('placeholder')}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-      />
+      {inline ? (
+        <button
+          type="button"
+          id={id}
+          aria-haspopup="dialog"
+          aria-label={`${label}: ${value}`}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 -mr-2 flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[15px] outline-none focus-visible:ring-2 disabled:cursor-default disabled:opacity-60"
+        >
+          {value}
+          <ChevD size={14} aria-hidden />
+        </button>
+      ) : (
+        <FormPickRow
+          icon={Coins}
+          tone="amount"
+          label={label}
+          id={id}
+          value={value && `${value} · ${currencyName(value, locale)}`}
+          placeholder={t('placeholder')}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+        />
+      )}
       <CurrencySearch {...{ open, onOpenChange: setOpen, title: label, value, onChange, hub }} />
     </>
   );

@@ -24,7 +24,8 @@ import {
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';
 import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
-import { getAppState, setAppState } from '../../queries/appState';
+import { setAppState } from '../../queries/appState';
+import { loadSkips, refuseUnlessPostable, SKIPS_KEY } from '../_shared/open-occurrence';
 import { deleteTransactionsWhole } from '../transactions/mutations';
 import { resolveEntryRef } from '../../core/entries';
 import type { MutationOutcome } from '../../core/locked-entries';
@@ -84,30 +85,6 @@ async function refusedForNoRate(post: () => Promise<unknown>): Promise<boolean> 
   }
 }
 
-// Skipped occurrences: app_state 'scheduledSkips', { templateId: [date, …] },
-// keys and dates sorted. The native app wrote it first (FinchCore
-// `ScheduledSkips`); the web now honours and records it too, so a cancelled
-// occurrence stays cancelled instead of being generated again on the next load.
-const SKIPS_KEY = 'scheduledSkips';
-
-async function loadSkips(exec: Exec): Promise<Record<string, string[]>> {
-  const raw = await getAppState(exec, SKIPS_KEY);
-  if (!raw) return {};
-  try {
-    const parsed = JSON.parse(raw) as unknown;
-    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-    // Sanitize like the projection does: a stored {"x": 5} or [1, null] must not
-    // reach `.includes` / spread as if it were a list of dates.
-    const out: Record<string, string[]> = {};
-    for (const [k, v] of Object.entries(parsed)) {
-      if (Array.isArray(v)) out[k] = v.filter((d): d is string => typeof d === 'string');
-    }
-    return out;
-  } catch {
-    return {}; // a malformed blob must not stop generation
-  }
-}
-
 async function saveSkips(exec: Exec, map: Record<string, string[]>): Promise<void> {
   const sorted: Record<string, string[]> = {};
   for (const k of Object.keys(map).sort()) sorted[k] = [...map[k]].sort();
@@ -143,14 +120,6 @@ async function skipIfOccurrence(exec: Exec, templateId: string, date: string): P
   dates.add(date);
   skips[templateId] = [...dates];
   await saveSkips(exec, skips);
-}
-
-/** How many rows a template has booked, pending or confirmed — what an
- *  installment plan has spent. Rows, not distinct occurrences: two posts on the
- *  same day are two payments. */
-async function installmentsBooked(exec: Exec, templateId: string): Promise<number> {
-  const [r] = await exec('SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ?', [templateId]);
-  return Number(r?.n ?? 0);
 }
 
 /** Delete transactions and count the scheduled occurrences they fulfilled as
@@ -284,52 +253,12 @@ export const handlers = {
     const t = await qGetScheduled(exec, templateId);
     if (!t) throw new I18nError('error.notFound.template', {}, 'Template not found');
     const ledgerId = await resolveTemplateLedger(exec, templateId);
-    // Every row booked spends the plan, pending ones too: an auto-posted payment
-    // waiting to be confirmed is a payment. `installmentPaid` counts confirmed rows
-    // only (it is the "3 of 12 paid" figure), so a plan of 3 with 3 pending rows
-    // took a fourth. Mirrors FinchCore `Scheduled.installmentsBooked`.
-    if (t.installmentTotal != null && (await installmentsBooked(exec, t.id)) >= t.installmentTotal) {
-      throw new I18nError(
-        'error.scheduled.installmentDone',
-        { name: t.name, total: t.installmentTotal },
-        `"${t.name}" has finished its ${t.installmentTotal}-payment plan`,
-      );
-    }
     // Explicit date wins; otherwise today (unchanged legacy behaviour). The
     // occurrence defaults to the posting date, so a plain post still resolves
     // its own cell.
     const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
     const occurrenceDate = args.occurrenceDate ? str(args.occurrenceDate) : date;
-    // One occurrence posts once. The UI can double-fire (a second click before
-    // the first reply), and resolution keys on occurrenceDate ?? date, so this
-    // is the same "already posted" test the skip handler uses.
-    const [posted] = await exec(
-      'SELECT COUNT(*) AS n FROM entries WHERE source_template_id = ? AND COALESCE(occurrence_date, date) = ?',
-      [t.id, occurrenceDate],
-    );
-    if (Number(posted?.n ?? 0) > 0) {
-      throw new I18nError(
-        'error.scheduled.alreadyPosted',
-        { name: t.name, date: occurrenceDate },
-        `"${t.name}" was already posted for ${occurrenceDate}`,
-      );
-    }
-    if (args.expectOpen) {
-      if (occurrencesUpTo(t, occurrenceDate).at(-1) !== occurrenceDate) {
-        throw new I18nError(
-          'error.scheduled.notAnOccurrence',
-          { name: t.name, date: occurrenceDate },
-          `${occurrenceDate} is not an occurrence of "${t.name}"`,
-        );
-      }
-      if ((await loadSkips(exec))[t.id]?.includes(occurrenceDate)) {
-        throw new I18nError(
-          'error.scheduled.skipped',
-          { name: t.name, date: occurrenceDate },
-          `"${t.name}" is skipped on ${occurrenceDate}`,
-        );
-      }
-    }
+    await refuseUnlessPostable(exec, t, occurrenceDate, { expectOpen: args.expectOpen });
     const desc = t.description || t.name;
     const postTime = postingTime(args.time ? str(args.time) : undefined, t.startTime);
 
