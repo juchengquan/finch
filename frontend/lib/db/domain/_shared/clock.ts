@@ -5,11 +5,19 @@
 // (scripts/export-fixtures.ts), which runs on a fixed time so two exports write
 // the same files. Stamps the SQL takes from `datetime('now')` do not pass
 // through here; the export restamps those itself.
+import { localToday } from '@/lib/local-today';
+
 let fixed: string | null = null;
 
 /** Now, as an ISO-8601 UTC string (`2026-06-14T00:00:00.000Z`). */
 export function nowIso(): string {
   return fixed ?? new Date().toISOString();
+}
+
+/** The day it is where finch runs, 'YYYY-MM-DD': a budget's period is over at midnight
+ *  there, as on the user's calendar, not at midnight UTC. */
+export function today(): string {
+  return fixed?.slice(0, 10) ?? localToday();
 }
 
 /** Stamp `iso` instead of the wall clock while `fn` runs, then go back to the

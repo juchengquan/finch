@@ -34,6 +34,7 @@ import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy'
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
 import type { Exec, ProjectedState } from './repo';
 import { I18nError } from '@/lib/i18n-error';
+import { today } from '../domain/_shared/clock';
 import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
 import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
 import {
@@ -620,15 +621,13 @@ export function restoreBackup(name: string, opts: ImportOptions = {}): Promise<I
   });
 }
 
-const todayUtc = () => new Date().toISOString().slice(0, 10);
-
 /** Read the full app state from the server database. Catches up any due
  *  budget rollovers (idempotent — no-op when no period boundary has passed
  *  since the last call) before projecting. */
 export async function readState(): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
-    await rollBudgetsIfDue(db.exec, todayUtc());
+    await rollBudgetsIfDue(db.exec, today());
     return projectState(db.exec);
   });
 }
@@ -652,7 +651,7 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
     try {
       const before = await undoMark(db.exec);
       await fn(db.exec);
-      await rollBudgetsIfDue(db.exec, todayUtc());
+      await rollBudgetsIfDue(db.exec, today());
       await bumpUpdated(db.exec);
       undo = await planUndo(db.exec, db.file, before);
       await db.exec('COMMIT');

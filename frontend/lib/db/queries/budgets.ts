@@ -6,7 +6,7 @@
 import type { Exec } from '../core/repo';
 import { lastClosedPeriod, restartDate } from '@/lib/budgets/rollover';
 import type { Frequency } from '@/lib/budgets/period';
-import { nowIso } from '@/lib/db/domain/_shared/clock';
+import { today as todayHere } from '@/lib/db/domain/_shared/clock';
 import { I18nError } from '@/lib/i18n-error';
 import { BUDGET_ERROR_CODES } from '@/lib/db/domain/budgets/errors';
 import type {
@@ -189,7 +189,7 @@ export async function updateBudgetCycle(
   exec: Exec,
   id: string,
   patch: BudgetCyclePatch,
-  today: string = nowIso().slice(0, 10),
+  today: string = todayHere(),
 ): Promise<void> {
   const existing = await exec('SELECT amount, start_time, end_date, end_time, is_recurring FROM budgets WHERE id = ?', [id]);
   if (!existing.length) throw new I18nError(BUDGET_ERROR_CODES.notFound, {}, 'Budget not found');
