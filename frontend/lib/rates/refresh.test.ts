@@ -8,6 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import { _resetServerDbForTests, readState, withDb, withWrite } from '@/lib/db/core/server';
 import { readTimeline } from '@/lib/db/core/timeline';
+import { currenciesInUse, effectiveTrackedCurrencies } from '@/lib/currencies';
 import { applyMutation } from '@/lib/db/mutate';
 import type { Transport } from './fetch-rates';
 import { _resetRatesForTests, outsideCallsAllowed, rateStatus, refreshRates } from './refresh';
@@ -105,6 +106,52 @@ describe('what is stored', () => {
   });
 });
 
+describe('what is left alone', () => {
+  test('a rate without a source, from before sources were kept, counts as typed; one an older finch copied does not', async () => {
+    await withDb(({ exec }) => exec("INSERT INTO exchange_rates (date, currency, rate, source) VALUES (?, 'EUR', 1.5, NULL), (?, 'JPY', 1, 'derived')", [DAY, DAY]));
+    expect((await now()).result).toMatchObject({ written: 1, kept: 1 });
+    expect([(await stored('EUR'))!.rate, (await stored('JPY'))!.rate]).toEqual([1.5, 1 / 160]);
+  });
+
+  test('a typed rate of another day holds nothing back, and stays', async () => {
+    await act('setExchangeRate', { date: '2027-02-28', currency: 'EUR', rate: 1.5, source: 'manual' });
+    expect((await now()).result).toMatchObject({ written: 2, kept: 0 });
+    expect((await readState()).exchangeRates.filter((r) => r.currency === 'EUR' && r.date >= '2027-02-28').map((r) => [r.date, r.rate]).sort())
+      .toEqual([['2027-02-28', 1.5], [DAY, 1.25]]);
+  });
+
+  test('a currency switched off while the services were asked isn’t stored', async () => {
+    const running = now();
+    await act('setTrackedCurrencies', { codes: ['JPY'] });
+    expect((await running).result).toMatchObject({ written: 1 });
+    expect(await stored('EUR')).toBeUndefined();
+  });
+});
+
+describe('which currencies', () => {
+  const asked = () => requests.flatMap((url) => new URL(url).searchParams.get('quotes')?.split(',') ?? []);
+
+  test('while nobody has chosen, those in use: what the page shows as on', async () => {
+    await withDb(({ exec }) => exec("DELETE FROM app_state WHERE key = 'fxTrackedCurrencies'"));
+    await act('createAccount', { id: 'won', ledgerId: 'family', name: 'Won', type: 'cash', currency: 'KRW' });
+    await act('archiveAccount', { id: 'won' });
+    const s = await readState();
+    expect(s.trackedCurrencies).toBeNull();
+    await now();
+    const shown = effectiveTrackedCurrencies(s.trackedCurrencies, currenciesInUse(s.accounts, s.ledgers, s.exchangeRates));
+    expect([...new Set(asked())].sort()).toEqual(shown);
+    expect(shown).toContain('KRW');
+    expect(shown).not.toContain('USD');
+  });
+
+  test('something in the ledger that is no currency code never leaves the machine', async () => {
+    await act('setTrackedCurrencies', { codes: ['EUR', 'my points', 'jpy', 'A&B', 'USD'] });
+    await now();
+    expect(requests.join(' ')).not.toMatch(/points|A&B|A%26B/i);
+    expect(new Set(asked())).toEqual(new Set(['EUR', 'JPY']));
+  });
+});
+
 describe('when', () => {
   test('about once a day, and by hand at any time', async () => {
     await open();
@@ -120,6 +167,32 @@ describe('when', () => {
   test('two tabs opening together fetch once and both get the answer', async () => {
     const [a, b] = await Promise.all([open(), open()]);
     expect(b).toBe(a);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('pressed twice at once it is one refresh, and it writes once', async () => {
+    const [a, b] = await Promise.all([now(), now()]);
+    expect(b).toBe(a);
+    expect(requests).toHaveLength(1);
+  });
+
+  test('from 20 hours on it is another day, and a clock that was wrong doesn’t hold it back', async () => {
+    await open();
+    clock += 20 * HOUR - 1;
+    expect((await open()).result.kind).toBe('notDue');
+    clock += 1;
+    expect((await open()).result.kind).toBe('done');
+    // It was ahead by a year; now it is right again.
+    clock -= 24 * HOUR;
+    expect((await open()).result.kind).toBe('done');
+  });
+
+  test('a restart remembers when it last asked', async () => {
+    await open();
+    _resetRatesForTests();
+    _resetServerDbForTests();
+    clock += HOUR;
+    expect((await open()).result.kind).toBe('notDue');
     expect(requests).toHaveLength(1);
   });
 
@@ -193,6 +266,21 @@ describe('turned off', () => {
   test('with every currency off there is nothing to ask', async () => {
     await act('setTrackedCurrencies', { codes: [] });
     expect((await now()).result.kind).toBe('skipped');
+    expect(requests).toEqual([]);
+  });
+});
+
+describe('the route', () => {
+  const put = async (body: unknown) => (await import('@/app/api/rates/route')).PUT(new Request('http://localhost/api/rates', { method: 'PUT', body: JSON.stringify(body) }));
+
+  test('reading the status asks nobody; the switch takes only yes or no', async () => {
+    const { GET, POST } = await import('@/app/api/rates/route');
+    expect(await (await GET()).json()).toEqual({ allowed: true, auto: true, lastUpdated: null, lastFailed: null });
+    for (const body of [{}, null, { auto: 'false' }, { auto: 0 }]) expect((await put(body)).status).toBe(400);
+    expect(rateStatus().auto).toBe(true);
+    expect(await (await put({ auto: false })).json()).toMatchObject({ auto: false });
+    const opened = await POST(new Request('http://localhost/api/rates', { method: 'POST' }));
+    expect(await opened.json()).toMatchObject({ result: { kind: 'off' }, status: { auto: false } });
     expect(requests).toEqual([]);
   });
 });
