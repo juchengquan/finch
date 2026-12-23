@@ -221,7 +221,7 @@ export function setupDom() {
     rerender: (element: React.ReactElement, options?: RenderOptions) => draw(element, options),
     /** Type into a field. */
     async type(el: Element, value: string) {
-      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor((el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement : win.HTMLInputElement).prototype, 'value')!.set!;
       await act(async () => {
         setter.call(el, value);
         el.dispatchEvent(new win.Event('input', { bubbles: true }) as unknown as Event);
