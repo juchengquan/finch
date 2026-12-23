@@ -6,6 +6,8 @@
     "dev": "next dev",
     "build": "next build",
     "start": "NODE_OPTIONS=--dns-result-order=ipv4first next start -H localhost",
+    "service:install": "bun scripts/service.ts install",
+    "service:uninstall": "bun scripts/service.ts uninstall",
     "lint": "eslint",
     "typecheck": "tsc --noEmit",
     "test": "bun test lib shared",
