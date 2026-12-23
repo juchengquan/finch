@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb } from './driver';
-import { _resetServerDbForTests, _setProbeBusyTimeoutForTests, getServerDb, ledgerStatus } from './server';
+import { _resetServerDbForTests, _setProbeBusyTimeoutForTests, closeLedger, getServerDb, ledgerStatus } from './server';
 
 let dir: string;
 const env = process.env.FINCH_DB_DIR;
@@ -52,8 +52,8 @@ test('busy: the reason stays after the request, until an open succeeds', async (
   }
   await getServerDb();
   expect(await ledgerStatus()).toEqual({ state: 'open' });
-  // The reason is gone for good once an open works.
-  await _resetServerDbForTests();
+  // The reason is gone for good once an open works, closed again or not.
+  await closeLedger();
   expect(await ledgerStatus()).toEqual({ state: 'notOpen' });
 });
 
