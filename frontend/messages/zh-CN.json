@@ -721,6 +721,7 @@
       "updated": "计划项已更新",
       "deleted": "计划项已删除",
       "posted": "计划项已入账",
+      "postedPending": "已添加,待确认",
       "skipped": "已跳过该期",
       "unskipped": "该期已恢复"
     },

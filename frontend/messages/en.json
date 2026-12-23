@@ -721,6 +721,7 @@
       "updated": "Scheduled item updated",
       "deleted": "Scheduled item deleted",
       "posted": "Scheduled item posted",
+      "postedPending": "Added, waiting to be confirmed",
       "skipped": "Occurrence skipped",
       "unskipped": "Occurrence is due again"
     },
