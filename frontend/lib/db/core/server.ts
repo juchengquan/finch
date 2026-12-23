@@ -702,9 +702,9 @@ const BACKUP_PREFIX = 'finch-';
 /** A backup being written. */
 const BACKUP_PARTIAL_PREFIX = '.finch-backup-partial-';
 
-/** Marks a copy kept of a ledger this build refused, before it was replaced:
- *  `finch-<stamp>.kept.finch.bak` (design §2.3). Retention never deletes one,
- *  and the backup throttle never counts one. */
+/** Marks a copy only the user deletes, `finch-<stamp>.kept.finch.bak`: one they asked for,
+ *  the one saved before an import or restore, and the one of a ledger this build refused
+ *  (design §2.3). Retention never deletes one, and the backup throttle never counts one. */
 const KEPT_MARK = '.kept.';
 
 function isBackupName(name: string): boolean {
@@ -803,7 +803,7 @@ async function pruneBackups(keep: number): Promise<void> {
  *
  * Gates (highest to lowest priority):
  *   - `opts.force === true` — write a backup unconditionally, bypassing
- *     both throttle and the "off" setting. Used by import-time safety
+ *     both throttle and the "off" setting, as a `.kept.` copy. Used by import-time safety
  *     snapshots and by the user-pressed "Backup now" button.
  *   - frequencyMs === -1 — auto-backup is off; return without writing.
  *     `created: false` in the result.
@@ -883,7 +883,7 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     return { path: existing[0]?.path ?? '', created: false };
   }
 
-  // A `.kept.` copy is no backup of this ledger: it never delays the next one.
+  // A `.kept.` copy may be of another ledger: it never delays the next one.
   // Nor is one dated ahead by a wrong clock: it would hold the next one back for good.
   const age = (b: BackupEntry) => Date.now() - new Date(b.createdAt).getTime();
   const newest = (await listBackups()).find((b) => !b.kept && age(b) >= 0);
@@ -910,7 +910,7 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     // ledger that an import has just replaced.
     const stamp = fsSafeTimestamp();
     for (let n = 1; target === ''; n++) {
-      const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${BACKUP_NEW_SUFFIX}`);
+      const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${forced ? '.kept' : ''}${BACKUP_NEW_SUFFIX}`);
       try {
         await fs.link(partial, free);
         target = free;
@@ -930,8 +930,6 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     throw err;
   }
 
-  // A copy someone asked for, or the one before an import, deletes nothing itself. It
-  // counts towards the number kept, though, and a later automatic one may delete it.
   if (!forced) await pruneBackups(cfg.retention);
   return { path: target, created: true };
 }

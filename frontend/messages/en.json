@@ -2064,7 +2064,7 @@
       "retention": {
         "row": "Backups kept",
         "files": "{count} files",
-        "hint": "When there are more, the oldest are deleted. One marked \"kept copy\" stays until you delete it, such as a ledger finch couldn't open, saved as it was."
+        "hint": "When there are more, the oldest automatic ones are deleted. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
       },
       "restore": {
         "section": "Restore from a backup",
@@ -2083,7 +2083,7 @@
       "delete": {
         "title": "Delete this backup?",
         "description": "The backup of {date} is deleted for good. Your ledgers aren't touched.",
-        "keptDescription": "This is the copy finch kept, on {date}, of a ledger it couldn't open. It may be the only one. It is deleted for good; your ledgers aren't touched.",
+        "keptDescription": "This copy of {date} is kept until you delete it, and may be the only one of how things were then. It is deleted for good; your ledgers aren't touched.",
         "success": "Backup deleted",
         "failure": "Could not delete the backup"
       },

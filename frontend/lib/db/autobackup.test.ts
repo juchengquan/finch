@@ -3,7 +3,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  autoBackup, backUpAfterChange, backUpIfBehind, backupFailedAt, getServerDb, importPackBytes, listBackups,
+  autoBackup, backUpAfterChange, backUpIfBehind, backupFailedAt, exportPackBytes, getServerDb, importPackBytes, listBackups,
   restoreBackup, withWrite, _clearBackupTimerForTests, _resetServerDbForTests,
 } from './core/server';
 import { applyMutation } from './mutate';
@@ -154,6 +154,18 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   const all = await listBackups();
   expect(all.filter((b) => !b.kept)).toHaveLength(2);
   expect(all.filter((b) => b.kept).map((b) => b.name)).toEqual(['finch-2024-01-01T00-00-00Z.kept.finch.bak']);
+});
+
+test('a backup asked for, and the one before an import, are never pruned nor counted', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const { path: asked } = await autoBackup({ force: true });
+  const { bytes } = await exportPackBytes();
+  const { backupPath } = await importPackBytes(bytes, { confirmOverwrite: true });
+  for (let i = 0; i < 4; i++) await autoBackup();
+  const all = await listBackups();
+  expect(all.filter((b) => b.kept).map((b) => b.path).sort()).toEqual([asked, backupPath].sort());
+  expect(all.filter((b) => !b.kept)).toHaveLength(2);
 });
 
 test('a fresh .kept. copy doesn\'t delay the next scheduled backup', async () => {
