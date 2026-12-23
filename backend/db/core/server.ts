@@ -552,7 +552,7 @@ async function importStagedLocked(
   clearBackupTimer();
   // Opened again now, rather than by the next request: a program that holds the
   // ledger alone has it back at once (a failure is left to that request, as before).
-  await getServerDb().catch(() => {});
+  if (proc.exclusive) await getServerDb().catch(() => {});
   return { ok: true, metadata, backupPath };
 }
 
