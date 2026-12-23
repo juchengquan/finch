@@ -5,7 +5,7 @@ import { useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
-import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { ChevD, Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
 import { MerchantGlyph } from '@/components/merchant-glyph';
 import { useLookups } from '@/components/use-lookups';
 import { FormPickRow, RowNote, type FormTone } from '@/components/ui/form-row';
@@ -351,14 +351,16 @@ export function MultiPickRow({ icon, tone = 'plain', label, options, selected, o
   );
 }
 
-/** Currencies, searchable: there are many.
+/** Currencies, searchable: there are many. A row of its own, or with `inline` the code
+ *  at the end of an amount's row.
  */
-export function CurrencyPicker({ id, label, value, onChange, disabled }: {
+export function CurrencyPicker({ id, label, value, onChange, disabled, inline = false }: {
   id?: string;
   label: string;
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
+  inline?: boolean;
 }) {
   const t = useTranslations('picker');
   const [open, setOpen] = useState(false);
@@ -368,15 +370,30 @@ export function CurrencyPicker({ id, label, value, onChange, disabled }: {
   );
   return (
     <>
-      <FormPickRow
-        icon={Coins}
-        tone="amount"
-        label={label}
-        id={id}
-        value={value}
-        disabled={disabled}
-        onClick={() => setOpen(true)}
-      />
+      {inline ? (
+        <button
+          type="button"
+          id={id}
+          aria-haspopup="dialog"
+          aria-label={`${label}: ${value}`}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+          className="text-muted-foreground hover:text-foreground focus-visible:ring-ring/60 -mr-2 flex min-h-9 shrink-0 cursor-pointer items-center gap-1 rounded-md px-2 text-[15px] outline-none focus-visible:ring-2 disabled:cursor-default disabled:opacity-60"
+        >
+          {value}
+          <ChevD size={14} aria-hidden />
+        </button>
+      ) : (
+        <FormPickRow
+          icon={Coins}
+          tone="amount"
+          label={label}
+          id={id}
+          value={value}
+          disabled={disabled}
+          onClick={() => setOpen(true)}
+        />
+      )}
       <SearchPicker open={open} onOpenChange={setOpen} title={label} searchLabel={t('currency.search')} options={options} selected={value} onPick={onChange} />
     </>
   );
