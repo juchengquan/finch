@@ -119,6 +119,11 @@ function insertTransaction(
     verifyMerchantId,
     tagIds: tx.tags,
     newTags,
+    splits: tx.splits?.map(({ categoryId, amount, description }) => ({ categoryId, amount, description })),
+    // Fulfilling a scheduled date: refused when it was posted or skipped meanwhile.
+    sourceTemplateId: tx.sourceTemplateId,
+    occurrenceDate: tx.occurrenceDate,
+    expectOpen: tx.sourceTemplateId !== undefined ? true : undefined,
   };
   return { id, args };
 }
@@ -209,6 +214,12 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
     syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
   },
+
+  /** The same for a form that stays open until it is saved, under an entry id of its
+   *  own: sent again it never adjusts twice. */
+  adjustBalance: (
+    input: { accountId: string; targetBalance: number; date: string; time?: string; note?: string }, entryId: string,
+  ): Promise<SyncResult> => addOnce('adjustAccountBalance', input, entryId, get),
 
   bulkRecategorize: (ids: string[], categoryId: string | null): void => {
     if (!ids.length) return;

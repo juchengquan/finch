@@ -26,6 +26,11 @@ export interface TransferInput {
   note?: string;
   /** Confirmed when left out. */
   status?: 'pending' | 'confirmed';
+  /** The scheduled item it is posted from and the date it fulfils; `expectOpen` has it
+   *  refused when that date was posted or skipped meanwhile. Not between ledgers. */
+  sourceTemplateId?: string;
+  occurrenceDate?: string;
+  expectOpen?: boolean;
 }
 
 export const transfersInitial = {} as const;

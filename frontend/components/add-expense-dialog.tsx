@@ -3,12 +3,15 @@
 import { createContext, useCallback, useContext, useMemo, useState } from 'react';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
-import { AddExpenseForm, type AddStart } from '@/components/add-expense-form';
+import { AddExpenseForm } from '@/components/add-expense-form';
+import { AdjustBalanceForm } from '@/components/adjust-balance-form';
 import { FormSheet } from '@/components/form-sheet';
 import { useLeaveGuard } from '@/components/use-leave-guard';
+import type { AddStart } from '@/lib/add-start';
 
 interface AddExpenseValue {
-  /** Open the form that adds a transaction, as spending unless told otherwise. */
+  /** Open the form that adds a transaction, as spending unless told otherwise. What it
+   *  can start with is in lib/add-start.ts. */
   openAddExpense: (start?: AddStart) => void;
 }
 
@@ -32,9 +35,9 @@ export function useAddFromHere(): () => void {
 export function AddExpenseDialogProvider({ children }: { children: React.ReactNode }) {
   const t = useTranslations('add');
   const [open, setOpen] = useState(false);
-  const [start, setStart] = useState<AddStart>();
+  const [start, setStart] = useState<AddStart>({});
 
-  const openAddExpense = useCallback((from?: AddStart) => {
+  const openAddExpense = useCallback((from: AddStart = {}) => {
     setStart(from);
     setOpen(true);
   }, []);
@@ -47,7 +50,9 @@ export function AddExpenseDialogProvider({ children }: { children: React.ReactNo
       {children}
       <FormSheet open={open} onLeave={leave} title={t('title')}>
         {/* Only while open, so it starts blank each time. */}
-        {open && <AddExpenseForm start={start} leave={leave} onDone={close} onWork={onWork} />}
+        {open && (start.type === 'adjustment'
+          ? <AdjustBalanceForm start={start} leave={leave} onDone={close} onWork={onWork} />
+          : <AddExpenseForm start={start} leave={leave} onDone={close} onWork={onWork} />)}
         {prompt}
       </FormSheet>
     </AddExpenseContext.Provider>

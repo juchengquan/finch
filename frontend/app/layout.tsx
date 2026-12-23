@@ -81,14 +81,15 @@ export default function RootLayout({
               <StoreHydration />
               <SqliteBackupProvider>
                 <MerchantPickerDialogProvider>
-                  <TransactionDialogProvider>
-                    <AddExpenseDialogProvider>
+                  {/* Outside: a transaction can be opened as a copy in the add form. */}
+                  <AddExpenseDialogProvider>
+                    <TransactionDialogProvider>
                       <CommandPaletteProvider>
                         {children}
                         <Toaster />
                       </CommandPaletteProvider>
-                    </AddExpenseDialogProvider>
-                  </TransactionDialogProvider>
+                    </TransactionDialogProvider>
+                  </AddExpenseDialogProvider>
                 </MerchantPickerDialogProvider>
               </SqliteBackupProvider>
             </LedgerProvider>

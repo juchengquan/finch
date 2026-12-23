@@ -3,12 +3,14 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
-import { ArrowD, ArrowU, Banknote, Calendar, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
-import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
+import { ChargeNote } from '@/components/charge-note';
+import { useAddExpense } from '@/components/add-expense-dialog';
+import { ArrowD, ArrowU, Banknote, Calendar, Copy, Grid, Note, Seal, Split, Sync, Trash, Wallet } from '@/components/icons';
+import { AccountRow, CategoryRow, CurrencyPicker, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { RefundForm } from '@/components/refund-form';
 import { RefundOfRow } from '@/components/refund-of-row';
-import { SplitEditor, firstSplit } from '@/components/split-editor';
+import { SplitEditor, biggestPart, firstSplit } from '@/components/split-editor';
 import { StatusRow } from '@/components/status-row';
 import { ReceiptsRow } from '@/components/transaction-attachments';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -27,9 +29,10 @@ import { HiddenAmount } from '@/components/hidden-amount';
 import { useMoney } from '@/components/use-money';
 import { useRowLinkLabel } from '@/components/use-row-link';
 import { findTransaction, useTransaction, type LiveTransaction } from '@/components/use-transaction';
+import { duplicateStart } from '@/lib/add-start';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import {
-  EMPTY_DRAFT, buildEdit, change, changeAccount, changeKind, changeRefundOf, cleanAmount, conflicts, editedKeys,
+  EMPTY_DRAFT, accountCharge, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, conflicts, editedKeys,
   isDirty, keepMine, problems, settle, shown, takeTheirs, type DraftProblem, type EditableKind, type TxDraft,
 } from '@/lib/transaction-edit';
 import type { SnapshotKey } from '@/lib/transaction-snapshot';
@@ -102,6 +105,7 @@ function OpenTransaction({
   const editTransaction = useFinanceStore((s) => s.editTransaction);
   const uploadAttachments = useFinanceStore((s) => s.uploadAttachments);
   const deleteTransaction = useFinanceStore((s) => s.deleteTransaction);
+  const { openAddExpense } = useAddExpense();
 
   const { tx, other, entryId, snapshot, receipts } = live;
   const [draft, setDraft] = useState<TxDraft>(EMPTY_DRAFT);
@@ -145,11 +149,26 @@ function OpenTransaction({
   const canRetype = !transfer && kind !== 'adjustment' && !paidFromSeveral;
   const income = kind === 'income';
   const hidden = privacy && !revealed;
+  const copy = duplicateStart(live, accounts);
+
+  const edits = editedKeys(d, snapshot);
+  const moneyTouched = edits.some((k) => ['amount', 'currency', 'account', 'date', 'kind'].includes(k));
+  // Typed in another currency than the account's: what the account is charged once it is
+  // worked out again. A new date alone, or an account in the same currency, keeps the
+  // figure that was booked (`updateTransaction`).
+  const account = accountOf(now.account);
+  const recharged = edits.includes('amount') || edits.includes('currency')
+    || (edits.includes('account') && account?.currency !== accountOf(snapshot.account)?.currency);
+  const charge = recharged && !transfer && !paidFromSeveral && account
+    ? accountCharge(now.amount, currency, account.currency, now.date || snapshot.date, rates)
+    : null;
+  const noRate = charge !== null && 'missing' in charge;
 
   const save = useOnce(async () => {
     if (!dirty) return onDone();
-    if (clashes.length > 0 || problems(d, snapshot).length > 0) {
+    if (clashes.length > 0 || noRate || problems(d, snapshot).length > 0) {
       setChecks((n) => n + 1);
+      if (noRate) setRevealed(true);
       return;
     }
     setBusy(true);
@@ -215,12 +234,13 @@ function OpenTransaction({
         className="tabular-nums"
         error={says(which)}
         note={note}
-        trailing={<span className="text-muted-foreground text-[15px]">{unit}</span>}
+        trailing={which === 'amount' && !transfer && kind !== 'adjustment'
+          ? <CurrencyPicker inline label={t('fields.currency')} value={unit} onChange={(code) => code !== unit && setDraft(changeCurrency(d, snapshot, code))} />
+          : <span className="text-muted-foreground text-[15px]">{unit}</span>}
       />
     );
   };
 
-  const moneyTouched = editedKeys(d, snapshot).some((k) => ['amount', 'currency', 'account', 'date', 'kind'].includes(k));
   /** What a row in another currency is booked at in the ledger's own. Of a transfer
    *  between ledgers only this ledger's half says it. */
   const booked = (leg: Tx | undefined, from: string) => leg && leg.ledgerId === tx.ledgerId && from !== base && !hidden && !moneyTouched && (
@@ -228,6 +248,8 @@ function OpenTransaction({
   );
   const amountNote = d.rateMissing
     ? <RowNote tone="warning">{t('rateMissing', d.rateMissing)}</RowNote>
+    : charge && account
+      ? <ChargeNote charge={charge} account={account} date={now.date} incoming={now.amount > 0} refused={checks > 0} />
     // A transfer keeps the rate it was made at, so nothing is announced for one.
     : moneyTouched && !transfer && currency !== base
       ? <RowNote>{t('fx.onSave', { currency: base, date: now.date })}</RowNote>
@@ -396,7 +418,7 @@ function OpenTransaction({
             ledgerId={ledgerId}
             income={income}
             // Without the split the category it was filed under stays, as on iOS.
-            onChange={(splits) => edit(splits.length === 0 ? { splits, category: d.category ?? biggest(now.splits!) } : { splits })}
+            onChange={(splits) => edit(splits.length === 0 ? { splits, category: d.category ?? biggestPart(now.splits!) } : { splits })}
           />
         )}
 
@@ -457,6 +479,8 @@ function OpenTransaction({
             </FormActionRow>
           )}
           {actions.refund && <FormActionRow icon={Sync} onClick={() => setRefunding(true)}>{t('actions.refund')}</FormActionRow>}
+          {/* A copy of what is saved: unsaved changes are asked about first. */}
+          {copy && <FormActionRow icon={Copy} onClick={() => leave({ then: () => openAddExpense(copy) })}>{t('actions.duplicate')}</FormActionRow>}
           <FormActionRow icon={Trash} tone="destructive" onClick={() => setConfirmDelete(true)}>{t('actions.delete')}</FormActionRow>
         </FormCard>
       </div>
@@ -494,9 +518,6 @@ function rateText(tx: Tx): string {
   const typed = tx.nativeAmount ?? tx.amount;
   return (typed !== 0 ? Math.abs(tx.amount / typed) : 1).toFixed(6);
 }
-
-const biggest = (rows: { categoryId: string; amount: string }[]) =>
-  rows.reduce((a, b) => (parseFloat(b.amount) > parseFloat(a.amount) ? b : a)).categoryId || null;
 
 /** Put a tag on or take it off, on top of the ones the transaction has. */
 function toggleTag(d: TxDraft, live: readonly string[], showing: readonly string[], id: string): TxDraft {
