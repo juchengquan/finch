@@ -30,7 +30,7 @@ const toasts = () => toast.getHistory().slice(toastsBefore).map((x) => ('title' 
 const notices = () => [...document.querySelectorAll('[data-slot="update-notice"]')];
 /** It is said once, and by nothing else. */
 const saidOnce = () => {
-  expect(notices()).toHaveLength(1);
+  expect(notices().length).toBe(1);
   expect(notices()[0].textContent).toContain(en.updateNotice.title);
   expect(toasts()).toEqual([]);
   expect(document.body.textContent).not.toContain('from the server');
@@ -42,7 +42,7 @@ async function show(page: (server: Awaited<ReturnType<typeof ledgerServer>>) => 
   await server.load();
   const el = await dom.render(<><StoreHydration /><UpdateNotice />{page(server)}</>);
   server.writes.length = 0;
-  expect(notices()).toHaveLength(0);
+  expect(notices().length).toBe(0);
   server.breaks(() => 'outdated');
   return { server, el };
 }
@@ -70,10 +70,10 @@ test('a half-filled form: nothing is written, all that was typed stays, and it i
   saidOnce();
   expect(server.writes).toEqual(['addTransaction', 'addTransaction']);
   expect((await server.state()).transactions).toHaveLength(before);
-  expect(sheets()).toHaveLength(1);
+  expect(sheets().length).toBe(1);
   expect(alerts()).toBe('');
   expect([input(en.add.fields.amount).value, input(en.add.fields.note).value, field('Account').textContent]).toEqual(['4.5', 'Bun', 'AccountChase Checking']);
-  expect(input(en.add.fields.amount).closest('[inert]')).toBeNull(); // and can still be worked on, or copied
+  expect(input(en.add.fields.amount).closest('[inert]') === null).toBe(true); // and can still be worked on, or copied
 });
 
 test('it stands outside the open form, where a screen reader still finds it, and only its button reloads', async () => {
@@ -84,18 +84,18 @@ test('it stands outside the open form, where a screen reader still finds it, and
     await dom.type(input(en.add.fields.amount), '4.5');
     await save();
     const [notice] = notices();
-    expect(notice.parentElement).toBe(document.body);
+    expect(notice.parentElement === document.body).toBe(true); // not the elements: a failure would print the whole page
     expect(notice.getAttribute('role')).toBe('alert');
-    expect(notice.closest('[aria-hidden="true"]')).toBeNull();
+    expect(notice.closest('[aria-hidden="true"]') === null).toBe(true);
     await dom.click(field('Account')); // a dialog that opens later hides what is outside it
-    expect(document.querySelector('[role="combobox"]')).not.toBeNull();
-    expect(notice.closest('[aria-hidden="true"]')).toBeNull();
+    expect(document.querySelectorAll('[role="combobox"]').length).toBeGreaterThan(0);
+    expect(notice.closest('[aria-hidden="true"]') === null).toBe(true);
     // The page and the form start below it.
     expect(document.documentElement.style.getPropertyValue('--finch-notice-height')).not.toBe('');
     expect(reload).not.toHaveBeenCalled();
     await dom.click(button(en.updateNotice.reload, notice));
     expect(reload).toHaveBeenCalledTimes(1);
-    expect(sheets()).toHaveLength(1);
+    expect(sheets().length).toBe(1);
   } finally {
     reload.mockRestore();
   }
