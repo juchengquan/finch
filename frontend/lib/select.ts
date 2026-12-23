@@ -1292,7 +1292,7 @@ export interface AnomalyScore {
 /** Bucket key for grouping past transactions by merchant identity. Mirrors
  *  the suggestCategory matching rules: the counterparty FK wins when set,
  *  otherwise a case-folded description match. */
-function merchantKey(t: Tx): string | null {
+export function merchantKey(t: Tx): string | null {
   if (t.counterpartyId) return `cp:${t.counterpartyId}`;
   const name = t.merchant.trim().toLowerCase();
   return name ? `m:${name}` : null;
