@@ -6,7 +6,7 @@ import type { RateStatus, RefreshResult } from '@/shared/types/rates';
 import { applyServerState, mutationsSettled } from '@/lib/store/hydrate';
 
 // Automatic exchange rates as this tab knows them. The server does the fetching and the
-// deciding (lib/rates/refresh.ts); this asks it, and puts the new rates on the page.
+// deciding (backend/rates/refresh.ts); this asks it, and puts the new rates on the page.
 // Not in the finance store: none of it is in the ledger.
 
 interface RateUpdates {

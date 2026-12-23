@@ -4,10 +4,10 @@
 import { test, expect } from 'bun:test';
 import { readFileSync, readdirSync, statSync } from 'node:fs';
 import { join } from 'node:path';
-import en from '@/messages/en.json';
-import zh from '@/messages/zh-CN.json';
+import en from '@/shared/messages/en.json';
+import zh from '@/shared/messages/zh-CN.json';
 
-const ROOT = join(import.meta.dir, '..');
+const ROOT = join(import.meta.dir, '../..');
 
 function sourceFiles(dir: string, out: string[] = []): string[] {
   for (const name of readdirSync(dir)) {
@@ -30,10 +30,10 @@ function stripComments(src: string): string {
 
 function collectCodes(): Set<string> {
   const codes = new Set<string>();
-  // Only the server's error surface: lib/db + shared/i18n-error.ts. UI code may
+  // Only the server's error surface: backend/db + shared/i18n-error.ts. UI code may
   // mention error keys in comments or handling branches.
   const files = [
-    ...sourceFiles(join(ROOT, 'lib/db')),
+    ...sourceFiles(join(ROOT, 'backend/db')),
     join(ROOT, 'shared/i18n-error.ts'),
   ];
   for (const file of files) {
@@ -70,7 +70,7 @@ test('every translatable error code has an English and Chinese message', () => {
 });
 
 test('notInterledger has its own code, not the transaction-not-found one', () => {
-  const src = readFileSync(join(ROOT, 'lib/db/domain/transfers/errors.ts'), 'utf8');
+  const src = readFileSync(join(ROOT, 'backend/db/domain/transfers/errors.ts'), 'utf8');
   expect(src).toContain("notInterledger: 'error.interledger.notInterledger'");
   expect(src).not.toMatch(/notInterledger:\s*'error\.notFound\.transaction'/);
   expect(hasKey(en, 'error.interledger.notInterledger')).toBe(true);

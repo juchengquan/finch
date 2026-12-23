@@ -4,7 +4,7 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as React from 'react';
 import { ThemeProvider } from 'next-themes';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { AddRateDialog } from '@/components/exchange-rate-dialogs';
 import { CurrencyPicker } from '@/components/form-pickers';
 import { Toaster } from '@/components/ui/sonner';

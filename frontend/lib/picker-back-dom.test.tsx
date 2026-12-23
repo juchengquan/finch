@@ -3,7 +3,7 @@
 
 import { expect, test } from 'bun:test';
 import { useAddExpense } from '@/components/add-expense-dialog';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { guardBack } from './back-guard';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';

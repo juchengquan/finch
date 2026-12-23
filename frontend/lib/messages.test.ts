@@ -2,8 +2,8 @@
 
 import { expect, test } from 'bun:test';
 import { ACCOUNT_TYPE_VALUES } from '@/shared/account-types';
-import en from '@/messages/en.json';
-import zh from '@/messages/zh-CN.json';
+import en from '@/shared/messages/en.json';
+import zh from '@/shared/messages/zh-CN.json';
 
 type Catalog = { [key: string]: string | Catalog };
 const texts = (catalog: Catalog, at = ''): [string, string][] =>

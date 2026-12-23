@@ -1,0 +1,5 @@
+# One node_modules at the repository root, for all three packages. bun's default for
+# workspaces (isolated) gives each package its own copy of some libraries: React then
+# loads twice, and the component tests fail when they run together.
+[install]
+linker = "hoisted"

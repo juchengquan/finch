@@ -1,0 +1,23 @@
+# The server
+
+`api/` has the route handlers, `db/` the ledger, `rates/` the exchange rates it fetches, `report/` the PDF. Next.js serves it, through `frontend/app/api/` and `frontend/proxy.ts`, with `frontend/` as its working folder. Install, check and build from `frontend/`; `bun test` here runs this folder's tests. A test that also needs the screens' code is in `frontend/lib/both-sides/`.
+
+## DB layer (post-refactor, 2026-06)
+
+The `backend/db/` directory is organized in three layers:
+
+- `core/` — the DB engine. Plain DB access: driver, schema, entries (posting logic + auditLedger), entries-schema, repo (Exec/Row types), seed, server (Node/Bun open/close + getCachedAudit), paths, sealed-entry, checksum, pack, test-utils. No business logic. No knowledge of any specific domain. The `I18nError` class itself lives in `shared/i18n-error.ts` — the wire-format helpers (`fromWireError`, `toWireError`) used by the server route also live there, not in `core/`.
+
+- `domain/` — per-domain slices. One folder per first-class domain: `accounts/`, `accountGroups/`, `transactions/`, `budgets/`, `budgetGroups/`, `categories/`, `counterparties/`, `tags/`, `rules/`, `scheduled/`, `transfers/`, `holdings/`, `attachments/`, `ledgers/` (14 total). Each folder contains `queries.ts` (read + write SQL), `types.ts` (only the shapes no screen uses; the rest is in `shared/types/<x>.ts`), `errors.ts` (I18nError code constants), `mutations.ts` (per-action handlers as a `handlers` map — present in every domain except `attachments/` and `budgetGroups/`, which are queries-only), and `*.test.ts` files. `_shared/` and `_app/` are escape hatches for cross-cutting code. The args of every action are in `shared/api/actions.ts`. Note: `accountGroups/` and `budgetGroups/` are first-class domains, not merged into `accounts/` / `budgets/`. `accountGroups/` has its own `queries.ts` and `mutations.ts`; `budgetGroups/` is queries-only — its 3 group actions live in `budgets/mutations.ts`.
+
+- `mutate.ts` — the thin dispatch layer (53 lines). Imports per-domain `handlers` maps and routes `applyMutation(exec, action, args)` to the right handler. The only file that knows about all 74 actions.
+
+Layer rules (enforced by ESLint `no-restricted-imports`):
+- `core/*` cannot import from `domain/*`.
+- `domain/<x>/` can only import from same-domain, `core/*`, `domain/_shared/`, `domain/_app/`, and the items re-exported from `domain/<x>/_deps.ts` (not yet created; 5 known cross-domain deps currently use direct `queries` imports: `accountGroups → accounts`, `transactions → attachments`, `budgets → budgetGroups`, `rules → counterparties`, `scheduled → counterparties`).
+- The route layer (`backend/api/mutate/route.ts`) calls `applyMutation`; it does not import from per-domain files.
+- The API is described in `shared/api/`: every route's request, answer, headers and errors (`index.ts`), the args of every action (`actions.ts`), and the version (`version.ts`, with when to raise it). A route returns `ApiAnswer<'GET /api/…'>` (`backend/api-route.ts`), the screens ask with `callApi('GET /api/…')` (`frontend/lib/api-client.ts`, the only file of theirs that fetches). Change the description first; `tsc` and `frontend/lib/api-routes.test.ts` find the rest.
+- The route handlers and `backend/`'s other files read SQL from `backend/db/domain/<x>/queries`; they do not import from `backend/db/domain/<x>/mutations`.
+- `backend/` imports nothing from `frontend/`, types included, and only packages its own `package.json` has. What both sides use is in `shared/` (`@/shared/...`), which imports only itself. `frontend/lib/boundary.test.ts` holds this.
+
+See `backend/db-architecture.md` for the full layout + a worked example (adding a new action to the `tags` domain).

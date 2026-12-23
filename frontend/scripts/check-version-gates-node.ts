@@ -10,7 +10,7 @@
 // since its import (a stale checksum) and of one in a read-only folder.
 //
 // Run from frontend/ (not part of `bun test`; it refuses to run under bun):
-//   JITI_ALIAS='{"@":"'"$PWD"'"}' node node_modules/jiti/lib/jiti-cli.mjs scripts/check-version-gates-node.ts
+//   bash scripts/node-ts.sh scripts/check-version-gates-node.ts
 // Exits non-zero when a check fails. Everything it writes is in its own
 // temporary folder, removed at the end.
 
@@ -19,17 +19,17 @@ import { existsSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
-import { openDb, execFor, applyPragmaBootstrap, driverName } from '@/lib/db/core/driver';
-import { applySchema, migrate } from '@/lib/db/core/schema';
-import { seedDatabase } from '@/lib/db/core/seed';
-import { probe } from '@/lib/db/core/version-probe';
-import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from '@/lib/db/core/refusal';
-import { ContractStepError } from '@/lib/db/core/contract-runner';
-import { sealStagedFile } from '@/lib/db/core/staged-import';
-import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
-import { errorResponse } from '@/lib/api-error';
-import * as server from '@/lib/db/core/server';
-import { GET as exportRoute } from '@/app/api/export/route';
+import { openDb, execFor, applyPragmaBootstrap, driverName } from '@/backend/db/core/driver';
+import { applySchema, migrate } from '@/backend/db/core/schema';
+import { seedDatabase } from '@/backend/db/core/seed';
+import { probe } from '@/backend/db/core/version-probe';
+import { LedgerRefusedError, LedgerBusyError, ImportRefusedError } from '@/backend/db/core/refusal';
+import { ContractStepError } from '@/backend/db/core/contract-runner';
+import { sealStagedFile } from '@/backend/db/core/staged-import';
+import { buildPack, parsePack, extractPack } from '@/backend/db/core/pack';
+import { errorResponse } from '@/backend/api-error';
+import * as server from '@/backend/db/core/server';
+import { GET as exportRoute } from '@/backend/api/export/route';
 
 const FIXTURES = path.resolve('..', 'contract/fixtures/version-probe');
 

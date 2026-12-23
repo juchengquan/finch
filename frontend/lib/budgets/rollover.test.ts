@@ -1,14 +1,14 @@
 import { test, expect } from 'bun:test';
-import { migrate } from '../db/core/schema';
-import { rollBudgetsIfDue, invalidateRollover } from '@/lib/budgets/rollover';
-import { seededDb } from '../db/core/test-utils';
-import { insertTxRow } from '@/lib/db/domain/transactions/queries';
-import { applyMutation } from '../db/mutate';
-import { projectState } from '../db/state';
+import { migrate } from '@/backend/db/core/schema';
+import { rollBudgetsIfDue, invalidateRollover } from '@/backend/budgets/rollover';
+import { seededDb } from '@/backend/db/core/test-utils';
+import { insertTxRow } from '@/backend/db/domain/transactions/queries';
+import { applyMutation } from '@/backend/db/mutate';
+import { projectState } from '@/backend/db/state';
 import { budgetCycleHistory, budgetProgress, cycleWindow } from '@/shared/select';
 import { budgetFigures } from './summary';
-import { updateBudgetCycle } from '@/lib/db/domain/budgets/queries';
-import type { Exec } from '../db/core/repo';
+import { updateBudgetCycle } from '@/backend/db/domain/budgets/queries';
+import type { Exec } from '@/backend/db/core/repo';
 
 /** Delete all entries (and their postings via CASCADE) that have a category
  *  leg with the given categoryId within the date range. */

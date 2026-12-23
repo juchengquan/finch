@@ -1,7 +1,7 @@
 // With amounts hidden, the account page's own fields don't give the balance away.
 
 import { beforeEach, expect, test } from 'bun:test';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { pressMenuItem, setupDom } from './dom.fixtures';
 
 const dom = setupDom();

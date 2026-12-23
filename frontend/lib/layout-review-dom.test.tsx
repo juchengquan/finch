@@ -7,7 +7,7 @@ import * as React from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathParamsContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 
 mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({
   useIsoLayoutEffect: React.useLayoutEffect,

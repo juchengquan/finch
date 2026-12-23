@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, spyOn, test } from 'bun:test';
 import * as React from 'react';
 import { toast } from 'sonner';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
 import { detailsOf, makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 

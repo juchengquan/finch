@@ -1,11 +1,11 @@
-import accountsData from '@/data/accounts.json';
-import accountGroupsData from '@/data/account-groups.json';
-import categoriesData from '@/data/categories.json';
-import ledgersData from '@/data/ledgers.json';
-import transferGroupsData from '@/data/transfer-groups.json';
-import counterpartiesData from '@/data/counterparties.json';
-import exchangeRatesData from '@/data/exchange-rates.json';
-import currenciesData from '@/data/currencies.json';
+import accountsData from '@/shared/data/accounts.json';
+import accountGroupsData from '@/shared/data/account-groups.json';
+import categoriesData from '@/shared/data/categories.json';
+import ledgersData from '@/shared/data/ledgers.json';
+import transferGroupsData from '@/shared/data/transfer-groups.json';
+import counterpartiesData from '@/shared/data/counterparties.json';
+import exchangeRatesData from '@/shared/data/exchange-rates.json';
+import currenciesData from '@/shared/data/currencies.json';
 import { minorUnits } from '@/shared/currency';
 
 // Static reference data used as a pre-hydration fallback by a handful of

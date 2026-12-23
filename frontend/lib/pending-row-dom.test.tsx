@@ -3,7 +3,7 @@
 
 import { test, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { makeTx, setupDom } from './dom.fixtures';
 import type { Tx } from '@/shared/types/transactions';
 

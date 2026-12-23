@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { matchCounterparty, normalize, tokenize, titleCase, type CatalogEntry } from '@/lib/matcher/counterparty';
 
-// Seeded from data/counterparties.json (only the fields the matcher uses).
+// Seeded from shared/data/counterparties.json (only the fields the matcher uses).
 const CATALOG: CatalogEntry[] = [
   { id: 'cp-01', name: '7-Eleven',       verified: true  },
   { id: 'cp-02', name: 'Grab',           verified: true  },

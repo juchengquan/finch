@@ -1,10 +1,5 @@
 # Finch
 
-> **This tree is also published read-only as the `mirror/web` branch** (clone it
-> with `--branch mirror/web --single-branch` for a frontend-only tree). Mirrors
-> are force-pushed build products regenerated on every merge — never commit to
-> or open PRs against them; all work happens in the monorepo.
-
 Personal finance tracker — multi-currency, multi-ledger, mobile-first with a responsive desktop shell.
 
 ## Stack
@@ -20,7 +15,7 @@ Personal finance tracker — multi-currency, multi-ledger, mobile-first with a r
 ## Getting started
 
 ```bash
-bun install
+bun install                # from this folder; the packages go to node_modules/ at the repository root
 bun dev                    # http://localhost:3000
 ```
 
@@ -31,9 +26,9 @@ bun dev                    # http://localhost:3000
 | `bun dev` | Start the dev server |
 | `bun run build` | Production build |
 | `bun run start` | Serve the production build (defaults to port 3000) |
-| `bun run lint` | ESLint (flat config) |
-| `bun run typecheck` | `tsc --noEmit` |
-| `bun run test` | Unit tests (Bun test runner), in `lib/` and `shared/` |
+| `bun run lint` | ESLint, over `frontend/`, `backend/` and `shared/` |
+| `bun run typecheck` | `tsc --noEmit`, in the same three |
+| `bun run test` | Unit tests (Bun test runner), in `lib/`, `shared/` and `backend/` |
 
 ## Architecture
 
@@ -51,18 +46,23 @@ components/
 lib/
 ├── store/            # per-domain zustand slices
 ├── data.ts           # Static reference data + money formatters
-├── api-client.ts     # Client ↔ server state sync (fetch / mutate)
-└── db/               # SQLite layer — schema, seed, queries, mutations, state projection
-shared/               # What the server and the screens both use; imports only itself
+└── api-client.ts     # Client ↔ server state sync (fetch / mutate)
+../backend/           # The server; Next.js serves it through app/api/ and proxy.ts
+├── api/              # Route handlers
+├── db/               # SQLite layer — schema, seed, queries, mutations, state projection
+├── rates/            # Exchange rates the server fetches
+└── report/           # The PDF report
+../shared/            # What the server and the screens both use; imports only itself
 ├── api/              # The API described: routes, actions and their args, its version
+├── data/, messages/  # Seed data; the texts, in English and Chinese
 ├── select.ts         # Pure selectors over transactions (balance, spend, forecast)
 └── types/            # The shapes of rows, inputs and answers
 ```
 
 ### Data layers
 
-1. **Static reference** (`data/*.json` + `lib/data.ts`) — read-only seed: ledgers, accounts, categories, default scheduled templates. Used as the pre-hydration fallback for the client lookups.
-2. **Server-side SQLite** (`lib/db/`) — the **source of truth**. File-backed at `FINCH_DB_DIR/FINCH_DB_FILE` (`./.data/finch.sqlite3` by default), WAL mode, opened by the runtime-detecting `lib/db/core/driver.ts` (`better-sqlite3` under Node, `bun:sqlite` under Bun). Mutations land via `/api/mutate` inside a `BEGIN`/`COMMIT` wrapper; reads via `/api/state`.
+1. **Static reference** (`shared/data/*.json` + `lib/data.ts`) — read-only seed: ledgers, accounts, categories, default scheduled templates. Used as the pre-hydration fallback for the client lookups.
+2. **Server-side SQLite** (`backend/db/`) — the **source of truth**. File-backed at `FINCH_DB_DIR/FINCH_DB_FILE` (`./.data/finch.sqlite3` by default), WAL mode, opened by the runtime-detecting `backend/db/core/driver.ts` (`better-sqlite3` under Node, `bun:sqlite` under Bun). Mutations land via `/api/mutate` inside a `BEGIN`/`COMMIT` wrapper; reads via `/api/state`.
 3. **Client store** (`lib/store/`) — the zustand store is a mirror of #2, populated by `components/store-hydration.tsx` on load and patched after every mutation. The store is the in-memory working model for the UI, not the durability boundary.
 
 ### Money & currencies
@@ -71,7 +71,7 @@ Amounts are stored in the active ledger's base currency. Use `useMoney()` to dis
 
 ### Exchange rates, and what leaves the machine
 
-About once a day, when finch is opened, the **server** (never the browser) gets the latest rates for the currencies that are on in Settings › Currencies & rates, and stores them in the ledger as the iOS app does (`lib/rates/`). These are the only outside calls finch's own code makes (Next.js has anonymous telemetry of its own; `NEXT_TELEMETRY_DISABLED=1` stops it). It asks three free services, in this order, each only when the ones before left a currency out or didn't answer:
+About once a day, when finch is opened, the **server** (never the browser) gets the latest rates for the currencies that are on in Settings › Currencies & rates, and stores them in the ledger as the iOS app does (`backend/rates/`). These are the only outside calls finch's own code makes (Next.js has anonymous telemetry of its own; `NEXT_TELEMETRY_DISABLED=1` stops it). It asks three free services, in this order, each only when the ones before left a currency out or didn't answer:
 
 | Service | Address | What the request holds |
 |---|---|---|
@@ -87,11 +87,11 @@ No names, amounts, cookies or anything naming finch. Like any website, they see 
 
 ### DB layer
 
-`lib/db/` is layered (`core/` → `domain/` → `mutate.ts`) with one folder per first-class domain. See `frontend/db-architecture.md` for the full layout, the layer rules (enforced by ESLint), and a worked example for adding a new action.
+`backend/db/` is layered (`core/` → `domain/` → `mutate.ts`) with one folder per first-class domain. See `backend/db-architecture.md` for the full layout, the layer rules (enforced by ESLint), and a worked example for adding a new action.
 
 ### Ledger versions: never run an older build on a newer ledger
 
-Every ledger records the oldest finch that can read it. Before the server opens its ledger, and before any import or restore, it checks that version and refuses a ledger it can't read correctly, without writing to it (`lib/db/core/version-probe.ts`; `plans/2026-12-15-contract-and-versions-design.md` §2). A refused live ledger isn't shown; it can still be exported as it is, and an import or restore replaces it only after keeping a copy, `finch-<stamp>.kept.finch.bak`, which backup retention never deletes. `/api/db-info`'s `readsUpTo` says which versions this build reads.
+Every ledger records the oldest finch that can read it. Before the server opens its ledger, and before any import or restore, it checks that version and refuses a ledger it can't read correctly, without writing to it (`backend/db/core/version-probe.ts`; `plans/2026-12-15-contract-and-versions-design.md` §2). A refused live ledger isn't shown; it can still be exported as it is, and an import or restore replaces it only after keeping a copy, `finch-<stamp>.kept.finch.bak`, which backup retention never deletes. `/api/db-info`'s `readsUpTo` says which versions this build reads.
 
 An import or restore that would lose changes the file doesn't have asks first: the server answers `409 error.importOverwrite.*` and changes nothing until the same request comes back with `confirmOverwrite` (design §7). Only the user's own changes count: `/api/mutate` accepts `origin: 'ambient'` only for `generateDueScheduled`, which the page load sends. Exchange rates the server fetches don't count either.
 
@@ -99,7 +99,7 @@ An import or restore that would lose changes the file doesn't have asks first: t
 
 A new ledger is created from the shared schema, `contract/schema.sql`. An existing one is upgraded only by contract steps (`contract/steps/`): the first, the baseline upgrade, gives a web ledger the layout an iOS ledger already has. To see what the upgrade does to a backup before trusting it, run it on a copy: `bun scripts/upgrade-copy.ts <backup>` prints the row counts before and after, the checks, and the time it took. It never writes to the file you give it.
 
-If an older build did open the ledger, the next current one recovers it before showing it (`lib/db/core/lowered-recovery.ts`; design §2.6.2): it removes what the old code brought back, recomputes balances and search, and checks the ledger against the last check on record. It then says so once. If the check found problems that weren't on record and an upgrade is waiting, it holds the ledger instead, with **Upgrade anyway**, which keeps a `.kept.` copy first.
+If an older build did open the ledger, the next current one recovers it before showing it (`backend/db/core/lowered-recovery.ts`; design §2.6.2): it removes what the old code brought back, recomputes balances and search, and checks the ledger against the last check on record. It then says so once. If the check found problems that weren't on record and an upgrade is waiting, it holds the ledger instead, with **Upgrade anyway**, which keeps a `.kept.` copy first.
 
 ## Remote access via Tailscale Serve
 
@@ -139,7 +139,7 @@ It keeps the ledger, the port and the `FINCH_*` settings of the agent before it;
 
 There is no login, so `bun run start` listens on `127.0.0.1` only: this machine, and Tailscale Serve, which forwards to it. Start it that way, not with a bare `next start`, which listens on every network interface and lets anyone on your network read and change the ledger (`bun dev` does too). `-H 127.0.0.1` doesn't work behind Tailscale Serve: Next calls the machine `localhost`, takes the rewrite in `proxy.ts` for another server, and answers 500. So the script binds `localhost`, resolved to IPv4, where Tailscale connects.
 
-What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`lib/api-guard.ts`), in dev and production:
+What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`backend/api-guard.ts`), in dev and production:
 
 - **Writes need the `x-finch-request: 1` header.** The app's own fetches add it (`callApi` in `lib/api-client.ts`). Another site can't add a custom header without a CORS preflight, which the server never approves. Scripts that POST to the API (curl, etc.) must send it.
 - **The `Host` must be one an outsider can't point at your machine** (DNS rebinding): an IP address, `localhost`, a single-label machine name, `*.local`, or `*.ts.net`. Reaching the app through any other name answers `403 Host not allowed` until you add it: `FINCH_ALLOWED_HOSTS=finch.example.com,.home.arpa` (a leading dot allows subdomains).

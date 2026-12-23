@@ -5,11 +5,11 @@
 // instead"), and that reader branch is only taken under Node. Run from
 // frontend/ (not part of `bun test`; it refuses to run under bun):
 //   bun run test:driver:node
-//   JITI_ALIAS='{"@":"'"$PWD"'"}' node node_modules/jiti/lib/jiti-cli.mjs scripts/run-driver-node-tests.ts
+//   bash scripts/node-ts.sh scripts/run-driver-node-tests.ts
 // Exits non-zero when a case fails.
 
-import { driverName } from '@/lib/db/core/driver';
-import { driverCases } from '@/lib/db/driver.suite';
+import { driverName } from '@/backend/db/core/driver';
+import { driverCases } from '@/backend/db/driver.suite';
 
 async function main(): Promise<void> {
   if ((process as { versions?: { bun?: string } }).versions?.bun) {

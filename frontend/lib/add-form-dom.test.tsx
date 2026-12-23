@@ -2,7 +2,7 @@
 
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useAddExpense, useAddFromHere } from '@/components/add-expense-dialog';
 import type { AddStart } from '@/lib/add-start';
 import { localToday } from '@/shared/local-today';

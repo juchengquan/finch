@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import * as React from 'react';
 import Link from 'next/link';
 import { toast } from 'sonner';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { TransactionRow } from '@/components/transaction-row';
 import { ListCard } from '@/components/ui/list-card';
 import { useFinanceStore } from '@/lib/store';
@@ -13,7 +13,7 @@ import type { Tx } from '@/shared/types/transactions';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
-import { stageGroup } from './db/core/ios-shaped';
+import { stageGroup } from '@/backend/db/core/ios-shaped';
 
 const dom = setupDom();
 const { missing, sheets, sheet, button, field, input, asked, save, close, alerts, pick, choose, attach } = formTester(dom);

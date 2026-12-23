@@ -9,7 +9,7 @@ import { AccountsList } from '@/components/accounts-list';
 import { BudgetsList } from '@/components/budgets-list';
 import { NewLedgerDialog } from '@/components/new-ledger-dialog';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { pressMenuItem, setupDom } from './dom.fixtures';
 
 const dom = setupDom();

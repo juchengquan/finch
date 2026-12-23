@@ -60,7 +60,7 @@ const same = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLow
 
 /**
  * The descriptions the engine itself writes on a row, worked out from the row's
- * kind and accounts: `postTransfer` and `postAdjustment` (lib/db/core/entries.ts)
+ * kind and accounts: `postTransfer` and `postAdjustment` (backend/db/core/entries.ts)
  * store them in English whatever language the app is in, and the native app
  * stores the same ones. The row's title already says all of it, so they are left
  * out; anything else on the row is somebody's own words and stays.

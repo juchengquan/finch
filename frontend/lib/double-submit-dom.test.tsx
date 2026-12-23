@@ -3,7 +3,7 @@
 
 import { afterEach, expect, test } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { StoreHydration } from '@/components/store-hydration';
 import { useFinanceStore } from '@/lib/store';
 import { pressMenuItem, setupDom } from './dom.fixtures';

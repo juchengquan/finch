@@ -1,8 +1,8 @@
 import { test, expect } from 'bun:test';
 import { createTranslator } from 'use-intl';
 import { renderToStaticMarkup } from 'react-dom/server';
-import en from '@/messages/en.json';
-import zhCN from '@/messages/zh-CN.json';
+import en from '@/shared/messages/en.json';
+import zhCN from '@/shared/messages/zh-CN.json';
 
 // Guards every t.rich(...) call site that passes a FUNCTION value: that value
 // must be referenced as a TAG (<x>…</x>) in the message, NOT a placeholder

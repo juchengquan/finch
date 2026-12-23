@@ -37,21 +37,21 @@ import { latestRateMap } from '@/shared/fx';
 import { evaluateCondition } from '@/shared/rules/engine';
 import type { Condition } from '@/shared/types/rules';
 import { generateInsights, type Insight } from '@/lib/insights';
-import en from '@/messages/en.json';
-import { stageIosRowsScenario, stageMalformedInterledgerHalves } from '@/lib/db/core/ios-shaped';
-import { transactionsCsv } from '@/lib/db/queries/export';
+import en from '@/shared/messages/en.json';
+import { stageIosRowsScenario, stageMalformedInterledgerHalves } from '@/backend/db/core/ios-shaped';
+import { transactionsCsv } from '@/backend/db/queries/export';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { Holding } from '@/shared/types/holdings';
-import { openDb, execFor, applyPragmaBootstrap } from '@/lib/db/core/driver';
-import { applyMutation } from '@/lib/db/mutate';
-import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/lib/db/core/schema';
-import { buildPack } from '@/lib/db/core/pack';
-import { auditLedger, postSimple, ensureSystemCategories } from '@/lib/db/core/entries';
-import { projectState } from '@/lib/db/state';
-import { withFixedClock } from '@/lib/db/domain/_shared/clock';
+import { openDb, execFor, applyPragmaBootstrap } from '@/backend/db/core/driver';
+import { applyMutation } from '@/backend/db/mutate';
+import { applySchema, SCHEMA_VERSION, MIN_READER_VERSION } from '@/backend/db/core/schema';
+import { buildPack } from '@/backend/db/core/pack';
+import { auditLedger, postSimple, ensureSystemCategories } from '@/backend/db/core/entries';
+import { projectState } from '@/backend/db/state';
+import { withFixedClock } from '@/backend/db/domain/_shared/clock';
 import { withIdSource, countingIds } from '@/shared/ids';
-import type { Exec } from '@/lib/db/core/repo';
+import type { Exec } from '@/backend/db/core/repo';
 import type { Tx, ListOptions } from '@/shared/types/transactions';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { BudgetRow } from '@/shared/types/budgets';
@@ -77,7 +77,7 @@ const FIXTURE_SQL_TIME = '2026-06-14 00:00:00';
 const SQL_STAMP = `'${FIXTURE_SQL_TIME}'`;
 
 /** Run one fixture builder on the fixed clock and a counting id source (the
- *  seams in lib/db/domain/_shared/{clock,ids}.ts), so two exports mint the
+ *  seams in backend/db/domain/_shared/{clock,ids}.ts), so two exports mint the
  *  same ids and stamps. Each builder counts from 1, so adding a fixture leaves
  *  the others' ids alone. It also records SQLite's `datetime('now')` as the
  *  builder starts, which bounds what `restampSqlNow` may rewrite. */
@@ -199,7 +199,7 @@ const IOS_WORDS: Record<string, string> = {
 };
 
 /** The insight cards as a reader sees them in English: iOS renders its copy
- *  in Swift, the web through `messages/en.json`, so the two compare as text.
+ *  in Swift, the web through `shared/messages/en.json`, so the two compare as text.
  *  Money is a fixed 2-dp figure on both sides (`String(format: "%.2f")` in the
  *  Swift test); there are no budgets or goals, which the two engines take in
  *  different shapes. */
@@ -290,7 +290,7 @@ async function freshAuditDb(): Promise<{ x: Exec; close: () => void }> {
   return { x, close: () => driver.close() };
 }
 
-/** A DB holding the rows only iOS writes (lib/db/core/ios-shaped.ts): ledgers
+/** A DB holding the rows only iOS writes (backend/db/core/ios-shaped.ts): ledgers
  *  l1/l2, an interledger pair and a grid purchase. */
 async function iosRowsDb(): Promise<{ x: Exec; close: () => void }> {
   const driver = await openDb(':memory:');

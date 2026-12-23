@@ -1,44 +1,47 @@
-// The server and the screens are two programs in the making (#1066). What both use is in
-// shared/, and neither reaches into the other. This reads the imports of the source files in
-// app/, components/, lib/, shared/ and beside them, type-only ones too: a type taken from the other side ties the two together as much as code.
+// The server and the screens are two programs in the making (#1066), each in a folder of its
+// own: backend/ and frontend/. What both use is in shared/, and neither reaches into the
+// other. This reads the imports of the source files in all three, type-only ones too: a type
+// taken from the other side ties the two together as much as code.
 //
-// Which side a file is on isn't listed anywhere, it follows from what uses it:
-// - the server is what app/api, lib/db and the files beside the folders (proxy.ts) reach,
-// - the screens are what the pages, components/ and lib/store reach,
-// - a file both reach belongs in shared/.
-// The *.config files and scripts/ are on neither side.
+// - shared/ imports only shared/.
+// - backend/ imports only backend/, shared/ and the packages in its own package.json. All
+//   packages are installed in one place, so a missing entry would go unnoticed here.
+// - frontend/ imports nothing of backend/, and backend/ is imported by its two ways in only:
+//   the routes in app/api and proxy.ts, which in turn import nothing else of frontend/.
 //
-// Test files (*.test, *.fixtures) may import anything, both sides at once is often their
-// point. So nothing else may import one: what it reaches isn't looked at. Those in shared/ are
-// the exception: they move out with it, so they import only
-// shared/, bun:test and Node. JSON (data/, messages/) is no code and stays where it is.
+// Test files (*.test, *.fixtures) in frontend/ may import anything, both sides at once is often
+// their point (lib/both-sides/). So nothing else may import one: what it reaches isn't looked
+// at. Those in backend/ and shared/ keep to their folder's rule, and those in shared/ may
+// also use bun:test and Node. The *.config files and frontend/scripts/ aren't read.
 
 import { describe, expect, test } from 'bun:test';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, posix } from 'node:path';
 import ts from 'typescript';
 
-const ROOT = join(import.meta.dir, '..');
+const ROOT = join(import.meta.dir, '../..');
 type Sources = Map<string, string>;
 
 const isTest = (f: string) => /\.(test|fixtures)\.tsx?$/.test(f);
 const inShared = (f: string) => f.startsWith('shared/');
-const isServer = (f: string) => f.startsWith('app/api/') || f.startsWith('lib/db/') || !f.includes('/');
-const isScreens = (f: string) =>
-  (f.startsWith('app/') && !f.startsWith('app/api/')) || f.startsWith('components/') || f.startsWith('lib/store/');
+const inBackend = (f: string) => f.startsWith('backend/');
+const inFrontend = (f: string) => f.startsWith('frontend/');
+/** What Next.js calls the server through. */
+const isWayIn = (f: string) => f.startsWith('frontend/app/api/') || f === 'frontend/proxy.ts';
 
 function readSources(): Sources {
   const out: Sources = new Map();
-  for (const top of ['app', 'components', 'lib', 'shared']) {
-    for (const f of readdirSync(join(ROOT, top), { recursive: true }) as string[]) {
-      if (/\.[cm]?[jt]sx?$/.test(f)) out.set(posix.join(top, f), readFileSync(join(ROOT, top, f), 'utf8'));
-    }
-  }
-  for (const f of readdirSync(ROOT)) {
+  const add = (f: string) => {
     if (/\.[cm]?[jt]sx?$/.test(f) && !/\.config\.|\.d\.ts$/.test(f)) out.set(f, readFileSync(join(ROOT, f), 'utf8'));
+  };
+  for (const top of ['frontend/app', 'frontend/components', 'frontend/lib', 'backend', 'shared']) {
+    for (const f of readdirSync(join(ROOT, top), { recursive: true }) as string[]) if (!f.includes('node_modules')) add(posix.join(top, f));
   }
+  for (const f of readdirSync(join(ROOT, 'frontend'))) add(posix.join('frontend', f));
   return out;
 }
+
+const backendPackages = Object.keys(JSON.parse(readFileSync(join(ROOT, 'backend/package.json'), 'utf8')).dependencies);
 
 /** What a file names in an import of any form: `import`, `import type`, `export … from`,
  *  `import()`, `require()`, `require.resolve()`, `import('…').T`. Null stands for one that can't be read, as its
@@ -62,10 +65,17 @@ function importsOf(file: string, source: string): (string | null)[] {
   return out;
 }
 
-/** The file an import leads to; null for a package. Undefined when there is no such file. */
+/** `backend/…` without the `@/`: the install links the three folders as packages, so it works,
+ *  and an editor may write it. */
+const isBareFolder = (spec: string) => /^(backend|shared|frontend)(\/|$)/.test(spec);
+
+/** The file an import leads to; null for a package or for JSON and CSS, which are no code.
+ *  Undefined when there is no such file. `@/` is what each folder's tsconfig.json makes it. */
 function resolve(sources: Sources, from: string, spec: string): string | null | undefined {
-  if (!/^(@|\.{1,2})(\/|$)/.test(spec)) return null;
-  const base = spec.startsWith('@') ? spec.slice(2) : posix.join(posix.dirname(from), spec);
+  if (!isBareFolder(spec) && !/^(@|\.{1,2})(\/|$)/.test(spec)) return null;
+  const base = isBareFolder(spec) ? spec : !spec.startsWith('@') ? posix.join(posix.dirname(from), spec)
+    : /^@\/(shared|backend)\//.test(spec) ? spec.slice(2) : inFrontend(from) ? `frontend/${spec.slice(2)}` : undefined;
+  if (base === undefined) return undefined;
   if (/\.(json|css)$/.test(base)) return null;
   return [base, `${base}.ts`, `${base}.tsx`, `${base}/index.ts`, `${base}/index.tsx`].find((f) => sources.has(f));
 }
@@ -79,48 +89,35 @@ function cachedImports(file: string, source: string): (string | null)[] {
   return known;
 }
 
+/** Why `file` may not import `spec`, which leads to `target`. */
+function refusal(file: string, spec: string | null, target: string | null | undefined): string | undefined {
+  if (target && isTest(target) && !isTest(file)) return 'only tests import a test file';
+  if (inShared(file)) {
+    const allowed = target ? inShared(target) : isTest(file) && spec && /^(bun:test$|node:)/.test(spec);
+    if (!allowed) return 'shared/ imports only shared/';
+  }
+  if (target === undefined) return `can't tell what that is`;
+  if (inBackend(file)) {
+    if (target && inFrontend(target)) return 'the server imports nothing of frontend/';
+    if (target === null && !/^(@|\.{1,2})\//.test(spec!) && !/^(node|bun):/.test(spec!) && !backendPackages.some((p) => spec === p || spec!.startsWith(`${p}/`))) {
+      return 'not in backend/package.json';
+    }
+  } else if (isWayIn(file)) {
+    if (target && inFrontend(target)) return 'the server imports nothing of frontend/';
+  } else if (target && (inBackend(target) || isWayIn(target))) return 'the screens import nothing of the server';
+  const folder = target?.split('/')[0];
+  if (folder && (isBareFolder(spec!) || (!spec!.startsWith('@/') && folder !== file.split('/')[0]))) return folder === 'frontend' ? 'write @/…' : `write @/${folder}/…`;
+  return undefined;
+}
+
 function boundaryProblems(sources: Sources): string[] {
   const problems: string[] = [];
-  const edges = new Map<string, string[]>();
   for (const [file, source] of sources) {
-    if (isTest(file) && !inShared(file)) continue;
-    const to: string[] = [];
+    if (isTest(file) && inFrontend(file)) continue;
     for (const spec of cachedImports(file, source)) {
-      const target = spec === null ? undefined : resolve(sources, file, spec);
-      if (target && isTest(target) && !isTest(file)) {
-        problems.push(`${file} imports ${spec}: only tests import a test file`);
-        continue;
-      }
-      if (inShared(file) && !(target && inShared(target))) {
-        if (!(isTest(file) && spec && /^(bun:test$|node:)/.test(spec))) problems.push(`${file} imports ${spec}: shared/ imports only shared/`);
-      } else if (target === undefined) {
-        problems.push(`${file} imports ${spec}: can't tell what that is`);
-      } else if (target && inShared(target) && !spec!.startsWith('@/shared/')) {
-        problems.push(`${file} imports ${spec}: write @/shared/…`);
-      }
-      if (target) to.push(target);
+      const why = refusal(file, spec, spec === null ? undefined : resolve(sources, file, spec));
+      if (why) problems.push(`${file} imports ${spec}: ${why}`);
     }
-    edges.set(file, to);
-  }
-
-  /** Every file these use, each with the one that uses it. It stops where it crosses to the
-   *  other side, so one wrong import is one problem. shared/ is held to its own rule. */
-  const reach = (isRoot: (f: string) => boolean, isOther: (f: string) => boolean) => {
-    const from = new Map<string, string>([...edges.keys()].filter((f) => isRoot(f) && !isTest(f)).map((f) => [f, f]));
-    for (const file of from.keys()) {
-      if (isOther(file)) continue;
-      for (const to of edges.get(file) ?? []) if (!inShared(to) && !from.has(to)) from.set(to, file);
-    }
-    return from;
-  };
-  const server = reach(isServer, isScreens);
-  const screens = reach(isScreens, isServer);
-  for (const [file, by] of server) {
-    if (isScreens(file)) problems.push(`${by} imports ${file}: the server imports no page, component or store`);
-    else if (!isServer(file) && screens.has(file)) problems.push(`${file} is used by the server (${by}) and the screens (${screens.get(file)}): it belongs in shared/`);
-  }
-  for (const [file, by] of screens) {
-    if (isServer(file)) problems.push(`${by} imports ${file}: the screens import nothing of the server`);
   }
   return problems;
 }
@@ -129,6 +126,8 @@ const sources = readSources();
 
 test('the server and the screens meet only in shared/', () => {
   expect([...sources.keys()].filter(inShared).length).toBeGreaterThan(30);
+  expect([...sources.keys()].filter(inBackend).length).toBeGreaterThan(100);
+  expect([...sources.keys()].filter(inFrontend).length).toBeGreaterThan(200);
   expect(boundaryProblems(sources)).toEqual([]);
 });
 
@@ -139,49 +138,62 @@ describe('a planted import is found', () => {
     const before = boundaryProblems(sources);
     return boundaryProblems(new Map(sources).set(file, `${sources.get(file)}\n${code}`)).filter((p) => !before.includes(p));
   };
-  const server = 'the server imports no page, component or store';
+  const server = 'the server imports nothing of frontend/';
   const screens = 'the screens import nothing of the server';
   const shared = 'shared/ imports only shared/';
   const tests = 'only tests import a test file';
+  const unknown = `can't tell what that is`;
 
   test.each([
     // [where, what, why it is refused]
-    ['lib/db/state.ts', `import { useFinanceStore } from '@/lib/store';`, server],
-    ['lib/db/state.ts', `import type { FinanceState } from '../store/state';`, server],
-    ['app/api/state/route.ts', `import { Money } from '@/components/primitives';`, server],
-    ['app/api/state/route.ts', `type P = typeof import('@/app/(main)/accounts/page');`, server],
-    ['lib/rates/refresh.ts', `import type { FinanceState } from '@/lib/store/state';`, server],
-    ['proxy.ts', `import { useFinanceStore } from './lib/store';`, server],
+    ['backend/db/state.ts', `import { useFinanceStore } from '../../frontend/lib/store';`, server],
+    ['backend/db/state.ts', `import type { FinanceState } from '../../frontend/lib/store/state';`, server],
+    ['backend/api/state/route.ts', `type P = typeof import('../../../frontend/app/(main)/accounts/page');`, server],
+    ['backend/db/reset.test.ts', `import { fmtNative } from '../../frontend/lib/data';`, server],
+    ['backend/db/state.ts', `import type { MutateOptions } from '@/lib/mutate-body';`, unknown],
+    ['backend/db/state.ts', `import type { NextRequest } from 'next/server';`, 'not in backend/package.json'],
+    ['backend/db/state.ts', `import type { ReactNode } from 'react';`, 'not in backend/package.json'],
+    ['frontend/app/api/state/route.ts', `import { Money } from '@/components/primitives';`, server],
+    ['frontend/proxy.ts', `import { useFinanceStore } from './lib/store';`, server],
 
-    ['components/account-form.tsx', `import { withDb } from '@/lib/db/core/server';`, screens],
-    ['components/account-form.tsx', `import type { Exec } from '../lib/db/core/repo';`, screens],
-    ['app/(main)/accounts/page.tsx', `import type { DbAudit } from '@/lib/db/core/server';`, screens],
-    ['lib/store/hydrate.ts', `export type { GET } from '@/app/api/state/route';`, screens],
-    ['lib/api-client.ts', `const m = () => import('@/lib/db/mutate');`, screens],
-    ['lib/insights.ts', `type E = import('@/lib/db/core/repo').Exec;`, screens],
+    ['frontend/components/account-form.tsx', `import { withDb } from '@/backend/db/core/server';`, screens],
+    ['frontend/components/account-form.tsx', `import type { Exec } from '@/backend/db/core/repo';`, screens],
+    ['frontend/components/account-form.tsx', `import { errorResponse } from '../../backend/api-error';`, screens],
+    ['frontend/components/account-form.tsx', `const at = require.resolve('@/backend/db/mutate');`, screens],
+    ['frontend/app/(main)/accounts/page.tsx', `import type { DbAudit } from '@/backend/db/core/server';`, screens],
+    ['frontend/lib/store/hydrate.ts', `export type { GET } from '@/app/api/state/route';`, screens],
+    ['frontend/lib/api-client.ts', `const m = () => import('@/backend/db/mutate');`, screens],
+    ['frontend/lib/insights.ts', `type E = import('@/backend/db/core/repo').Exec;`, screens],
 
-    ['shared/round.ts', `import type { FinanceState } from '@/lib/store/state';`, shared],
-    ['shared/round.ts', `import { Money } from '@/components/primitives';`, shared],
-    ['shared/round.ts', `import type { Exec } from '@/lib/db/core/repo';`, shared],
-    ['shared/round.ts', `import type { GET } from '../app/api/state/route';`, shared],
+    ['shared/round.ts', `import type { FinanceState } from '../frontend/lib/store/state';`, shared],
     ['shared/round.ts', `import { cn } from '@/lib/utils';`, shared],
+    ['shared/round.ts', `import type { Exec } from '@/backend/db/core/repo';`, shared],
     ['shared/round.ts', `import type { NextRequest } from 'next/server';`, shared],
     ['shared/round.ts', `import type { ReactNode } from 'react';`, shared],
     ['shared/round.ts', `import { create } from 'zustand';`, shared],
     ['shared/round.ts', `const Db = require('better-sqlite3');`, shared],
     ['shared/round.ts', `const m = () => import('bun:sqlite');`, shared],
     ['shared/round.ts', `import { readFileSync } from 'node:fs';`, shared],
-    ['shared/round.test.ts', `import { fmtNative } from '@/lib/data';`, shared],
+    ['shared/round.test.ts', `import { fmtNative } from '../frontend/lib/data';`, shared],
 
-    ['components/account-form.tsx', `export { ledgerServer } from '@/lib/ledger-server.fixtures';`, tests],
-    ['lib/db/state.ts', `import type { Dump } from './ledger-file.fixtures';`, tests],
+    ['frontend/components/account-form.tsx', `export { ledgerServer } from '@/lib/ledger-server.fixtures';`, tests],
+    ['backend/db/state.ts', `import type { Dump } from './ledger-file.fixtures';`, tests],
     ['shared/select.ts', `import { makeTx } from '@/shared/select.fixtures';`, tests],
-    ['components/account-form.tsx', `const at = require.resolve('@/lib/db/mutate');`, screens],
 
-    ['components/account-form.tsx', `import { errorResponse } from '@/lib/api-error';`, 'it belongs in shared/'],
-    ['lib/db/state.ts', `import type { MutateOptions } from '@/lib/mutate-body';`, 'it belongs in shared/'],
-    ['lib/insights.ts', `import { r2 } from '../shared/round';`, 'write @/shared/…'],
-    ['lib/insights.ts', `const m = (name: string) => import(name);`, `can't tell what that is`],
+    ['frontend/lib/insights.ts', `import { r2 } from '../../shared/round';`, 'write @/shared/…'],
+
+    // By the name of the package the folder is.
+    ['frontend/components/account-form.tsx', `import { withDb } from 'backend/db/core/server';`, screens],
+    ['frontend/app/(main)/accounts/page.tsx', `import { withDb } from 'backend/db/core/server';`, screens],
+    ['frontend/components/account-form.tsx', `import * as server from 'backend';`, unknown],
+    ['frontend/lib/insights.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
+    ['frontend/lib/insights.ts', `import { cn } from 'frontend/lib/utils';`, 'write @/…'],
+    ['backend/db/state.ts', `import { cn } from 'frontend/lib/utils';`, server],
+    ['backend/db/state.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
+    ['backend/db/state.ts', `import { parseCsv } from 'backend/csv';`, 'write @/backend/…'],
+    ['shared/fx.ts', `import type { Exec } from 'backend/db/core/repo';`, shared],
+    ['shared/fx.ts', `import { r2 } from 'shared/round';`, 'write @/shared/…'],
+    ['frontend/lib/insights.ts', `const m = (name: string) => import(name);`, unknown],
   ])('%s: %s', (file, code, why) => {
     const found = planted(file, code);
     expect(found).toHaveLength(1);

@@ -2,7 +2,7 @@
 // buttons are called.
 
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import type { setupDom } from './dom.fixtures';
 
 export function formTester(dom: ReturnType<typeof setupDom>) {

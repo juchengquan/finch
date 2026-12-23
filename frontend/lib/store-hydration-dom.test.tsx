@@ -3,7 +3,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import { toast } from 'sonner';
 import { StoreHydration } from '@/components/store-hydration';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';

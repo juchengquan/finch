@@ -1,6 +1,6 @@
 // The Undo offer on this tab's screen, if there is one, so that a change made here takes
 // it away. Only a courtesy: the server decides whether a delete can still be undone
-// (lib/db/domain/_shared/undo-offer.ts). A change made in another tab or on another
+// (backend/db/domain/_shared/undo-offer.ts). A change made in another tab or on another
 // device shows when Undo is pressed.
 
 import { KEEPS_UNDO } from '@/shared/undo';

@@ -12,7 +12,7 @@ import * as React from 'react';
 import { NextIntlClientProvider } from 'next-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
 import { useOutdated } from '@/lib/outdated';
 import type { Tx } from '@/shared/types/transactions';

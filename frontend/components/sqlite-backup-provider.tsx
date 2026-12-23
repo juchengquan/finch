@@ -6,7 +6,7 @@ import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
 import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
 
-// The server owns the authoritative SQLite file (see lib/db/server.ts), synced
+// The server owns the authoritative SQLite file (see backend/db/server.ts), synced
 // on every change. This provider surfaces where that file lives, downloads a
 // point-in-time copy, and drives import / on-disk-backup / restore operations
 // from the Settings UI.

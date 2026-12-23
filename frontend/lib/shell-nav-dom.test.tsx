@@ -3,7 +3,7 @@
 
 import { test, expect } from 'bun:test';
 import * as React from 'react';
-import en from '@/messages/en.json';
+import en from '@/shared/messages/en.json';
 import { makeTx, setupDom } from './dom.fixtures';
 import { SIDEBAR_LEDGER_TABS, SIDEBAR_TABS, phoneTabFor } from '@/components/nav-tabs';
 
