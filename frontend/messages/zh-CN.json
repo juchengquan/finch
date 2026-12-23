@@ -1463,12 +1463,7 @@
     },
     "none": "无",
     "willBeRemoved": "保存时将删除 {count} 张票据。",
-    "undoRemove": "撤销",
-    "pick": {
-      "library": "照片图库",
-      "camera": "拍照",
-      "files": "选择文件"
-    }
+    "undoRemove": "撤销"
   },
   "form": {
     "save": "保存",

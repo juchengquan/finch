@@ -1463,12 +1463,7 @@
     },
     "none": "None",
     "willBeRemoved": "{count, plural, one {A receipt} other {# receipts}} will be deleted when you save.",
-    "undoRemove": "Undo",
-    "pick": {
-      "library": "Photo library",
-      "camera": "Take photo",
-      "files": "Choose files"
-    }
+    "undoRemove": "Undo"
   },
   "form": {
     "save": "Save",

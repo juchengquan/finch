@@ -13,8 +13,7 @@ import { useTranslations } from 'next-intl';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { FormRow, RowNote } from '@/components/ui/form-row';
 import { Button } from '@/components/ui/button';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
-import { Camera, Chev, ChevL, Doc, Download, Folder, Paperclip, Photo, Trash, X } from '@/components/icons';
+import { Camera, Chev, ChevL, Doc, Download, Paperclip, Trash, X } from '@/components/icons';
 import { attachmentUrl } from '@/lib/api-client';
 import { RECEIPT_ACCEPT, partitionReceipts, type ReceiptRejection } from '@/lib/attachments/pending';
 import type { Attachment } from '@/lib/db/domain/attachments/types';
@@ -44,18 +43,6 @@ export function ReceiptsRow({ receipts = NO_RECEIPTS, removed = [], files, onFil
   const kept = receipts.filter((a) => !removed.includes(a.id));
   const gone = receipts.length - kept.length;
 
-  // The picker's kind is set on the element just before it opens: a phone can open
-  // the camera, the photo library or the file browser, and a state change would
-  // only reach the DOM after the click.
-  const openPicker = (mode: 'library' | 'camera' | 'files') => {
-    const el = inputRef.current;
-    if (!el) return;
-    if (mode === 'camera') { el.setAttribute('capture', 'environment'); el.setAttribute('accept', 'image/*'); }
-    else if (mode === 'library') { el.removeAttribute('capture'); el.setAttribute('accept', 'image/*'); }
-    else { el.removeAttribute('capture'); el.setAttribute('accept', RECEIPT_ACCEPT); }
-    el.click();
-  };
-
   const onPick = (e: React.ChangeEvent<HTMLInputElement>) => {
     const picked = Array.from(e.target.files ?? []);
     // Reset so picking the same file twice in a row still fires onChange.
@@ -74,19 +61,10 @@ export function ReceiptsRow({ receipts = NO_RECEIPTS, removed = [], files, onFil
       tone="receipt"
       label={t('receipts')}
       trailing={
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button type="button" variant="secondary" size="sm" className="rounded-full" aria-label={t('attachReceiptAria')} disabled={disabled}>
-              <Paperclip />
-              {t('attach')}
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem onClick={() => openPicker('library')}><Photo />{t('pick.library')}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openPicker('camera')}><Camera />{t('pick.camera')}</DropdownMenuItem>
-            <DropdownMenuItem onClick={() => openPicker('files')}><Folder />{t('pick.files')}</DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
+        <Button type="button" variant="secondary" size="sm" className="rounded-full" aria-label={t('attachReceiptAria')} disabled={disabled} onClick={() => inputRef.current?.click()}>
+          <Paperclip />
+          {t('attach')}
+        </Button>
       }
       note={
         <>
