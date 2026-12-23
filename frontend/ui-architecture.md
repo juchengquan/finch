@@ -265,6 +265,28 @@ its row's id or its entry's. There is one view for every kind and no separate ed
   server refuses the save when one of those is different by now. Receipts follow, one
   upload each, under an id of its own; the ones that fail stay in the view and ✓ tries
   just those again.
+- **Deleting** asks, closes the view, and offers Undo once the server has done it (next).
+
+### Undo after deleting transactions
+
+Every place that deletes transactions tells it with `useUndoToast()`
+(`components/use-undo-toast.ts`): the view, the selection bar, voiding, the Transfers page.
+
+```tsx
+const result = await deleteTransactions(ids);
+if (result.ok) undoToast({ message: t('deleted'), count: ids.length, undo: result.undo });
+```
+
+- Say it after the answer, which carries the token. Without one there is no button.
+- Several transactions go in one action, never one after another: only the last delete can be
+  undone.
+- Undo is there for 8 seconds, for 20 when the delete was pressed without a pointer, and longer
+  under the pointer, up to a minute. ⌥T moves the focus to the toasts, Tab to the button.
+- Any other change in the tab takes it away (`lib/store/undo-offer.ts`). A change from another
+  tab doesn't: pressing Undo then says that it is too late. The server decides
+  (`db-architecture.md`, "Undo after a delete").
+- For a moment after it goes, a tap on its place does nothing: the hand was on its way to Undo.
+- Only transactions: nothing else that is deleted can be undone.
 
 ## Columns: a list and what is opened from it
 
@@ -429,7 +451,8 @@ account a transaction touches. Don't count the store's rows.
   once per page, with
   `PendingButtons`; draw its `prompt`, which asks before voiding. Give the page the rows of
   `shown(transactions)`: a purchase of several entries stays off it until every one is
-  written, so nobody sees or confirms half of it. A double press never reaches the row
+  written, so nobody sees or confirms half of it. Voiding is one write for all of them, so one
+  Undo brings them back together. A double press never reaches the row
   that moved up. The focus goes to the same button of the next row, within the section
   (`data-pending-section`), or else to the page (`data-pending-home`): a second Enter must
   never do something else. "Confirmed" and "Voided" are said when the server did it.
