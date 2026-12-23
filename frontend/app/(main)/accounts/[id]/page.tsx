@@ -46,7 +46,6 @@ import { halfMinorUnit } from '@/lib/currency';
 import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { accountTypeLabel } from '@/lib/account-types';
 import { accountUnused } from '@/lib/account-unused';
 import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
@@ -62,6 +61,7 @@ import { localDateTime, localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { useDayWords } from '@/components/use-day-words';
 import { useItemGone } from '@/components/use-item-gone';
 import { useReconcileSession } from '@/components/use-reconcile-session';
@@ -132,6 +132,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const deleteAccount = useFinanceStore((s) => s.deleteAccount);
   const unused = useFinanceStore((s) => accountUnused(s, accountId));
   const words = useDayWords();
+  const typeLabel = useAccountTypeLabel();
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
@@ -380,7 +381,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
   // What else the account is and is worth, quietly under the header.
   const facts = [
-    `${accountTypeLabel(type)} · ${currency}`,
+    `${typeLabel(type)} · ${currency}`,
     bank !== '' && bank,
     creditLimit !== null && use !== null && t(`limit.${use.state}`, { amount: native(use.amount, currency), limit: native(creditLimit, currency) }),
     card?.dueDay != null && today !== null && t('nextPayment', { date: words.day(nextMonthDay(card.dueDay, today)) }),

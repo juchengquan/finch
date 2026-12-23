@@ -857,14 +857,6 @@
       "fx": "Exchange rates",
       "interledger": "Other ledgers"
     },
-    "netWorthByType": {
-      "cash": "Cash",
-      "savings": "Savings",
-      "investment": "Investment",
-      "creditCard": "Credit card",
-      "fx": "FX",
-      "virtual": "Virtual"
-    },
     "breakdown": {
       "monthLabel": "Month",
       "categoriesCount": "{count, plural, one {# category} other {# categories}}",
@@ -1181,6 +1173,14 @@
   },
   "accounts": {
     "title": "Accounts",
+    "types": {
+      "cash": "Cash",
+      "savings": "Savings",
+      "investment": "Investment",
+      "credit_card": "Credit card",
+      "fx": "FX",
+      "virtual": "Virtual"
+    },
     "allAccounts": "All accounts",
     "allTransactions": "Transactions",
     "netWorth": "Net worth",

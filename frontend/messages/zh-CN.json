@@ -857,14 +857,6 @@
       "fx": "汇率变动",
       "interledger": "其他账本"
     },
-    "netWorthByType": {
-      "cash": "现金",
-      "savings": "储蓄",
-      "investment": "投资",
-      "creditCard": "信用卡",
-      "fx": "外币",
-      "virtual": "虚拟账户"
-    },
     "breakdown": {
       "monthLabel": "月份",
       "categoriesCount": "{count} 个类别",
@@ -1181,6 +1173,14 @@
   },
   "accounts": {
     "title": "账户",
+    "types": {
+      "cash": "现金",
+      "savings": "储蓄",
+      "investment": "投资",
+      "credit_card": "信用卡",
+      "fx": "外币",
+      "virtual": "虚拟账户"
+    },
     "allAccounts": "全部账户",
     "allTransactions": "交易",
     "netWorth": "净资产",
@@ -1284,8 +1284,8 @@
       "delete": "删除",
       "deleteDialog": {
         "title": "删除 {name}?",
-        "description": "没有交易、持仓、定期项目、预算或规则使用它。只会删除账户本身。此操作不可撤销。",
-        "withOpening": "没有交易、持仓、定期项目、预算或规则使用它。账户及其期初余额 {amount} 将被删除。此操作不可撤销。",
+        "description": "没有交易、持仓、计划项、预算或规则使用它。只会删除账户本身。此操作不可撤销。",
+        "withOpening": "没有交易、持仓、计划项、预算或规则使用它。账户及其期初余额 {amount} 将被删除。此操作不可撤销。",
         "deletedToast": "账户已删除"
       },
       "last4": "尾号 {digits}",
@@ -2251,7 +2251,7 @@
     },
     "auto": {
       "label": "自动更新汇率",
-      "hint": "每天打开 finch 时，从免费的公共服务获取已开启货币的最新汇率。仅发送货币代码。您自己输入的汇率不会被替换。此开关属于这台 finch 服务器，不随账本文件保存。",
+      "hint": "每天打开 finch 时，从免费的公共服务获取已开启货币的最新汇率。仅发送货币代码。你自己输入的汇率不会被替换。此开关属于这台 finch 服务器，不随账本文件保存。",
       "notAllowed": "已在安装 finch 的地方关闭（FINCH_FETCH_RATES）。",
       "lastUpdated": "上次更新",
       "refresh": "立即刷新",
@@ -2259,12 +2259,12 @@
       "refreshing": "正在刷新…",
       "updated": "已更新 {count} 个汇率。",
       "nothingNew": "没有新的汇率。",
-      "kept": "保留了您输入的 {count} 个汇率。",
+      "kept": "保留了你输入的 {count} 个汇率。",
       "missing": "未找到 {codes} 的汇率。",
       "missingMany": "未找到 {codes} 等 {count} 种货币的汇率。",
       "noneOn": "除美元外没有开启任何货币，无需获取。",
-      "unreachable": "无法连接汇率服务。您的汇率保持不变。",
-      "unreachableAt": "{when} 无法连接汇率服务。您的汇率保持不变。"
+      "unreachable": "无法连接汇率服务。你的汇率保持不变。",
+      "unreachableAt": "{when} 无法连接汇率服务。你的汇率保持不变。"
     },
     "intro": "已开启的货币在选择货币时排在前面，finch 也只获取它们的汇率。打开一种货币可查看历史汇率。",
     "hub": "所有汇率均以其为基准",
@@ -2390,7 +2390,7 @@
       "mergeKind": "只能合并相同类型的类别",
       "mergeDescendant": "不能将类别合并到自己的子类别中",
       "otherLedger": "类别属于其他账本",
-      "inUse": "类别正被定期拆分使用"
+      "inUse": "类别正被计划项的分账使用"
     },
     "tag": {
       "mergeSelf": "不能将标签合并到自身",
@@ -2455,7 +2455,7 @@
       "splitTypeUnknown": "未知类型 \"{type}\"",
       "splitFreqUnknown": "未知频率 \"{freq}\"",
       "hasTransactions": "账户已有交易——请改为归档",
-      "inUse": "账户正被定期项目使用——请改为归档",
+      "inUse": "账户正被计划项使用——请改为归档",
       "hasHoldings": "账户还有持仓——请先删除持仓，或改为归档"
     },
     "holding": {

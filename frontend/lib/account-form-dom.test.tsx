@@ -30,7 +30,7 @@ test('create: a negative opening balance is kept, with its date, and a new accou
   await dom.type(byId('acct-name'), 'Visa');
   await dom.click(field(t.type));
   await dom.flush();
-  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Credit')!);
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Credit card')!);
   await dom.type(byId('acct-opening'), '-500');
   await dom.type(byId('acct-opening-date'), '2026-01-05');
   expect(byId('acct-opening').getAttribute('value') ?? (byId('acct-opening') as HTMLInputElement).value).toBe('-500');

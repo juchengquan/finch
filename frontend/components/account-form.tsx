@@ -4,12 +4,13 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chart, CreditCard, Grid, Landmark, Note, Wallet } from '@/components/icons';
-import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
+import { PICKABLE_ACCOUNT_TYPES } from '@/lib/account-types';
 import { CurrencyPicker, ChoiceRow } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
 import { FORM_INPUT, FormCard, FormControlRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { Switch } from '@/components/ui/switch';
+import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce } from '@/components/use-leave-guard';
 import { useLedger } from '@/components/ledger-provider';
@@ -80,6 +81,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
 }) {
   const t = useTranslations('accounts.form');
   const errorText = useErrorText();
+  const typeLabel = useAccountTypeLabel();
   const { activeId, active } = useLedger();
   const { privacy } = useMoney();
   const accountGroups = useFinanceStore((s) => s.accountGroups);
@@ -116,7 +118,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
   const locked = unsure;
 
   const groupOptions = [...groups.map((g) => ({ id: g.id, label: g.name })), { id: '', label: t('noGroup') }];
-  const typeChoices = ACCOUNT_TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }));
+  const typeChoices = PICKABLE_ACCOUNT_TYPES.map((id) => ({ id, label: typeLabel(id) }));
   const hidden = privacy && !revealed;
   const isCard = type === 'credit_card';
   const dayChoices = [{ id: '', label: t('notSet') }, ...DAYS.map((day) => ({ id: String(day), label: t('dayOfMonth', { day }) }))];
