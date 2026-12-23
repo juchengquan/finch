@@ -23,7 +23,7 @@ import { useFinanceStore } from '@/lib/store';
 import { describeCondition, describeActions } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { cn } from '@/lib/utils';
-import { categoryPath } from '@/lib/db/domain/categories/queries';
+import { categoryPath } from '@/shared/categories';
 import {
   ACTION_VALUES,
   FIELD_VALUES,

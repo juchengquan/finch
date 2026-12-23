@@ -2,7 +2,7 @@
 // transaction touches; these pages show a row per transaction, so they count, select
 // and confirm the same things (#1039).
 
-import { expandDescendants } from '@/lib/db/domain/categories/queries';
+import { expandDescendants } from '@/shared/categories';
 import {
   byPurchase, kindOf, merchantResolver, monthFeed, pendingKindOf, txMatchesQuery, type MonthSection, type SearchNames,
 } from '@/shared/select';

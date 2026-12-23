@@ -1,5 +1,4 @@
-// Browser helper to download a point-in-time copy of the database as a file.
-// (The authoritative database is the server-side file; see lib/db/server.ts.)
+// Browser helper: hand bytes the server sent to the person as a file.
 
 export function downloadBytes(bytes: Uint8Array, filename = 'finch.sqlite3', type = 'application/x-sqlite3'): void {
   const blob = new Blob([bytes as BufferSource], { type });

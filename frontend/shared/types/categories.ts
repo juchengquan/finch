@@ -3,11 +3,6 @@
 // safe to import from any layer (UI components, route handlers, app_state)
 // without pulling in the DB driver.
 
-/** How many levels a category tree may nest (a top-level row is level 1).
- *  Shared by the server guards, the mutations that bypass them, and the
- *  categories page. Mirrors the native app's limit. */
-export const MAX_CATEGORY_DEPTH = 5;
-
 export interface CategoryRow {
   id: string;
   ledgerId: string;

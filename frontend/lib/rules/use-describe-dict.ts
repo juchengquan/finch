@@ -1,7 +1,7 @@
 'use client';
 
 import { useTranslations } from 'next-intl';
-import { categoryPath } from '@/lib/db/domain/categories/queries';
+import { categoryPath } from '@/shared/categories';
 import type { DescribeDict } from '@/lib/rules/describe';
 import { useFinanceStore } from '@/lib/store';
 

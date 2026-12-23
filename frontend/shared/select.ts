@@ -11,7 +11,7 @@ import type { Holding } from '@/shared/types/holdings';
 import type { Attachment } from '@/shared/types/attachments';
 import type { AccountType } from '@/shared/account-types';
 import { occurrencesUpTo } from '@/shared/recurrence';
-import { expandDescendants } from '@/lib/db/domain/categories/queries';
+import { expandDescendants } from '@/shared/categories';
 import { r2, roundSum, roundTo, roundToMinorUnits } from '@/shared/round';
 import { minorUnits } from '@/shared/currency';
 import { convertAtDate } from '@/shared/fx';

@@ -5,7 +5,7 @@ import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import type { DbInfoResponse } from '@/shared/types/audit';
 import { BASE_PATH } from '@/shared/base-path';
-import { API_REQUEST_HEADER } from '@/lib/api-guard';
+import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';

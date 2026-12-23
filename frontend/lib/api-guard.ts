@@ -19,7 +19,7 @@
 //    localhost, single-label machine names, *.local, *.ts.net, and anything
 //    listed in FINCH_ALLOWED_HOSTS.
 
-export const API_REQUEST_HEADER = 'x-finch-request';
+import { API_REQUEST_HEADER } from '@/shared/request-header';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 

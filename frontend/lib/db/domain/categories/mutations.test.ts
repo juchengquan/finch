@@ -207,7 +207,7 @@ test('expandDescendants returns the configured ids plus every descendant', async
     { id: 'grocery',  parentId: 'food' },
     { id: 'rent',     parentId: null },
   ];
-  const { expandDescendants } = await import('@/lib/db/queries/categories');
+  const { expandDescendants } = await import('@/shared/categories');
   const set = expandDescendants(['food'], cats);
   expect(set).toEqual(new Set(['food', 'rest', 'japan', 'thai', 'grocery']));
   // Already-deep ids stay (no double-add).
