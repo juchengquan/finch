@@ -1,8 +1,8 @@
 'use client';
 
 import { useMemo } from 'react';
-import { currenciesInUse, effectiveTrackedCurrencies, trackedAfterActivating } from '@/lib/currencies';
-import { HUB_CURRENCY } from '@/lib/fx';
+import { currenciesInUse, effectiveTrackedCurrencies, trackedAfterActivating } from '@/shared/currencies';
+import { HUB_CURRENCY } from '@/shared/fx';
 import { useFinanceStore } from '@/lib/store';
 
 /** Which currencies are switched on in Currencies & rates, and how to change that. */

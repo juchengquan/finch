@@ -3,9 +3,10 @@
 // which books an ordinary transaction or transfer linked to it. One rule, so neither
 // can book a date the other would refuse.
 import type { Exec } from '../../core/repo';
-import type { ScheduledTemplate } from '@/lib/store';
-import { I18nError } from '@/lib/i18n-error';
-import { occurrencesUpTo } from '@/lib/recurrence';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { OccurrenceLink } from '@/shared/types/transactions';
+import { I18nError } from '@/shared/i18n-error';
+import { occurrencesUpTo } from '@/shared/recurrence';
 import { getAppState, setAppState } from '../../queries/appState';
 import { getScheduled } from '../scheduled/queries';
 
@@ -93,16 +94,6 @@ export async function refuseUnlessPostable(
       `"${t.name}" is skipped on ${occurrenceDate}`,
     );
   }
-}
-
-/** What an add says about the scheduled date it fulfils. */
-export interface OccurrenceLink {
-  sourceTemplateId?: string | null;
-  /** Its due date; left out, the transaction's own. */
-  occurrenceDate?: string | null;
-  /** Check that the date is still open, as Post does. The web's form always asks for
-   *  it. Without it nothing is checked: an entry may be linked to a date by hand. */
-  expectOpen?: boolean;
 }
 
 /** The same check for an add that is linked to a scheduled date: `accountId` is where

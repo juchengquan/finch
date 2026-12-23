@@ -14,9 +14,9 @@ import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { ALL_CURRENCY_CODES } from '@/lib/currencies';
+import { ALL_CURRENCY_CODES } from '@/shared/currencies';
 import { currencySymbol } from '@/lib/data';
-import { HUB_CURRENCY } from '@/lib/fx';
+import { HUB_CURRENCY } from '@/shared/fx';
 import { currencyListings, currencyName, rateText } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
 

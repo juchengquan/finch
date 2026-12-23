@@ -4,8 +4,8 @@
 // time; there is no group-level default any more.
 
 import type { Exec } from '../core/repo';
-import type { AccountGroupRow, NewAccountGroup, AccountGroupPatch } from '@/lib/db/domain/accountGroups/types';
-import { I18nError } from '@/lib/i18n-error';
+import type { AccountGroupRow, NewAccountGroup, AccountGroupPatch } from '@/shared/types/accountGroups';
+import { I18nError } from '@/shared/i18n-error';
 
 /** List groups; pass a ledgerId to scope, or omit for all ledgers. */
 export async function listAccountGroups(exec: Exec, ledgerId?: string): Promise<AccountGroupRow[]> {

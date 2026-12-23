@@ -7,7 +7,7 @@ import { ScheduledFormProvider, useScheduledForm } from '@/components/scheduled-
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 const dom = setupDom();
 const { sheet, sheets, button, field, input, byId, asked, save, close, alerts } = formTester(dom);

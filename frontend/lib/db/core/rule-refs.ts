@@ -7,7 +7,7 @@
 // rule pointed at, every matching transaction failed to save. Mirrors FinchCore's
 // `RuleRefs` (ios/FinchCore/Sources/FinchCore/Rules/RuleRefs.swift).
 import type { Exec } from './repo';
-import type { RulePatch } from '@/lib/rules/types';
+import type { RulePatch } from '@/shared/types/rules';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 
 /** The kinds a rule may give an entry — the set `postEntry` lets a rule choose

@@ -5,9 +5,10 @@
 // (DetectRecurringTests.swift). Same thresholds, rounding and date rules: change both
 // or neither. It has no shared parity fixture yet, so nothing else would notice.
 
-import { r2 } from '@/lib/round';
-import { accountAmountOf, byPurchase, kindOf, merchantKey } from '@/lib/select';
-import type { ScheduledTemplate, Tx } from '@/lib/store';
+import { r2 } from '@/shared/round';
+import { accountAmountOf, byPurchase, kindOf, merchantKey } from '@/shared/select';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { Tx } from '@/shared/types/transactions';
 
 export type Cadence = 'weekly' | 'biweekly' | 'monthly' | 'quarterly' | 'yearly';
 

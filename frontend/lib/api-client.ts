@@ -1,16 +1,16 @@
 // Thin client for the server database API. The server owns the authoritative
 // SQLite file; the store is a mirror hydrated from these calls.
 
-import type { ProjectedState } from './db/core/repo';
-import { fromWireError } from '@/lib/i18n-error';
-import type { DbInfoResponse } from '@/app/api/db-info/route';
-import { BASE_PATH } from '@/lib/base-path';
-import { API_REQUEST_HEADER } from '@/lib/api-guard';
-import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
-import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
-import { MUTATION_ENTRY_ID_HEADER } from '@/lib/mutation-entry-id';
+import type { ProjectedState } from '@/shared/types/state';
+import { fromWireError } from '@/shared/i18n-error';
+import type { DbInfoResponse } from '@/shared/types/audit';
+import { BASE_PATH } from '@/shared/base-path';
+import { API_REQUEST_HEADER } from '@/shared/request-header';
+import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
+import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
+import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import { mutateBody, type MutateOptions } from '@/lib/mutate-body';
-import { UNDO_HEADER } from '@/lib/undo';
+import { UNDO_HEADER } from '@/shared/undo';
 
 function api(path: string) {
   return `${BASE_PATH}/api/${path}`;

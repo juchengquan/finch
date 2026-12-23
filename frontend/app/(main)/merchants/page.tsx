@@ -19,7 +19,7 @@ import { MerchantGlyph } from '@/components/merchant-glyph';
 import { MergeDialog } from '@/components/merge-dialog';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
-import { counterpartyTxCounts } from '@/lib/select';
+import { counterpartyTxCounts } from '@/shared/select';
 import { useHydrated } from '@/components/use-hydrated';
 import { PageSkeleton } from '@/components/ui/skeleton';
 

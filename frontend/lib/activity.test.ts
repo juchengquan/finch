@@ -5,7 +5,7 @@ import {
   ACTIVITY_SORTS, actionIds, activityFeed, activityRows, filterActivity, filterCount, needsReview, NO_FILTER, recategorizableIds, shownInPart, type ActivityFilter,
 } from '@/lib/activity';
 import { rowsAt, transactionMonth } from '@/lib/month-cash';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { makeTx } from './dom.fixtures';
 
 const TODAY = '2026-12-22';

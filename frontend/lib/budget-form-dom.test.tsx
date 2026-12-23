@@ -4,7 +4,7 @@
 import { afterAll, afterEach, describe, expect, test } from 'bun:test';
 import * as React from 'react';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { BudgetRow } from '@/shared/types/budgets';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';

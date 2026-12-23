@@ -16,7 +16,7 @@
 // half of a cross-ledger transfer would strand or revalue the other half.
 
 import type { Exec } from './repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 export const LOCKED_CODES = {
   ledgerDelete: 'error.locked.ledgerDelete',

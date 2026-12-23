@@ -13,7 +13,7 @@ import { useOpenedFrom } from '@/components/use-return-to-row';
 import { Button } from '@/components/ui/button';
 import { Card, ListCard, ListRow } from '@/components/ui/list-card';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { HUB_CURRENCY } from '@/lib/fx';
+import { HUB_CURRENCY } from '@/shared/fx';
 import { currencyName, rateFigure, rateHistory, rateText, readsInverted } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
 

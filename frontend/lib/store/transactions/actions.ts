@@ -12,12 +12,10 @@
 import { newId } from '../_shared/ids';
 import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { closeUndo } from '../undo-offer';
-import { localToday } from '@/lib/local-today';
-import { isDuePending } from '@/lib/select';
+import { localToday } from '@/shared/local-today';
+import { isDuePending } from '@/shared/select';
 import type { SetState, GetState } from '../_shared/types';
-import type { PickedMerchant } from '@/lib/db/domain/_shared/picked-merchant';
-import type { TransactionEdit } from '@/lib/db/domain/transactions/types';
-import type { Tx } from './state';
+import type { Tx, TransactionEdit, PickedMerchant } from '@/shared/types/transactions';
 
 /** What a create-with-receipts did. `created` is false when the server
  *  rejected the entry (the store then reloads and drops the optimistic row);

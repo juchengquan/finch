@@ -11,7 +11,7 @@
 // normalized to 'HH:mm': the form shows the first five characters, and the next
 // save writes them back. The seconds are dropped deliberately.
 
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 export interface StartFields {
   /** 'YYYY-MM-DD', or '' when unknown. */

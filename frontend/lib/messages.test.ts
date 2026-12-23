@@ -1,7 +1,7 @@
 // The two languages say the same things, in one voice.
 
 import { expect, test } from 'bun:test';
-import { ACCOUNT_TYPE_VALUES } from '@/lib/account-types';
+import { ACCOUNT_TYPE_VALUES } from '@/shared/account-types';
 import en from '@/messages/en.json';
 import zh from '@/messages/zh-CN.json';
 

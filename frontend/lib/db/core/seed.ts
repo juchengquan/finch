@@ -9,7 +9,7 @@
 //   - seedAppStateDefaults: the transitional store slices (pending/scheduled/…).
 
 import type { Exec } from './repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { convertToBase } from '../queries/rates';
 import { resolveCounterpartyIdByName } from '../queries/counterparties';
 import { ensureSystemCategories, postOpening, recomputeAccountFromPostings } from './entries';
@@ -25,7 +25,7 @@ import tagsData from '@/data/tags.json';
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
 import holdingsData from '@/data/holdings.json';
-import { r2, roundToMinorUnits } from '@/lib/round';
+import { r2, roundToMinorUnits } from '@/shared/round';
 
 const SEED_TS = '2026-05-26T00:00:00';
 const SEED_DATE = '2026-05-26';

@@ -5,7 +5,7 @@
 import { newId } from '../_shared/ids';
 import { syncMutation } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
-import type { Rule, Condition, Action } from '@/lib/rules/types';
+import type { Rule, Condition, Action } from '@/shared/types/rules';
 
 export const ruleActions = (set: SetState, get: GetState) => ({
   createRule: (input: {

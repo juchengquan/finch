@@ -13,7 +13,7 @@ import type { Row, SqlBind } from './core/repo';
 import type { MutationOutcome } from './core/locked-entries';
 import { applyMutation, type Origin } from './mutate';
 import { insertAttachment } from './domain/attachments/queries';
-import { newId } from './domain/_shared/ids';
+import { newId } from '@/shared/ids';
 
 /** Every table by name, its rows as text. */
 export type Dump = Record<string, string[]>;

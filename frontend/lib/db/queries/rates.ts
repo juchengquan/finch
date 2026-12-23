@@ -27,12 +27,12 @@
 // pinned as a 'derived' row, which converted the currency 1:1 for every date
 // after it until the lookup stopped reading such rows.
 
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 import type { Exec } from '../core/repo';
-import { I18nError } from '@/lib/i18n-error';
-import { HUB_CURRENCY, FALLBACK_USD_PER_UNIT } from '@/lib/fx';
+import { I18nError } from '@/shared/i18n-error';
+import { HUB_CURRENCY, FALLBACK_USD_PER_UNIT } from '@/shared/fx';
 
-export { HUB_CURRENCY } from '@/lib/fx';
+export { HUB_CURRENCY } from '@/shared/fx';
 
 /** The base currency a ledger's `amount_base` figures are expressed in. */
 export async function ledgerBaseCurrency(exec: Exec, ledgerId: string): Promise<string> {

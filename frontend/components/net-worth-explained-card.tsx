@@ -6,7 +6,7 @@ import { InsightsPanel, NothingToShow, useInsights, usePeriod, type InsightsCard
 import { MoneyChart } from '@/components/primitives';
 import { NoRateNote } from '@/components/no-rate-note';
 import { useMoney } from '@/components/use-money';
-import { accountsWithoutRate, netWorthExplained } from '@/lib/select';
+import { accountsWithoutRate, netWorthExplained } from '@/shared/select';
 
 /** DE §10.7: what moved net worth, month by month. Each month of the page's period is
  *  split by {@link netWorthExplained} into income, spending, single-sided transfers,

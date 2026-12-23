@@ -1,6 +1,6 @@
 import type { Exec } from '../../core/repo';
-import { I18nError } from '@/lib/i18n-error';
-import { MAX_CATEGORY_DEPTH } from './types';
+import { I18nError } from '@/shared/i18n-error';
+import { MAX_CATEGORY_DEPTH } from '@/shared/categories';
 
 export async function categoryDepth(exec: Exec, id: string): Promise<number> {
   let cur: string | null = id;

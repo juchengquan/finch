@@ -1,7 +1,7 @@
 'use client';
 
 import { useSyncExternalStore } from 'react';
-import { localNow, localToday } from '@/lib/local-today';
+import { localNow, localToday } from '@/shared/local-today';
 
 // Re-check once a minute, so a page left open past midnight moves to the new day.
 // One timer however many rows ask.

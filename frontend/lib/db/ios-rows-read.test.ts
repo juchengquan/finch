@@ -15,11 +15,11 @@ import { listLedgers } from './queries/ledgers';
 import { transactionExportRows } from './queries/export';
 import { categorySpend as categorySpendSql, monthlyByCategory } from './queries/categories';
 import { auditLedger, type EntryKind } from './core/entries';
-import type { TxKind } from '@/lib/rules/types';
-import { categorySpend, byPurchase, purchaseKey, selectTransfers, budgetProgress } from '@/lib/select';
+import type { TxKind } from '@/shared/types/rules';
+import { categorySpend, byPurchase, purchaseKey, selectTransfers, budgetProgress } from '@/shared/select';
 import { rollBudgetsIfDue } from '@/lib/budgets/rollover';
 import type { Exec } from './core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 async function iosDb(): Promise<Exec> {
   const { exec } = await freshDb();

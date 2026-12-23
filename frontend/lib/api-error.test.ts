@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
 import { errorMessage, errorResponse } from './api-error';
-import { I18nError } from './i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 test('an engine refusal (I18nError) is a 400 that keeps its code; anything else is a 500', async () => {
   const refused = errorResponse(new I18nError('error.unknownAction', { action: 'x' }, 'Unknown action "x"'));

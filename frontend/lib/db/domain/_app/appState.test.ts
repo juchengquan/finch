@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import { seededAndAudited } from '@/lib/db/core/test-utils';
 import { applyMutation } from '@/lib/db/mutate';
 import { projectState } from '@/lib/db/state';
-import { ledgerBudgetList } from '@/lib/order';
+import { ledgerBudgetList } from '@/shared/order';
 import type { Exec } from '@/lib/db/core/repo';
 
 const col = async (exec: Exec, sql: string, params: (string | number | null)[] = []): Promise<string[]> =>

@@ -6,13 +6,13 @@ import { useCurrency } from '@/components/use-currency';
 import { useFinanceStore } from '@/lib/store';
 import { plainAmount, plainAmountShort } from '@/lib/amount';
 import { fmtNative, fmtNativeShort } from '@/lib/data';
-import { latestRateMap, convertViaRates } from '@/lib/fx';
+import { latestRateMap, convertViaRates } from '@/shared/fx';
 import { usePrivacy, MONEY_MASK } from '@/lib/use-privacy';
 
 // Amounts are stored in the active ledger's base currency. `useMoney` converts
 // them into the user's chosen display currency and formats them. Conversion
 // goes through the projected exchange_rates table (latest rate per currency,
-// USD-pivoted), then the static rates of lib/fx.ts. A currency with neither is never
+// USD-pivoted), then the static rates of shared/fx.ts. A currency with neither is never
 // converted 1:1: its amounts are shown in their own currency and left out of sums.
 //
 // Privacy mode masks every formatter here (fmt/short/fmtFrom/shortFrom and the

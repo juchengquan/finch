@@ -9,9 +9,9 @@
 
 import { newId } from '../_shared/ids';
 import { syncMutation, type SyncResult } from '../hydrate';
-import { withAccountOrder, type AccountOrderChanges } from '@/lib/order';
+import { withAccountOrder, type AccountOrderChanges } from '@/shared/order';
 import type { SetState, GetState } from '../_shared/types';
-import type { AccountPatch } from '@/lib/db/domain/accounts/types';
+import type { AccountPatch } from '@/shared/types/accounts';
 
 export interface NewAccountInput {
   name: string;

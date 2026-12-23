@@ -31,8 +31,8 @@ import { useClosedGroups } from '@/components/use-closed-groups';
 import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { netWorthTotals } from '@/lib/select';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import { netWorthTotals } from '@/shared/select';
+import type { AccountRow } from '@/shared/types/accounts';
 
 /** The rows of one group: its accounts, then its archived ones when those are
  *  shown, faded and with a way back. No wrapper: the card draws its dividers between

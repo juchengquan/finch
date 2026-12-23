@@ -15,8 +15,8 @@
 
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
-import type { Tx } from './transactions/state';
-import type { ScheduledTemplate } from './scheduled/state';
+import type { Tx } from '@/shared/types/transactions';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 const SEED_TX = transactionsData as Tx[];
 const SEED_SCHEDULED = scheduledData as ScheduledTemplate[];

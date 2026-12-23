@@ -7,7 +7,7 @@ import { freshDb } from './db/core/test-utils';
 import { stageIosRowsScenario, IOS_ROWS } from './db/core/ios-shaped';
 import { postSimple } from './db/core/entries';
 import { projectState } from './db/state';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { txnDetailActions } from './txn-detail-actions';
 
 /** The iOS rows, plus an ordinary income and a pending expense. */

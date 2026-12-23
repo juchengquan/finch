@@ -3,7 +3,7 @@
 // state can feed the store directly.
 
 import type { Exec } from '../core/repo';
-import type { Tx } from '@/lib/store';
+import type { Tx, ListOptions, AddInput, TransactionPatch } from '@/shared/types/transactions';
 import { convertToBase } from './rates';
 import { resolveCounterpartyIdByName } from './counterparties';
 import {
@@ -11,21 +11,16 @@ import {
   recomputeAccountFromPostings,
   type EntryKind,
 } from '../core/entries';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
 import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
-import { newId } from '@/lib/db/domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { nowIso } from '@/lib/db/domain/_shared/clock';
-import type {
-  ListOptions,
-  AddInput,
-  NewTxRow,
-  TransactionPatch,
-} from '@/lib/db/domain/transactions/types';
-import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
-import { halfMinorUnit, minorUnits } from '@/lib/currency';
+import type { NewTxRow } from '@/lib/db/domain/transactions/types';
+import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { halfMinorUnit, minorUnits } from '@/shared/currency';
 import { selectInChunks } from '../core/in-chunks';
-import { allocateByLargestRemainder, scaleSplitLegs } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, scaleSplitLegs } from '@/shared/split-allocation';
 
 /** Translate a user-typed search string into an FTS5 MATCH expression.
  *  Each run of unicode letters/numbers becomes a case-folded prefix term
@@ -288,7 +283,7 @@ async function iosLinksByEntry(
 /**
  * List transactions for a ledger with optional search / filters.
  *
- * This is NOT a mirror of `selectTransactions` (lib/select.ts): they share
+ * This is NOT a mirror of `selectTransactions` (shared/select.ts): they share
  * `ListOptions`, but one queries the DB and the other filters a projected
  * `Tx[]`, and they differ on purpose. Known divergences:
  *   - search: FTS5 MATCH over `entries_fts` (description + notes; prefix-AND

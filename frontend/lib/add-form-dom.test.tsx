@@ -5,7 +5,7 @@ import * as React from 'react';
 import en from '@/messages/en.json';
 import { useAddExpense, useAddFromHere } from '@/components/add-expense-dialog';
 import type { AddStart } from '@/lib/add-start';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { useFinanceStore } from '@/lib/store';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';

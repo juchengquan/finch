@@ -8,7 +8,7 @@ import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
 import { projectState } from '@/lib/db/state';
-import { resumeOccurrence, scheduledPostedMap } from '@/lib/select';
+import { resumeOccurrence, scheduledPostedMap } from '@/shared/select';
 
 const MARK = 'scheduledAutoPostThrough';
 const SINCE = 'scheduledAutoPostSince';

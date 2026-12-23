@@ -3,7 +3,7 @@
 // transactions; the link is informational only.
 
 import type { Exec } from '../core/repo';
-import type { Counterparty, NewCounterparty, CounterpartyPatch } from '@/lib/db/domain/counterparties/types';
+import type { Counterparty, NewCounterparty, CounterpartyPatch } from '@/shared/types/counterparties';
 
 function rowToCp(r: Record<string, unknown>): Counterparty {
   return {

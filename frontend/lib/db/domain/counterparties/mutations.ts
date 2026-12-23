@@ -1,8 +1,8 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
-import { newId } from '../_shared/ids';
+import { I18nError } from '@/shared/i18n-error';
+import { newId } from '@/shared/ids';
 import {
   createCounterparty as qCreateCounterparty,
   updateCounterparty as qUpdateCounterparty,
@@ -10,7 +10,7 @@ import {
   verifyCounterparty as qVerifyCounterparty,
   unverifyCounterparty as qUnverifyCounterparty,
 } from './queries';
-import type { CounterpartyPatch } from './types';
+import type { CounterpartyPatch } from '@/shared/types/counterparties';
 import { repointBudgetFilter, repointRuleRefs } from '../_shared/merge-refs';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;

@@ -8,8 +8,8 @@
 import { newId } from '../_shared/ids';
 import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
-import type { BudgetRow, BudgetType, BudgetPatch } from '@/lib/db/domain/budgets/types';
-import { localToday } from '@/lib/local-today';
+import type { BudgetRow, BudgetType, BudgetPatch } from '@/shared/types/budgets';
+import { localToday } from '@/shared/local-today';
 
 export interface NewBudgetInput {
   name: string;

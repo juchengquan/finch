@@ -5,9 +5,9 @@
 // another app let in, and a form may send that back along with what was changed: a
 // caller passes such a value as `stored`, and it is taken as it is.
 
-import { I18nError } from '@/lib/i18n-error';
-import { minorUnits } from '@/lib/currency';
-import { roundToMinorUnits } from '@/lib/round';
+import { I18nError } from '@/shared/i18n-error';
+import { minorUnits } from '@/shared/currency';
+import { roundToMinorUnits } from '@/shared/round';
 
 /** The largest amount, in a currency's smallest unit: 1,000,000,000,000 dollars, a
  *  hundred times as many yen, a tenth as many dinars. A double holds whole numbers

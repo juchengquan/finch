@@ -7,7 +7,7 @@ import { auditLedger } from '@/lib/db/core/entries';
 import { mkdtemp, mkdir, readFile, rm } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { listCategories, monthlyByCategory, categorySpend } from '@/lib/db/queries/categories';
 
 // Categories nest at most MAX_CATEGORY_DEPTH (5) levels; the seeded tree is
@@ -207,7 +207,7 @@ test('expandDescendants returns the configured ids plus every descendant', async
     { id: 'grocery',  parentId: 'food' },
     { id: 'rent',     parentId: null },
   ];
-  const { expandDescendants } = await import('@/lib/db/queries/categories');
+  const { expandDescendants } = await import('@/shared/categories');
   const set = expandDescendants(['food'], cats);
   expect(set).toEqual(new Set(['food', 'rest', 'japan', 'thai', 'grocery']));
   // Already-deep ids stay (no double-add).

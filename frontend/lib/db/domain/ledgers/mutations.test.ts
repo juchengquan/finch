@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited, bareDb } from '@/lib/db/core/test-utils';
 import { applySchema } from '@/lib/db/core/schema';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { convertToBase } from '@/lib/db/queries/rates';
 import { listLedgers, deleteLedger } from '@/lib/db/queries/ledgers';
 

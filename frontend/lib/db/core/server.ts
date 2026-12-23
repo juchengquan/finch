@@ -33,8 +33,10 @@ import {
 import { placeFile } from './place-file';
 import { vacuumPrivateCopy, clearChecksum, cantReadInPlace } from './as-is-copy';
 import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from './staged-import';
-import type { Exec, ProjectedState } from './repo';
-import { I18nError } from '@/lib/i18n-error';
+import type { Exec } from './repo';
+import type { ProjectedState } from '@/shared/types/state';
+import type { DbAudit } from '@/shared/types/audit';
+import { I18nError } from '@/shared/i18n-error';
 import { today } from '../domain/_shared/clock';
 import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
 import { flushAttachmentCleanup, discardAttachmentCleanup } from '../domain/_shared/attachment-cleanup';
@@ -48,7 +50,7 @@ import {
   type UndoOffer,
   type UndoPlan,
 } from '../domain/_shared/undo-offer';
-import { UNDO_HOLD_MS } from '@/lib/undo';
+import { UNDO_HOLD_MS } from '@/shared/undo';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -310,14 +312,14 @@ export function _resetServerDbForTests(): void {
 // stale until the next process restart. The `checkedAt` field makes the
 // staleness visible; a future PR can wire mutation-driven invalidation.
 
-let _auditCache: import('./entries').DbAudit | null = null;
+let _auditCache: DbAudit | null = null;
 let _auditClock: () => number = () => Date.now();
 
 const AUDIT_MAX_PROBLEMS = 50;
 
 /** Return the audit result for the live DB, computing + caching on the first
  *  call and returning the cached value on subsequent calls. */
-export async function getCachedAudit(): Promise<import('./entries').DbAudit> {
+export async function getCachedAudit(): Promise<DbAudit> {
   if (_auditCache) return _auditCache;
   return withDb(async ({ exec }) => {
     if (_auditCache) return _auditCache;

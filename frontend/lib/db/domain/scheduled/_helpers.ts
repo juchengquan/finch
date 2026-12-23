@@ -1,5 +1,5 @@
 import type { Exec } from '../../core/repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 export async function resolveTemplateLedger(exec: Exec, templateId: string): Promise<string> {
   const rows = await exec('SELECT ledger_id FROM scheduled_templates WHERE id = ?', [templateId]);

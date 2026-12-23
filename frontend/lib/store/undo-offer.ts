@@ -3,7 +3,7 @@
 // (lib/db/domain/_shared/undo-offer.ts). A change made in another tab or on another
 // device shows when Undo is pressed.
 
-import { KEEPS_UNDO } from '@/lib/undo';
+import { KEEPS_UNDO } from '@/shared/undo';
 
 let shown: { close: () => void } | null = null;
 

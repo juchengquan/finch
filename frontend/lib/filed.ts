@@ -2,9 +2,9 @@
 // (the figure on a row of those pages) and which (the page that row opens). Both come
 // from one rule here, so they can't disagree.
 
-import { byPurchase, kindOf, merchantResolver, purchaseKey } from '@/lib/select';
-import { roundSum } from '@/lib/round';
-import type { Tx } from '@/lib/store';
+import { byPurchase, kindOf, merchantResolver, purchaseKey } from '@/shared/select';
+import { roundSum } from '@/shared/round';
+import type { Tx } from '@/shared/types/transactions';
 
 export type FiledKind = 'category' | 'tag' | 'merchant';
 

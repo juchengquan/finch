@@ -23,7 +23,7 @@ import { useFinanceStore } from '@/lib/store';
 import { describeCondition, describeActions } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { cn } from '@/lib/utils';
-import { categoryPath } from '@/lib/db/domain/categories/queries';
+import { categoryPath } from '@/shared/categories';
 import {
   ACTION_VALUES,
   FIELD_VALUES,
@@ -56,7 +56,7 @@ import {
   type RuleDraft,
   type RulePrefill,
 } from '@/lib/rules/builder';
-import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/lib/rules/types';
+import type { Action, Condition, Leaf, Rule, SplitTemplate, TxKind } from '@/shared/types/rules';
 
 export type { RulePrefill } from '@/lib/rules/builder';
 

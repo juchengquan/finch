@@ -1,6 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { txTouches } from '../_shared/tx-touches';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
@@ -10,8 +10,8 @@ import {
   updateTransaction as qUpdateTransaction,
   confirmTransaction as qConfirmTransaction,
   confirmPendingWithMerchant as qConfirmPendingWithMerchant,
-  type AddInput,
 } from './queries';
+import type { AddInput } from '@/shared/types/transactions';
 import {
   getAttachmentFile,
   deleteAttachment,
@@ -27,8 +27,8 @@ import {
   SPENDING_CATEGORY_LEGS_SQL,
 } from '../../core/entries';
 import type { MutationOutcome } from '../../core/locked-entries';
-import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
-import { halfMinorUnit } from '@/lib/currency';
+import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { halfMinorUnit } from '@/shared/currency';
 import { nowIso } from '../_shared/clock';
 import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { alreadyAdded } from '../_shared/caller-id';
@@ -36,7 +36,7 @@ import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
 import { undoable } from '../_app/undo-delete';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { allocateByLargestRemainder, isSplitPart, splitSumOutOfTolerance } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, isSplitPart, splitSumOutOfTolerance } from '@/shared/split-allocation';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 

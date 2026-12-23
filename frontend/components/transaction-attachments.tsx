@@ -16,7 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Camera, Chev, ChevL, Doc, Download, Paperclip, Trash, X } from '@/components/icons';
 import { attachmentUrl } from '@/lib/api-client';
 import { RECEIPT_ACCEPT, partitionReceipts, type ReceiptRejection } from '@/lib/attachments/pending';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 
 function fmtBytes(n: number): string {
   if (n < 1024) return `${n} B`;

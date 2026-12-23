@@ -5,7 +5,7 @@
 // answers with (lib/api-error.ts). Every sentence says that nothing in the
 // ledger has been changed, because nothing has.
 
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import type { Admission, Probe } from './version-probe';
 
 /** The refusals `admit` can give (version-probe.ts). */

@@ -4,9 +4,9 @@ import type { Ref } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { OVER_STRIPES } from '@/components/ui/budget-bar';
 import { useMoney } from '@/components/use-money';
-import { cycleLabel, type Frequency } from '@/lib/budgets/period';
-import { roundSum } from '@/lib/round';
-import type { BudgetCyclePoint } from '@/lib/select';
+import { cycleLabel, type Frequency } from '@/shared/budgets/period';
+import { roundSum } from '@/shared/round';
+import type { BudgetCyclePoint } from '@/shared/select';
 import { cn } from '@/lib/utils';
 
 /** A bar's label in one or two lines. A quarter or a year needs its year, and both

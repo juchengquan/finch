@@ -1,7 +1,7 @@
 // Tags: list, edit, delete. Create / assign in mutations.ts.
 
 import type { Exec } from '../core/repo';
-import type { Tag, TagPatch } from '@/lib/db/domain/tags/types';
+import type { Tag, TagPatch } from '@/shared/types/tags';
 
 /** List tags; pass a ledgerId to scope, or omit for all ledgers. */
 export async function listTags(exec: Exec, ledgerId?: string): Promise<Tag[]> {

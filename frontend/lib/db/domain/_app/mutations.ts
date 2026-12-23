@@ -1,7 +1,7 @@
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { ActionName, Args } from '../_args';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { editTransaction } from './edit-transaction';
 import { restoreDeleted } from './undo-delete';
 import { setExchangeRate, deleteExchangeRate } from './system';

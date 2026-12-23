@@ -8,7 +8,7 @@ import { readFile } from 'node:fs/promises';
 import * as path from 'node:path';
 import { openDb, allOnce } from './driver';
 import { contractDump, rederive, REDERIVE_SQL } from './contract-dump';
-import { balanceDigitsSql } from '../../currency';
+import { balanceDigitsSql } from '@/shared/currency';
 import { dumpVector } from './contract-eras';
 import { hexUtf8 } from './contract-sql';
 import { CONTRACT_SCHEMA_DDL } from './contract.generated';

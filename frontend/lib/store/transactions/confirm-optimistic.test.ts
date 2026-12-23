@@ -9,7 +9,7 @@ import { seededDb } from '@/lib/db/core/test-utils';
 import { projectState } from '@/lib/db/state';
 import type { Exec } from '@/lib/db/core/repo';
 import { useFinanceStore } from '@/lib/store';
-import type { Tx } from './state';
+import type { Tx } from '@/shared/types/transactions';
 
 const g = globalThis as { window?: EventTarget };
 let realFetch: typeof fetch;

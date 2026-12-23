@@ -14,10 +14,10 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { Chev } from '@/components/icons';
 import { useFinanceStore } from '@/lib/store';
 import { useMoney } from '@/components/use-money';
-import { accountForecast, type AccountForecast as Forecast, type ForecastActivityFilter, type ForecastEvent } from '@/lib/select';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import { accountForecast, type AccountForecast as Forecast, type ForecastActivityFilter, type ForecastEvent } from '@/shared/select';
+import type { AccountRow } from '@/shared/types/accounts';
 import { cn } from '@/lib/utils';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import { amountKindFor, type AmountKind } from '@/lib/amount';
 import { rowDateLabel } from '@/lib/transaction-row';
 

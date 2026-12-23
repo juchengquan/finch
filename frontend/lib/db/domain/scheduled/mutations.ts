@@ -1,17 +1,17 @@
 import type { Exec, Row } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
-import { newId } from '../_shared/ids';
+import { newId } from '@/shared/ids';
 import { nowIso } from '../_shared/clock';
 import { txTouches } from '../_shared/tx-touches';
 import { postSingle } from '../_shared/post-helpers';
 import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } from '../../core/entries';
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
-import { occurrencesUpTo } from '@/lib/recurrence';
-import { bookedShares } from '@/lib/scheduled-shares';
-import type { ScheduledTemplate } from '@/lib/store';
-import { parseInstallmentTotal } from '@/lib/installment';
+import { occurrencesUpTo } from '@/shared/recurrence';
+import { bookedShares } from '@/shared/scheduled-shares';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import { parseInstallmentTotal } from '@/shared/installment';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   createScheduled as qCreateScheduled,

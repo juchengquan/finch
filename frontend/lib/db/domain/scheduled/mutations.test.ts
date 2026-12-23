@@ -7,7 +7,7 @@ import { seededAndAudited, seededDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
 import { listScheduled } from '@/lib/db/queries/scheduled';
 import { projectState } from '@/lib/db/state';
-import { scheduledPostedMap } from '@/lib/select';
+import { scheduledPostedMap } from '@/shared/select';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
 import { openDb, execFor } from '@/lib/db/core/driver';
 import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';

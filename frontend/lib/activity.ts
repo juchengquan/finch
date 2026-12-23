@@ -2,12 +2,12 @@
 // transaction touches; these pages show a row per transaction, so they count, select
 // and confirm the same things (#1039).
 
-import { expandDescendants } from '@/lib/db/domain/categories/queries';
+import { expandDescendants } from '@/shared/categories';
 import {
   byPurchase, kindOf, merchantResolver, monthFeed, pendingKindOf, txMatchesQuery, type MonthSection, type SearchNames,
-} from '@/lib/select';
-import { roundSum } from '@/lib/round';
-import type { Tx } from '@/lib/store';
+} from '@/shared/select';
+import { roundSum } from '@/shared/round';
+import type { Tx } from '@/shared/types/transactions';
 
 /** One transaction as a list shows it. */
 export interface ActivityRow {

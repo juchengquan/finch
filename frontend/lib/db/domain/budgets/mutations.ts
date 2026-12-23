@@ -1,9 +1,9 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
-import { newId } from '../_shared/ids';
+import { newId } from '@/shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { editBudgetWithRollover } from '@/lib/budgets/rollover';
 import {
@@ -13,17 +13,15 @@ import {
   stageBudgetAmount,
   clearPendingAmount as qClearPendingAmount,
   deleteBudget as qDeleteBudget,
-  type BudgetPatch,
-  type BudgetCyclePatch,
-  type BudgetType,
   BUDGET_PATCH_COLUMNS,
 } from './queries';
+import type { BudgetPatch, BudgetCyclePatch, BudgetType } from '@/shared/types/budgets';
 import {
   createBudgetGroup as qCreateBudgetGroup,
   updateBudgetGroup as qUpdateBudgetGroup,
   deleteBudgetGroup as qDeleteBudgetGroup,
-  type BudgetGroupPatch,
 } from '../budgetGroups/queries';
+import type { BudgetGroupPatch } from '@/shared/types/budgetGroups';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 

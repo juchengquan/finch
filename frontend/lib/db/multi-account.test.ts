@@ -3,7 +3,7 @@ import { newDb, addAccount, rawEntry, rawLeg, seal } from './entries.test';
 import { postEntry, auditLedger } from './core/entries';
 import { listTransactions, updateTransaction } from './queries/transactions';
 import type { Exec } from './core/repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 const createSplitRule = (
   exec: Exec,

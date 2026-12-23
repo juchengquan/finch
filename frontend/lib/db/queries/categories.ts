@@ -1,8 +1,8 @@
 // DB-backed category interactions: listing and per-category spend.
 
 import type { Exec } from '../core/repo';
-import { minorUnits } from '@/lib/currency';
-import type { CategoryRow, CategoryTreeNode, CategoryPatch, CategorySpend } from '@/lib/db/domain/categories/types';
+import { minorUnits } from '@/shared/currency';
+import type { CategoryRow, CategoryTreeNode, CategoryPatch, CategorySpend } from '@/shared/types/categories';
 
 /** List categories; pass a ledgerId to scope, or omit for all ledgers.
  *  Equity system rows (kind='equity') are excluded — they are hidden from
@@ -135,53 +135,6 @@ export function rollupCategorySpend(
   const out: Record<string, number> = {};
   for (const c of categories) out[c.id] = totalOf(c.id);
   return out;
-}
-
-/** Expand a set of category ids to include every descendant (recursive).
- *  Used by `budgetProgress` so a budget on `food` also catches transactions
- *  in `food › restaurants › japanese`. Idempotent: passing already-expanded
- *  ids is a no-op. */
-export function expandDescendants(
-  ids: Iterable<string>,
-  categories: { id: string; parentId: string | null }[],
-): Set<string> {
-  const out = new Set<string>(ids);
-  const childrenOf = new Map<string, string[]>();
-  for (const c of categories) {
-    if (c.parentId == null) continue;
-    const list = childrenOf.get(c.parentId);
-    if (list) list.push(c.id);
-    else childrenOf.set(c.parentId, [c.id]);
-  }
-  const stack = [...out];
-  while (stack.length) {
-    const cur = stack.pop()!;
-    for (const child of childrenOf.get(cur) ?? []) {
-      if (!out.has(child)) {
-        out.add(child);
-        stack.push(child);
-      }
-    }
-  }
-  return out;
-}
-
-/** Display path for a category: `Food › Restaurants › Japanese`. Walks the
- *  parent chain to the root, joining names with the standard ` › `
- *  separator. Returns just the name when the category is top-level. */
-export function categoryPath(
-  c: { id: string; name: string; parentId: string | null },
-  byId: Map<string, { id: string; name: string; parentId: string | null }>,
-): string {
-  const parts = [c.name];
-  let cur = c.parentId;
-  for (let hop = 0; cur != null && hop < 10; hop++) {
-    const p = byId.get(cur);
-    if (!p) break;
-    parts.unshift(p.name);
-    cur = p.parentId;
-  }
-  return parts.join(' › ');
 }
 
 /** The digits a sum of a ledger's base amounts is rounded to: its base

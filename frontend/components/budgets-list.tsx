@@ -37,8 +37,8 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
 import { budgetFigures, budgetPhase, budgetTone, endsBefore, sharedLimit, summarizeBudgets, type BudgetFigures } from '@/lib/budgets/summary';
-import type { BudgetRow, BudgetType } from '@/lib/db/domain/budgets/types';
-import { ledgerBudgetList, moveAmongVisible } from '@/lib/order';
+import type { BudgetRow, BudgetType } from '@/shared/types/budgets';
+import { ledgerBudgetList, moveAmongVisible } from '@/shared/order';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 

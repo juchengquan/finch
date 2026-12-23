@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited } from '@/lib/db/core/test-utils';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { updateBudgetCycle } from '@/lib/db/domain/budgets/queries';
 
 test('updateBudgetCycle throws I18nError when budget is not found', async () => {

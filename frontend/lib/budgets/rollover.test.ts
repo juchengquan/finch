@@ -5,7 +5,7 @@ import { seededDb } from '../db/core/test-utils';
 import { insertTxRow } from '@/lib/db/domain/transactions/queries';
 import { applyMutation } from '../db/mutate';
 import { projectState } from '../db/state';
-import { budgetCycleHistory, budgetProgress, cycleWindow } from '@/lib/select';
+import { budgetCycleHistory, budgetProgress, cycleWindow } from '@/shared/select';
 import { budgetFigures } from './summary';
 import { updateBudgetCycle } from '@/lib/db/domain/budgets/queries';
 import type { Exec } from '../db/core/repo';

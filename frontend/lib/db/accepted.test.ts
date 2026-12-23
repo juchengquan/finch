@@ -6,7 +6,7 @@ import { describe, expect, test } from 'bun:test';
 import { exportPackBytes, importPackBytes, withWrite } from './core/server';
 import { postSimple } from './core/entries';
 import { MAX_MINOR_UNITS } from './domain/_shared/accepted';
-import { newId } from './domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { EXPENSE, ledgerFile } from './ledger-file.fixtures';
 
 const ledger = ledgerFile();

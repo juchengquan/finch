@@ -2,7 +2,7 @@
 // initial state. Pure data; the action creators (added in Task 4) live
 // in accounts/actions.ts.
 
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 
 export const accountsInitial = {
   accounts: [] as AccountRow[],

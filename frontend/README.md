@@ -33,7 +33,7 @@ bun dev                    # http://localhost:3000
 | `bun run start` | Serve the production build (defaults to port 3000) |
 | `bun run lint` | ESLint (flat config) |
 | `bun run typecheck` | `tsc --noEmit` |
-| `bun test lib` | Unit tests (Bun test runner) |
+| `bun run test` | Unit tests (Bun test runner), in `lib/` and `shared/` |
 
 ## Architecture
 
@@ -50,10 +50,12 @@ components/
 └── store-hydration.tsx  # Hydrates zustand store from server on load
 lib/
 ├── store/            # per-domain zustand slices
-├── select.ts         # Pure selectors over transactions (balance, spend, forecast)
 ├── data.ts           # Static reference data + money formatters
 ├── api-client.ts     # Client ↔ server state sync (fetch / mutate)
 └── db/               # SQLite layer — schema, seed, queries, mutations, state projection
+shared/               # What the server and the screens both use; imports only itself
+├── select.ts         # Pure selectors over transactions (balance, spend, forecast)
+└── types/            # The shapes of rows, inputs and answers
 ```
 
 ### Data layers
@@ -136,7 +138,7 @@ NEXT_PUBLIC_BASE_PATH=/myapp bun run build && bun run start
 tailscale serve --bg --set-path /myapp http://127.0.0.1:3000
 ```
 
-The default is `/finch`, defined once in `lib/base-path.ts`.
+The default is `/finch`, defined once in `shared/base-path.ts`.
 
 ### Dev vs production
 

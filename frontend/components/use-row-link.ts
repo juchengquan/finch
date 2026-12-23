@@ -2,7 +2,8 @@
 
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { useLedger } from '@/components/ledger-provider';
 import { memoLast } from '@/lib/memo-last';
 import { rowLinker, rowLinkText } from '@/lib/row-link';

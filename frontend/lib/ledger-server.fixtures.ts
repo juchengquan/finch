@@ -10,12 +10,12 @@ import { commitUndo, discardUndo, planUndo, undoMark } from './db/domain/_shared
 import { seededDb } from './db/core/test-utils';
 import { auditLedger } from './db/core/entries';
 import { projectState } from './db/state';
-import { toWireError } from './i18n-error';
-import { MUTATION_COUNT_HEADER } from './mutation-count';
-import { MUTATION_ENTRY_ID_HEADER } from './mutation-entry-id';
-import { UNDO_HEADER } from './undo';
-import type { ProjectedState } from './db/core/repo';
-import type { Tx } from './store';
+import { toWireError } from '@/shared/i18n-error';
+import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
+import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
+import { UNDO_HEADER } from '@/shared/undo';
+import type { ProjectedState } from '@/shared/types/state';
+import type { Tx } from '@/shared/types/transactions';
 
 /** What goes wrong with one request: refused before it is done, or done with the
  *  answer lost on the way back. */

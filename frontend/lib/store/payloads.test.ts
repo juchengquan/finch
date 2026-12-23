@@ -2,9 +2,10 @@
 // the answers: the store and the server only meet in these requests.
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
-import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
-import { UNDO_HEADER } from '@/lib/undo';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
+import { UNDO_HEADER } from '@/shared/undo';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 import { SYNC_FAILED_EVENT } from './hydrate';
 import { undoShown } from './undo-offer';
 

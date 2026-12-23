@@ -23,11 +23,11 @@ import { useFinanceStore } from '@/lib/store';
 import { generateInsights, type Insight } from '@/lib/insights';
 import { WIDE_QUERY, type InsightsCardId } from '@/lib/insights-layout';
 import { dayName, monthRange, monthShort } from '@/lib/month-label';
-import { roundTo } from '@/lib/round';
+import { roundTo } from '@/shared/round';
 import {
   accountsWithoutRate, dailySpending, incomeCategoryFlow, monthForecast, monthlyCashflow, monthlySpending, netWorthByMonth, prevMonth,
   savingsRate, spendingByCategory, topCategoryDeltas, UNCATEGORIZED,
-} from '@/lib/select';
+} from '@/shared/select';
 import { cn } from '@/lib/utils';
 
 const TONE: Record<Insight['tone'], string> = {

@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
-import { CONFIGURED_BASE_PATH } from '@/lib/base-path';
+import { CONFIGURED_BASE_PATH } from '@/shared/base-path';
 import { allowedHostsFromEnv, checkApiRequest } from '@/lib/api-guard';
 
 const isDev = process.env.NODE_ENV === 'development';

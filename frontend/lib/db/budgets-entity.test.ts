@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { migrate } from './core/schema';
-import { cycleWindow } from '@/lib/select';
+import { cycleWindow } from '@/shared/select';
 import { applyMutation } from '@/lib/db/mutate';
 import { projectState } from '@/lib/db/state';
 import { listBudgetGroups as listGroups } from '@/lib/db/queries/budgetGroups';

@@ -6,7 +6,7 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededAndAudited } from '@/lib/db/core/test-utils';
 import { projectState } from '@/lib/db/state';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 test('prototype-named patch keys are ignored, not spliced into SQL', async () => {
   const exec = await seededAndAudited();

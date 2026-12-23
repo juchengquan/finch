@@ -2,7 +2,7 @@
 // initial state. Pure data; the action creators (added in Task 4) live
 // in ledgers/actions.ts.
 
-import type { LedgerRow } from '@/lib/db/domain/ledgers/types';
+import type { LedgerRow } from '@/shared/types/ledgers';
 
 export const ledgersInitial = {
   ledgers: [] as LedgerRow[],

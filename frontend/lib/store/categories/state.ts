@@ -2,7 +2,7 @@
 // initial state. Pure data; the action creators (added in Task 4) live
 // in categories/actions.ts.
 
-import type { CategoryRow } from '@/lib/db/domain/categories/types';
+import type { CategoryRow } from '@/shared/types/categories';
 
 export const categoriesInitial = {
   categories: [] as CategoryRow[],

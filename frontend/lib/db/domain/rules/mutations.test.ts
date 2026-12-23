@@ -2,7 +2,7 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { seededDb, seededAndAudited } from '@/lib/db/core/test-utils';
 import { auditLedger } from '@/lib/db/core/entries';
-import type { Condition, Action } from '@/lib/rules/types';
+import type { Condition, Action } from '@/shared/types/rules';
 
 // backfillRule has the same LIMIT-1-rebuild hazard as setTransactionSplits and
 // bulkRecategorize: a split-tender entry has exactly one category leg, so the

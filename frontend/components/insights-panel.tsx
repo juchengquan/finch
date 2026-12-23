@@ -8,7 +8,7 @@ import { useToday } from '@/components/use-today';
 import { useFinanceStore } from '@/lib/store';
 import type { InsightsCardId } from '@/lib/insights-layout';
 import { monthRange, monthShort, monthYear } from '@/lib/month-label';
-import { currentMonth, monthsBack } from '@/lib/select';
+import { currentMonth, monthsBack } from '@/shared/select';
 
 export interface InsightsCardProps {
   /** The page's period, in months, this one included. A card that looks at something

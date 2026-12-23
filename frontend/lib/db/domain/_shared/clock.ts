@@ -5,7 +5,7 @@
 // (scripts/export-fixtures.ts), which runs on a fixed time so two exports write
 // the same files. Stamps the SQL takes from `datetime('now')` do not pass
 // through here; the export restamps those itself.
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 
 let fixed: string | null = null;
 

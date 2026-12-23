@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
-import { API_REQUEST_HEADER, allowedHostsFromEnv, checkApiRequest, isAllowedHost } from './api-guard';
+import { allowedHostsFromEnv, checkApiRequest, isAllowedHost } from './api-guard';
+import { API_REQUEST_HEADER } from '@/shared/request-header';
 
 function req(over: {
   method?: string;

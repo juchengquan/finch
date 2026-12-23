@@ -5,10 +5,10 @@
 import { afterEach, beforeEach, describe, expect, setSystemTime, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import path from 'node:path';
-import { UNDO_HEADER, UNDO_HOLD_MS } from '@/lib/undo';
+import { UNDO_HEADER, UNDO_HOLD_MS } from '@/shared/undo';
 import { withWrite } from './core/server';
 import { storeFetchedRates } from './domain/_app/fetched-rates';
-import { newId } from './domain/_shared/ids';
+import { newId } from '@/shared/ids';
 import { changed, ledgerFile, type Dump } from './ledger-file.fixtures';
 
 const ledger = ledgerFile();

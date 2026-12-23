@@ -16,7 +16,7 @@ import { applyMutation } from '@/lib/db/mutate';
 import { seededDb } from '@/lib/db/core/test-utils';
 import { auditLedger, postEntry, recomputeAccountFromPostings } from '@/lib/db/core/entries';
 import type { Exec } from '@/lib/db/core/repo';
-import type { Condition, Action } from '@/lib/rules/types';
+import type { Condition, Action } from '@/shared/types/rules';
 import {
   _resetServerDbForTests,
   exportPackBytes,

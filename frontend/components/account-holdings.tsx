@@ -26,11 +26,11 @@ import {
   holdingValue,
   holdingGainLoss,
   holdingsValueForAccount,
-} from '@/lib/select';
-import type { Holding } from '@/lib/db/domain/holdings/types';
-import { roundToMinorUnits } from '@/lib/round';
+} from '@/shared/select';
+import type { Holding } from '@/shared/types/holdings';
+import { roundToMinorUnits } from '@/shared/round';
 import { cn } from '@/lib/utils';
-import { localToday } from '@/lib/local-today';
+import { localToday } from '@/shared/local-today';
 import type { SyncResult } from '@/lib/store/hydrate';
 
 interface Props {

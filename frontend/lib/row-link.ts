@@ -9,8 +9,8 @@
 //     (PurchaseCells.swift) is the same rule.
 // Pure, so the list and the detail say the same thing and a test can check it.
 
-import type { Tx } from '@/lib/store';
-import { kindOf } from '@/lib/select';
+import type { Tx } from '@/shared/types/transactions';
+import { kindOf } from '@/shared/select';
 
 export type RowLink =
   | { kind: 'transferTo'; ledger: string }

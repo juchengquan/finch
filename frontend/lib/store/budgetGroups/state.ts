@@ -2,7 +2,7 @@
 // the initial state. Pure data; the action creators (added in Task 4)
 // live in budgetGroups/actions.ts.
 
-import type { BudgetGroupRow } from '@/lib/db/domain/budgetGroups/types';
+import type { BudgetGroupRow } from '@/shared/types/budgetGroups';
 
 export const budgetGroupsInitial = {
   budgetGroups: [] as BudgetGroupRow[],

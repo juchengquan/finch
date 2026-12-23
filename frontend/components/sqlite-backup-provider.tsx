@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
 import { apiFetch, fetchDbInfo, responseError } from '@/lib/api-client';
 import { endAllSessions } from '@/lib/reconcile-session';
-import type { DbAudit } from '../lib/db/core/entries';
+import type { DbAudit } from '@/shared/types/audit';
 
 // The server owns the authoritative SQLite file (see lib/db/server.ts), synced
 // on every change. This provider surfaces where that file lives, downloads a
@@ -158,7 +158,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     const res = await apiFetch(`export?withAttachments=1`);
     if (!res.ok) throw new Error(`Export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const { downloadBytes } = await import('../lib/db/core/storage');
+    const { downloadBytes } = await import('../lib/download');
     const ts = new Date().toISOString().replace(/[:.]/g, '-').replace(/-(\d{3})Z$/, 'Z');
     downloadBytes(bytes, `finch-${ts}.finch`, 'application/zip');
   }, []);
@@ -173,7 +173,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     const res = await apiFetch(`export/transactions${qs ? `?${qs}` : ''}`);
     if (!res.ok) throw new Error(`CSV export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const { downloadBytes } = await import('../lib/db/core/storage');
+    const { downloadBytes } = await import('../lib/download');
     const suffix = [scope?.ledgerId, scope?.month].filter(Boolean).join('-');
     downloadBytes(bytes, suffix ? `finch-transactions-${suffix}.csv` : 'finch-transactions.csv', 'text/csv;charset=utf-8');
   }, []);
@@ -189,7 +189,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     const res = await apiFetch(`export/report?${params.toString()}`);
     if (!res.ok) throw new Error(`PDF export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const { downloadBytes } = await import('../lib/db/core/storage');
+    const { downloadBytes } = await import('../lib/download');
     const suffix = [scope.ledgerId, scope.from || 'all', scope.to || 'all'].filter(Boolean).join('-');
     downloadBytes(bytes, `finch-report-${suffix}.pdf`, 'application/pdf');
   }, []);
@@ -248,7 +248,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     const res = await apiFetch(`backups/${encodeURIComponent(name)}`);
     if (!res.ok) throw await responseError(res, `Download failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
-    const { downloadBytes } = await import('../lib/db/core/storage');
+    const { downloadBytes } = await import('../lib/download');
     // As the server names it: without ".bak" it can be imported.
     downloadBytes(bytes, name.replace(/\.bak$/, ''), 'application/octet-stream');
   }, []);

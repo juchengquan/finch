@@ -2,10 +2,11 @@
 // date of a scheduled item to post with changes. Pure, so what is taken over and what
 // is left behind can be tested without a screen.
 
-import { minorUnits } from '@/lib/currency';
-import { roundToMinorUnits } from '@/lib/round';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { ScheduledTemplate, Tx } from '@/lib/store';
+import { minorUnits } from '@/shared/currency';
+import { roundToMinorUnits } from '@/shared/round';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { Tx } from '@/shared/types/transactions';
 import { amountText, type SplitRow } from '@/lib/transaction-edit';
 
 export type AddType = 'expense' | 'income' | 'transfer';

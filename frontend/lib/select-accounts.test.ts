@@ -4,9 +4,9 @@
 
 import { describe, expect, test } from 'bun:test';
 import { makeTx } from './dom.fixtures';
-import { accountAmountOf, monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/lib/select';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { Tx } from '@/lib/store';
+import { accountAmountOf, monthFeed, netWorthByAccountType, netWorthByMonth, netWorthTotals, runningBalances, selectTransactions } from '@/shared/select';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { Tx } from '@/shared/types/transactions';
 
 const account = (over: Partial<AccountRow> = {}): AccountRow => ({
   id: 'eur', ledgerId: 'personal', name: 'Euro', currency: 'EUR', type: 'savings', color: null, groupId: null, groupName: null,

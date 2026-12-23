@@ -4,7 +4,7 @@ import { useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode
 import { useTranslations } from 'next-intl';
 import { useMoney } from '@/components/use-money';
 import { axisLabel, axisOffset, axisScale } from '@/lib/chart-scale';
-import { minorUnits } from '@/lib/currency';
+import { minorUnits } from '@/shared/currency';
 import { cn } from '@/lib/utils';
 
 interface MoneyProps {

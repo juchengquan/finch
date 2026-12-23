@@ -1,8 +1,8 @@
 // An add whose entry id the caller chose, so it can be sent again safely.
 import type { Exec } from '../../core/repo';
-import { I18nError } from '@/lib/i18n-error';
-import { sameStoredAmount } from '@/lib/round';
-import { allocateByLargestRemainder } from '@/lib/split-allocation';
+import { I18nError } from '@/shared/i18n-error';
+import { sameStoredAmount } from '@/shared/round';
+import { allocateByLargestRemainder } from '@/shared/split-allocation';
 
 /** What the add says, to compare with the entry an earlier try left. */
 export interface AddSaid {

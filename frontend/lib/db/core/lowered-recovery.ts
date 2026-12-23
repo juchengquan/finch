@@ -28,7 +28,8 @@ import { runContractSteps, type RunContext } from './contract-runner';
 import { canonicalJson, rederive } from './contract-dump';
 import { fromMetadata } from './version-probe';
 import { CONTRACT_SOURCE, shapeAt, shapeObjectsAt } from './contract';
-import { auditLedger, type AuditProblem } from './entries';
+import { auditLedger } from './entries';
+import type { AuditProblem } from '@/shared/types/audit';
 import { endTimeline, startImportedTimeline, type Vec } from './timeline';
 
 /** One problem as the recovery counts it: the full audit's, which includes the

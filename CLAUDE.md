@@ -47,10 +47,10 @@ bun dev                  # dev server at http://localhost:3000
 bun run build            # production build
 bun run lint             # eslint (flat config, eslint.config.mjs)
 bun run typecheck        # tsc --noEmit
-bun test lib             # unit tests (bun test runner, lib/**/*.test.ts)
+bun run test             # unit tests (bun test runner, in lib/ and shared/)
 ```
 
-Single test file: `bun test lib/select.test.ts`. CI mirrors these in
+Single test file: `bun test shared/select.test.ts`. CI mirrors these in
 `.github/workflows/ci.yml`.
 
 ## Critical: Next.js 16 ≠ your training data
@@ -80,6 +80,13 @@ breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); on 
 `SectionHeader`, `ScreenHeader`, `PageBody`): see "Rows, cards and headers" in
 `frontend/ui-architecture.md`.
 
+**Two sides, one shared folder:** the server (`app/api/`, `lib/db/` and what they use in `lib/`)
+and the screens (pages, `components/`, `lib/store/` and what they use) import nothing from each
+other, types included. What both use is in `shared/`, always imported as `@/shared/…`: the rules
+(rounding, currencies, splits, repeat dates, selectors) and, in `shared/types/`, the shapes of
+rows, inputs and answers. `shared/` imports only itself: no Next.js, React or database driver.
+`lib/boundary.test.ts` holds this (#1066).
+
 **Data & state — three layers:**
 1. **Static reference data** — `lib/data.ts` exports `MOCK` and `LEDGER` from
    `data/*.json`, plus formatters. Read-only seed: only a fallback before the store
@@ -98,7 +105,7 @@ breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); on 
    **the file IS the live DB**. Export = `VACUUM INTO` tmp; import = close → swap file →
    reopen.
 
-`lib/select.ts` holds the pure selectors (`categorySpend`, `accountBalance`,
+`shared/select.ts` holds the pure selectors (`categorySpend`, `accountBalance`,
 `netWorthByMonth`, `budgetProgress`, …) — compute figures, don't store them.
 
 **Money & currencies (easy to get wrong):** amounts are stored in the **active ledger's
@@ -154,9 +161,9 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 `build-issue`; from juchengquan/claude-osprey).
 
 - **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
-- **Check:** `cd frontend && bun run typecheck && bun run lint && bun test lib && bun run test:driver:node`.
-  `bun test lib` runs the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite
-  under Node over `better-sqlite3` (what production runs). For anything under
+- **Check:** `cd frontend && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
+  `bun run test` covers `lib/` and `shared/` (`bun test lib` alone misses `shared/`) and runs
+  the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite under Node over `better-sqlite3` (what production runs). For anything under
   `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.
   Native changes are checked in finch-ios (`cd <finch-ios> && swift test`, or its `scripts/ci-local.sh`).
 - **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`

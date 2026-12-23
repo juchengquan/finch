@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test';
 import { balanceChanges, isOpen, monthCash, monthOccurrences, postBlock, scheduledGroups, scheduledItem, shiftMonth, type ScheduledContext } from '@/lib/scheduled';
-import type { ScheduledTemplate } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { AccountRow } from '@/shared/types/accounts';
 
 const item = (over: Partial<ScheduledTemplate> = {}): ScheduledTemplate => ({
   id: 'x', ledgerId: 'personal', name: over.id ?? 'x', type: 'expense', amount: 10, frequency: 'monthly', dayOfMonth: 1,

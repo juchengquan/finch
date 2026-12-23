@@ -6,7 +6,7 @@ import { InsightsPanel, NothingToShow, useInsights, type InsightsCardProps } fro
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { monthRange } from '@/lib/month-label';
-import { whatIfBaseline } from '@/lib/select';
+import { whatIfBaseline } from '@/shared/select';
 import { cn } from '@/lib/utils';
 
 /** Interactive hypotheticals over the trailing-months baseline: drag a

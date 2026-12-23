@@ -1,7 +1,7 @@
 import { test, expect } from 'bun:test';
 import { reconcileState } from '@/lib/reconcile';
-import type { Tx } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { Tx } from '@/shared/types/transactions';
+import type { AccountRow } from '@/shared/types/accounts';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),

@@ -1,8 +1,8 @@
 // One currency's exchange rates, as Currencies & rates shows them. A rate is stored as
-// US dollars per unit (lib/fx.ts); people read whichever direction is above one.
+// US dollars per unit (shared/fx.ts); people read whichever direction is above one.
 
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import { HUB_CURRENCY } from '@/lib/fx';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import { HUB_CURRENCY } from '@/shared/fx';
 
 /** A currency's rates, newest first. Without the 'derived' copies: nothing converts
  *  with them (see latestRateMap). */

@@ -2,7 +2,7 @@
 // translate a UNIQUE-violation error into a localized I18nError. Lives
 // in _shared/ because the dedup indices (entries, budgets) cross
 // domain boundaries.
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 const DEDUP_MESSAGES: { signature: string; code: string; message: string }[] = [
   { signature: 'entries.ledger_id, entries.dedup_hash', code: 'error.duplicate.txn', message: 'This looks like a duplicate — an identical transaction already exists.' },

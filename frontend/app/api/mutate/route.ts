@@ -3,10 +3,10 @@ import { queueBackup } from '@/lib/db/backup-queue';
 import { withWrite } from '@/lib/db/core/server';
 import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
-import { SKIPPED_LOCKED_HEADER } from '@/lib/locked-skipped';
-import { MUTATION_COUNT_HEADER } from '@/lib/mutation-count';
-import { MUTATION_ENTRY_ID_HEADER } from '@/lib/mutation-entry-id';
-import { UNDO_HEADER } from '@/lib/undo';
+import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
+import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
+import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
+import { UNDO_HEADER } from '@/shared/undo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';

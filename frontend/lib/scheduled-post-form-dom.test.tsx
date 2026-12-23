@@ -6,7 +6,7 @@ import { toast } from 'sonner';
 import en from '@/messages/en.json';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { scheduledStart } from '@/lib/add-start';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';

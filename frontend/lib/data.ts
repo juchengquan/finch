@@ -6,11 +6,11 @@ import transferGroupsData from '@/data/transfer-groups.json';
 import counterpartiesData from '@/data/counterparties.json';
 import exchangeRatesData from '@/data/exchange-rates.json';
 import currenciesData from '@/data/currencies.json';
-import { minorUnits } from '@/lib/currency';
+import { minorUnits } from '@/shared/currency';
 
 // Static reference data used as a pre-hydration fallback by a handful of
 // screens. Everything else (monthly spending, cashflow, insights, MoM deltas)
-// is derived from live transactions in lib/select.ts.
+// is derived from live transactions in shared/select.ts.
 export const MOCK = {
   accounts: accountsData,
   accountGroups: accountGroupsData,
@@ -26,8 +26,8 @@ export const LEDGER = {
 
 // How the currencies with a symbol of their own are written; the symbols are FinchCore's
 // (`Money.symbols`), but for the yuan, which iOS writes like the yen. Which currencies
-// can be picked is ALL_CURRENCY_CODES (lib/currencies.ts), and how many decimals one has
-// is `minorUnits` (lib/currency.ts). Read it through the two functions below: most
+// can be picked is ALL_CURRENCY_CODES (shared/currencies.ts), and how many decimals one has
+// is `minorUnits` (shared/currency.ts). Read it through the two functions below: most
 // currencies are not in here.
 const CURRENCY_STYLES: Record<string, { sym: string; locale: string } | undefined> = currenciesData;
 

@@ -9,7 +9,7 @@ import { auditLedger, ensureSystemCategories } from '@/lib/db/core/entries';
 import { buildPack, parsePack, extractPack } from '@/lib/db/core/pack';
 import { openDb, execFor } from '@/lib/db/core/driver';
 import { SCHEMA_VERSION } from '@/lib/db/core/schema';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import {
   listAccounts, netWorth, updateAccount, createAccount,
   archiveAccount, listArchivedAccounts, unarchiveAccount,

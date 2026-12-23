@@ -4,7 +4,7 @@
 import { test, expect, describe, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import * as React from 'react';
 import { makeTx, setupDom } from '@/lib/dom.fixtures';
-import type { Tx } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 const dom = setupDom();
 const act = React.act as (cb: () => Promise<void> | void) => Promise<void>;

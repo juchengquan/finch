@@ -32,12 +32,12 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
-import { nextPeriod, periodLabel, type Frequency } from '@/lib/budgets/period';
+import { nextPeriod, periodLabel, type Frequency } from '@/shared/budgets/period';
 import { budgetEnd } from '@/lib/budgets/form-patch';
 import { budgetDay, budgetTone } from '@/lib/budgets/summary';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import { budgetCycleHistory, budgetMatchedTransactions, budgetProgress } from '@/lib/select';
-import { roundToMinorUnits } from '@/lib/round';
+import type { BudgetRow } from '@/shared/types/budgets';
+import { budgetCycleHistory, budgetMatchedTransactions, budgetProgress } from '@/shared/select';
+import { roundToMinorUnits } from '@/shared/round';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 

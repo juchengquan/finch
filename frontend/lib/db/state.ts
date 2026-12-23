@@ -23,10 +23,11 @@ import { listScheduled } from './queries/scheduled';
 import { listHoldings } from './queries/holdings';
 import { listAttachments } from './queries/attachments';
 import { getAppState } from './queries/appState';
-import { applyIdOrder } from '@/lib/order';
-import { normalizeTrackedCurrencies } from '@/lib/currencies';
-import type { Exec, PersistState, ProjectedState } from './core/repo';
-import type { Tx } from '@/lib/store';
+import { applyIdOrder } from '@/shared/order';
+import { normalizeTrackedCurrencies } from '@/shared/currencies';
+import type { Exec } from './core/repo';
+import type { BackupConfigSlice, PersistState, ProjectedState } from '@/shared/types/state';
+import type { Tx } from '@/shared/types/transactions';
 
 /** Build a complete relational DB (in the given connection) from store state. */
 export async function buildState(exec: Exec, state: PersistState): Promise<void> {
@@ -280,14 +281,6 @@ export async function readTrackedCurrencies(exec: Exec): Promise<string[] | null
 //   1. app_state['backupConfig']                       — what the user picked
 //   2. FINCH_BACKUP_MIN_INTERVAL_MS / FINCH_BACKUP_KEEP — env-var fallback
 //   3. Hardcoded defaults (1h / 14)                    — final fallback
-export interface BackupConfigSlice {
-  /** Minimum ms between auto-backups. 0 = on every change; -1 = off
-   *  (auto-backup disabled; user can still hit Backup now). */
-  frequencyMs: number;
-  /** Maximum number of backups kept on disk. */
-  retention: number;
-}
-
 function envFallbackFrequencyMs(): number {
   const v = Number(process.env.FINCH_BACKUP_MIN_INTERVAL_MS);
   return Number.isFinite(v) && v >= 0 ? Math.trunc(v) : 60 * 60 * 1000;

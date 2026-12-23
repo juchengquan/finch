@@ -39,8 +39,8 @@ import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
 import { effectiveCategory } from '@/lib/category-style';
 import { CATEGORY_PALETTE } from '@/lib/colors';
-import { categoryPath, type CategoryPatch, type CategoryRow } from '@/lib/db/domain/categories/queries';
-import { MAX_CATEGORY_DEPTH } from '@/lib/db/domain/categories/types';
+import { categoryPath, MAX_CATEGORY_DEPTH } from '@/shared/categories';
+import type { CategoryPatch, CategoryRow } from '@/shared/types/categories';
 import { cn } from '@/lib/utils';
 import { categoryDropMoves, type DropPosition, type ReorderRow } from '@/lib/category-reorder';
 

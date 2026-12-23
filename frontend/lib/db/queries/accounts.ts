@@ -3,12 +3,12 @@
 
 import type { Exec } from '../core/repo';
 import { recomputeAccountFromPostings, postOpening, deleteEntry, resolveEntryRef } from '../core/entries';
-import { conditionNamesAccount } from '@/lib/account-unused';
-import { I18nError } from '@/lib/i18n-error';
+import { conditionNamesAccount } from '@/shared/account-unused';
+import { I18nError } from '@/shared/i18n-error';
 import { listBudgets } from './budgets';
 import { listRules } from './rules';
 import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
-import type { AccountRow, AccountPatch, NewAccount } from '@/lib/db/domain/accounts/types';
+import type { AccountRow, AccountPatch, NewAccount } from '@/shared/types/accounts';
 // convertToBase removed — opening_balance derivation now uses postOpening (entries layer)
 
 /**
@@ -115,7 +115,7 @@ export async function netWorth(exec: Exec, ledgerId: string): Promise<number> {
 }
 
 // `currency` is deliberately not patchable — it's fixed at account creation
-  // (see AccountPatch in lib/db/domain/accounts/types). Any stray key without a column mapping is
+  // (see AccountPatch in shared/types/accounts). Any stray key without a column mapping is
 // skipped below.
 const PATCH_COLUMNS: Record<keyof AccountPatch, string> = {
   name: 'name',
@@ -204,7 +204,7 @@ export async function unarchiveAccount(exec: Exec, id: string): Promise<void> {
  *  positions, which the schema would silently delete with the account, and scheduled
  *  items, by their foreign key (see `deleteAccount` in the mutations), and a budget or a
  *  rule that names it, which would go on naming an account that is gone. The page offers
- *  it by the same rules (lib/account-unused.ts). */
+ *  it by the same rules (shared/account-unused.ts). */
 export async function deleteAccount(exec: Exec, id: string): Promise<void> {
   const [{ held }] = (await exec('SELECT COUNT(*) AS held FROM holdings WHERE account_id = ?', [id])) as { held: number }[];
   if (Number(held) > 0) {

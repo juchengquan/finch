@@ -4,10 +4,10 @@
 //
 // See plans/RECONCILE_PLAN.md §3.
 
-import type { Tx } from '@/lib/store';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import { roundSum, roundToMinorUnits } from '@/lib/round';
-import { halfMinorUnit } from '@/lib/currency';
+import type { Tx } from '@/shared/types/transactions';
+import type { AccountRow } from '@/shared/types/accounts';
+import { roundSum, roundToMinorUnits } from '@/shared/round';
+import { halfMinorUnit } from '@/shared/currency';
 
 export interface ReconcileState {
   /** Cleared (opening + ticked-confirmed) balance in account currency. */

@@ -10,7 +10,7 @@ import {
   wantsSigned,
 } from '@/lib/amount';
 import { fmtNative } from '@/lib/data';
-import { convertViaRates } from '@/lib/fx';
+import { convertViaRates } from '@/shared/fx';
 import { MONEY_MASK } from '@/lib/money-mask';
 
 test('every amount kind has a semantic class, no hexes', () => {

@@ -21,17 +21,17 @@ import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } 
 import { cleanAmount } from '@/lib/transaction-edit';
 import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { RecurringCharge } from '@/lib/detect-recurring';
-import { parseInstallmentTotal } from '@/lib/installment';
-import { localToday } from '@/lib/local-today';
-import { roundToMinorUnits } from '@/lib/round';
+import { parseInstallmentTotal } from '@/shared/installment';
+import { localToday } from '@/shared/local-today';
+import { roundToMinorUnits } from '@/shared/round';
 import { startFieldsFromTemplate, startArgsFromDraft } from '@/lib/scheduled-start';
 
 const TYPES = ['expense', 'income', 'transfer'];
 const freshId = () => `sch-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'];
-// Quarterly and yearly recur on the start date's day, not dayOfMonth (lib/recurrence.ts).
+// Quarterly and yearly recur on the start date's day, not dayOfMonth (shared/recurrence.ts).
 const recursOnStartDay = (frequency: string) => frequency === 'quarterly' || frequency === 'yearly';
 const startDayOf = (startDate: string | undefined) => Number((startDate ?? '').slice(8, 10)) || 0;
 
@@ -486,7 +486,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                     onChange={(v) => setDraft({ ...draft, weekDay: v })}
                   />
                 ) : draft.frequency === 'monthly' && (
-                  // Quarterly and yearly recur on the start date's day (lib/recurrence.ts),
+                  // Quarterly and yearly recur on the start date's day (shared/recurrence.ts),
                   // and daily on every one.
                   <FormTextRow
                     id="sch-day"

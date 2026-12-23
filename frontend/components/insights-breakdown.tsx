@@ -16,7 +16,7 @@ import { Card, ListCard, ListRow } from '@/components/ui/list-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLookups } from '@/components/use-lookups';
 import { monthYear } from '@/lib/month-label';
-import { spendingByCategory } from '@/lib/select';
+import { spendingByCategory } from '@/shared/select';
 
 /** The last day of a `YYYY-MM` month. */
 const lastDay = (month: string) => {

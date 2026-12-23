@@ -7,9 +7,9 @@ import { test, expect } from 'bun:test';
 import { applyMutation } from '@/lib/db/mutate';
 import { freshDb } from '@/lib/db/core/test-utils';
 import type { Exec } from '@/lib/db/core/repo';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { reconcileState } from '@/lib/reconcile';
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import type { AccountRow } from '@/shared/types/accounts';
 
 const N = "datetime('now')";
 

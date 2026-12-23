@@ -5,16 +5,16 @@
 
 import type { Exec } from '../core/repo';
 import { lastClosedPeriod, restartDate } from '@/lib/budgets/rollover';
-import type { Frequency } from '@/lib/budgets/period';
+import type { Frequency } from '@/shared/budgets/period';
 import { today as todayHere } from '@/lib/db/domain/_shared/clock';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import { BUDGET_ERROR_CODES } from '@/lib/db/domain/budgets/errors';
 import type {
   BudgetRow,
   NewBudget,
   BudgetPatch,
   BudgetCyclePatch,
-} from '@/lib/db/domain/budgets/types';
+} from '@/shared/types/budgets';
 
 const parseIds = (v: unknown): string[] => {
   if (v == null) return [];

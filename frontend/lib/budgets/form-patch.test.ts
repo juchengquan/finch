@@ -1,6 +1,6 @@
 import { test, expect } from 'bun:test';
 import { budgetEditPatch, type BudgetFormValues } from '@/lib/budgets/form-patch';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
+import type { BudgetRow } from '@/shared/types/budgets';
 
 const budget = (p: Partial<BudgetRow> = {}): BudgetRow => ({
   id: 'bgt-1',

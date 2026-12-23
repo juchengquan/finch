@@ -1,8 +1,8 @@
 // What a calendar of transactions says about a month (components/transactions-calendar.tsx).
 
-import { roundSum } from '@/lib/round';
+import { roundSum } from '@/shared/round';
 import type { DayCash } from '@/lib/scheduled';
-import { monthFeed } from '@/lib/select';
+import { monthFeed } from '@/shared/select';
 
 interface Row { date: string; pending?: boolean }
 

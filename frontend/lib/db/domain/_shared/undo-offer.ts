@@ -20,7 +20,7 @@
 
 import { randomUUID } from 'node:crypto';
 import fs from 'node:fs';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 import type { Exec } from '../../core/repo';
 import type { DeletedTransactions } from '../_app/undo-delete';
 import { unlinkAttachmentFiles } from './attachment-cleanup';

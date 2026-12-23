@@ -3,7 +3,7 @@ import { NextResponse } from 'next/server';
 import { deleteBackup, openBackup } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
 import { contentDisposition } from '@/lib/attachments/mime';
-import { I18nError } from '@/lib/i18n-error';
+import { I18nError } from '@/shared/i18n-error';
 
 // One on-disk backup, by the name GET /api/backups gives it.
 //

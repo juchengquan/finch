@@ -3,7 +3,7 @@
 import type { Ledger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
-import { netWorthTotals, savingsRate } from '@/lib/select';
+import { netWorthTotals, savingsRate } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 
 /** What a ledger is worth and did this month, each in that ledger's own display

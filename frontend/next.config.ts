@@ -1,5 +1,5 @@
 import type { NextConfig } from "next";
-import { CONFIGURED_BASE_PATH } from "./lib/base-path";
+import { CONFIGURED_BASE_PATH } from "./shared/base-path";
 
 const isDev = process.env.NODE_ENV === 'development';
 

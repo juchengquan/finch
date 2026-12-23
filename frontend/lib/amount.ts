@@ -1,10 +1,10 @@
 // The amount grammar shared by every place that prints a figure. Kept free of
 // React so the rules are testable; components/ui/amount.tsx renders them.
 
-import { minorUnits } from '@/lib/currency';
+import { minorUnits } from '@/shared/currency';
 import { currencyStyle, fmtNative } from '@/lib/data';
 import { MONEY_MASK } from '@/lib/money-mask';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 
 /**
  * What a figure means, not which colour happens to be nearby:

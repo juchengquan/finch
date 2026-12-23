@@ -2,7 +2,7 @@
 
 import { useTranslations } from 'next-intl';
 import { useMoney } from '@/components/use-money';
-import { accountsWithoutRate } from '@/lib/select';
+import { accountsWithoutRate } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 

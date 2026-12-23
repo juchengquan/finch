@@ -3,7 +3,7 @@
 // by its own editor.
 
 import { test, expect } from 'bun:test';
-import { splitEditorState } from '@/lib/split-allocation';
+import { splitEditorState } from '@/shared/split-allocation';
 
 test('two USD splits may sit up to half a cent each from the total', () => {
   // 0.009 off over two rows is inside the server's half-cent-per-split line.

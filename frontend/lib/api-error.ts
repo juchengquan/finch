@@ -1,5 +1,5 @@
 import { NextResponse } from 'next/server';
-import { I18nError, toWireError } from '@/lib/i18n-error';
+import { I18nError, toWireError } from '@/shared/i18n-error';
 
 // The one error shape every API route sends: `{ error: { message, code?, params? } }`.
 

@@ -1,13 +1,13 @@
 import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
-import { I18nError } from '@/lib/i18n-error';
-import { newId } from '../_shared/ids';
+import { I18nError } from '@/shared/i18n-error';
+import { newId } from '@/shared/ids';
 import { applyRuleLegs } from '../../core/entries';
-import { applyRules, appliedRuleIdsWhere } from '@/lib/rules/engine';
+import { applyRules, appliedRuleIdsWhere } from '@/shared/rules/engine';
 import { canRekind, pruneRulePatch, ruleCounterparty } from '../../core/rule-refs';
 import { txTouches } from '../_shared/tx-touches';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
-import { roundToMinorUnits } from '@/lib/round';
+import { roundToMinorUnits } from '@/shared/round';
 import {
   createRule as qCreateRule,
   updateRule as qUpdateRule,
@@ -16,7 +16,7 @@ import {
   rowToRule,
 } from './queries';
 import type { RulePatchInput } from './types';
-import type { Action, Condition, NewRule } from '@/lib/rules/types';
+import type { Action, Condition, NewRule } from '@/shared/types/rules';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 

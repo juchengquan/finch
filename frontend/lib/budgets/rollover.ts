@@ -6,9 +6,9 @@
 // See plans/done/BUDGET_CYCLES_PLAN.md for the design.
 
 import type { Exec } from '../db/core/repo';
-import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from './period';
-import { roundToMinorUnits } from '@/lib/round';
-import { minorUnits } from '@/lib/currency';
+import { periodOf, prevPeriod, nextPeriod, periodRange, type Frequency } from '@/shared/budgets/period';
+import { roundToMinorUnits } from '@/shared/round';
+import { minorUnits } from '@/shared/currency';
 import { today as todayHere } from '../db/domain/_shared/clock';
 
 interface BudgetRow {
@@ -57,7 +57,7 @@ async function loadBudgets(exec: Exec, id?: string): Promise<BudgetRow[]> {
 }
 
 // A budget on a category also covers its subcategories, as budgetProgress
-// counts them (expandDescendants in lib/select.ts). Rollover used to count the
+// counts them (expandDescendants in shared/select.ts). Rollover used to count the
 // listed categories only, so 90 spent in a child left a carry-forward of 100.
 async function ledgerBase(exec: Exec, ledgerId: string): Promise<string> {
   const [row] = await exec('SELECT base_currency FROM ledgers WHERE id = ?', [ledgerId]);
@@ -103,7 +103,7 @@ function countedLegs(budget: BudgetRow, from: string, to: string): { where: stri
 }
 
 /** What a period's confirmed expenses, less refunds, come to under the budget's
- *  category and account filters, as `budgetProgress` (lib/select.ts) counts it: a
+ *  category and account filters, as `budgetProgress` (shared/select.ts) counts it: a
  *  budget on some of the accounts that paid for a purchase counts what those
  *  accounts paid, not the whole purchase (#1052). Tag and merchant filters and a
  *  turnover time are not applied here. */

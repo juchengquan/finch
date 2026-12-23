@@ -2,28 +2,22 @@
 // Moved from lib/store.ts:188-374 (PR #131). The action types live in
 // per-domain actions.ts files (PR #131, Tasks 4-7).
 //
-// Import path notes:
-// - `Tx` and `ScheduledTemplate` now live in their owning per-domain state
-//   files (transactions/state.ts and scheduled/state.ts respectively) and
-//   are re-exported from lib/store/index.ts so the existing
-//   `import type { Tx } from '@/lib/store'` paths keep working.
-// - The DB row types come from `lib/db/domain/<x>/types` (the post-refactor
-//   per-domain types layer), matching the imports lib/store.ts:7-18 uses today.
+// The row types come from `shared/types`, which the server uses too.
 
-import type { AccountRow } from '@/lib/db/domain/accounts/types';
-import type { AccountGroupRow } from '@/lib/db/domain/accountGroups/types';
-import type { BudgetRow } from '@/lib/db/domain/budgets/types';
-import type { BudgetGroupRow } from '@/lib/db/domain/budgetGroups/types';
-import type { CategoryRow } from '@/lib/db/domain/categories/types';
-import type { Counterparty } from '@/lib/db/domain/counterparties/types';
-import type { LedgerRow } from '@/lib/db/domain/ledgers/types';
-import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
-import type { Tag } from '@/lib/db/domain/tags/types';
-import type { Holding } from '@/lib/db/domain/holdings/types';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
-import type { Rule } from '@/lib/rules/types';
-import type { Tx } from './transactions/state';
-import type { ScheduledTemplate } from './scheduled/state';
+import type { AccountRow } from '@/shared/types/accounts';
+import type { AccountGroupRow } from '@/shared/types/accountGroups';
+import type { BudgetRow } from '@/shared/types/budgets';
+import type { BudgetGroupRow } from '@/shared/types/budgetGroups';
+import type { CategoryRow } from '@/shared/types/categories';
+import type { Counterparty } from '@/shared/types/counterparties';
+import type { LedgerRow } from '@/shared/types/ledgers';
+import type { ExchangeRate } from '@/shared/types/exchangeRates';
+import type { Tag } from '@/shared/types/tags';
+import type { Holding } from '@/shared/types/holdings';
+import type { Attachment } from '@/shared/types/attachments';
+import type { Rule } from '@/shared/types/rules';
+import type { Tx } from '@/shared/types/transactions';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 export interface FinanceState {
   transactions: Tx[];

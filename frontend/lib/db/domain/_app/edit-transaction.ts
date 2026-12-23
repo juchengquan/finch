@@ -8,7 +8,6 @@
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
 import type { Args } from '../_args';
-import type { TransactionPatch } from '../transactions/types';
 import { interledgerPair, resolveEntryRef } from '../../core/entries';
 import { getTransaction } from '../transactions/queries';
 import { deleteAttachment, getAttachmentFile } from '../attachments/queries';
@@ -17,10 +16,10 @@ import { handlers as transfers } from '../transfers/mutations';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
 import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { I18nError } from '@/lib/i18n-error';
-import type { Tx } from '@/lib/store';
+import { I18nError } from '@/shared/i18n-error';
+import type { Tx, TransactionPatch } from '@/shared/types/transactions';
 import { checkEditFits, readEdit } from './edit-transaction-args';
-import { changedKeys, txSnapshot, type TxSnapshot } from '@/lib/transaction-snapshot';
+import { changedKeys, txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 
 const notFound = () => new I18nError('error.notFound.transaction', {}, 'Transaction not found');
 

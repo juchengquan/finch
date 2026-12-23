@@ -4,7 +4,8 @@
 // sheet does the same on Save.
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
-import { useFinanceStore, type ScheduledTemplate } from '@/lib/store';
+import { useFinanceStore } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { trySync } from '@/lib/store/hydrate';
 
 const g = globalThis as { window?: EventTarget };

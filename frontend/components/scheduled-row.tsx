@@ -16,7 +16,7 @@ import { useScheduledWords } from '@/components/use-scheduled-words';
 import { amountKindFor } from '@/lib/amount';
 import { isOpen, postBlock, postsFromForm, type Occurrence, type OccurrenceState, type ScheduledItem } from '@/lib/scheduled';
 import { startFieldsFromTemplate } from '@/lib/scheduled-start';
-import type { ScheduledTemplate } from '@/lib/store';
+import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { noRepeat } from '@/lib/no-repeat';
 import { cn } from '@/lib/utils';
 

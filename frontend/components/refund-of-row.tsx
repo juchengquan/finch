@@ -8,8 +8,9 @@ import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { FormPickRow, RowNote } from '@/components/ui/form-row';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
-import { kindOf } from '@/lib/select';
-import { useFinanceStore, type Tx } from '@/lib/store';
+import { kindOf } from '@/shared/select';
+import { useFinanceStore } from '@/lib/store';
+import type { Tx } from '@/shared/types/transactions';
 
 /** The purchase a refund is for. It has to be a real one: confirmed spending in the
  *  same ledger. */
