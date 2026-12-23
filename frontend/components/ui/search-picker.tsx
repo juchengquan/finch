@@ -2,8 +2,10 @@
 
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
-import { Check, Plus, Search } from '@/components/icons';
+import { Check, Plus, Search, X } from '@/components/icons';
+import { Drawer as DrawerPrimitive } from '@base-ui/react/drawer';
 import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
+import { useIsDesktop } from '@/components/use-is-desktop';
 import { cn } from '@/lib/utils';
 
 export interface PickerOption {
@@ -50,26 +52,42 @@ const MOST = 200;
  * it stays open and each pick is a toggle.
  */
 export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPickerProps) {
+  const isDesktop = useIsDesktop();
+  const close = () => onOpenChange(false);
+  if (isDesktop) {
+    return (
+      <Dialog open={open} onOpenChange={onOpenChange}>
+        {/* One height, so the box doesn't jump as the search narrows. */}
+        <DialogContent aria-describedby={undefined} className="flex h-[min(34rem,80dvh)] flex-col gap-0 overflow-hidden p-0 md:max-w-md">
+          <DialogTitle className="px-4 pt-4 pr-12 pb-3 text-base">{title}</DialogTitle>
+          {open && <PickerBody {...body} close={close} />}
+        </DialogContent>
+      </Dialog>
+    );
+  }
+  // A phone gets a drawer from the bottom, as on iOS: it keeps the page in
+  // view, swipes away, and leaves the list the room to scroll.
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {/* The dialog puts the focus in the search box, its first field, and back where it
-          was. `autoFocus` on the box would move it before the dialog has noted where. */}
-      {/* One height, so the box doesn't jump as the search narrows. */}
-      {/* A phone gets the whole screen, as on iOS: a short floating card leaves the
-          list too little room, and iOS only scrolls the page behind a locked body.
-          Wide screens keep the compact card. */}
-      <DialogContent
-        aria-describedby={undefined}
-        className={cn(
-          'flex flex-col gap-0 overflow-hidden p-0',
-          'max-md:inset-0 max-md:top-0 max-md:left-0 max-md:h-dvh max-md:w-screen max-md:max-w-none max-md:translate-x-0 max-md:translate-y-0 max-md:rounded-none max-md:border-0',
-          'md:h-[min(34rem,80dvh)] md:max-w-md',
-        )}
-      >
-        <DialogTitle className="px-4 pt-[calc(1rem+env(safe-area-inset-top))] pr-12 pb-3 text-base md:pt-4">{title}</DialogTitle>
-        {open && <PickerBody {...body} close={() => onOpenChange(false)} />}
-      </DialogContent>
-    </Dialog>
+    <DrawerPrimitive.Root open={open} onOpenChange={onOpenChange}>
+      <DrawerPrimitive.Portal>
+        <DrawerPrimitive.Backdrop className="bg-black/40 fixed inset-0 z-50 md:hidden" />
+        <DrawerPrimitive.Viewport className="fixed inset-0 z-50 flex items-end justify-center md:hidden">
+          <DrawerPrimitive.Popup className="bg-background flex max-h-[85dvh] w-full flex-col rounded-t-2xl border border-b-0 shadow-lg outline-none">
+            <div aria-hidden className="bg-border mx-auto mt-2 h-1 w-10 shrink-0 rounded-full" />
+            <DrawerPrimitive.Title className="px-4 pt-3 pr-12 pb-3 text-base">{title}</DrawerPrimitive.Title>
+            <button
+              type="button"
+              aria-label="Close"
+              onClick={close}
+              className="text-muted-foreground hover:text-foreground absolute top-3 right-3 rounded-md p-2"
+            >
+              <X size={18} />
+            </button>
+            {open && <PickerBody {...body} close={close} />}
+          </DrawerPrimitive.Popup>
+        </DrawerPrimitive.Viewport>
+      </DrawerPrimitive.Portal>
+    </DrawerPrimitive.Root>
   );
 }
 
