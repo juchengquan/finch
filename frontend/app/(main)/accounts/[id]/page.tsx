@@ -11,6 +11,7 @@ import { HeaderButton } from '@/components/ui/header-button';
 import { SearchField } from '@/components/ui/search-field';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
+import { TransactionsCalendar, useCalendarView, ViewSwitch } from '@/components/transactions-calendar';
 import { TransactionRow } from '@/components/transaction-row';
 import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet } from '@/components/icons';
 import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
@@ -48,6 +49,7 @@ import { accountTypeLabel } from '@/lib/account-types';
 import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
+import { rowsAt } from '@/lib/month-cash';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
@@ -114,6 +116,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const t = useTranslations('accounts.detail');
   const tAccounts = useTranslations('accounts');
   const tCommon = useTranslations('common');
+  const tCalendar = useTranslations('transactionsCalendar');
   const { id: accountId, ledgerId, name, type, currency, balance } = account;
   const allTxns = useFinanceStore((s) => s.transactions);
   const holdings = useFinanceStore((s) => s.holdings);
@@ -170,6 +173,9 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // RECONCILE_PLAN §5.2), and coming back to the account shows it again.
   const { session, start: startSession, update: updateSession, end: exitReconcile } = useReconcileSession(account);
   const reconcileMode = session !== null;
+  // Reconciling needs every row to tick, so the calendar waits until it is over.
+  const { view, setView, place } = useCalendarView();
+  const inCalendar = view === 'calendar' && !reconcileMode;
   const reconcileRef = useRef<HTMLDivElement>(null);
   // It is started from the ⋯ menu, which is there however far down the rows are.
   useEffect(() => {
@@ -351,6 +357,42 @@ function AccountDetail({ account }: { account: AccountRow }) {
     holdingsTotal > 0 && t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) }),
   ].filter((fact) => fact !== false);
 
+  const pendingRow = (tx: Tx) => (
+    <TransactionRow
+      key={tx.id}
+      tx={tx}
+      amountIn="account"
+      readOnly={reconcileMode}
+      trailing={reconcileMode ? (
+        <Button
+          size="sm" variant="outline"
+          aria-label={t('pending.confirmAndClearAria', { merchant: tx.merchant })}
+          onClick={() => confirmAndClear(tx.id)}
+        >
+          {t('pending.confirmAndClearLabel')}
+        </Button>
+      ) : (
+        <PendingButtons row={wholeOf(tx)} actions={pendingActions} />
+      )}
+    />
+  );
+  const postedRow = (tx: Tx) => (
+    <TransactionRow
+      key={tx.id}
+      tx={tx}
+      // Both figures in the account's own currency, so each balance is
+      // the one above it less that row's amount.
+      amountIn="account"
+      balance={balances.has(tx.id) ? { value: balances.get(tx.id)!, currency } : undefined}
+      selection={reconcileMode
+        ? { tone: 'clear', on: Boolean(tx.clearedAt), onToggle: () => setCleared(tx.id, !tx.clearedAt) }
+        : undefined}
+    />
+  );
+  const noMatches = <EmptyState icon="search" title={t('noMatches')} />;
+  // Posted and pending together, as on iOS.
+  const everyRow = inCalendar ? matching(selectTransactions(allTxns, { ledgerId, accountId })) : [];
+
   return (
     <MobilePage
       header={
@@ -526,82 +568,72 @@ function AccountDetail({ account }: { account: AccountRow }) {
         )}
 
         {txs.length + pending.length > 0 && (
-          <SearchField
-            value={query}
-            onChange={(next) => { setQuery(next); setLimit(TXN_PAGE); }}
-            label={t('searchAria', { name })}
-            placeholder={t('searchPlaceholder')}
-          />
+          <div className="flex flex-wrap items-center gap-2">
+            {!reconcileMode && <ViewSwitch value={view} onChange={setView} />}
+            <SearchField
+              value={query}
+              onChange={(next) => { setQuery(next); setLimit(TXN_PAGE); }}
+              label={t('searchAria', { name })}
+              placeholder={t('searchPlaceholder')}
+              className="flex-1"
+            />
+          </div>
         )}
 
-        {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
-            clears together (§10.2(2)). Pending rows can't be cleared while
-            pending, so this is the bridge. */}
-        {pendingSections.map(({ kind, rows }) => (
-          <section key={kind} data-pending-section>
-            <SectionHeader
-              title={kind === 'upcoming'
-                ? t('pending.headerUpcoming', { count: rows.length })
-                : reconcileMode
-                  ? t('pending.headerReconcile', { count: rows.length })
-                  : t('pending.headerNormal', { count: rows.length })}
-              figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
-            />
-            <ListCard>
-              {rows.map((tx) => (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  amountIn="account"
-                  readOnly={reconcileMode}
-                  trailing={reconcileMode ? (
-                    <Button
-                      size="sm" variant="outline"
-                      aria-label={t('pending.confirmAndClearAria', { merchant: tx.merchant })}
-                      onClick={() => confirmAndClear(tx.id)}
-                    >
-                      {t('pending.confirmAndClearLabel')}
-                    </Button>
-                  ) : (
-                    <PendingButtons row={wholeOf(tx)} actions={pendingActions} />
-                  )}
-                />
-              ))}
-            </ListCard>
-          </section>
-        ))}
-
-        {sections.map(({ month, moneyIn, moneyOut, txns }) => (
-          <section key={month}>
-            <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
-            <ListCard>
-              {txns.map((tx) => (
-                <TransactionRow
-                  key={tx.id}
-                  tx={tx}
-                  // Both figures in the account's own currency, so each balance is
-                  // the one above it less that row's amount.
-                  amountIn="account"
-                  balance={balances.has(tx.id) ? { value: balances.get(tx.id)!, currency } : undefined}
-                  selection={reconcileMode
-                    ? { tone: 'clear', on: Boolean(tx.clearedAt), onToggle: () => setCleared(tx.id, !tx.clearedAt) }
-                    : undefined}
-                />
-              ))}
-            </ListCard>
-          </section>
-        ))}
-        {search !== '' && found.length === 0 && pendingSections.length === 0
-          ? <EmptyState icon="search" title={t('noMatches')} />
-          : txs.length === 0 && <EmptyState title={t('noTransactions')} />}
-        {remaining > 0 && (
-          <button
-            type="button"
-            onClick={() => setLimit(limit + TXN_PAGE)}
-            className="bg-secondary text-foreground h-10 w-full shrink-0 cursor-pointer rounded-xl text-sm font-medium"
+        {inCalendar && txs.length + pending.length > 0 ? (
+          <TransactionsCalendar
+            rows={everyRow}
+            listed={rowsAt(everyRow, place)}
+            amountOf={accountAmountOf}
+            currency={currency}
+            place={place}
+            about={tCalendar(search ? 'about.searched' : 'about.account')}
+            empty={noMatches}
           >
-            {t('showMore', { total: remaining })}
-          </button>
+            {(tx) => (tx.pending ? pendingRow(tx) : postedRow(tx))}
+          </TransactionsCalendar>
+        ) : (
+          <>
+            {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
+                clears together (§10.2(2)). Pending rows can't be cleared while
+                pending, so this is the bridge. */}
+            {pendingSections.map(({ kind, rows }) => (
+              <section key={kind} data-pending-section>
+                <SectionHeader
+                  title={kind === 'upcoming'
+                    ? t('pending.headerUpcoming', { count: rows.length })
+                    : reconcileMode
+                      ? t('pending.headerReconcile', { count: rows.length })
+                      : t('pending.headerNormal', { count: rows.length })}
+                  figure={reconcileMode ? t('pending.subReconcile') : t('pending.subNormal')}
+                />
+                <ListCard>
+                  {rows.map(pendingRow)}
+                </ListCard>
+              </section>
+            ))}
+
+            {sections.map(({ month, moneyIn, moneyOut, txns }) => (
+              <section key={month}>
+                <MonthHeader month={month} moneyIn={moneyIn} moneyOut={moneyOut} currency={currency} />
+                <ListCard>
+                  {txns.map(postedRow)}
+                </ListCard>
+              </section>
+            ))}
+            {search !== '' && found.length === 0 && pendingSections.length === 0
+              ? noMatches
+              : txs.length === 0 && <EmptyState title={t('noTransactions')} />}
+            {remaining > 0 && (
+              <button
+                type="button"
+                onClick={() => setLimit(limit + TXN_PAGE)}
+                className="bg-secondary text-foreground h-10 w-full shrink-0 cursor-pointer rounded-xl text-sm font-medium"
+              >
+                {t('showMore', { total: remaining })}
+              </button>
+            )}
+          </>
         )}
       </PageBody>
 
