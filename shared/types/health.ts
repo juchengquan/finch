@@ -7,6 +7,10 @@ export interface HealthResponse {
   version: string;
   /** The API's version (shared/api/version.ts). */
   apiVersion: number;
-  /** The ledger, as the program has it: open, not opened yet, or refused with why. */
-  ledger: { state: 'open' } | { state: 'notOpen' } | { state: 'refused'; code: string; message: string };
+  /** The ledger, as the program has it: open; not opened yet; busy, with why; or refused, with why. */
+  ledger:
+    | { state: 'open' }
+    | { state: 'notOpen' }
+    | { state: 'busy'; code: string; message: string }
+    | { state: 'refused'; code: string; message: string };
 }

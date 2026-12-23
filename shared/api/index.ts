@@ -20,7 +20,7 @@
 //   allowed or a write without `x-finch-request` (backend/api-guard.ts); 404 is something that
 //   isn't there; 409 is a write from another version, a ledger finch won't open or an import
 //   that would lose changes; 413 is a file that is too large, 500 a fault, 503 a busy
-//   ledger. When the server itself is in trouble the body can be anything, so the screens
+//   ledger or a server that is stopping. When the server itself is in trouble the body can be anything, so the screens
 //   don't rely on it (`responseError`).
 // - A route marked `textErrors` (the receipt, which the browser opens by itself) answers its
 //   own errors as plain text: 400, 403 for a path outside the receipts, 404 and 500.

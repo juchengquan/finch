@@ -220,7 +220,7 @@ async function open(): Promise<ServerDb> {
       holdExclusive(driver);
     } catch (err) {
       driver.close();
-      throw err;
+      throw isBusyError(err) ? new LedgerBusyError() : err;
     }
   }
   const exec = execFor(driver);
@@ -301,6 +301,10 @@ async function swapLiveFile<T>(fn: () => Promise<T>): Promise<T> {
   } finally {
     proc.swap = null;
     release();
+    // Opened again now, rather than by the next request: a program that holds the ledger
+    // alone has it back at once, whether the swap worked or not. A failure to open it is
+    // left to that request.
+    if (proc.exclusive) await getServerDb().catch(() => {});
   }
 }
 
@@ -430,8 +434,9 @@ function serialize<T>(fn: () => Promise<T>, evenWhenStopping = false): Promise<T
 /** Hold the ledger for this process alone, until it exits: another finch, the `sqlite3`
  *  command or any other program then finds it locked, and can read nothing of it and
  *  write nothing to it. A program that serves one ledger does this (#1070). It is
- *  re-applied whenever the file is reopened (an import, a restore). Rejects with
- *  LedgerBusyError when another program has it open. */
+ *  re-applied whenever the file is reopened (an import, a restore), also when this first
+ *  open fails: a ledger finch refuses can still be replaced by one it opens. Only when
+ *  another program has it open (LedgerBusyError) is it given up. */
 export function holdLedgerExclusively(): Promise<void> {
   return serialize(async () => {
     proc.exclusive = true;
@@ -439,9 +444,9 @@ export function holdLedgerExclusively(): Promise<void> {
       const db = await getServerDb();
       holdExclusive(db.driver);
     } catch (err) {
-      proc.exclusive = false;
-      if (isBusyError(err)) throw new LedgerBusyError();
-      throw err;
+      const busy = err instanceof LedgerBusyError || isBusyError(err);
+      if (busy) proc.exclusive = false;
+      throw busy ? new LedgerBusyError() : err;
     }
   });
 }
@@ -480,6 +485,7 @@ export async function ledgerStatus(): Promise<HealthResponse['ledger']> {
     return { state: 'open' };
   } catch (err) {
     if (err instanceof LedgerRefusedError) return { state: 'refused', code: err.code, message: err.message };
+    if (err instanceof LedgerBusyError) return { state: 'busy', code: err.code, message: err.message };
     return { state: 'notOpen' };
   }
 }
@@ -550,9 +556,8 @@ async function importStagedLocked(
   await swapInStaged(stagedDb, stagedAttachments);
   // Another ledger, with its own setting: its first opening sees to its backup.
   clearBackupTimer();
-  // Opened again now, rather than by the next request: a program that holds the
-  // ledger alone has it back at once (a failure is left to that request, as before).
-  if (proc.exclusive) await getServerDb().catch(() => {});
+  // The live connection is closed (or never opened); the next getServerDb()
+  // probes and opens the new file.
   return { ok: true, metadata, backupPath };
 }
 
@@ -1343,6 +1348,7 @@ export function upgradeAnyway(): Promise<{ keptPath: string }> {
     const driver = await openDb(full);
     try {
       applyPragmaBootstrap(driver);
+      if (proc.exclusive) holdExclusive(driver);
       const done = await upgradeHeldLedger(driver, {
         source: contractSource(),
         now: nowIsoSeconds(),
@@ -1355,6 +1361,7 @@ export function upgradeAnyway(): Promise<{ keptPath: string }> {
       driver.close();
       // The refusal described the file as it was; the next open sees it as it is now.
       proc.db = null;
+      if (proc.exclusive) await getServerDb().catch(() => {}); // as after a swap
     }
     return { keptPath };
   });

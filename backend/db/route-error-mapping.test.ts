@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { _resetServerDbForTests, exportDbBytes, getServerDb } from './core/server';
+import { _resetServerDbForTests, beginStopping, exportDbBytes, getServerDb } from './core/server';
 
 let dir: string;
 let originalDir: string | undefined;
@@ -116,4 +116,12 @@ test('import and restore-backup routes refuse malformed request bodies with 400'
   expect(badJson.status).toBe(400);
   const badRestore = (await badJson.json()) as { error: { message: string } };
   expect(badRestore.error.message).toBe('Invalid JSON body');
+});
+
+test('a read refused by a stop is error.shuttingDown, 503', async () => {
+  await getServerDb();
+  const { GET } = await import('@/backend/api/state/route');
+  beginStopping();
+  const res = await GET();
+  expect([res.status, ((await res.json()) as { error: { code: string } }).error.code]).toEqual([503, 'error.shuttingDown']);
 });

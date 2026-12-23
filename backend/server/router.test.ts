@@ -117,7 +117,7 @@ describe('a request', () => {
   test('with a slash too many, or at the end, is sent to its cleaned path', async () => {
     for (const [p, to] of [['/api/state/', '/api/state'], ['//api/state', '/api/state'], ['/api//state', '/api/state'], ['/finch/api/state/', '/finch/api/state']]) {
       const res = await ask(p + '?x=1');
-      expect([p, res.status, res.headers.get('location'), res.headers.get('x-finch-api')]).toEqual([p, 308, `${to}?x=1`, null]);
+      expect([p, res.status, res.headers.get('location'), res.headers.get('x-finch-api'), res.headers.get('content-type')]).toEqual([p, 308, `${to}?x=1`, null, null]);
     }
   });
 

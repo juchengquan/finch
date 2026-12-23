@@ -11,7 +11,7 @@
 
 - `FINCH_DB_DIR` is required: the program exits rather than make a ledger elsewhere.
 - A ledger another program has open: it says so and exits. A ledger finch refuses to open: it stays up, and `GET /api/health` says why (version, API version, the ledger's state; no ledger data).
-- On SIGTERM or SIGINT it stops listening, refuses what waits for the ledger (`error.shuttingDown`), finishes the request in progress, closes the ledger and exits 0. A second signal exits at once.
+- On SIGTERM or SIGINT it stops listening, refuses what waits for the ledger (`error.shuttingDown`), finishes the request in progress, closes the ledger and exits 0. A second signal exits at once. It waits for that request at most 25 seconds (`STOP_LIMIT_MS` in `server/main.ts`): launchd kills at 30, and a request cut off mid-write is what the next open recovers.
 - `server/router.ts` is the API without Next.js: the same paths, methods, guard and base path as `frontend/app/api`; `frontend/lib/api-both-servers.test.ts` sends one set of requests to both and compares the answers.
 
 ## DB layer (post-refactor, 2026-06)

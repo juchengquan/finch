@@ -2,20 +2,29 @@
 // without loss (#1070): a real kill -9 or stop signal, then a real restart.
 
 import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { buildProgram, get, startProgram, type Run } from './program.fixtures';
 
 let file: string;
-/** A seeded ledger, made once by the program itself. */
+/** A seeded ledger, made once by the program itself, with tags `base-…`: an import of
+ *  `importedBytes` keeps them and adds `imported-only`, so a restart tells which happened. */
 let ledger: string;
+let importedBytes: Uint8Array;
 let made: string;
+const baseTags = ['base-1', 'base-2'];
 beforeAll(async () => {
   file = buildProgram();
   made = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-crash-'));
   ledger = path.join(made, 'ledger');
+  await fs.mkdir(ledger);
   const run = await startProgram({ dir: ledger, file });
+  const add = (name: string) => get(run.port, '/api/mutate', post({ action: 'createTag', args: { name } }));
+  for (const name of baseTags) expect((await add(name)).status).toBe(200);
+  expect((await add('imported-only')).status).toBe(200);
+  importedBytes = new Uint8Array(await (await fetch(`http://127.0.0.1:${run.port}/api/export`)).arrayBuffer());
   expect(await run.stop()).toBe(0);
 }, 60_000);
 afterAll(async () => {
@@ -34,19 +43,15 @@ const json = async (run: Run, p: string, init: RequestInit = {}): Promise<{ stat
 };
 const post = (body: unknown): RequestInit => ({ method: 'POST', headers: { 'x-finch-request': '1', 'content-type': 'application/json' }, body: JSON.stringify(body) });
 
-/** The ledger's own export, as an import to send. */
-async function importBody(): Promise<{ body: Uint8Array; contentType: string }> {
-  const dir = await temp();
-  const run = await startProgram({ dir, file });
-  const bytes = new Uint8Array(await (await fetch(`http://127.0.0.1:${run.port}/api/export`)).arrayBuffer());
-  await run.stop();
+/** The import to send: the ledger with `imported-only` in it. */
+function importBody(): { body: BodyInit; contentType: string } {
   const B = 'XfinchX';
   const part = (name: string, value: string | Uint8Array, filename?: string) => Buffer.concat([
     Buffer.from(`--${B}\r\nContent-Disposition: form-data; name="${name}"${filename ? `; filename="${filename}"` : ''}\r\n\r\n`),
     Buffer.from(value), Buffer.from('\r\n'),
   ]);
-  const body = Buffer.concat([part('confirmOverwrite', 'true'), part('file', bytes, 'x.finch'), Buffer.from(`--${B}--\r\n`)]);
-  return { body, contentType: `multipart/form-data; boundary=${B}` };
+  const body = Buffer.concat([part('confirmOverwrite', 'true'), part('file', importedBytes, 'x.finch'), Buffer.from(`--${B}--\r\n`)]);
+  return { body: body as unknown as BodyInit, contentType: `multipart/form-data; boundary=${B}` };
 }
 
 async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'SIGTERM'): Promise<void> {
@@ -54,8 +59,9 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
   await fs.cp(ledger, dir, { recursive: true });
   const run = await startProgram({ dir, file });
   const before = (await json(run, '/api/state')).body as { transactions: unknown[] };
-  const toImport = kind === 'import' ? await importBody() : null;
+  const toImport = kind === 'import' ? importBody() : null;
   const acked = { tags: new Set<string>(), backups: new Set<string>() };
+  let imports = 0;
   let stop = false;
   let n = 0;
   const workers = Array.from({ length: 4 }, async () => {
@@ -68,8 +74,8 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
         const res = await json(run, '/api/backups', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': 'application/json' }, body: '{"force":true}' }).catch(() => ({ status: 0, body: null }));
         if (res.status === 200 && (res.body as { path?: string } | null)?.path) acked.backups.add((res.body as { path: string }).path);
       } else {
-        const res = await json(run, '/api/import', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': toImport!.contentType }, body: toImport!.body as unknown as BodyInit }).catch(() => ({ status: 0, body: null }));
-        if (res.status === 200) acked.tags.clear();
+        const res = await json(run, '/api/import', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': toImport!.contentType }, body: toImport!.body }).catch(() => ({ status: 0, body: null }));
+        if (res.status === 200) { imports++; acked.tags.clear(); }
       }
     }
   });
@@ -82,12 +88,20 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
 
   const again = await startProgram({ dir, file });
   try {
+    expect(existsSync(path.join(dir, 'finch.sqlite3'))).toBe(true);
     const info = (await json(again, '/api/db-info')).body as { audit: { problemCount: number } };
     expect(info.audit.problemCount).toBe(0);
     const state = (await json(again, '/api/state')).body as { transactions: unknown[]; tags: { name: string }[] };
-    if (kind !== 'import') expect(state.transactions.length).toBe(before.transactions.length);
     const names = new Set(state.tags.map((t) => t.name));
-    expect([...acked.tags].filter((name) => !names.has(name))).toEqual([]);
+    // One ledger or the other, whole: the one before, or the one imported.
+    expect(state.transactions.length).toBe(before.transactions.length);
+    expect(baseTags.filter((name) => !names.has(name))).toEqual([]);
+    if (imports > 0) expect(names.has('imported-only')).toBe(true);
+    if (!names.has('imported-only')) expect([...acked.tags].filter((name) => !names.has(name))).toEqual([]);
+    // The round did what it says it did: something was written, backed up or imported.
+    if (kind === 'write') expect(acked.tags.size).toBeGreaterThan(0);
+    if (kind === 'backup') expect(acked.backups.size).toBeGreaterThan(0);
+    if (kind === 'import') expect(imports + (names.has('imported-only') ? 1 : 0)).toBeGreaterThan(0);
     if (kind === 'backup') {
       const listed = new Set(((await json(again, '/api/backups')).body as { backups: { path: string }[] }).backups.map((b) => b.path));
       expect([...acked.backups].filter((p) => !listed.has(p))).toEqual([]);

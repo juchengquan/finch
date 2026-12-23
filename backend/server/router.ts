@@ -119,7 +119,8 @@ export async function handleRequest(
 
   const clean = uncleanPath(pathname);
   if (clean !== null) {
-    return new Response(clean + search, {
+    // As bytes: a string would add a Content-Type, which Next's redirect doesn't have.
+    return new Response(new TextEncoder().encode(clean + search), {
       status: 308,
       headers: { location: clean + search, refresh: `0;url=${clean + search}` },
     });

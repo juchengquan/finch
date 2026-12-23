@@ -6,7 +6,7 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb } from '@/backend/db/core/driver';
-import { buildProgram, get, nodeCommand, startProgram, type Run } from './program.fixtures';
+import { buildProgram, get, nodeCommand, raw, REPO, startProgram, type Run } from './program.fixtures';
 
 let file: string;
 beforeAll(() => {
@@ -71,10 +71,22 @@ describe('the backend program', () => {
     expect((await get(run.port, '/api/state')).status).toBe(200);
   }, 60_000);
 
+  test('a double slash is still the API, over a socket as a browser sends it', async () => {
+    const dir = await temp();
+    const run = await start(dir);
+    const answer = await raw(run.port, 'GET', '//api/state');
+    expect([answer.status, answer.headers.location]).toEqual([308, '/api/state']);
+    // A redirect as Next sends it: no content type, no body but the path.
+    const trailing = await raw(run.port, 'GET', '/api/state/');
+    expect([trailing.status, trailing.headers.location, trailing.body.toString()]).toEqual([308, '/api/state', '/api/state']);
+    expect(trailing.headers['content-type']).toBeUndefined();
+  }, 60_000);
+
   test('refuses a port another program has, making no ledger', async () => {
     const dir = await temp();
     const run = await start(dir);
     const other = path.join(dir, 'other');
+    await fs.mkdir(other);
     const second = await startProgram({ dir: other, port: run.port, file });
     runs.push(second);
     expect(await Promise.race([second.proc.exited, Bun.sleep(10_000).then(() => 'late')])).toBe(1);
@@ -127,6 +139,84 @@ describe('the backend program', () => {
     } finally {
       db.close();
     }
+  }, 60_000);
+
+  test('a refused ledger, imported over, is held again', async () => {
+    const good = await temp();
+    const maker = await start(good);
+    const bytes = new Uint8Array(await (await fetch(`http://127.0.0.1:${maker.port}/api/export`)).arrayBuffer());
+    expect(await maker.stop()).toBe(0);
+    const dir = await temp();
+    const first = await start(dir);
+    expect(await first.stop()).toBe(0);
+    const db = await openDb(path.join(dir, 'finch.sqlite3'));
+    try {
+      db.prepare("UPDATE db_metadata SET min_reader_version = '9999-01-01T00:00:00Z'").run();
+    } finally {
+      db.close();
+    }
+    const run = await start(dir);
+    expect(JSON.parse((await get(run.port, '/api/health')).text).ledger.state).toBe('refused');
+    const B = 'XfinchX';
+    const body = Buffer.concat([
+      Buffer.from(`--${B}\r\nContent-Disposition: form-data; name="confirmOverwrite"\r\n\r\ntrue\r\n--${B}\r\nContent-Disposition: form-data; name="file"; filename="x.sqlite3"\r\n\r\n`),
+      Buffer.from(bytes),
+      Buffer.from(`\r\n--${B}--\r\n`),
+    ]);
+    expect((await get(run.port, '/api/import', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': `multipart/form-data; boundary=${B}` }, body })).status).toBe(200);
+    expect((await get(run.port, '/api/state')).status).toBe(200);
+    const after = await openDb(path.join(dir, 'finch.sqlite3'), { readonly: false, busyTimeoutMs: 300 });
+    try {
+      expect(() => after.prepare('SELECT count(*) FROM entries').all()).toThrow(/locked|busy/i);
+    } finally {
+      after.close();
+    }
+  }, 60_000);
+
+  test('refuses a ledger folder that is not there', async () => {
+    const dir = await temp();
+    const missing = path.join(dir, 'no-such-folder');
+    const res = Bun.spawnSync([nodeCommand(), file], { cwd: dir, env: { PATH: process.env.PATH ?? '', FINCH_DB_DIR: missing }, stdout: 'pipe', stderr: 'pipe' });
+    expect([res.exitCode, res.stderr.toString()]).toEqual([1, 'backend: there is no ledger folder at ' + missing + '\n']);
+    expect(await fs.readdir(dir)).toEqual([]);
+  }, 60_000);
+
+  test('refuses a FINCH_PORT that is not a port', async () => {
+    const dir = await temp();
+    for (const value of ['abc', '99999', '']) {
+      const res = Bun.spawnSync([nodeCommand(), file], { cwd: dir, env: { PATH: process.env.PATH ?? '', FINCH_DB_DIR: dir, FINCH_PORT: value }, stdout: 'pipe', stderr: 'pipe' });
+      expect([value, res.exitCode, res.stderr.toString()]).toEqual([value, 1, `backend: FINCH_PORT is not a port number: "${value}"\n`]);
+    }
+  }, 60_000);
+
+  test('a stop while the ledger opens still stops', async () => {
+    const dir = await temp();
+    const run = await startProgram({ dir, file, waitFor: 'url' });
+    runs.push(run);
+    expect(await run.stop(10_000)).toBe(0);
+  }, 60_000);
+
+  test('the PDF report exports from another working folder', async () => {
+    const dir = await temp();
+    const run = await startProgram({ dir, file, cwd: REPO });
+    runs.push(run);
+    const report = await get(run.port, '/api/export/report', { headers: { 'x-finch-request': '1' } });
+    expect([report.status, report.headers.get('content-type')]).toEqual([200, 'application/pdf']);
+    expect(report.text.startsWith('%PDF')).toBe(true);
+  }, 60_000);
+
+  test('backs up by itself after a change', async () => {
+    // Also what the build's fixed NODE_ENV is for: built under `bun test`, no backup
+    // would ever happen (backend/package.json).
+    const dir = await temp();
+    const run = await start(dir, { FINCH_BACKUP_MIN_INTERVAL_MS: '0' });
+    const written = await get(run.port, '/api/mutate', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': 'application/json' }, body: JSON.stringify({ action: 'createTag', args: { name: 'x' } }) });
+    expect(written.status).toBe(200);
+    let names: string[] = [];
+    for (let end = Date.now() + 10_000; Date.now() < end && names.length === 0; await Bun.sleep(100)) {
+      names = JSON.parse((await get(run.port, '/api/backups')).text).backups.map((b: { name: string }) => b.name);
+    }
+    expect(names.length).toBeGreaterThan(0);
   }, 60_000);
 
   test('stays up for a ledger it refuses, and health says why', async () => {

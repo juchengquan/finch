@@ -61,7 +61,9 @@ run it from the folder it is in. CI mirrors these in
 The backend also runs on its own, without Next.js (#1070): `cd backend && bun run build` bundles
 it to `backend/dist/main.js`, and `FINCH_DB_DIR=<folder> node backend/dist/main.js` serves the
 API on 127.0.0.1 (port 3000, or `FINCH_PORT`). It holds the ledger exclusively while it runs.
-`backend/AGENTS.md` has the rest.
+`backend/AGENTS.md` has the rest. The live app is still the Next app, updated as before: build
+the new version in another folder (a git worktree), then run `service:install` from its
+`frontend/` - never install from a folder someone is working in.
 
 ## Critical: Next.js 16 ≠ your training data
 
@@ -174,7 +176,9 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 `build-issue`; from juchengquan/claude-osprey).
 
 - **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
-- **Check:** `cd frontend && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
+- **Check:** `cd frontend && bun run build && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
+  The build comes first because one test compares the backend with the built Next app and
+  skips without it (`frontend/lib/api-both-servers.test.ts`); CI builds before testing too.
   `bun run test` covers `lib/`, `shared/` and `backend/` (`bun test lib` alone misses the last two) and runs
   the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite under Node over `better-sqlite3` (what production runs). For anything under
   `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.
