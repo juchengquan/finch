@@ -2344,6 +2344,8 @@
   },
   "error": {
     "syncFailed": "无法保存此更改",
+    "maybeSaved": "此更改可能已经保存",
+    "checkFirst": "finch 没有响应。再次操作前请先查看。",
     "required": {
       "id": "id 必填",
       "name": "名称必填",

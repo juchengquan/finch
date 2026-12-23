@@ -2344,6 +2344,8 @@
   },
   "error": {
     "syncFailed": "Couldn't save that change",
+    "maybeSaved": "That change may have been saved",
+    "checkFirst": "finch didn't answer. Check before you do it again.",
     "required": {
       "id": "id is required",
       "name": "Name is required",
