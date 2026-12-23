@@ -16,6 +16,7 @@ import { useHydrated } from '@/components/use-hydrated';
 import { useItemGone } from '@/components/use-item-gone';
 import { NoRateNote } from '@/components/no-rate-note';
 import { useLedgerFigures } from '@/components/use-ledger-figures';
+import { useMoney } from '@/components/use-money';
 import { useOpenedFrom } from '@/components/use-return-to-row';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
@@ -71,6 +72,7 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
   const { activate } = useTrackedCurrencies();
   // The choice, also while it has no rate and the figures stay in the base.
   const displayCurrency = useFinanceStore((s) => s.displayCurrencyByLedger[id]) ?? base;
+  const displayHasRate = useMoney().hasRate(base, displayCurrency);
   const setDisplayCurrency = useFinanceStore((s) => s.setDisplayCurrency);
   const changeLedgerBase = useFinanceStore((s) => s.changeLedgerBase);
   const updateLedger = useFinanceStore((s) => s.updateLedger);
@@ -150,7 +152,7 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
         <SettingsRow icon={Coins} label={t('baseCurrency')} hint={t('baseCurrencyHint', { count: txnCount })}>
           {currencySelect(t('baseCurrency'), base, (code) => { if (code !== base) setPendingBase(code); })}
         </SettingsRow>
-        <SettingsRow icon={Eye} label={t('displayCurrency')} hint={t('displayCurrencyHint')}>
+        <SettingsRow icon={Eye} label={t('displayCurrency')} hint={displayHasRate ? t('displayCurrencyHint') : t('displayNoRate', { currency: displayCurrency, base })}>
           {currencySelect(t('displayCurrency'), displayCurrency, (code) => setDisplayCurrency(id, code))}
         </SettingsRow>
       </SettingsSection>

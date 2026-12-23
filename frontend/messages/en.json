@@ -1898,6 +1898,7 @@
       "baseCurrencyToastDescription": "{count, plural, one {# transaction} other {# transactions}} reconverted.",
       "displayCurrency": "Display currency",
       "displayCurrencyHint": "What its amounts are shown in. Nothing stored changes.",
+      "displayNoRate": "There is no rate between {currency} and {base} yet, so amounts stay in {base}. Add one in Settings › Currencies & rates.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",

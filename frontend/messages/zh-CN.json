@@ -1898,6 +1898,7 @@
       "baseCurrencyToastDescription": "已重新折算 {count} 笔交易。",
       "displayCurrency": "显示货币",
       "displayCurrencyHint": "金额以此货币显示，存储的数据不变。",
+      "displayNoRate": "{currency} 与 {base} 之间暂无汇率，因此金额仍以 {base} 显示。请在「设置 › 货币与汇率」中添加汇率。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",
