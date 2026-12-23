@@ -30,6 +30,13 @@ const pick = async (trigger: Element, name: string) => {
   await act(() => { option.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); });
   await dom.click(option);
 };
+/** Pick a currency from the search its box opens. */
+const pickCurrency = async (el: ParentNode, box: string, query: string) => {
+  await dom.click(button(el, box));
+  const search = document.querySelector('[role="combobox"]')!;
+  await dom.type(search, query);
+  await dom.key('Enter', search);
+};
 const sent = () => dom.calls.filter((c) => c.action);
 const rows = (el: ParentNode) => el.querySelectorAll('[data-slot="money-row"]').length;
 const countOn = (el: ParentNode, href: string) =>
@@ -166,8 +173,8 @@ test('a ledger that isn’t the active one is edited without switching to it', a
   await type(dialog().querySelector('input')!, 'Trips');
   await dom.click(button(dialog(), 'Save'));
   await dom.click(button(el, 'Make default'));
-  await pick(el.querySelector('[aria-label="Display currency"]')!, 'USD');
-  await pick(el.querySelector('[aria-label="Base currency"]')!, 'JPY');
+  await pickCurrency(el, 'Display currency: EUR', 'US Dollar');
+  await pickCurrency(el, 'Base currency: EUR', 'JPY');
   expect(sent()).toHaveLength(3); // the base asks first: it rewrites every transaction
   expect(dialog().textContent).toContain('2 transactions');
   await dom.click(button(dialog(), 'Change base'));
@@ -582,5 +589,6 @@ test('a display currency without a rate stays chosen, and the figures say what t
   const { default: Page } = await import('@/app/(main)/settings/ledgers/[id]/page');
   const el = await dom.render(<Page />, { pathname: '/settings/ledgers/travel', params: { id: 'travel' } });
   expect(el.textContent).toContain('Net worth€619,00');
-  expect(el.querySelector(`[aria-label="${en.settings.ledgers.displayCurrency}"]`)!.textContent).toContain('KWD');
+  expect(button(el, `${en.settings.ledgers.displayCurrency}: KWD`).textContent).toBe('KWD');
+  expect(el.textContent).toContain('There is no rate between KWD and EUR yet');
 });

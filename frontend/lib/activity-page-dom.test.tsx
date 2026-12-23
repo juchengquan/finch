@@ -5,9 +5,11 @@ import { test, expect, beforeEach, afterEach, setSystemTime } from 'bun:test';
 import * as React from 'react';
 import en from '@/messages/en.json';
 import { makeTx, pressMenuItem, setupDom } from './dom.fixtures';
+import { formTester } from './form.fixtures';
 import type { Tx } from '@/lib/store';
 
 const dom = setupDom();
+const { field, pick } = formTester(dom);
 beforeEach(() => {
   setSystemTime(new Date('2026-12-22T12:00:00'));
   Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: query.includes('min-width') === wide, addEventListener() {}, removeEventListener() {} }) });
@@ -34,6 +36,13 @@ const tag = (id: string, name = id) => ({ id, ledgerId: 'personal', name, color:
 const saved = (over: object) => window.localStorage.setItem('finch.savedSearches', JSON.stringify([{
   id: 's', ledgerId: 'personal', name: 'Mine', query: '', direction: 'all', tagId: null, fromDate: '', toDate: '', minAmount: null, maxAmount: null, ...over,
 }]));
+
+/** Tick a tag in the filter's picker, which stays open for more until it is closed. */
+const chooseTag = async (el: ParentNode, name: string) => {
+  await dom.click(field('Tags', el));
+  await pick(name);
+  await dom.key('Escape', document.querySelector('[role="combobox"]')!);
+};
 
 const HISTORY = [
   makeTx({ id: 'pay', merchant: 'Acme', kind: 'income', amount: 4000 }),
@@ -82,7 +91,9 @@ test('Filter: says how many are on, narrows rows and totals, and Clear takes the
   expect([...el.querySelectorAll('button')].some((b) => b.textContent === 'work' && !b.closest('[data-slot="money-row"]'))).toBe(false);
   await dom.click(filter);
   const panel = document.getElementById(button(el, 'Filter').getAttribute('aria-controls')!)!;
-  await dom.click(button(panel, 'work'));
+  expect(field('Tags', panel).textContent).toBe('TagsAny');
+  await chooseTag(panel, 'work');
+  expect(field('Tags', panel).textContent).toBe('Tagswork');
   await dom.type(panel.querySelector('#filter-minAmount')!, '200');
   expect(merchants(el)).toEqual(['Costco']);
   expect(headings(el)).toEqual(['December 2026Net −$244.30Money in $0.00Money out −$244.30']);
@@ -117,7 +128,7 @@ test('a saved search whose tag was deleted filters by the rest, says so, and lea
 test('saving a search, using it and deleting it', async () => {
   const el = await draw(HISTORY, { tags: [tag('work')] });
   await dom.click(button(el, 'Filter'));
-  await dom.click(button(el, 'work'));
+  await chooseTag(el, 'work');
   await pressMenuItem(dom, el, en.common.moreActions, words.saveSearch);
   await dom.type(document.querySelector('#saved-search-name')!, 'Work things');
   await dom.click(button(document.querySelector('[role$="dialog"]')!, en.common.save));
@@ -172,12 +183,9 @@ test('recategorizing changes every entry behind a picked row', async () => {
   const card = { groupId: 'g', merchant: 'IKEA' };
   const el = await draw([makeTx({ ...card, id: 'a' }), makeTx({ ...card, id: 'b', account: 'sav' })]);
   await pressMenuItem(dom, el, en.common.moreActions, words.select);
-  await dom.click(el.querySelector('[data-slot="money-row"] button')!);
-  await dom.click(el.querySelector('[role="combobox"]')!);
-  const option = [...document.querySelectorAll('[role="option"]')].find((o) => o.textContent === 'Vegetables')!;
-  // A Select only takes a press that starts on the option.
-  await React.act(async () => { option.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); });
-  await dom.click(option);
+  await dom.click(button(el, 'Select all 1'));
+  await dom.click(button(el, words.selectMode.recategorizePlaceholder));
+  await pick('Vegetables');
   expect(dom.calls).toEqual([{ action: 'bulkRecategorize', args: { ids: ['a', 'b'], categoryId: 'veg' } }] as never);
 });
 

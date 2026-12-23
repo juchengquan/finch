@@ -69,12 +69,12 @@ test('a merchant is not left behind by a transaction that was refused', async ()
   expect((await server.state()).counterparties.some((c) => c.name === 'Corner Bakery')).toBe(false);
 });
 
-test('income is positive, and starts in no spending category when there are income ones', async () => {
+test('income is positive, and starts in no category', async () => {
   const { added } = await start('income', (s) => s.elsewhere('createCategory', { name: 'Salary', ledgerId: 'personal', type: 'income' }));
-  expect(field('Category').textContent).toContain('Salary');
+  expect(field('Category').textContent).toBe('CategoryUncategorized');
   await dom.type(input(t.fields.amount), '100');
   await save();
-  expect(await added()).toMatchObject([{ kind: 'income', nativeAmount: 100, merchant: 'Income' }]);
+  expect(await added()).toMatchObject([{ kind: 'income', nativeAmount: 100, merchant: 'Income', category: null }]);
 });
 
 describe('transfers', () => {
