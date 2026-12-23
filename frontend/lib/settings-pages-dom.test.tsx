@@ -436,9 +436,11 @@ test('Refresh now says what it did, and the page shows the new rate', async () =
 
   await dom.click(button(el, 'Refresh'));
   expect(el.querySelector('[role="status"]')!.textContent).toBe(en.exchangeRates.auto.unreachable);
-  result = { kind: 'done', written: 1, same: 0, kept: 1, missing: ['KPW'] };
+  result = { kind: 'done', written: 1, same: 0, kept: 1, held: ['EUR', 'CHF'], missing: ['KPW'] };
   await dom.click(button(el, 'Refresh'));
-  expect(el.querySelector('[role="status"]')!.textContent).toBe('Updated 1 rate.Kept a rate you typed.No rate found for KPW.');
+  expect(el.querySelector('[role="status"]')!.textContent).toBe(
+    "Updated 1 rate.Kept a rate you typed.Didn't use the new rates for EUR, CHF: they are too far from the last ones. If they are right, type them in yourself.No rate found for KPW.",
+  );
   expect(el.textContent).toContain('1 USD = 200 JPY');
   expect((dom.calls as unknown[]).at(-1)).toEqual({ force: true });
 });

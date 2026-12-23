@@ -2258,6 +2258,8 @@
       "updated": "已更新 {count} 个汇率。",
       "nothingNew": "没有新的汇率。",
       "kept": "保留了您输入的 {count} 个汇率。",
+      "held": "未采用 {codes} 的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
+      "heldMany": "未采用 {codes} 等 {count} 种货币的新汇率：与上次的汇率相差过大。如果确实正确，请手动输入。",
       "missing": "未找到 {codes} 的汇率。",
       "missingMany": "未找到 {codes} 等 {count} 种货币的汇率。",
       "noneOn": "除美元外没有开启任何货币，无需获取。",

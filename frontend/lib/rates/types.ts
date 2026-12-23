@@ -30,6 +30,9 @@ export type RefreshResult =
       same: number;
       /** Rates held back for one typed by hand for that day. */
       kept: number;
+      /** Currencies whose fetched rate was too far from the last one to be believed. The
+       *  last one stays in use. */
+      held: string[];
       /** Currencies no service had a rate for. */
       missing: string[];
     };

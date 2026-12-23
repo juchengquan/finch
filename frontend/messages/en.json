@@ -2258,6 +2258,8 @@
       "updated": "Updated {count, plural, one {# rate} other {# rates}}.",
       "nothingNew": "Nothing new.",
       "kept": "{count, plural, one {Kept a rate you typed.} other {Kept # rates you typed.}}",
+      "held": "{count, plural, one {Didn't use the new rate for {codes}: it is too far from the last one. If it is right, type it in yourself.} other {Didn't use the new rates for {codes}: they are too far from the last ones. If they are right, type them in yourself.}}",
+      "heldMany": "Didn't use the new rates for {codes} and others ({count} in all): they are too far from the last ones. If they are right, type them in yourself.",
       "missing": "No rate found for {codes}.",
       "missingMany": "No rate found for {codes} and others ({count} in all).",
       "noneOn": "No currency is on besides the US dollar, so there is nothing to get.",
