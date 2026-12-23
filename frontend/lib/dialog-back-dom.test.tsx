@@ -72,7 +72,7 @@ test.each([
   expect([window.history.state?.finchGuard !== undefined, dom.address()]).toEqual([true, '/accounts/chk']);
   answer(new Response(JSON.stringify({ accounts }), { status: 200 }));
   await dom.flush();
-  await dom.flush();
+  await dom.arrive();
   expect([dom.address(), window.history.state?.finchGuard]).toEqual(['/accounts', undefined]);
 });
 
@@ -100,5 +100,6 @@ test.each(['gone', 'ledger'] as const)('the page of an item goes to its list onl
   expect([dom.visits, dom.address()]).toEqual([[], '/list/x']);
   await dom.click(document.querySelector('#done')!);
   await dom.flush();
+  await dom.arrive();
   expect([dom.visits, dom.address()]).toEqual([['/list'], '/list']);
 });

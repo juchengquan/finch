@@ -50,12 +50,13 @@ export function setupDom() {
   /** The browser's history, and where in it the page is. */
   const entries: { state: unknown; url: string }[] = [{ state: null, url: '/' }];
   let at = 0;
-  /** A navigation on its way. As in Next.js, going back meanwhile drops it. */
+  /** A navigation on its way. As in Next.js it takes longer than a drawing, and going back
+   *  meanwhile drops it. */
   let going: ReturnType<typeof setTimeout> | undefined;
   const go = (href: string, how: 'pushState' | 'replaceState') => {
     visits.push(href);
     clearTimeout(going);
-    going = setTimeout(() => win.history[how](null, '', href), 5);
+    going = setTimeout(() => win.history[how](null, '', href), 50);
   };
 
   const define = (key: string, value: unknown) => {
@@ -152,6 +153,7 @@ export function setupDom() {
     refusal = null;
     answer = { backups: [] };
     server = null;
+    clearTimeout(going);
     visits.length = 0;
   });
 
@@ -199,6 +201,8 @@ export function setupDom() {
     serve(stub: ServerStub) { server = stub; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,
+    /** Wait until a navigation has arrived, or was dropped. */
+    arrive: () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); }),
     /** The address the browser is at. `render` puts it at the page's own. */
     address: () => entries[at].url,
     /** One USD ledger, two accounts and a small category tree, plus `over`.
