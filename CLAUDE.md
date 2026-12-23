@@ -58,6 +58,11 @@ Single test file: `bun test lib/insights.test.ts`, or `cd backend && bun test db
 run it from the folder it is in. CI mirrors these in
 `.github/workflows/ci.yml`.
 
+The backend also runs on its own, without Next.js (#1070): `cd backend && bun run build` bundles
+it to `backend/dist/main.js`, and `FINCH_DB_DIR=<folder> node backend/dist/main.js` serves the
+API on 127.0.0.1 (port 3000, or `FINCH_PORT`). It holds the ledger exclusively while it runs.
+`backend/AGENTS.md` has the rest.
+
 ## Critical: Next.js 16 ≠ your training data
 
 Next.js 16 has breaking changes. Before writing routing/server code, read the relevant
