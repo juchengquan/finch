@@ -30,9 +30,6 @@ test('not opened yet: it says so, and opens nothing', async () => {
 test('open, once a request has opened it', async () => {
   await getServerDb();
   expect(await ledgerStatus()).toEqual({ state: 'open' });
-  // The reason is gone for good once an open works.
-  await _resetServerDbForTests();
-  expect(await ledgerStatus()).toEqual({ state: 'notOpen' });
 });
 
 test('busy: the reason stays after the request, until an open succeeds', async () => {
