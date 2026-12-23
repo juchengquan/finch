@@ -219,6 +219,9 @@ function BudgetForm({ leave, onDone, onWork }) {
   action built on `trySync`, which makes no toast and reads the ledger again after a
   failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
   finishes the first try instead of booking a second one.
+- **A plain `Dialog` that saves** and stays open for the answer passes `busy` while it waits:
+  then nothing dismisses it, so a refusal finds the form with what was typed. `FormSheet` has
+  the same from `useLeaveGuard`. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
 - **finch was updated** while the page stayed open: the save is refused, and the notice along the
   top says so, once for all of them (`components/update-notice.tsx`). A form adds nothing:
   `useErrorText` gives null for it, and `failureToast` stays silent. What was typed stays.

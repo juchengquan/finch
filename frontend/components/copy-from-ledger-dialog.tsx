@@ -96,7 +96,7 @@ export function CopyFromLedgerDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={busy}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -136,7 +136,7 @@ export function CopyFromLedgerDialog({
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{tCommon('cancel')}</Button>
+            <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
           </DialogClose>
           <Button disabled={!effectiveFrom || busy} onClick={submit}>
             {t('confirm')}

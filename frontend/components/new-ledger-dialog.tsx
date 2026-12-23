@@ -87,6 +87,7 @@ export function NewLedgerDialog({
   return (
     <Dialog
       open={open}
+      busy={busy}
       onOpenChange={(o) => {
         if (!o) reset();
         onOpenChange(o);

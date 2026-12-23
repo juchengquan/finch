@@ -322,7 +322,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
 
       <BudgetFormDialog open={creating !== null} onOpenChange={(open) => !open && setCreating(null)} defaultType={creating ?? undefined} />
 
-      <Dialog open={groupOpen} onOpenChange={setGroupOpen}>
+      <Dialog open={groupOpen} onOpenChange={setGroupOpen} busy={groupSaving}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{groupDraft.id ? t('groupDialog.renameTitle') : t('groupDialog.newTitle')}</DialogTitle>
@@ -340,7 +340,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
           </Field>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={groupSaving}>{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={() => void saveGroup()} disabled={groupSaving}>{groupDraft.id ? tCommon('save') : tCommon('create')}</Button>
           </DialogFooter>

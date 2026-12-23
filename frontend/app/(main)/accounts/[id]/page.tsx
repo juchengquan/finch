@@ -752,7 +752,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         onConfirm={doDelete}
       />
 
-      <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>
+      <Dialog open={adjustOpen} onOpenChange={setAdjustOpen} busy={adjusting}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('adjustDialog.title', { name })}</DialogTitle>
@@ -806,7 +806,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         </DialogContent>
       </Dialog>
 
-      <Dialog open={openingOpen} onOpenChange={setOpeningOpen}>
+      <Dialog open={openingOpen} onOpenChange={setOpeningOpen} busy={openingSaving}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('openingDialog.title', { name })}</DialogTitle>

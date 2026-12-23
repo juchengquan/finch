@@ -16,13 +16,14 @@
 //   (shared/api/version.ts). A write that names another version is a 409,
 //   `error.apiVersion`, whatever its path.
 // - An error is `{ error: WireError }` (shared/i18n-error.ts): a message, and a code with
-//   params when it can be translated. 400 refuses what was asked, 403 is a request the server
-//   won't take (proxy.ts: its Host isn't allowed, a write has no x-finch-request, or a write
-//   names another version of the API), 404 is something that isn't there, 409 a ledger finch
-//   won't open or an import that would lose changes, 413 a file that is too large, 500 a
-//   fault, 503 a busy ledger. When the server itself is in trouble the body can be anything,
-//   so the screens don't rely on it (`responseError`). A route marked `textErrors` (the
-//   receipt the browser opens by itself) answers its errors as plain text instead.
+//   params when it can be translated. 400 refuses what was asked; 403 is a Host that isn't
+//   allowed or a write without `x-finch-request` (lib/api-guard.ts); 404 is something that
+//   isn't there; 409 is a write from another version, a ledger finch won't open or an import
+//   that would lose changes; 413 is a file that is too large, 500 a fault, 503 a busy
+//   ledger. When the server itself is in trouble the body can be anything, so the screens
+//   don't rely on it (`responseError`).
+// - A route marked `textErrors` (the receipt, which the browser opens by itself) answers its
+//   own errors as plain text: 400, 403 for a path outside the receipts, 404 and 500.
 
 import type { ActionName, Args } from '@/shared/api/actions';
 import type { WireError } from '@/shared/i18n-error';

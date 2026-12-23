@@ -33,8 +33,9 @@ export function EditLedgerDialog({
   currentTagline: string;
   onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => Promise<{ ok: boolean }>;
 }) {
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={saving}>
       <DialogContent>
         {open && (
           <EditLedgerForm
@@ -47,6 +48,8 @@ export function EditLedgerDialog({
             currentTagline={currentTagline}
             onCancel={() => onOpenChange(false)}
             onSave={onSave}
+            saving={saving}
+            setSaving={setSaving}
           />
         )}
       </DialogContent>
@@ -60,19 +63,22 @@ function EditLedgerForm({
   currentTagline,
   onCancel,
   onSave,
+  saving,
+  setSaving,
 }: {
   currentName: string;
   currentColor: string;
   currentTagline: string;
   onCancel: () => void;
   onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => Promise<{ ok: boolean }>;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
 }) {
   const tLedger = useTranslations('settings.ledgers');
   const tCommon = useTranslations('common');
   const [name, setName] = useState(currentName);
   const [color, setColor] = useState(currentColor);
   const [tagline, setTagline] = useState(currentTagline);
-  const [saving, setSaving] = useState(false);
   const savingRef = useRef(false);
 
   const trimmedName = name.trim();

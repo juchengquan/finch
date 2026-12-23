@@ -192,7 +192,7 @@ function MerchantsList() {
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen} busy={creating}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('createDialog.title')}</DialogTitle>
@@ -206,14 +206,14 @@ function MerchantsList() {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={creating}>{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={() => void submitCreate()} disabled={creating}>{t('createDialog.create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} busy={savingEdit}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('editDialog.title')}</DialogTitle>
@@ -229,7 +229,7 @@ function MerchantsList() {
           )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={savingEdit}>{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={() => void submitEdit()} disabled={savingEdit}>{tCommon('save')}</Button>
           </DialogFooter>

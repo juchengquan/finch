@@ -98,7 +98,7 @@ export function MergeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={busy}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>

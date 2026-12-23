@@ -409,7 +409,7 @@ function Categories() {
   const noneLabel = draft.parentId ? t('dialog.sameAsParent') : t('dialog.noOwn');
 
   const dialog = (
-    <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+    <Dialog open={dialogOpen} onOpenChange={setDialogOpen} busy={saving}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isCreate ? t('dialog.newTitle') : t('dialog.editTitle')}</DialogTitle>
@@ -478,7 +478,7 @@ function Categories() {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{tCommon('cancel')}</Button>
+            <Button variant="outline" disabled={saving}>{tCommon('cancel')}</Button>
           </DialogClose>
           <Button onClick={() => void submit()} disabled={saving}>{isCreate ? tCommon('create') : tCommon('save')}</Button>
         </DialogFooter>

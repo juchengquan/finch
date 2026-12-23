@@ -319,7 +319,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
 
       <AccountFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
-      <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>
+      <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen} busy={groupSaving}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{groupDraft.id ? t('groupDialog.editTitle') : t('groupDialog.newTitle')}</DialogTitle>
@@ -340,7 +340,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={groupSaving}>{tCommon('cancel')}</Button>
             </DialogClose>
             <Button onClick={() => void saveGroup()} disabled={!groupDraft.name.trim() || groupSaving}>
               {groupDraft.id ? tCommon('save') : tCommon('create')}
