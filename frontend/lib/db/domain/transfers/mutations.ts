@@ -10,7 +10,7 @@ import {
   type EntryPatch,
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
-import { checkAmount } from '../_shared/accepted';
+import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
@@ -107,6 +107,9 @@ export const handlers = {
       ? { templateId: str(args.sourceTemplateId), date: str(args.occurrenceDate ?? args.date) }
       : undefined;
     if (await alreadyAdded(exec, args.id, { ...saidTransfer(args), scheduled })) return;
+    checkDate(args.date);
+    if (args.time) checkTime(args.time);
+    if (args.occurrenceDate) checkDate(args.occurrenceDate);
     await refuseUnlessOpen(exec, { ...args, date: str(args.date), accountId: str(args.fromAccountId) });
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
@@ -166,6 +169,8 @@ export const handlers = {
 
   createInterledgerTransfer: async (exec, args: Args['createInterledgerTransfer']) => {
     if (await alreadyAdded(exec, args.id, saidTransfer(args))) return;
+    checkDate(args.date);
+    checkTime(args.time);
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     if (fromId === toId) {
@@ -216,6 +221,7 @@ export const handlers = {
       entryId: string;
       ledgerId: string;
       date: string;
+      time: unknown;
       accountId: string;
       currency: string;
       amount: number;
@@ -223,7 +229,7 @@ export const handlers = {
     const halves: Half[] = [];
     for (const entryId of ids) {
       const [r] = await exec(
-        `SELECT e.ledger_id, e.date, p.account_id, p.amount, a.currency
+        `SELECT e.ledger_id, e.date, e.time, p.account_id, p.amount, a.currency
            FROM entries e
            JOIN postings p ON p.entry_id = e.id AND p.account_id IS NOT NULL
            JOIN accounts a ON a.id = p.account_id
@@ -235,6 +241,7 @@ export const handlers = {
         entryId,
         ledgerId: String(r.ledger_id),
         date: String(r.date),
+        time: r.time,
         accountId: String(r.account_id),
         currency: String(r.currency),
         amount: Number(r.amount),
@@ -245,6 +252,8 @@ export const handlers = {
     if (!out || !inc) {
       throw new I18nError(TRANSFER_ERROR_CODES.notInterledger, {}, 'Not a cross-ledger transfer');
     }
+    if (patch.date != null) checkDate(patch.date, out.date);
+    checkTime(patch.time, out.time);
     const oldFrom = Math.abs(out.amount);
     const oldTo = inc.amount;
     const newFrom = patch.fromAmount != null ? Math.abs(Number(patch.fromAmount)) : oldFrom;

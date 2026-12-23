@@ -13,7 +13,7 @@ import {
 } from '../core/entries';
 import { I18nError } from '@/lib/i18n-error';
 import { TRANSACTION_ERROR_CODES } from '@/lib/db/domain/transactions/errors';
-import { checkAmount } from '@/lib/db/domain/_shared/accepted';
+import { checkAmount, checkDate, checkTime } from '@/lib/db/domain/_shared/accepted';
 import { newId } from '@/lib/db/domain/_shared/ids';
 import { nowIso } from '@/lib/db/domain/_shared/clock';
 import type {
@@ -625,6 +625,8 @@ export async function updateTransaction(
   // Load entry header + postings.
   const [cur] = await exec('SELECT * FROM entries WHERE id = ?', [entryId]);
   if (!cur) return { oldAccountId: null };
+  if (patch.date !== undefined) checkDate(patch.date, cur.date);
+  checkTime(patch.time, cur.time);
   const oldLegs = await exec('SELECT * FROM postings WHERE entry_id = ? ORDER BY sort_order', [entryId]);
   const acctLegs = oldLegs.filter((l) => l.account_id != null);
 

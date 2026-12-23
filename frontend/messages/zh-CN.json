@@ -2443,6 +2443,12 @@
       "tooLarge": "金额过大，finch 无法精确保存。最大为 {max, number} {currency}。",
       "zero": "该金额折合为 0 {currency}。请输入更大的金额。"
     },
+    "date": {
+      "invalid": "「{date}」不是有效日期"
+    },
+    "time": {
+      "invalid": "「{time}」不是有效时间"
+    },
     "adjust": {
       "targetRequired": "请输入目标余额"
     },

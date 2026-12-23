@@ -2,7 +2,7 @@ import type { Exec } from '../../core/repo';
 import type { ActionName, Args } from '../_args';
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { I18nError } from '@/lib/i18n-error';
-import { checkAmount } from '../_shared/accepted';
+import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { newId } from '../_shared/ids';
 import { withDedupMessage } from '../_shared/with-dedup-message';
 import { editBudgetWithRollover } from '@/lib/budgets/rollover';
@@ -40,6 +40,15 @@ async function checkNewLimit(exec: Exec, id: string, amount: unknown): Promise<v
   checkAmount(Number(amount), await currencyOf(exec, b.ledger_id));
 }
 
+/** The days and times of a budget that is changed; those it has may be sent back. */
+async function checkNewTimes(exec: Exec, id: string, patch: Pick<BudgetPatch, 'startDate' | 'startTime' | 'endDate' | 'endTime'>): Promise<void> {
+  const [b] = await exec('SELECT start_date, start_time, end_date, end_time FROM budgets WHERE id = ?', [id]);
+  if (patch.startDate !== undefined) checkDate(patch.startDate, b?.start_date);
+  checkTime(patch.startTime, b?.start_time);
+  if (patch.endDate != null) checkDate(patch.endDate, b?.end_date);
+  checkTime(patch.endTime, b?.end_time);
+}
+
 export const handlers = {
   createBudget: async (exec, args: Args['createBudget']) => {
     const ledgerId = str(args.ledgerId || 'personal');
@@ -49,6 +58,10 @@ export const handlers = {
     const amount = Number(args.amount);
     if (!(amount > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
     checkAmount(amount, await currencyOf(exec, ledgerId));
+    if (args.startDate) checkDate(args.startDate);
+    if (args.startTime) checkTime(args.startTime);
+    if (args.endDate) checkDate(args.endDate);
+    if (args.endTime) checkTime(args.endTime);
     const strList = (v: unknown): string[] => (Array.isArray(v) ? (v as unknown[]).map(str) : []);
     await withDedupMessage(() => qCreateBudget(exec, {
       id: str(args.id || newId('bgt')),
@@ -81,6 +94,7 @@ export const handlers = {
     if (patch.name !== undefined && !str(patch.name).trim()) throw new I18nError('error.required.budgetName', {}, 'Budget name is required');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
     await checkNewLimit(exec, str(args.id), patch.amount);
+    await checkNewTimes(exec, str(args.id), patch);
     const patchKeys = Object.keys(patch).filter(
       (k) => (patch as Record<string, unknown>)[k] !== undefined && Object.hasOwn(BUDGET_PATCH_COLUMNS, k),
     );
@@ -99,13 +113,15 @@ export const handlers = {
     const patch = (args.patch ?? {}) as BudgetCyclePatch;
     const validFreqs = ['daily','weekly','biweekly','monthly','quarterly','yearly'];
     if (!validFreqs.includes(patch.frequency)) throw new I18nError('error.budget.unknownFreq', { freq: String(patch.frequency) }, `Unknown frequency "${patch.frequency}"`);
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(patch.startDate)) throw new I18nError('error.budget.dateFormat', {}, 'startDate must be YYYY-MM-DD');
+    const [now] = await exec('SELECT start_date, start_time FROM budgets WHERE id = ?', [str(args.id)]);
+    if (!isCalendarDate(patch.startDate) && (patch.startDate == null || patch.startDate !== now?.start_date)) throw new I18nError('error.budget.dateFormat', {}, 'startDate must be YYYY-MM-DD');
     // The turnover time travels with the start date it belongs to; malformed values
     // are rejected here rather than silently skewing the cycle window, which is
     // plain 'HH:mm' string comparison.
-    if (patch.startTime != null && !/^\d{2}:\d{2}$/.test(String(patch.startTime))) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
+    if (patch.startTime != null && !isTimeOfDay(patch.startTime) && patch.startTime !== now?.start_time) throw new I18nError('error.budget.timeFormat', {}, 'startTime must be HH:mm');
     if (patch.amount !== undefined && !(Number(patch.amount) > 0)) throw new I18nError('error.budget.amountGt0', {}, 'Budget amount must be greater than 0');
     await checkNewLimit(exec, str(args.id), patch.amount);
+    await checkNewTimes(exec, str(args.id), { endDate: patch.endDate, endTime: patch.endTime });
     await withDedupMessage(() => qUpdateBudgetCycle(exec, str(args.id), patch));
   },
   clearPendingAmount: (exec, args: Args['clearPendingAmount']) =>

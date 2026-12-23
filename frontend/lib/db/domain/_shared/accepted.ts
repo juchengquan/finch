@@ -28,3 +28,25 @@ export function checkAmount(amount: unknown, currency: string, { zero = false }:
     throw new I18nError('error.amount.zero', { currency }, `The amount comes to 0 ${currency}`);
   }
 }
+
+/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
+export function isCalendarDate(v: unknown): v is string {
+  if (typeof v !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(v)) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+}
+
+/** 'HH:mm', or with seconds. */
+export const isTimeOfDay = (v: unknown): v is string => typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/.test(v);
+
+/** Refuses anything but a real day. */
+export function checkDate(date: unknown, stored?: unknown): void {
+  if (isCalendarDate(date) || (date != null && date === stored)) return;
+  throw new I18nError('error.date.invalid', { date: String(date ?? '') }, `"${String(date ?? '')}" is not a date (YYYY-MM-DD)`);
+}
+
+/** Refuses anything but a time of day. None at all is fine. */
+export function checkTime(time: unknown, stored?: unknown): void {
+  if (time == null || isTimeOfDay(time) || time === stored) return;
+  throw new I18nError('error.time.invalid', { time: String(time) }, `"${String(time)}" is not a time (HH:mm)`);
+}

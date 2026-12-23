@@ -1,5 +1,6 @@
-// What the server accepts as an amount, whatever a form let through, and that a ledger
-// which holds something it would refuse today opens, shows it, edits it and is restored.
+// What the server accepts as an amount, a day or a time, whatever a form let through, and
+// that a ledger which holds something it would refuse today opens, shows it, edits it and
+// is restored.
 
 import { describe, expect, test } from 'bun:test';
 import { exportPackBytes, importPackBytes, withWrite } from './core/server';
@@ -147,5 +148,81 @@ describe('what a ledger holds already', () => {
     await importPackBytes(bytes, { confirmOverwrite: true });
     expect(await rows()).toEqual(before);
     expect(await refusal('updateScheduled', { id: 's0', patch: { name: 'Nothing', amount: 0 } })).toBe('done');
+  });
+});
+
+describe('a day and a time', () => {
+  const DATE = 'error.date.invalid';
+  const TIME = 'error.time.invalid';
+  const NO_DAYS = ['2026-02-30', '2026-13-01', '', '2026-7-1', '10/07/2026', '2026-07-10T09:30', '9999-99-99', null];
+  const NO_TIMES = ['24:00', '9:30', '09:60', 'noon', '09:30:99'];
+
+  test('of a transaction, new or changed', async () => {
+    const id = await add();
+    await refused([
+      ...NO_DAYS.map((date) => ['addTransaction', { ...EXPENSE, id: newId('e'), date }, DATE] as [string, Record<string, unknown>, string]),
+      ...[...NO_TIMES, ''].map((time) => ['addTransaction', { ...EXPENSE, id: newId('e'), time }, TIME] as [string, Record<string, unknown>, string]),
+      ['addTransaction', { ...EXPENSE, id: newId('e'), sourceTemplateId: 'rt-spotify', occurrenceDate: '2026-02-30' }, DATE],
+      ['updateTransaction', { id, patch: { date: '2026-02-30' } }, DATE], ['updateTransaction', { id, patch: { date: '' } }, DATE], ['updateTransaction', { id, patch: { time: '25:00' } }, TIME],
+      ['editTransaction', { id, patch: { date: '2026-02-30' } }, 'error.invalidArgs'],
+      ['adjustAccountBalance', { accountId: 'chk', targetBalance: 1, date: '2026-02-30' }, DATE], ['adjustAccountBalance', { accountId: 'chk', targetBalance: 1, date: '2026-07-10', time: '25:00' }, TIME],
+      ['reconcileAccount', { accountId: 'chk', statementBalance: 1, statementDate: '2026-02-30' }, DATE],
+      ['reconcileAccount', { accountId: 'chk', statementBalance: 1, statementDate: '2026-07-10', statementTime: '99:99' }, 'error.reconcile.timeFormat'],
+      ['createAccount', { name: 'X', openingBalance: 5, openingDate: '2026-02-30' }, DATE], ['setOpeningBalance', { id: 'chk', amount: 5, date: '2026-02-30' }, DATE],
+    ]);
+    // No time, a time with seconds, and a leap day are fine.
+    for (const over of [{ time: undefined }, { time: '09:30:15' }, { date: '2028-02-29' }]) expect(await refusal('addTransaction', { ...EXPENSE, merchant: 'Fine', ...over })).toBe('done');
+    expect(await refusal('updateTransaction', { id, patch: { time: null } })).toBe('done');
+  });
+
+  test('of a transfer, a scheduled item, a budget or a rate', async () => {
+    const move = { fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 5, date: '2026-07-10' };
+    const far = { ...move, toAccountId: 'f-dbs', toAmount: 6 };
+    await act('createTransfer', move);
+    await act('createInterledgerTransfer', far);
+    const idOf = async (kind: string) => String((await sql('SELECT id FROM entries WHERE kind = ? LIMIT 1', [kind]))[0].id);
+    const [mine, pair] = [await idOf('transfer'), await idOf('interledger')];
+    await act('createScheduled', { id: 's', ledgerId: 'personal', name: 'Gym', amount: 30, accountId: 'chk', startDate: '2027-01-01' });
+    await act('createBudget', { id: 'b', ledgerId: 'personal', name: 'B', amount: 50 });
+    const item = { name: 'X', amount: 5, accountId: 'chk' };
+    const limit = { name: 'X', amount: 5 };
+    const cycle = { frequency: 'weekly', startDate: '2026-12-21' };
+    await refused([
+      ['createTransfer', { ...move, date: '2026-02-30' }, DATE], ['createTransfer', { ...move, time: '25:00' }, TIME], ['createInterledgerTransfer', { ...far, date: '' }, DATE], ['createInterledgerTransfer', { ...far, time: 'x' }, TIME],
+      ['updateTransfer', { id: mine, patch: { date: '2026-02-30' } }, DATE], ['updateTransfer', { id: mine, patch: { time: '25:00' } }, TIME],
+      ['updateInterledgerTransfer', { id: pair, patch: { date: '2026-02-30' } }, DATE], ['updateInterledgerTransfer', { id: pair, patch: { time: '25:00' } }, TIME],
+      ['createScheduled', { ...item, startDate: '2026-02-30' }, DATE], ['createScheduled', { ...item, endDate: '2027-02-29' }, DATE],
+      ['updateScheduled', { id: 's', patch: { startDate: '2026-02-30' } }, DATE], ['updateScheduled', { id: 's', patch: { endDate: 'soon' } }, DATE],
+      ['postScheduled', { templateId: 's', date: '2027-02-29' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', occurrenceDate: '2027-1-1' }, DATE], ['postScheduled', { templateId: 's', date: '2027-01-01', time: '25:00' }, TIME],
+      ['createBudget', { ...limit, startDate: '2026-02-30' }, DATE], ['createBudget', { ...limit, endDate: '2026-02-30' }, DATE], ['createBudget', { ...limit, startTime: '25:00' }, TIME], ['createBudget', { ...limit, endTime: '25:00' }, TIME],
+      ['updateBudget', { id: 'b', patch: { endDate: '2026-02-30' } }, DATE], ['updateBudget', { id: 'b', patch: { startDate: '' } }, DATE], ['updateBudget', { id: 'b', patch: { endTime: '25:00' } }, TIME],
+      ['updateBudgetCycle', { id: 'b', patch: { ...cycle, startDate: '2026-02-30' } }, 'error.budget.dateFormat'], ['updateBudgetCycle', { id: 'b', patch: { ...cycle, startTime: '99:99' } }, 'error.budget.timeFormat'],
+      ['updateBudgetCycle', { id: 'b', patch: { ...cycle, endDate: '2026-02-30' } }, DATE],
+      ['setExchangeRate', { date: '2026-02-30', currency: 'EUR', rate: 1.1 }, 'error.fx.dateFormat'], ['setExchangeRate', { date: '2026-02-28', currency: 'EUR', rate: Infinity }, 'error.fx.rateGt0'],
+    ]);
+  });
+
+  test('that a ledger holds already may be sent back with what was changed, and put right', async () => {
+    const id = await add();
+    await act('createScheduled', { id: 's', ledgerId: 'personal', name: 'Gym', amount: 30, accountId: 'chk', startDate: '2027-01-01', endDate: '2028-01-01' });
+    await act('createBudget', { id: 'b', ledgerId: 'personal', name: 'B', amount: 50, isRecurring: 0 });
+    await sql("UPDATE entries SET date = '2026-02-30', time = '9:30' WHERE id = ?", [id]);
+    await sql("UPDATE scheduled_templates SET start_date = '2027-02-30T09:30', end_date = '2028-02-31T00:00' WHERE id = 's'");
+    await sql("UPDATE budgets SET start_date = '2026-02-30', end_date = '2027-02-30', end_time = '9:00' WHERE id = 'b'");
+    await sql("INSERT INTO exchange_rates (date, currency, rate, source) VALUES ('2026-02-30', 'EUR', 1.1, 'manual')");
+    const s = await state();
+    expect(s.transactions.find((t) => t.entryId === id)).toMatchObject({ date: '2026-02-30', time: '9:30' });
+    const kept: [string, Record<string, unknown>][] = [
+      ['updateTransaction', { id, patch: { note: 'x', date: '2026-02-30', time: '9:30' } }],
+      ['updateScheduled', { id: 's', patch: { name: 'Club', startDate: '2027-02-30', endDate: '2028-02-31' } }],
+      ['updateBudget', { id: 'b', patch: { name: 'Eating', startDate: '2026-02-30', endDate: '2027-02-30', endTime: '9:00' } }],
+      ['setExchangeRate', { date: '2026-02-30', currency: 'EUR', rate: 1.2 }],
+    ];
+    for (const [action, args] of kept) expect([action, await refusal(action, args)]).toEqual([action, 'done']);
+    const right: [string, Record<string, unknown>][] = [
+      ['updateTransaction', { id, patch: { date: '2026-02-28', time: '09:30' } }], ['updateScheduled', { id: 's', patch: { startDate: '2027-02-28', endDate: '2028-02-29' } }],
+      ['updateBudget', { id: 'b', patch: { startDate: '2026-02-28', endDate: '2027-02-28', endTime: '09:00' } }], ['deleteExchangeRate', { date: '2026-02-30', currency: 'EUR' }],
+    ];
+    for (const [action, args] of right) expect([action, await refusal(action, args)]).toEqual([action, 'done']);
   });
 });

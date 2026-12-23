@@ -2443,6 +2443,12 @@
       "tooLarge": "That is more than finch can keep exactly. The most is {max, number} {currency}.",
       "zero": "This amount comes to 0 {currency}. Enter a larger one."
     },
+    "date": {
+      "invalid": "\"{date}\" is not a real date"
+    },
+    "time": {
+      "invalid": "\"{time}\" is not a time of day"
+    },
     "adjust": {
       "targetRequired": "Enter a target balance"
     },

@@ -30,7 +30,7 @@ import type { MutationOutcome } from '../../core/locked-entries';
 import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
-import { checkAmount } from '../_shared/accepted';
+import { checkAmount, checkDate, checkTime, isCalendarDate, isTimeOfDay } from '../_shared/accepted';
 import { alreadyAdded } from '../_shared/caller-id';
 import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
@@ -95,13 +95,6 @@ export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]
   return count;
 }
 
-/** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
-function isCalendarDate(s: string): boolean {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) return false;
-  const d = new Date(`${s}T00:00:00Z`);
-  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === s;
-}
-
 export const handlers = {
   addTransaction: async (exec, { newTags, splits: parts, ...args }: Args['addTransaction']) => {
     const splits = parts?.length ? parts : undefined;
@@ -119,6 +112,9 @@ export const handlers = {
       scheduled: args.sourceTemplateId ? { templateId: args.sourceTemplateId, date: args.occurrenceDate ?? args.date } : undefined,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
+    checkDate(args.date);
+    checkTime(args.time);
+    if (args.occurrenceDate != null) checkDate(args.occurrenceDate);
     // Several accounts are all in one ledger (`postEntry`), so the first tells.
     await refuseUnlessOpen(exec, { ...args, accountId: args.accountId ?? args.accounts?.[0]?.accountId });
     if (splits && args.accounts?.length) {
@@ -160,6 +156,8 @@ export const handlers = {
     if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date, time: args.time, note: args.note, kind: 'adjustment' })) {
       return { skippedLocked: 0, entryId: args.id };
     }
+    checkDate(date);
+    if (args.time) checkTime(args.time);
     const target = Number(args.targetBalance);
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
     const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
@@ -261,7 +259,8 @@ export const handlers = {
     // stays byte-identical for everyone who never sets a time.
     const rawTime = args.statementTime ? str(args.statementTime) : '';
     const statementTime = rawTime && rawTime !== '00:00' ? rawTime : null;
-    if (statementTime && !/^\d{2}:\d{2}$/.test(statementTime)) {
+    checkDate(statementDate);
+    if (statementTime && !(isTimeOfDay(statementTime) && statementTime.length === 5)) {
       throw new I18nError('error.reconcile.timeFormat', {}, 'statementTime must be HH:mm');
     }
     const doPostAdjustment = args.postAdjustment === true;
