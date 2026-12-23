@@ -31,6 +31,21 @@ interface ConfirmDialogProps {
   children?: ReactNode;
 }
 
+type FinalFocus = ConfirmDialogProps['finalFocus'];
+
+/** Base UI gives the focus to the first button or link inside an element that isn't a tab
+ *  stop itself. One that was named as the place to go, such as a whole list, gets it
+ *  itself: the next Enter must not press what happens to be first in it. */
+const exactly = (finalFocus: FinalFocus): FinalFocus => {
+  if (typeof finalFocus !== 'function') return finalFocus;
+  return (closeType) => {
+    const target = finalFocus(closeType);
+    if (!(target instanceof HTMLElement) || target.tabIndex >= 0) return target;
+    queueMicrotask(() => target.focus({ preventScroll: true }));
+    return false;
+  };
+};
+
 /** "Are you sure?" Only its buttons and Escape answer it: a press beside it does
  *  nothing, and neither does the Enter still held from opening it. */
 export function ConfirmDialog({
@@ -40,7 +55,7 @@ export function ConfirmDialog({
   const tCommon = useTranslations('common');
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
-      <DialogContent showCloseButton={false} finalFocus={finalFocus}>
+      <DialogContent showCloseButton={false} finalFocus={exactly(finalFocus)}>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
           {description && <DialogDescription>{description}</DialogDescription>}

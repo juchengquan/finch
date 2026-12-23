@@ -408,8 +408,9 @@ function Categories() {
         </DialogHeader>
         <div className="flex flex-col gap-3">
           <Field className="flex flex-col gap-1.5">
-            <Label>{t('dialog.name')}</Label>
+            <Label htmlFor="category-name">{t('dialog.name')}</Label>
             <Input
+              id="category-name"
               value={draft.name}
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={t('dialog.namePlaceholder')}

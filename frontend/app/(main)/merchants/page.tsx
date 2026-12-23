@@ -175,8 +175,8 @@ function MerchantsList() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('createDialog.name')}</Label>
-              <Input value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Label htmlFor="new-merchant-name">{t('createDialog.name')}</Label>
+              <Input id="new-merchant-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
             </Field>
           </div>
           <DialogFooter>
@@ -197,8 +197,8 @@ function MerchantsList() {
           {editing && (
             <div className="flex flex-col gap-3">
               <Field className="flex flex-col gap-1.5">
-                <Label>{t('createDialog.name')}</Label>
-                <Input value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
+                <Label htmlFor="merchant-name">{t('createDialog.name')}</Label>
+                <Input id="merchant-name" value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
               </Field>
             </div>
           )}

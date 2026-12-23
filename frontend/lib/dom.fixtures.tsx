@@ -221,7 +221,7 @@ export function setupDom() {
     rerender: (element: React.ReactElement, options?: RenderOptions) => draw(element, options),
     /** Type into a field. */
     async type(el: Element, value: string) {
-      const setter = Object.getOwnPropertyDescriptor(win.HTMLInputElement.prototype, 'value')!.set!;
+      const setter = Object.getOwnPropertyDescriptor((el.tagName === 'TEXTAREA' ? win.HTMLTextAreaElement : win.HTMLInputElement).prototype, 'value')!.set!;
       await act(async () => {
         setter.call(el, value);
         el.dispatchEvent(new win.Event('input', { bubbles: true }) as unknown as Event);
@@ -240,6 +240,19 @@ export function setupDom() {
       await flush();
     },
     flush,
+    /** Press as a mouse does: down, up, click. For what listens to more than a click,
+     *  such as a press beside a dialog. */
+    async press(el: Element, detail = 1) {
+      const at = { bubbles: true, cancelable: true, button: 0, detail } as const;
+      await act(async () => {
+        el.dispatchEvent(new win.PointerEvent('pointerdown', { ...at, pointerType: 'mouse' }) as unknown as Event);
+        el.dispatchEvent(new win.MouseEvent('mousedown', at) as unknown as Event);
+        el.dispatchEvent(new win.PointerEvent('pointerup', { ...at, pointerType: 'mouse' }) as unknown as Event);
+        el.dispatchEvent(new win.MouseEvent('mouseup', at) as unknown as Event);
+        el.dispatchEvent(new win.MouseEvent('click', at) as unknown as Event);
+      });
+      await flush();
+    },
     async click(el: Element) {
       await act(async () => {
         el.dispatchEvent(new win.MouseEvent('click', { bubbles: true, cancelable: true, button: 0 }) as unknown as Event);
