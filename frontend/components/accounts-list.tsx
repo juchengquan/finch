@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { flushSync } from 'react-dom';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
@@ -106,6 +106,8 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [groupSaving, setGroupSaving] = useState(false);
+  const groupSavingRef = useRef(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
   const [showArchived, setShowArchived] = useState(false);
   // The ledger being put in order. Another ledger ends it, which saves it.
@@ -143,17 +145,25 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     setGroupDialogOpen(true);
   };
 
-  const saveGroup = () => {
+  const saveGroup = async () => {
+    if (groupSavingRef.current) return;
     const name = groupDraft.name.trim();
     if (!name) return;
-    if (groupDraft.id) {
-      updateAccountGroup(groupDraft.id, { name });
-      toast.success(t('groupDialog.updatedToast'));
-    } else {
-      createAccountGroup({ name, ledgerId: activeId });
-      toast.success(t('groupDialog.createdToast'), { description: name });
+    groupSavingRef.current = true;
+    setGroupSaving(true);
+    try {
+      // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const res = groupDraft.id
+        ? await updateAccountGroup(groupDraft.id, { name })
+        : await createAccountGroup({ name, ledgerId: activeId }).synced;
+      if (!res.ok) return;
+      toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
+      setGroupDialogOpen(false);
+    } finally {
+      groupSavingRef.current = false;
+      setGroupSaving(false);
     }
-    setGroupDialogOpen(false);
   };
 
   const addMenuItems = (
@@ -209,8 +219,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   if (!hydrated) return <MobilePage header={header}><PageSkeleton rows={5} /></MobilePage>;
 
   const handleUnarchive = (a: AccountRow) => {
-    unarchiveAccount(a.id);
-    toast.success(t('unarchive.toast', { name: a.name }));
+    void unarchiveAccount(a.id).then((res) => {
+      if (res.ok) toast.success(t('unarchive.toast', { name: a.name }));
+    });
   };
   const rowsOf = (groupId: string | null) => {
     const rows = { accounts: inGroup(ledgerAccounts, groupId), archived: inGroup(archivedAccounts, groupId) };
@@ -292,10 +303,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
                   deleteLabel={t('groupActions.delete')}
                   confirmTitle={t('deleteGroupDialog.title')}
                   confirmDescription={[g.name, rows.accounts.length > 0 && t('deleteGroupDialog.moveHint', { count: rows.accounts.length })].filter(Boolean).join(' · ')}
-                  onDelete={() => {
-                    deleteAccountGroup(g.id);
-                    toast.success(t('deleteGroupDialog.deletedToast'));
-                  }}
+                  onDelete={() => void deleteAccountGroup(g.id).then((res) => {
+                    if (res.ok) toast.success(t('deleteGroupDialog.deletedToast'));
+                  })}
                 />
               }
             >
@@ -309,7 +319,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
 
       <AccountFormDialog open={createOpen} onOpenChange={setCreateOpen} />
 
-      <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen}>
+      <Dialog open={groupDialogOpen} onOpenChange={setGroupDialogOpen} busy={groupSaving}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{groupDraft.id ? t('groupDialog.editTitle') : t('groupDialog.newTitle')}</DialogTitle>
@@ -330,9 +340,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={groupSaving}>{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={saveGroup} disabled={!groupDraft.name.trim()}>
+            <Button onClick={() => void saveGroup()} disabled={!groupDraft.name.trim() || groupSaving}>
               {groupDraft.id ? tCommon('save') : tCommon('create')}
             </Button>
           </DialogFooter>

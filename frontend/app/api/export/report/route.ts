@@ -3,6 +3,7 @@ import { transactionsReport } from '@/lib/db/domain/_app/report';
 import { renderTransactionsReportPdf } from '@/lib/report/transactions-report';
 import { normalizeReportLocale } from '@/lib/report/labels';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
+import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
 
 // Human-readable PDF report: one ledger's transactions over a date range,
 // with the account and category summaries. Built from the live server DB.
@@ -32,12 +33,12 @@ function isCalendarDate(value: string): boolean {
   return date.getUTCFullYear() === year && date.getUTCMonth() === month - 1 && date.getUTCDate() === day;
 }
 
-export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const ledgerId = url.searchParams.get('ledger') || undefined;
-  const from = url.searchParams.get('from') || undefined;
-  const to = url.searchParams.get('to') || undefined;
-  const locale = normalizeReportLocale(url.searchParams.get('locale'));
+export async function GET(req: Request): Promise<ApiAnswer<'GET /api/export/report'>> {
+  const query = queryOf<'GET /api/export/report'>(req);
+  const ledgerId = query.get('ledger') || undefined;
+  const from = query.get('from') || undefined;
+  const to = query.get('to') || undefined;
+  const locale = normalizeReportLocale(query.get('locale'));
 
   for (const [name, value] of [['from', from], ['to', to]] as const) {
     if (value !== undefined && !isCalendarDate(value)) {
@@ -52,12 +53,10 @@ export async function GET(req: Request) {
 
     const pdf = renderTransactionsReportPdf(report, locale);
     const suffix = [report.ledger.id, from ?? 'all', to ?? 'all'].join('-');
-    return new Response(pdf as BodyInit, {
-      headers: {
-        'Content-Type': 'application/pdf',
-        'Content-Disposition': `attachment; filename="finch-report-${suffix}.pdf"`,
-        'Cache-Control': 'private, max-age=0, must-revalidate',
-      },
+    return fileAnswer<'GET /api/export/report'>(pdf as BodyInit, {
+      'Content-Type': 'application/pdf',
+      'Content-Disposition': `attachment; filename="finch-report-${suffix}.pdf"`,
+      'Cache-Control': 'private, max-age=0, must-revalidate',
     });
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);

@@ -15,8 +15,25 @@ function renderChild(children: React.ReactNode) {
   return React.Children.only(children) as React.ReactElement;
 }
 
-function Dialog({ ...props }: React.ComponentProps<typeof DialogPrimitive.Root>) {
-  return <DialogPrimitive.Root data-slot="dialog" {...props} />;
+/** Whether the dialog around it is saving. */
+const BusyContext = React.createContext(false);
+
+type DialogProps = React.ComponentProps<typeof DialogPrimitive.Root> & {
+  /** What it holds is being saved: until the answer is there it can't be dismissed, not by
+   *  Escape, a press beside it, ✕ or a DialogClose. A refusal needs the form it came from. */
+  busy?: boolean;
+};
+
+function Dialog({ busy = false, onOpenChange, ...props }: DialogProps) {
+  return (
+    <BusyContext.Provider value={busy}>
+      <DialogPrimitive.Root
+        data-slot="dialog"
+        onOpenChange={(open, details) => { if (open || !busy) onOpenChange?.(open, details); }}
+        {...props}
+      />
+    </BusyContext.Provider>
+  );
 }
 
 type DialogTriggerProps = Omit<React.ComponentProps<typeof DialogPrimitive.Trigger>, 'render'> & {
@@ -98,6 +115,7 @@ function DialogContent({
   ...props
 }: DialogContentProps) {
   const t = useTranslations('ui');
+  const busy = React.useContext(BusyContext);
   return (
     <DialogPortal>
       <DialogOverlay />
@@ -119,7 +137,8 @@ function DialogContent({
           {showCloseButton && (
             <DialogPrimitive.Close
               data-slot="dialog-close"
-              className="ring-offset-background focus:ring-ring hover:bg-accent hover:text-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
+              disabled={busy}
+              className="ring-offset-background focus:ring-ring hover:bg-accent hover:text-foreground absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none disabled:opacity-30 [&_svg]:pointer-events-none [&_svg]:shrink-0 [&_svg:not([class*='size-'])]:size-4"
             >
               <XIcon />
               <span className="sr-only">{t('dialogClose')}</span>

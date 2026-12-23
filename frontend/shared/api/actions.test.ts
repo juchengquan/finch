@@ -1,7 +1,7 @@
 import { test, expect, expectTypeOf } from 'bun:test';
-import type { ActionName } from './_args';
+import type { ActionName } from '@/shared/api/actions';
 
-// This test pins the shape of the `Args` map in lib/db/domain/_args.ts.
+// This test pins the shape of the `Args` map in shared/api/actions.ts.
 //
 // The plan defers the actual dispatcher type-check (where
 // `applyMutation(exec, action, args)` is constrained to

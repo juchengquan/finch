@@ -155,7 +155,7 @@ describe('a planted import is found', () => {
 
     ['components/account-form.tsx', `import { withDb } from '@/lib/db/core/server';`, screens],
     ['components/account-form.tsx', `import type { Exec } from '../lib/db/core/repo';`, screens],
-    ['app/(main)/accounts/page.tsx', `import type { Args } from '@/lib/db/domain/_args';`, screens],
+    ['app/(main)/accounts/page.tsx', `import type { DbAudit } from '@/lib/db/core/server';`, screens],
     ['lib/store/hydrate.ts', `export type { GET } from '@/app/api/state/route';`, screens],
     ['lib/api-client.ts', `const m = () => import('@/lib/db/mutate');`, screens],
     ['lib/insights.ts', `type E = import('@/lib/db/core/repo').Exec;`, screens],

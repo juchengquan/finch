@@ -11,7 +11,7 @@
 
 import transactionsData from '@/data/transactions.json';
 import scheduledData from '@/data/scheduled-templates.json';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import { applyIdOrder } from '@/shared/order';
 import { endAllSessions } from '@/lib/reconcile-session';
 import { normalizeTrackedCurrencies } from '@/shared/currencies';
@@ -23,36 +23,36 @@ const SEED_TX = transactionsData as Tx[];
 const SEED_SCHEDULED = scheduledData as ScheduledTemplate[];
 
 export const appActions = (set: SetState, get: GetState) => ({
-  setDisplayCurrency: (ledgerId: string, currency: string) => {
+  setDisplayCurrency: (ledgerId: string, currency: string): Promise<SyncResult> => {
     set((s) => ({ displayCurrencyByLedger: { ...s.displayCurrencyByLedger, [ledgerId]: currency } }));
-    syncMutation('setDisplayCurrency', { ledgerId, currency });
+    return syncMutation('setDisplayCurrency', { ledgerId, currency });
   },
 
-  setBudgetOrder: (ledgerId: string, budgetIds: string[]) => {
+  setBudgetOrder: (ledgerId: string, budgetIds: string[]): Promise<SyncResult> => {
     set((s) => ({ budgetOrderByLedger: { ...s.budgetOrderByLedger, [ledgerId]: budgetIds } }));
-    syncMutation('setBudgetOrder', { ledgerId, budgetIds });
+    return syncMutation('setBudgetOrder', { ledgerId, budgetIds });
   },
 
-  setLedgerOrder: (ledgerIds: string[]) => {
+  setLedgerOrder: (ledgerIds: string[]): Promise<SyncResult> => {
     // Reorder the local list too, so the switcher follows immediately.
     set((s) => ({ ledgerOrder: ledgerIds, ledgers: applyIdOrder(s.ledgers, ledgerIds) }));
-    syncMutation('setLedgerOrder', { ledgerIds });
+    return syncMutation('setLedgerOrder', { ledgerIds });
   },
 
-  setTrackedCurrencies: (codes: string[]) => {
+  setTrackedCurrencies: (codes: string[]): Promise<SyncResult> => {
     const normalized = normalizeTrackedCurrencies(codes);
     set({ trackedCurrencies: normalized });
-    syncMutation('setTrackedCurrencies', { codes: normalized });
+    return syncMutation('setTrackedCurrencies', { codes: normalized });
   },
 
-  setBackupFrequency: (frequencyMs: number) => {
+  setBackupFrequency: (frequencyMs: number): Promise<SyncResult> => {
     set((s) => ({ backupConfig: { ...s.backupConfig, frequencyMs } }));
-    syncMutation('setBackupFrequency', { frequencyMs });
+    return syncMutation('setBackupFrequency', { frequencyMs });
   },
 
-  setBackupRetention: (retention: number) => {
+  setBackupRetention: (retention: number): Promise<SyncResult> => {
     set((s) => ({ backupConfig: { ...s.backupConfig, retention } }));
-    syncMutation('setBackupRetention', { retention });
+    return syncMutation('setBackupRetention', { retention });
   },
 
   changeLedgerBase: (ledgerId: string, newBase: string) => {

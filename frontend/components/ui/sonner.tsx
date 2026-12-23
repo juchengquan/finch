@@ -9,6 +9,7 @@ import { useIsDesktop } from '@/components/use-is-desktop';
 import {
   MOBILE_SCREEN_HEADER_HEIGHT_PX,
   MOBILE_TITLE_HEIGHT_VAR,
+  NOTICE_HEIGHT_VAR,
 } from '@/components/shell-metrics';
 
 function Toaster({ ...props }: ToasterProps) {
@@ -27,7 +28,7 @@ function Toaster({ ...props }: ToasterProps) {
   // On mobile the toaster sits top-centre and narrow (max 20rem) so it never
   // spans the viewport. Its top offset is the fixed ScreenHeader height +
   // env(safe-area-inset-top) + the page's large title while that is on screen +
-  // 0.75rem (owner decision Q33, option A). A form fills the phone's screen and
+  // a notice along the top (NoticeBanner) + 0.75rem (owner decision Q33, option A). A form fills the phone's screen and
   // its bar is as tall, so the toast stays clear of ✕ and ✓ too, as of the
   // header's buttons and the notch/Dynamic Island. Sonner's own <=600px
   // rules stretch the toaster full-width and centre it via left/right, so the
@@ -38,7 +39,7 @@ function Toaster({ ...props }: ToasterProps) {
   // toast-width rule (`calc(100% - var(--mobile-offset-left) * 2)`) fill the
   // narrow toaster.
   const mobileWidth = 'min(20rem, calc(100vw - 2rem))';
-  const mobileTop = `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(${MOBILE_TITLE_HEIGHT_VAR}, 0px) + 0.75rem)`;
+  const mobileTop = `calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(${MOBILE_TITLE_HEIGHT_VAR}, 0px) + var(${NOTICE_HEIGHT_VAR}, 0px) + 0.75rem)`;
   const mobileStyle: React.CSSProperties = {
     '--width': mobileWidth,
     '--finch-mobile-toast-top': mobileTop,

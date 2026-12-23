@@ -34,7 +34,8 @@ pointer README now.
 ---
 
 Everything below covers the **web app (`frontend/`)**; all commands run from `frontend/`.
-Server API: 9 route groups under `app/api/` (12 `route.ts` files) — `/api/mutate` (write), `/api/state` (read),
+Server API: 17 `route.ts` files under `app/api/`, described in `shared/api/index.ts` with the
+API's version (`shared/api/version.ts` says when it goes up) — `/api/mutate` (write), `/api/state` (read),
 `/api/accounts`, `/api/attachments`, `/api/backups`, `/api/db-info`, `/api/export`,
 `/api/import`, `/api/restore-backup`. The client store hydrates from `/api/state` and
 patches locally after every `/api/mutate`.

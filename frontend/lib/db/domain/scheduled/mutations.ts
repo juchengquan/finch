@@ -1,5 +1,5 @@
 import type { Exec, Row } from '../../core/repo';
-import type { ActionName, Args } from '../_args';
+import type { ActionName, Args } from '@/shared/api/actions';
 import { I18nError } from '@/shared/i18n-error';
 import { checkAmount, checkDate, checkTime } from '../_shared/accepted';
 import { newId } from '@/shared/ids';
@@ -10,7 +10,7 @@ import { postTransfer, postSimple, postEntry, type EntryStatus, type LegInput } 
 import { resolveCounterpartyIdByName } from '../counterparties/queries';
 import { occurrencesUpTo } from '@/shared/recurrence';
 import { bookedShares } from '@/shared/scheduled-shares';
-import type { ScheduledTemplate } from '@/shared/types/scheduled';
+import type { ScheduledPatch, ScheduledTemplate } from '@/shared/types/scheduled';
 import { parseInstallmentTotal } from '@/shared/installment';
 import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
@@ -20,7 +20,6 @@ import {
   addScheduledSplit as qAddScheduledSplit,
   removeScheduledSplit as qRemoveScheduledSplit,
   getScheduled as qGetScheduled,
-  type ScheduledPatch,
 } from './queries';
 import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';

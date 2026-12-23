@@ -1,5 +1,7 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
-import { mutateWithOutcome } from './api-client';
+import { API_VERSION } from '@/shared/api/version';
+import { callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
+import { isOutdated, useOutdated } from './outdated';
 
 let realFetch: typeof fetch;
 beforeEach(() => {
@@ -7,6 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  useOutdated.setState({ outdated: false });
 });
 
 let fetchCalls = 0;
@@ -28,14 +31,14 @@ test('mutateWithOutcome carries the count from the response header', async () =>
 
 test('mutateWithOutcome leaves count undefined when the action reports none', async () => {
   stubFetch({});
-  const out = await mutateWithOutcome('addTransaction', {});
+  const out = await mutateWithOutcome('addTransaction', { ledgerId: 'personal', merchant: 'x', date: '2026-01-01', amount: -5 });
   expect(fetchCalls).toBe(1);
   expect(out.count).toBeUndefined();
 });
 
 test('mutateWithOutcome carries the entry an add created from the response header', async () => {
   stubFetch({ 'x-finch-entry-id': 'entry-1' });
-  const out = await mutateWithOutcome('addTransaction', {});
+  const out = await mutateWithOutcome('addTransaction', { ledgerId: 'personal', merchant: 'x', date: '2026-01-01', amount: -5 });
   expect(fetchCalls).toBe(1);
   expect(out.entryId).toBe('entry-1');
 });
@@ -45,4 +48,65 @@ test('mutateWithOutcome leaves entryId undefined when nothing was created', asyn
   const out = await mutateWithOutcome('setBackupRetention', { retention: 7 });
   expect(fetchCalls).toBe(1);
   expect(out.entryId).toBeUndefined();
+});
+
+/** What was sent, and an answer for all of it. */
+function record(answer: () => Response) {
+  const sent: { url: string; init: RequestInit; headers: Headers }[] = [];
+  globalThis.fetch = (async (url: string, init: RequestInit) => {
+    sent.push({ url, init, headers: new Headers(init.headers) });
+    return answer();
+  }) as unknown as typeof fetch;
+  return sent;
+}
+const refusal = (status = 409, code = 'error.apiVersion') => () =>
+  new Response(JSON.stringify({ error: { code, params: {}, message: 'finch was updated' } }), { status });
+
+test('every request names the version of the API: reads, uploads, and what is sent as the page closes', async () => {
+  const sent = record(() => new Response('{}'));
+  await fetchState();
+  await mutate('setAccountOrder', { accounts: [], groups: [] }, { keepalive: true });
+  await uploadAttachment('t1', new File(['x'], 'r.jpg'), 'att-1');
+  await callApi('DELETE /api/backups/[name]', { params: { name: 'a b/c.bak' } });
+  expect(sent.map(({ headers }) => [headers.get('x-finch-api'), headers.get('x-finch-request')])).toEqual(Array(4).fill([String(API_VERSION), '1']));
+  expect(sent[1].init.keepalive).toBe(true);
+  expect(sent.map(({ init }) => init.method)).toEqual(['GET', 'POST', 'POST', 'DELETE']);
+  expect(sent[2].headers.has('content-type')).toBe(false); // the browser writes the boundary
+  expect(sent[3].url).toEndWith('/api/backups/a%20b%2Fc.bak');
+});
+
+test('a query leaves out what is empty', async () => {
+  const sent = record(() => new Response(''));
+  await callApi('GET /api/export/transactions', { query: { ledger: 'a&b', month: '' } });
+  await callApi('GET /api/export/transactions', { query: { ledger: undefined } });
+  expect(sent.map(({ url }) => url.replace(/^.*\/api\//, ''))).toEqual(['export/transactions?ledger=a%26b', 'export/transactions']);
+});
+
+test('a write refused for its version is remembered, by whatever sent it', async () => {
+  for (const write of [
+    () => mutate('createTag', { name: 'x' }),
+    () => uploadAttachment('t1', new File(['x'], 'r.jpg'), 'att-1'),
+    () => fetchLedgerNotice(),
+    () => callApi('POST /api/rates', {}),
+  ]) {
+    useOutdated.setState({ outdated: false });
+    record(refusal());
+    const failed = await write().then(() => null, (err: unknown) => err);
+    expect(useOutdated.getState().outdated).toBe(true);
+    if (failed) expect(isOutdated(failed)).toBe(true);
+  }
+});
+
+test('any other refusal is not: a 409 about the ledger, or no answer at all', async () => {
+  for (const [status, code] of [[409, 'error.importOverwrite.count'], [400, 'error.unknownAction']] as const) {
+    record(refusal(status, code));
+    const failed = await mutate('createTag', { name: 'x' }).then(() => null, (err: unknown) => err);
+    expect(failed).toMatchObject({ code, status });
+    expect(isOutdated(failed)).toBe(false);
+  }
+  record(() => { throw new TypeError('Failed to fetch'); });
+  expect(isOutdated(await mutate('createTag', { name: 'x' }).catch((err: unknown) => err))).toBe(false);
+  record(() => new Response('<html>', { status: 409 }));
+  await mutate('createTag', { name: 'x' }).catch(() => {});
+  expect(useOutdated.getState().outdated).toBe(false);
 });

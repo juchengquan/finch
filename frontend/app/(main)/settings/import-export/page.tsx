@@ -127,7 +127,7 @@ function PdfReportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => !busy && onOpenChange(o)}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={busy}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('dialogTitle')}</DialogTitle>

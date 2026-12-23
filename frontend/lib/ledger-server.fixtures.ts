@@ -18,8 +18,12 @@ import type { ProjectedState } from '@/shared/types/state';
 import type { Tx } from '@/shared/types/transactions';
 
 /** What goes wrong with one request: refused before it is done, or done with the
- *  answer lost on the way back. */
-export type Trouble = 'refused' | 'lost';
+ *  answer lost on the way back; or finch was updated, and the page is an older one. */
+export type Trouble = 'refused' | 'lost' | 'outdated';
+
+/** What proxy.ts answers a write of a page from another version of the API. */
+export const outdatedAnswer = () =>
+  new Response(JSON.stringify({ error: { code: 'error.apiVersion', params: {}, message: 'finch was updated: from the server' } }), { status: 409, headers: { 'x-finch-api': '2' } });
 
 export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
   const { exec } = await seededDb();
@@ -37,6 +41,7 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
     await gate;
     const wrong = trouble?.(name);
     if (wrong === 'refused') return json({ error: { message: 'Refused by the test' } }, 400);
+    if (wrong === 'outdated') return outdatedAnswer();
     const before = await undoMark(exec);
     await exec('SAVEPOINT request');
     let headers: Record<string, string>;

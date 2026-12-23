@@ -1,36 +1,15 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { apiFetch, fetchDbInfo, responseError } from '@/lib/api-client';
+import { callApi, fetchDbInfo, responseError } from '@/lib/api-client';
 import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
+import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
 
 // The server owns the authoritative SQLite file (see lib/db/server.ts), synced
 // on every change. This provider surfaces where that file lives, downloads a
 // point-in-time copy, and drives import / on-disk-backup / restore operations
 // from the Settings UI.
-
-export interface DbMetadataView {
-  appName: string;
-  schemaVersion: string;
-  appVersion: string;
-  createdAt: string;
-  updatedAt: string;
-  exportedAt: string | null;
-  exportedFrom: string | null;
-  rowCounts: Record<string, number> | null;
-  checksum: string | null;
-}
-
-export interface BackupEntry {
-  path: string;
-  name: string;
-  size: number;
-  createdAt: string;
-  /** Made by hand, or saved before a ledger was replaced: never pruned, restorable,
-   *  deleted only by hand. */
-  kept: boolean;
-}
 
 /** The overwrite warning's answer (design §7.4): replace the ledger anyway. */
 export interface OverwriteOptions {
@@ -41,16 +20,10 @@ export interface OverwriteOptions {
 export const isOverwriteWarning = (err: unknown): boolean =>
   String((err as { code?: unknown } | null)?.code ?? '').startsWith('error.importOverwrite.');
 
-export interface ImportResult {
-  ok: true;
-  metadata: DbMetadataView;
-  backupPath: string;
-}
-
 interface BackupContextValue {
   serverPath: string | null;
   audit: DbAudit | null;
-  metadata: DbMetadataView | null;
+  metadata: DbMetadata | null;
   backups: BackupEntry[];
   /** When the last backup failed, ISO, or null. */
   backupFailedAt: string | null;
@@ -81,10 +54,10 @@ const BackupContext = createContext<BackupContextValue>({
   download: noop,
   downloadCsv: noop,
   downloadPdf: noop,
-  importFile: async () => ({ ok: true, metadata: {} as DbMetadataView, backupPath: '' }),
+  importFile: async () => ({ ok: true, metadata: {} as DbMetadata, backupPath: '' }),
   backupNow: async () => ({ path: '' }),
   refreshBackups: noop,
-  restore: async () => ({ ok: true, metadata: {} as DbMetadataView, backupPath: '' }),
+  restore: async () => ({ ok: true, metadata: {} as DbMetadata, backupPath: '' }),
   deleteBackup: noop,
   downloadBackup: noop,
   refreshMetadata: noop,
@@ -97,16 +70,15 @@ export function useBackup(): BackupContextValue {
 export function SqliteBackupProvider({ children }: { children: React.ReactNode }) {
   const [serverPath, setServerPath] = useState<string | null>(null);
   const [audit, setAudit] = useState<DbAudit | null>(null);
-  const [metadata, setMetadata] = useState<DbMetadataView | null>(null);
+  const [metadata, setMetadata] = useState<DbMetadata | null>(null);
   const [backups, setBackups] = useState<BackupEntry[]>([]);
   const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
   const refreshMetadata = useCallback(async () => {
     try {
-      const res = await apiFetch(`export/metadata`);
+      const res = await callApi('GET /api/export/metadata', {});
       if (!res.ok) return;
-      const data = (await res.json()) as DbMetadataView;
-      setMetadata(data);
+      setMetadata(await res.json());
     } catch (err) {
       console.error('Could not read export metadata', err);
     }
@@ -114,11 +86,11 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
 
   const refreshBackups = useCallback(async () => {
     try {
-      const res = await apiFetch(`backups`);
+      const res = await callApi('GET /api/backups', {});
       if (!res.ok) return;
-      const data = (await res.json()) as { backups: BackupEntry[]; failedAt?: string | null };
+      const data = await res.json();
       setBackups(data.backups);
-      setBackupFailedAt(data.failedAt ?? null);
+      setBackupFailedAt(data.failedAt);
     } catch (err) {
       console.error('Could not list backups', err);
     }
@@ -134,16 +106,16 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         }
       })
       .catch((err) => console.error('Could not read db info', err));
-    void apiFetch(`export/metadata`)
+    void callApi('GET /api/export/metadata', {})
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data) setMetadata(data as DbMetadataView);
+        if (!cancelled && data) setMetadata(data);
       })
       .catch((err) => console.error('Could not read export metadata', err));
-    void apiFetch(`backups`)
+    void callApi('GET /api/backups', {})
       .then((res) => (res.ok ? res.json() : null))
       .then((data) => {
-        if (!cancelled && data) setBackups((data as { backups: BackupEntry[] }).backups);
+        if (!cancelled && data) setBackups(data.backups);
       })
       .catch((err) => console.error('Could not list backups', err));
     return () => {
@@ -155,7 +127,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   // the bare-DB path via the `withAttachments=0` query for any external
   // tooling, but the in-app download is standardised on `.finch`.
   const download = useCallback(async () => {
-    const res = await apiFetch(`export?withAttachments=1`);
+    const res = await callApi('GET /api/export', { query: { withAttachments: '1' } });
     if (!res.ok) throw new Error(`Export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { downloadBytes } = await import('../lib/download');
@@ -166,11 +138,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   // Optional scope narrows the export to one ledger and/or month; omitted = the
   // full all-ledgers dump. The filename mirrors the server's scoped name.
   const downloadCsv = useCallback(async (scope?: { ledgerId?: string; month?: string }) => {
-    const params = new URLSearchParams();
-    if (scope?.ledgerId) params.set('ledger', scope.ledgerId);
-    if (scope?.month) params.set('month', scope.month);
-    const qs = params.toString();
-    const res = await apiFetch(`export/transactions${qs ? `?${qs}` : ''}`);
+    const res = await callApi('GET /api/export/transactions', { query: { ledger: scope?.ledgerId, month: scope?.month } });
     if (!res.ok) throw new Error(`CSV export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { downloadBytes } = await import('../lib/download');
@@ -181,12 +149,8 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   // The PDF report is per-ledger (its summary adds up in one base currency),
   // over an inclusive date range.
   const downloadPdf = useCallback(async (scope: { ledgerId: string; from: string; to: string; locale: string }) => {
-    const params = new URLSearchParams();
-    if (scope.ledgerId) params.set('ledger', scope.ledgerId);
-    if (scope.from) params.set('from', scope.from);
-    if (scope.to) params.set('to', scope.to);
-    if (scope.locale) params.set('locale', scope.locale);
-    const res = await apiFetch(`export/report?${params.toString()}`);
+    const { ledgerId: ledger, from, to, locale } = scope;
+    const res = await callApi('GET /api/export/report', { query: { ledger, from, to, locale } });
     if (!res.ok) throw new Error(`PDF export failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { downloadBytes } = await import('../lib/download');
@@ -196,13 +160,10 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
 
   const importFile = useCallback(
     async (file: File, opts?: OverwriteOptions): Promise<ImportResult> => {
-      const form = new FormData();
-      form.append('file', file);
-      if (opts?.confirmOverwrite) form.append('confirmOverwrite', 'true');
-      const res = await apiFetch(`import`, { method: 'POST', body: form });
+      const res = await callApi('POST /api/import', { form: { file, confirmOverwrite: opts?.confirmOverwrite ? 'true' : undefined } });
       if (!res.ok) throw await responseError(res, `Import failed (${res.status})`);
       endAllSessions();
-      const data = (await res.json()) as ImportResult;
+      const data = await res.json();
       await Promise.all([refreshMetadata(), refreshBackups()]);
       return data;
     },
@@ -210,27 +171,19 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   );
 
   const backupNow = useCallback(async (): Promise<{ path: string }> => {
-    const res = await apiFetch(`backups`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ force: true }),
-    });
+    const res = await callApi('POST /api/backups', { body: { force: true } });
     if (!res.ok) throw await responseError(res, `Backup failed (${res.status})`);
-    const data = (await res.json()) as { path?: string };
+    const { path } = await res.json();
     await refreshBackups();
-    return { path: data.path! };
+    return { path };
   }, [refreshBackups]);
 
   const restore = useCallback(
     async (name: string, opts?: OverwriteOptions): Promise<ImportResult> => {
-      const res = await apiFetch(`restore-backup`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(opts?.confirmOverwrite ? { name, confirmOverwrite: true } : { name }),
-      });
+      const res = await callApi('POST /api/restore-backup', { body: opts?.confirmOverwrite ? { name, confirmOverwrite: true } : { name } });
       if (!res.ok) throw await responseError(res, `Restore failed (${res.status})`);
       endAllSessions();
-      const data = (await res.json()) as ImportResult;
+      const data = await res.json();
       await Promise.all([refreshMetadata(), refreshBackups()]);
       return data;
     },
@@ -238,14 +191,14 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   );
 
   const deleteBackup = useCallback(async (name: string) => {
-    const res = await apiFetch(`backups/${encodeURIComponent(name)}`, { method: 'DELETE' });
+    const res = await callApi('DELETE /api/backups/[name]', { params: { name } });
     // Also after a refusal: it is gone already, and the list is old.
     await refreshBackups();
     if (!res.ok) throw await responseError(res, `Delete failed (${res.status})`);
   }, [refreshBackups]);
 
   const downloadBackup = useCallback(async (name: string) => {
-    const res = await apiFetch(`backups/${encodeURIComponent(name)}`);
+    const res = await callApi('GET /api/backups/[name]', { params: { name } });
     if (!res.ok) throw await responseError(res, `Download failed (${res.status})`);
     const bytes = new Uint8Array(await res.arrayBuffer());
     const { downloadBytes } = await import('../lib/download');

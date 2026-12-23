@@ -15,7 +15,8 @@ import { closeUndo } from '../undo-offer';
 import { localToday } from '@/shared/local-today';
 import { isDuePending } from '@/shared/select';
 import type { SetState, GetState } from '../_shared/types';
-import type { Tx, TransactionEdit, PickedMerchant } from '@/shared/types/transactions';
+import type { Args } from '@/shared/api/actions';
+import type { AddInput, Tx, TransactionEdit, PickedMerchant } from '@/shared/types/transactions';
 
 /** What a create-with-receipts did. `created` is false when the server
  *  rejected the entry (the store then reloads and drops the optimistic row);
@@ -78,7 +79,8 @@ function confirmedWith(rows: readonly Tx[], named: (t: Tx) => boolean): (t: Tx) 
 }
 
 /** A transaction to add, with what its merchant picker asked for. */
-export type NewTransaction = Omit<Tx, 'id'> & {
+export type NewTransaction = Omit<Tx, 'id' | 'kind'> & {
+  kind?: AddInput['kind'];
   counterpartyId?: string | null;
   /** Tags typed in the form that don't exist yet: the server creates them with it. */
   newTags?: { id: string; name: string }[];
@@ -90,11 +92,11 @@ function insertTransaction(
   set: SetState,
   { createMerchant, verifyMerchantId, newTags, ...tx }: NewTransaction,
   opts?: { cleared?: boolean },
-): { id: string; args: Record<string, unknown> } {
+): { id: string; args: AddInput } {
   const id = newId('t', { long: false });
   const clearedAt = opts?.cleared ? new Date().toISOString() : undefined;
   set((s) => ({ transactions: [{ ...tx, id, ...(clearedAt ? { clearedAt } : {}) }, ...s.transactions] }));
-  const args = {
+  const args: AddInput = {
     ledgerId: tx.ledgerId ?? 'personal',
     accountId: tx.account,
     // `amount` is native (what the user entered); `amountBase` drives balances.
@@ -127,11 +129,14 @@ function insertTransaction(
   return { id, args };
 }
 
+/** The actions that take the new entry's id. */
+type Adding = 'addTransaction' | 'adjustAccountBalance' | 'createTransfer' | 'createInterledgerTransfer';
+
 /** Send an add under an entry id of the caller's. When its answer got lost, the
  *  entry is in the state read afterwards, and that counts as added. A caller that
  *  sends it again has to send the same: this can't see what the entry should say. */
-export async function addOnce(action: string, args: Record<string, unknown>, entryId: string | undefined, get: GetState): Promise<SyncResult> {
-  const result = await trySync(action, entryId ? { ...args, id: entryId } : args);
+export async function addOnce<A extends Adding>(action: A, args: Args[A], entryId: string | undefined, get: GetState): Promise<SyncResult> {
+  const result = await trySync<Adding>(action, entryId ? { ...args, id: entryId } : args);
   if (result.ok || !entryId) return result;
   // The server compared them, and it is another one.
   if ((result.error as { code?: string }).code === 'error.transaction.savedBefore') return result;
@@ -161,10 +166,10 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   /** `opts.cleared` books it already cleared (reconcile's "add missing"). It
    *  must ride on the add itself: the returned id is the client's own, and the
    *  server mints a different one, so a follow-up setCleared(id) matched nothing. */
-  addTransaction: (tx: NewTransaction, opts?: { cleared?: boolean }): string => {
+  addTransaction: (tx: NewTransaction, opts?: { cleared?: boolean }): { id: string; synced: Promise<SyncResult> } => {
     const { id, args } = insertTransaction(set, tx, opts);
-    syncMutation('addTransaction', args);
-    return id;
+    const synced = syncMutation('addTransaction', args);
+    return { id, synced };
   },
 
   /** Add a transaction and then upload its receipts, in that order: the
@@ -210,9 +215,9 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   }> => uploadReceipts(get, transactionId, files),
 
   /** `date` and `time` are the user's own: left out, the server takes its UTC day. */
-  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): void => {
+  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): Promise<SyncResult> => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
-    syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
+    return syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
   },
 
   /** The same for a form that stays open until it is saved, under an entry id of its
@@ -232,7 +237,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     return syncMutation('bulkRecategorize', { ids, categoryId });
   },
 
-  setCleared: (transactionId: string, cleared: boolean): void => {
+  setCleared: (transactionId: string, cleared: boolean): Promise<SyncResult> => {
     // Optimistic flip. Persist the same ISO timestamp the server would set
     // so the UI's clearedBalance line stays consistent until the projection
     // round-trip overwrites it.
@@ -242,7 +247,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
         t.id === transactionId ? { ...t, clearedAt: stamp } : t,
       ),
     }));
-    syncMutation('setCleared', { id: transactionId, cleared });
+    return syncMutation('setCleared', { id: transactionId, cleared });
   },
 
   /** Of one ledger: everything posted, one account's rows, or the entries named. */

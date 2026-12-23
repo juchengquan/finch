@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Check, Swap } from '@/components/icons';
@@ -59,8 +59,9 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
               variant="outline"
               aria-label={t('verifyAria', { name: c.name })}
               onClick={() => {
-                verifyCounterparty(c.id);
-                toast.success(t('verifiedToast', { name: c.name }));
+                void verifyCounterparty(c.id).then((res) => {
+                  if (res.ok) toast.success(t('verifiedToast', { name: c.name }));
+                });
               }}
             >
               <Check size={12} />
@@ -118,23 +119,47 @@ function MerchantsList() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
-  const submitCreate = () => {
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const submitCreate = async () => {
+    if (creatingRef.current) return;
     const name = newName.trim();
     if (!name) return void toast.error(t('createDialog.createErrorEmpty'));
-    createCounterparty({ name });
-    toast.success(t('createDialog.createdToast'), { description: name });
-    setNewName('');
-    setCreateOpen(false);
+    creatingRef.current = true;
+    setCreating(true);
+    try {
+      // Saved is said, cleared and closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const { synced } = createCounterparty({ name });
+      const res = await synced;
+      if (!res.ok) return;
+      toast.success(t('createDialog.createdToast'), { description: name });
+      setNewName('');
+      setCreateOpen(false);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
   };
 
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const submitEdit = () => {
-    if (!editing) return;
+  const [savingEdit, setSavingEdit] = useState(false);
+  const savingEditRef = useRef(false);
+  const submitEdit = async () => {
+    if (!editing || savingEditRef.current) return;
     const name = editing.name.trim();
     if (!name) return void toast.error(t('createDialog.createErrorEmpty'));
-    updateCounterparty(editing.id, { name });
-    toast.success(t('editDialog.updatedToast'), { description: name });
-    setEditing(null);
+    savingEditRef.current = true;
+    setSavingEdit(true);
+    try {
+      const res = await updateCounterparty(editing.id, { name });
+      if (!res.ok) return;
+      toast.success(t('editDialog.updatedToast'), { description: name });
+      setEditing(null);
+    } finally {
+      savingEditRef.current = false;
+      setSavingEdit(false);
+    }
   };
 
   // Merge flow: a row's ⋯ opens a pairwise merge; the toolbar opens a
@@ -157,7 +182,7 @@ function MerchantsList() {
               c={c}
               onEdit={() => setEditing({ id: c.id, name: c.name })}
               onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
-              onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
+              onDelete={() => void deleteCounterparty(c.id).then((res) => { if (res.ok) toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); })}
             />
           ))}
         </ListCard>
@@ -167,7 +192,7 @@ function MerchantsList() {
         </div>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen} busy={creating}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('createDialog.title')}</DialogTitle>
@@ -176,19 +201,19 @@ function MerchantsList() {
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-merchant-name">{t('createDialog.name')}</Label>
-              <Input id="new-merchant-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Input id="new-merchant-name" value={newName} onChange={(e) => setNewName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void submitCreate(); } }} />
             </Field>
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={creating}>{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitCreate}>{t('createDialog.create')}</Button>
+            <Button onClick={() => void submitCreate()} disabled={creating}>{t('createDialog.create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} busy={savingEdit}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('editDialog.title')}</DialogTitle>
@@ -204,9 +229,9 @@ function MerchantsList() {
           )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={savingEdit}>{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitEdit}>{tCommon('save')}</Button>
+            <Button onClick={() => void submitEdit()} disabled={savingEdit}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -227,9 +252,9 @@ function MerchantsList() {
           targetOptions={(sourceIds) =>
             mergeItems.filter((item) => !sourceIds.includes(item.id))
           }
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeCounterparty(sourceIds[0], targetId);
-            else mergeCounterparties(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeCounterparty(sourceIds[0], targetId) : mergeCounterparties(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

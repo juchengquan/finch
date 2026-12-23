@@ -3,7 +3,7 @@
 // deleteCategory).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 
 export const categoryActions = (set: SetState, get: GetState) => ({
@@ -14,7 +14,7 @@ export const categoryActions = (set: SetState, get: GetState) => ({
     color?: string;
     parentId?: string | null;
     ledgerId?: string;
-  }): void => {
+  }): { id: string; synced: Promise<SyncResult> } => {
     const ledgerId = input.ledgerId ?? 'personal';
     const id = newId('cat', { long: false });
     const type = input.type ?? 'expense';
@@ -22,40 +22,41 @@ export const categoryActions = (set: SetState, get: GetState) => ({
     const color = input.color ?? null;
     const parentId = input.parentId ?? null;
     set((s) => ({ categories: [...s.categories, { id, ledgerId, parentId, name: input.name, type, icon, color }] }));
-    syncMutation('createCategory', { ledgerId, parentId, name: input.name, type, icon, color });
+    const synced = syncMutation('createCategory', { ledgerId, parentId, name: input.name, type, icon, color });
+    return { id, synced };
   },
 
   updateCategory: (
     id: string,
     patch: { name?: string; type?: string; icon?: string | null; color?: string | null; parentId?: string | null },
-  ): void => {
+  ): Promise<SyncResult> => {
     set((s) => ({ categories: s.categories.map((c) => (c.id === id ? { ...c, ...patch } : c)) }));
-    syncMutation('updateCategory', { id, patch });
+    return syncMutation('updateCategory', { id, patch });
   },
 
-  deleteCategory: (id: string): void => {
+  deleteCategory: (id: string): Promise<SyncResult> => {
     set((s) => ({ categories: s.categories.filter((c) => c.id !== id) }));
-    syncMutation('deleteCategory', { id });
+    return syncMutation('deleteCategory', { id });
   },
 
   // Merge one into `targetId`, or several at once. The optimistic update only
   // drops the sources; everything else they referenced (postings, budgets,
   // rules, children) comes back corrected in the server's re-projection.
-  mergeCategory: (sourceId: string, targetId: string): void => {
+  mergeCategory: (sourceId: string, targetId: string): Promise<SyncResult> => {
     set((s) => ({ categories: s.categories.filter((c) => c.id !== sourceId) }));
-    syncMutation('mergeCategory', { sourceId, targetId });
+    return syncMutation('mergeCategory', { sourceId, targetId });
   },
 
-  mergeCategories: (sourceIds: string[], targetId: string): void => {
+  mergeCategories: (sourceIds: string[], targetId: string): Promise<SyncResult> => {
     const drop = new Set(sourceIds);
     set((s) => ({ categories: s.categories.filter((c) => !drop.has(c.id)) }));
-    syncMutation('mergeCategories', { sourceIds, targetId });
+    return syncMutation('mergeCategories', { sourceIds, targetId });
   },
 
   // One drag = one action: every parent/sort-order move lands together (the
   // server validates the batch and writes it atomically). The optimistic update
   // applies the same moves so the list settles immediately.
-  setCategoryOrder: (moves: { id: string; parentId: string | null; sortOrder: number }[]): void => {
+  setCategoryOrder: (moves: { id: string; parentId: string | null; sortOrder: number }[]): Promise<SyncResult> => {
     const byId = new Map(moves.map((m) => [m.id, m]));
     set((s) => ({
       categories: s.categories.map((c) => {
@@ -63,7 +64,7 @@ export const categoryActions = (set: SetState, get: GetState) => ({
         return m ? { ...c, parentId: m.parentId, sortOrder: m.sortOrder } : c;
       }),
     }));
-    syncMutation('setCategoryOrder', { moves });
+    return syncMutation('setCategoryOrder', { moves });
   },
 
   // Additive copy from another ledger. No optimistic rows: dedup and the

@@ -8,7 +8,9 @@ import { Clock, Copy, Sync } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { RowActions } from '@/components/row-actions';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
-import { useBackup, type BackupEntry } from '@/components/sqlite-backup-provider';
+import { failureToast } from '@/components/failure-toast';
+import { useBackup } from '@/components/sqlite-backup-provider';
+import type { BackupEntry } from '@/shared/types/backups';
 import { formatBytes, useReasonOf, useReplaceLedger } from '@/components/use-replace-ledger';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
@@ -52,7 +54,7 @@ export default function BackupsPage() {
       const { path } = await backupNow();
       toast.success(t('now.success'), { description: path.split(/[\\/]/).pop() });
     } catch (err) {
-      toast.error(reasonOf(err, t('now.failure')));
+      failureToast(err, reasonOf(err, t('now.failure')));
     } finally {
       setSaving(false);
     }
@@ -63,14 +65,14 @@ export default function BackupsPage() {
       await deleteBackup(b.name);
       toast.success(t('delete.success'), { description: when(b) });
     } catch (err) {
-      toast.error(reasonOf(err, t('delete.failure')));
+      failureToast(err, reasonOf(err, t('delete.failure')));
     }
   };
   const onDownload = async (b: BackupEntry) => {
     try {
       await downloadBackup(b.name);
     } catch (err) {
-      toast.error(reasonOf(err, t('download.failure')));
+      failureToast(err, reasonOf(err, t('download.failure')));
     }
   };
 

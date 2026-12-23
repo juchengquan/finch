@@ -1,8 +1,8 @@
 'use client';
 
 import { create } from 'zustand';
-import { apiFetch, responseError } from '@/lib/api-client';
-import type { RateStatus, RefreshAnswer, RefreshResult } from '@/shared/types/rates';
+import { ask } from '@/lib/api-client';
+import type { RateStatus, RefreshResult } from '@/shared/types/rates';
 import { applyServerState, mutationsSettled } from '@/lib/store/hydrate';
 
 // Automatic exchange rates as this tab knows them. The server does the fetching and the
@@ -20,25 +20,15 @@ interface RateUpdates {
 
 export const useRateUpdates = create<RateUpdates>()(() => ({ status: null, running: 0, result: null }));
 
-async function send(method: 'GET' | 'POST' | 'PUT', body?: object): Promise<Response> {
-  const res = await apiFetch('rates', {
-    method,
-    cache: 'no-store',
-    ...(body && { headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) }),
-  });
-  if (!res.ok) throw await responseError(res, `${method} /api/rates ${res.status}`);
-  return res;
-}
-
 async function refresh(force: boolean): Promise<RefreshResult> {
-  const { result, status, rates } = (await (await send('POST', force ? { force } : {})).json()) as RefreshAnswer;
+  const { result, status, rates } = await (await ask('POST /api/rates', { body: force ? { force } : {}, cache: 'no-store' })).json();
   if (rates) applyServerState({ exchangeRates: rates });
   useRateUpdates.setState({ status });
   return result;
 }
 
 export async function loadRateStatus(): Promise<void> {
-  useRateUpdates.setState({ status: (await (await send('GET')).json()) as RateStatus });
+  useRateUpdates.setState({ status: await (await ask('GET /api/rates', { cache: 'no-store' })).json() });
 }
 
 /** finch was opened: the server fetches if it is time to. */
@@ -61,7 +51,7 @@ export async function setAutoRates(auto: boolean): Promise<void> {
   const before = useRateUpdates.getState().status;
   if (before) useRateUpdates.setState({ status: { ...before, auto } });
   try {
-    useRateUpdates.setState({ status: (await (await send('PUT', { auto })).json()) as RateStatus });
+    useRateUpdates.setState({ status: await (await ask('PUT /api/rates', { body: { auto }, cache: 'no-store' })).json() });
   } catch (err) {
     useRateUpdates.setState({ status: before });
     throw err;

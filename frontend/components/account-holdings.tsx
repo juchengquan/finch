@@ -285,7 +285,7 @@ function AddHoldingDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }}>
+    <Dialog open={open} onOpenChange={(o) => { if (!o) reset(); onOpenChange(o); }} busy={saving}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{t('title')}</DialogTitle>
@@ -353,10 +353,11 @@ function EditHoldingDialog({
   // Keep the dialog mounted only while there's a target — wrapping the form in
   // a child component means useState seeds from the holding's current values
   // once, on mount, instead of needing an effect to sync them.
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={holding != null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={holding != null} onOpenChange={(o) => !o && onClose()} busy={saving}>
       <DialogContent>
-        {holding && <EditHoldingForm key={holding.id} holding={holding} onClose={onClose} onSave={onSave} />}
+        {holding && <EditHoldingForm key={holding.id} holding={holding} onClose={onClose} onSave={onSave} saving={saving} setSaving={setSaving} />}
       </DialogContent>
     </Dialog>
   );
@@ -366,8 +367,12 @@ function EditHoldingForm({
   holding,
   onClose,
   onSave,
+  saving,
+  setSaving,
 }: {
   holding: Holding;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
   onClose: () => void;
   onSave: (id: string, patch: { symbol?: string; name?: string | null; shares?: number; costBasis?: number; notes?: string | null }) => Promise<SyncResult>;
 }) {
@@ -378,7 +383,6 @@ function EditHoldingForm({
   const [name, setName] = useState(holding.name ?? '');
   const [shares, setShares] = useState(String(holding.shares));
   const [costBasis, setCostBasis] = useState(String(holding.costBasis));
-  const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     if (saving) return;
@@ -453,10 +457,11 @@ function PriceDialog({
   onClose: () => void;
   onSave: (id: string, price: number | null, date: string | null) => Promise<SyncResult>;
 }) {
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={holding != null} onOpenChange={(o) => !o && onClose()}>
+    <Dialog open={holding != null} onOpenChange={(o) => !o && onClose()} busy={saving}>
       <DialogContent>
-        {holding && <PriceForm key={holding.id} holding={holding} onClose={onClose} onSave={onSave} />}
+        {holding && <PriceForm key={holding.id} holding={holding} onClose={onClose} onSave={onSave} saving={saving} setSaving={setSaving} />}
       </DialogContent>
     </Dialog>
   );
@@ -466,8 +471,12 @@ function PriceForm({
   holding,
   onClose,
   onSave,
+  saving,
+  setSaving,
 }: {
   holding: Holding;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
   onClose: () => void;
   onSave: (id: string, price: number | null, date: string | null) => Promise<SyncResult>;
 }) {
@@ -475,7 +484,6 @@ function PriceForm({
   const tCommon = useTranslations('common');
   const [price, setPrice] = useState(holding.lastPrice != null ? String(holding.lastPrice) : '');
   const [date, setDate] = useState(holding.lastPriceDate ?? today());
-  const [saving, setSaving] = useState(false);
 
   const submit = async () => {
     if (saving) return;

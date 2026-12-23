@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { Button } from '@/components/ui/button';
 import {
@@ -31,19 +31,25 @@ export function EditLedgerDialog({
   currentName: string;
   currentColor: string;
   currentTagline: string;
-  onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => void;
+  onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => Promise<{ ok: boolean }>;
 }) {
+  const [saving, setSaving] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={saving}>
       <DialogContent>
         {open && (
           <EditLedgerForm
-            key={`${ledgerId}|${currentName}|${currentColor}|${currentTagline}`}
+            // Only a new open (or another ledger) starts the form afresh: a save's
+            // optimistic change, or the state read again after a refusal, keeps what
+            // the person typed.
+            key={ledgerId}
             currentName={currentName}
             currentColor={currentColor}
             currentTagline={currentTagline}
             onCancel={() => onOpenChange(false)}
             onSave={onSave}
+            saving={saving}
+            setSaving={setSaving}
           />
         )}
       </DialogContent>
@@ -57,18 +63,23 @@ function EditLedgerForm({
   currentTagline,
   onCancel,
   onSave,
+  saving,
+  setSaving,
 }: {
   currentName: string;
   currentColor: string;
   currentTagline: string;
   onCancel: () => void;
-  onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => void;
+  onSave: (patch: { name?: string; color?: string | null; tagline?: string | null }) => Promise<{ ok: boolean }>;
+  saving: boolean;
+  setSaving: (saving: boolean) => void;
 }) {
   const tLedger = useTranslations('settings.ledgers');
   const tCommon = useTranslations('common');
   const [name, setName] = useState(currentName);
   const [color, setColor] = useState(currentColor);
   const [tagline, setTagline] = useState(currentTagline);
+  const savingRef = useRef(false);
 
   const trimmedName = name.trim();
   const trimmedTagline = tagline.trim();
@@ -78,12 +89,20 @@ function EditLedgerForm({
     trimmedTagline !== currentTagline.trim();
   const canSave = !!trimmedName && dirty;
 
-  const onSubmit = () => {
+  const onSubmit = async () => {
+    if (!canSave || savingRef.current) return;
     const patch: { name?: string; color?: string | null; tagline?: string | null } = {};
     if (trimmedName !== currentName.trim()) patch.name = trimmedName;
     if (color !== currentColor) patch.color = color;
     if (trimmedTagline !== currentTagline.trim()) patch.tagline = trimmedTagline || null;
-    onSave(patch);
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      await onSave(patch);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
+    }
   };
 
   return (
@@ -130,8 +149,8 @@ function EditLedgerForm({
         </Field>
       </div>
       <DialogFooter>
-        <Button variant="outline" onClick={onCancel}>{tCommon('cancel')}</Button>
-        <Button onClick={onSubmit} disabled={!canSave}>{tCommon('save')}</Button>
+        <Button variant="outline" onClick={onCancel} disabled={saving}>{tCommon('cancel')}</Button>
+        <Button onClick={() => void onSubmit()} disabled={!canSave || saving}>{tCommon('save')}</Button>
       </DialogFooter>
     </>
   );

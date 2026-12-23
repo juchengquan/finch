@@ -1,6 +1,6 @@
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
-import type { ActionName, Args } from '../_args';
+import type { ActionName, Args } from '@/shared/api/actions';
 import { I18nError } from '@/shared/i18n-error';
 import { editTransaction } from './edit-transaction';
 import { restoreDeleted } from './undo-delete';

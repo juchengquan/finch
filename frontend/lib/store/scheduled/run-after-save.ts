@@ -1,4 +1,5 @@
 import { occurrencesUpTo } from '@/shared/recurrence';
+import type { ActionName } from '@/shared/api/actions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 
 /** Whether the generator has to run now that this write is saved, and not only on the
@@ -7,10 +8,11 @@ import type { ScheduledTemplate } from '@/shared/types/scheduled';
  *  one unskipped. An auto-post item is also covered from its first run; until then its
  *  past dates read overdue (`missedFloor`). */
 export function needsRunAfter(
-  action: string, args: Record<string, unknown> | undefined, items: readonly ScheduledTemplate[], today: string,
+  action: ActionName, args: object | undefined, items: readonly ScheduledTemplate[], today: string,
 ): boolean {
-  if (action === 'unskipScheduledOccurrence') return args?.date === today;
+  const { id, date } = (args ?? {}) as { id?: string; date?: string };
+  if (action === 'unskipScheduledOccurrence') return date === today;
   if (action !== 'createScheduled' && action !== 'updateScheduled') return false;
-  const item = items.find((t) => t.id === args?.id);
+  const item = items.find((t) => t.id === id);
   return !!item && (!!item.autoPost || occurrencesUpTo(item, today).at(-1) === today);
 }

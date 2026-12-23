@@ -1,12 +1,12 @@
-// lib/db/domain/_args.ts — the central per-action Args map.
+// shared/api/actions.ts — the central per-action Args map.
 //
 // This is the wire contract for /api/mutate: each action name has a typed
-// args shape. The dispatcher in lib/db/mutate.ts (PR 4) and the route handler
-// in app/api/mutate/route.ts both consume this type.
+// args shape. The dispatcher (lib/db/mutate.ts) has a handler for each, and the
+// store sends them (syncMutation and trySync in lib/store/hydrate.ts); either
+// one that drifts from this is a tsc error.
 //
-// Sourced from shared/types, each domain's types.ts and the mutation cases in
-// lib/db/mutations.ts. The mapping is a one-to-one mirror of those cases; any
-// drift surfaces as a tsc error when the dispatcher is added in PR 4.
+// An older page sends the args it was built with. Changing what one means, or
+// asking for one more, raises API_VERSION (shared/api/version.ts).
 
 import type { AddInput, TransactionEdit, TransactionPatch } from '@/shared/types/transactions';
 import type { AccountPatch, NewAccount } from '@/shared/types/accounts';
@@ -24,11 +24,10 @@ import type {
 } from '@/shared/types/counterparties';
 import type { HoldingPatch, NewHolding } from '@/shared/types/holdings';
 import type { LedgerPatch, NewLedgerInput } from '@/shared/types/ledgers';
-import type { RulePatchInput } from './rules/types';
-import type { ScheduledPatch } from './scheduled/types';
+import type { ScheduledPatch } from '@/shared/types/scheduled';
 import type { TagPatch } from '@/shared/types/tags';
 import type { InterledgerTransferInput, InterledgerTransferPatch, TransferPatch } from '@/shared/types/transfers';
-import type { Action, Condition } from '@/shared/types/rules';
+import type { Action, Condition, RulePatchInput } from '@/shared/types/rules';
 
 export type Args = {
   // --- transactions (13) ---
@@ -194,7 +193,7 @@ export type Args = {
     dayOfMonth?: number;
     weekDay?: number | null;
     accountId: string;
-    fromAccountId?: string;
+    fromAccountId?: string | null;
     autoPost?: boolean;
     color?: string | null;
     category?: string | null;
@@ -260,7 +259,7 @@ export type Args = {
   changeLedgerBase: { ledgerId: string; newBase: string };
 
   // --- system (2) ---
-  setExchangeRate: { date: string; currency: string; rate: number; source?: string };
+  setExchangeRate: { date: string; currency: string; rate: number; source?: string | null };
   deleteExchangeRate: { date: string; currency: string };
 
   // --- app_state (8) ---

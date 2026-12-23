@@ -18,14 +18,19 @@
 //    answers to hosts that can't be rebound by an outsider: IP literals,
 //    localhost, single-label machine names, *.local, *.ts.net, and anything
 //    listed in FINCH_ALLOWED_HOSTS.
+//
+// A third is about finch's own pages: a write from a page that was built for another
+// version of the API is refused here, before anything of it is read (shared/api/version.ts).
 
+import { API_VERSION, API_VERSION_ERROR, API_VERSION_HEADER, API_VERSION_STATUS } from '@/shared/api/version';
+import type { WireError } from '@/shared/i18n-error';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
 export interface ApiRejection {
-  status: 403;
-  error: string;
+  status: 403 | typeof API_VERSION_STATUS;
+  error: WireError;
 }
 
 /** `extra` entries match exactly, or as a suffix when they start with a dot
@@ -79,8 +84,10 @@ function pathForms(pathname: string, basePath: string): string[] {
   return [...out];
 }
 
-function isApiPath(path: string): boolean {
-  return path === '/api' || path.startsWith('/api/');
+/** Whether a request may reach the API. `pathname` is the path with or without the base
+ *  path. */
+export function isApiRequest(pathname: string, basePath: string): boolean {
+  return pathForms(pathname, basePath).some((path) => path === '/api' || path.startsWith('/api/'));
 }
 
 /** Returns why the request is refused, or null to let it through. `pathname`
@@ -92,13 +99,19 @@ export function checkApiRequest(req: {
   basePath: string;
   allowedHosts?: readonly string[];
 }): ApiRejection | null {
-  if (!pathForms(req.pathname, req.basePath).some(isApiPath)) return null;
+  if (!isApiRequest(req.pathname, req.basePath)) return null;
 
   if (!isAllowedHost(req.headers.get('host'), req.allowedHosts)) {
-    return { status: 403, error: 'Host not allowed. Add it to FINCH_ALLOWED_HOSTS to reach the API through it.' };
+    return { status: 403, error: { message: 'Host not allowed. Add it to FINCH_ALLOWED_HOSTS to reach the API through it.' } };
   }
-  if (!SAFE_METHODS.has(req.method.toUpperCase()) && req.headers.get(API_REQUEST_HEADER) !== '1') {
-    return { status: 403, error: `Missing ${API_REQUEST_HEADER} header.` };
+  if (SAFE_METHODS.has(req.method.toUpperCase())) return null;
+  if (req.headers.get(API_REQUEST_HEADER) !== '1') {
+    return { status: 403, error: { message: `Missing ${API_REQUEST_HEADER} header.` } };
+  }
+  const version = req.headers.get(API_VERSION_HEADER);
+  if (version !== null && version !== String(API_VERSION)) {
+    const message = `finch was updated: this request is for version ${version || '(empty)'} of its API, and the server has version ${API_VERSION}. Reload the page.`;
+    return { status: API_VERSION_STATUS, error: { code: API_VERSION_ERROR, params: {}, message } };
   }
   return null;
 }

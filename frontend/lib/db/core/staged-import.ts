@@ -20,7 +20,7 @@ import { verifyChecksum } from './checksum';
 import { randomUUID } from 'node:crypto';
 import { readTimeline, vecOf, type Vec } from './timeline';
 import { readMetadata } from '../queries/metadata';
-import type { DbMetadata } from '@/lib/db/domain/_app/metadata.types';
+import type { DbMetadata } from '@/shared/types/backups';
 import { isAllowedAttachmentMime, isSafeAttachmentRelPath } from '@/lib/attachments/mime';
 
 /** The staged database's name inside its staging folder (as in a pack). */

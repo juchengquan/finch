@@ -184,7 +184,7 @@ describe('automatic rates', () => {
     expect(said()).toContain('EUR');
     status.held = [];
     const { useFinanceStore } = await import('@/lib/store');
-    await act(async () => useFinanceStore.getState().setExchangeRate({ date: '2026-12-23', currency: 'EUR', rate: 1.2, source: 'manual' }));
+    await act(async () => { await useFinanceStore.getState().setExchangeRate({ date: '2026-12-23', currency: 'EUR', rate: 1.2, source: 'manual' }); });
     await dom.flush();
     expect(said()).toBe('');
   });

@@ -103,6 +103,7 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages
 | `app/*` | `components/ui/*` | ✓ (pages compose primitives) |
 | `app/*` | `lib/store/*` | ✓ (pages read state, call actions) |
 | pages, `components/*`, `lib/store/*` | `shared/*` | ✓ (the rules and types the server uses too) |
+| pages, `components/*`, `lib/store/*` | the server | only `callApi` and what else `lib/api-client.ts` has (`lib/api-routes.test.ts`) |
 | pages, `components/*`, `lib/store/*` | `lib/db/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
 
 ## Icon pattern (PR 1)
@@ -218,6 +219,12 @@ function BudgetForm({ leave, onDone, onWork }) {
   action built on `trySync`, which makes no toast and reads the ledger again after a
   failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
   finishes the first try instead of booking a second one.
+- **A plain `Dialog` that saves** and stays open for the answer passes `busy` while it waits:
+  then nothing dismisses it, so a refusal finds the form with what was typed. `FormSheet` has
+  the same from `useLeaveGuard`. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
+- **finch was updated** while the page stayed open: the save is refused, and the notice along the
+  top says so, once for all of them (`components/update-notice.tsx`). A form adds nothing:
+  `useErrorText` gives null for it, and `failureToast` stays silent. What was typed stays.
 - **No answer** (`result.unknown`) means it may be saved. Say that, not "not saved";
   pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
   send exactly the same again, as `add-expense-form.tsx` does.

@@ -256,9 +256,11 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
         confirmLabel={tCommon('delete')}
         destructive
         onConfirm={() => {
-          // The page closes itself once the budget is gone.
-          removeBudget(budget.id);
-          toast.success(t('deleteDialog.deletedToast'), { description: budget.name });
+          // The page closes itself once the budget is gone. Said only once the server
+          // has done it; a refusal keeps the budget (the store or the update notice says why).
+          void removeBudget(budget.id).then((res) => {
+            if (res.ok) toast.success(t('deleteDialog.deletedToast'), { description: budget.name });
+          });
         }}
       />
     </MobilePage>

@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState, type ReactNode } from 'react';
+import { useMemo, useRef, useState, type ReactNode } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Chev, ChevD, Download, Swap } from '@/components/icons';
@@ -324,6 +324,8 @@ function Categories() {
   // The edited category as it was when the dialog opened: only what differs is saved.
   const [opened, setOpened] = useState<CatDraft>(EMPTY_DRAFT);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const savingRef = useRef(false);
 
   const openCreateTop = () => {
     setDraft({ ...EMPTY_DRAFT, type: kind });
@@ -342,35 +344,48 @@ function Categories() {
     setDialogOpen(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
+    if (savingRef.current) return;
     const n = draft.name.trim();
     if (!n) return void toast.error(t('dialog.nameRequired'));
-    if (draft.id) {
-      const patch: CategoryPatch = {};
-      if (n !== opened.name) patch.name = n;
-      if (draft.type !== opened.type) patch.type = draft.type;
-      if (draft.icon !== opened.icon) patch.icon = draft.icon;
-      if (draft.color !== opened.color) patch.color = draft.color;
-      if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
-      if (Object.keys(patch).length > 0) {
-        updateCategory(draft.id, patch);
-        toast.success(t('dialog.updatedToast'), { description: n });
+    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
+    savingRef.current = true;
+    setSaving(true);
+    try {
+      if (draft.id) {
+        const patch: CategoryPatch = {};
+        if (n !== opened.name) patch.name = n;
+        if (draft.type !== opened.type) patch.type = draft.type;
+        if (draft.icon !== opened.icon) patch.icon = draft.icon;
+        if (draft.color !== opened.color) patch.color = draft.color;
+        if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
+        if (Object.keys(patch).length > 0) {
+          const res = await updateCategory(draft.id, patch);
+          if (!res.ok) return;
+          toast.success(t('dialog.updatedToast'), { description: n });
+        }
+      } else {
+        const { synced } = createCategory({
+          name: n,
+          type: draft.type,
+          icon: draft.icon ?? undefined,
+          color: draft.color ?? undefined,
+          parentId: draft.parentId,
+          ledgerId: activeId,
+        });
+        const res = await synced;
+        if (!res.ok) return;
+        toast.success(t('dialog.createdToast'), { description: n });
+        // Where it is now, inside a parent or not.
+        if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
       }
-    } else {
-      createCategory({
-        name: n,
-        type: draft.type,
-        icon: draft.icon ?? undefined,
-        color: draft.color ?? undefined,
-        parentId: draft.parentId,
-        ledgerId: activeId,
-      });
-      toast.success(t('dialog.createdToast'), { description: n });
-      // Where it is now, inside a parent or not.
-      if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
+      setKind(kindOfCategory(draft));
+      setDialogOpen(false);
+    } finally {
+      savingRef.current = false;
+      setSaving(false);
     }
-    setKind(kindOfCategory(draft));
-    setDialogOpen(false);
   };
 
   // The picker accepts any category whose depth + the editing subtree's depth
@@ -394,7 +409,7 @@ function Categories() {
   const noneLabel = draft.parentId ? t('dialog.sameAsParent') : t('dialog.noOwn');
 
   const dialog = (
-    <Dialog open={dialogOpen} onOpenChange={setDialogOpen}>
+    <Dialog open={dialogOpen} onOpenChange={setDialogOpen} busy={saving}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{isCreate ? t('dialog.newTitle') : t('dialog.editTitle')}</DialogTitle>
@@ -415,7 +430,7 @@ function Categories() {
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={t('dialog.namePlaceholder')}
               autoFocus
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void submit(); } }}
             />
           </Field>
           {/* Parent picker. The reparentChoices list excludes any candidate
@@ -463,9 +478,9 @@ function Categories() {
         </div>
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{tCommon('cancel')}</Button>
+            <Button variant="outline" disabled={saving}>{tCommon('cancel')}</Button>
           </DialogClose>
-          <Button onClick={submit}>{isCreate ? tCommon('create') : tCommon('save')}</Button>
+          <Button onClick={() => void submit()} disabled={saving}>{isCreate ? tCommon('create') : tCommon('save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -554,10 +569,9 @@ function Categories() {
                 addLabel={t('newSub')}
                 onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
                 mergeLabel={t('merge.action')}
-                onDelete={() => {
-                  deleteCategory(c.id);
-                  toast.success(deleteToast, { description: deleteDescription });
-                }}
+                onDelete={() => void deleteCategory(c.id).then((res) => {
+                  if (res.ok) toast.success(deleteToast, { description: deleteDescription });
+                })}
                 confirmTitle={t('delete.confirmTitle', { name: c.name })}
                 confirmDescription={confirmDescription}
               />
@@ -663,9 +677,9 @@ function Categories() {
               .filter((c) => !excluded.has(c.id) && c.type === kind)
               .map((c) => ({ id: c.id, label: c.name, hint: categoryPath(c, byId) }));
           }}
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeCategory(sourceIds[0], targetId);
-            else mergeCategories(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeCategory(sourceIds[0], targetId) : mergeCategories(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

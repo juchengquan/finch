@@ -3,7 +3,8 @@
 
 import type { Exec } from '../core/repo';
 import { fromMetadata, packFormatFor } from '../core/version-probe';
-import type { DbMetadata, ExportStamp } from '@/lib/db/domain/_app/metadata.types';
+import type { ExportStamp } from '@/lib/db/domain/_app/metadata.types';
+import type { DbMetadata } from '@/shared/types/backups';
 
 /** Read the single metadata row; returns null when the table is absent or empty. */
 export async function readMetadata(exec: Exec): Promise<DbMetadata | null> {

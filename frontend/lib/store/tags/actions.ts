@@ -20,23 +20,23 @@ export const tagActions = (set: SetState, get: GetState) => ({
     return { id, synced };
   },
 
-  updateTag: (id: string, patch: { name?: string; color?: string | null }): void => {
+  updateTag: (id: string, patch: { name?: string; color?: string | null }): Promise<SyncResult> => {
     set((s) => ({ tags: s.tags.map((t) => (t.id === id ? { ...t, ...patch } : t)) }));
-    syncMutation('updateTag', { id, patch });
+    return syncMutation('updateTag', { id, patch });
   },
 
-  deleteTag: (id: string): void => {
+  deleteTag: (id: string): Promise<SyncResult> => {
     set((s) => ({
       tags: s.tags.filter((t) => t.id !== id),
       transactions: s.transactions.map((t) => (t.tags ? { ...t, tags: t.tags.filter((x) => x !== id) } : t)),
     }));
-    syncMutation('deleteTag', { id });
+    return syncMutation('deleteTag', { id });
   },
 
   // Merge tags into `targetId`. Optimistically re-tag entries carrying the
   // sources (deduped, so an entry with both ends up with target once); the
   // server's re-projection lands the repointed rules/budgets too.
-  mergeTag: (sourceId: string, targetId: string): void => {
+  mergeTag: (sourceId: string, targetId: string): Promise<SyncResult> => {
     set((s) => ({
       tags: s.tags.filter((t) => t.id !== sourceId),
       transactions: s.transactions.map((t) =>
@@ -45,10 +45,10 @@ export const tagActions = (set: SetState, get: GetState) => ({
           : t,
       ),
     }));
-    syncMutation('mergeTag', { sourceId, targetId });
+    return syncMutation('mergeTag', { sourceId, targetId });
   },
 
-  mergeTags: (sourceIds: string[], targetId: string): void => {
+  mergeTags: (sourceIds: string[], targetId: string): Promise<SyncResult> => {
     const sources = new Set(sourceIds);
     set((s) => ({
       tags: s.tags.filter((t) => !sources.has(t.id)),
@@ -58,7 +58,7 @@ export const tagActions = (set: SetState, get: GetState) => ({
           : t,
       ),
     }));
-    syncMutation('mergeTags', { sourceIds, targetId });
+    return syncMutation('mergeTags', { sourceIds, targetId });
   },
 
   // Additive copy from another ledger; resolves with how many tags were added.

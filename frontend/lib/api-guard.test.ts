@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { allowedHostsFromEnv, checkApiRequest, isAllowedHost } from './api-guard';
+import { API_VERSION } from '@/shared/api/version';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 
 function req(over: {
@@ -47,6 +48,34 @@ describe('checkApiRequest — cross-site requests', () => {
   });
 });
 
+describe('checkApiRequest — the version of the API', () => {
+  const write = (version?: string, over = {}) =>
+    req({ headers: { [API_REQUEST_HEADER]: '1', ...(version !== undefined && { 'x-finch-api': version }) }, ...over });
+
+  test('a write that names this version, or none, goes through', () => {
+    expect(write(String(API_VERSION))).toBeNull();
+    expect(write()).toBeNull();
+  });
+
+  test('a write that names another is refused, with a status and a code that stay', () => {
+    for (const other of [String(API_VERSION + 1), String(API_VERSION - 1), '', 'new']) {
+      expect(write(other)).toMatchObject({ status: 409, error: { code: 'error.apiVersion', params: {} } });
+    }
+    for (const method of ['PUT', 'DELETE', 'post']) expect(write('99', { method })?.status).toBe(409);
+    // One that is gone by now, too: an older page can't tell that from a fault.
+    expect(write('99', { pathname: '/finch/api/no-longer-there', basePath: '/finch' })?.status).toBe(409);
+  });
+
+  test('reads go on', () => {
+    expect(write('99', { method: 'GET', pathname: '/api/state' })).toBeNull();
+    expect(write('99', { method: 'HEAD', pathname: '/api/attachments/x' })).toBeNull();
+  });
+
+  test('naming the version is no way around the other checks', () => {
+    expect(req({ headers: { 'x-finch-api': String(API_VERSION) } })?.status).toBe(403);
+  });
+});
+
 describe('checkApiRequest — path variants the router may match', () => {
   // Next matches the decoded path in production, so the guard must check every
   // form the router could reach /api through.
@@ -79,7 +108,7 @@ describe('checkApiRequest — DNS rebinding', () => {
   test('a request whose Host is someone else\'s domain is refused, even a GET', () => {
     const r = req({ method: 'GET', pathname: '/api/export', headers: { host: 'attacker.example:3000' } });
     expect(r?.status).toBe(403);
-    expect(r?.error).toMatch(/FINCH_ALLOWED_HOSTS/);
+    expect(r?.error.message).toMatch(/FINCH_ALLOWED_HOSTS/);
   });
 
   test('FINCH_ALLOWED_HOSTS lets a named host through', () => {

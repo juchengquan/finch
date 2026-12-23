@@ -3,6 +3,7 @@
 import { useCallback } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast, type ExternalToast } from 'sonner';
+import { failureToast } from '@/components/failure-toast';
 import { useErrorText } from '@/components/use-error-text';
 import { useFinanceStore } from '@/lib/store';
 import { undoShown } from '@/lib/store/undo-offer';
@@ -64,7 +65,7 @@ export function useUndoToast(): (deleted: Deleted) => void {
     const putBack = async () => {
       const result = await undoDelete(undo);
       if (result.ok) return void toast.success(t('done', { count }));
-      toast.error(t('failed'), {
+      failureToast(result.error, t('failed'), {
         description: errorText(result.error),
         duration: UNDO_KEYBOARD_MS,
         // No answer: it may be done. Asking again is safe, and tells.

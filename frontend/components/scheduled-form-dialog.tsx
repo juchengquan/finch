@@ -21,6 +21,7 @@ import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } 
 import { cleanAmount } from '@/lib/transaction-edit';
 import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
+import type { Args } from '@/shared/api/actions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { RecurringCharge } from '@/lib/detect-recurring';
 import { parseInstallmentTotal } from '@/shared/installment';
@@ -184,7 +185,8 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
   // of adding a second.
   const [newId, setNewId] = useState(freshId);
   // What a try without an answer sent: ✓ sends exactly that again until an answer comes.
-  const sent = useRef<Record<string, unknown> | null>(null);
+  const sent = useRef<Args['createScheduled'] | null>(null);
+  const sentEdit = useRef<Args['updateScheduled'] | null>(null);
   const locked = unsure;
 
   // Native currency of the amount — a template's amount is in its account's
@@ -210,7 +212,7 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     setError(null);
     setUnsure(false);
     setRevealed(false);
-    sent.current = null;
+    sent.current = sentEdit.current = null;
     setOpen(true);
   };
 
@@ -231,32 +233,32 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
     setError(null);
     setUnsure(false);
     setRevealed(false);
-    sent.current = null;
+    sent.current = sentEdit.current = null;
     setOpen(true);
   };
 
   /** A save that did not go through. Before it is said as unsaved, the ledger is
    *  read for it: the answer may be the only thing that got lost. A new item is
    *  known by its id; an edit by the values in its patch. */
-  const failed = (res: { ok: false; error: unknown; unknown?: boolean }, sentArgs: Record<string, unknown> | null) => {
-    if (sentArgs && landed(sentArgs)) {
+  const failed = (res: { ok: false; error: unknown; unknown?: boolean }, sentArgs: { id?: string; patch?: object }) => {
+    if (landed(sentArgs)) {
       toast.success(t(isNew ? 'toasts.added' : 'toasts.updated'), { description: draft.name.trim() });
       return setOpen(false);
     }
     // A refusal is said as one; without an answer, it may have been saved.
     setUnsure(!!res.unknown);
-    if (!res.unknown) sent.current = null;
+    if (!res.unknown) sent.current = sentEdit.current = null;
     return setError(res.unknown ? t('noAnswer') : errorText(res.error));
   };
 
   /** Whether what was sent is in the ledger now. */
-  const landed = (args: Record<string, unknown>): boolean => {
+  const landed = (args: { id?: string; patch?: object }): boolean => {
     const row = useFinanceStore.getState().scheduled.find((x) => x.id === args.id);
     if (!row) return false;
     if (!args.patch) return true;
     // Null and undefined are the same empty column: the projection drops some.
     const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
-    return Object.entries(args.patch as Record<string, unknown>).every(([k, v]) => same((row as unknown as Record<string, unknown>)[k], v));
+    return Object.entries(args.patch).every(([k, v]) => same((row as unknown as Record<string, unknown>)[k], v));
   };
 
   // The generator passes over an amount that varies and income split across accounts
@@ -348,10 +350,10 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
       ...(draft.type === 'transfer' ? { fromAccountId: draft.fromAccountId || null } : {}),
       autoPost: autoPosts ? 1 : 0, color: draft.color, category, startDate, startTime, endDate, maxExecutions, installmentTotal,
     };
-    sent.current ??= { id: draft.id, patch };
-    const res = await trySync('updateScheduled', sent.current);
+    sentEdit.current ??= { id: draft.id, patch };
+    const res = await trySync('updateScheduled', sentEdit.current);
     setSaving(false);
-    if (!res.ok) return failed(res, sent.current);
+    if (!res.ok) return failed(res, sentEdit.current);
     toast.success(t('toasts.updated'), { description: name });
     setOpen(false);
   });

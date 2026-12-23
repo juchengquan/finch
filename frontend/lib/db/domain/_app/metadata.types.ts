@@ -3,18 +3,6 @@
 // — it should be safe to import from any layer (UI components, route
 // handlers, app_state) without pulling in the DB driver.
 
-export interface DbMetadata {
-  appName: string;
-  schemaVersion: string;
-  appVersion: string;
-  createdAt: string;
-  updatedAt: string;
-  exportedAt: string | null;
-  exportedFrom: string | null;
-  rowCounts: Record<string, number> | null;
-  checksum: string | null;
-}
-
 export interface ExportStamp {
   exportedAt: string;
   exportedFrom: string | null;

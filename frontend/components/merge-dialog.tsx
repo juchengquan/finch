@@ -9,7 +9,7 @@
 // eligibility rules via `targetOptions` / `isSourceDisabled` — e.g. categories
 // must share a kind and can't merge into their own descendant.
 
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useTranslations } from 'next-intl';
 import { OptionSelect } from '@/components/ui/option-select';
 import { CheckList, type CheckListItem } from '@/components/ui/check-list';
@@ -43,7 +43,9 @@ interface MergeDialogProps {
   targetOptions: (sourceIds: string[]) => MergeItem[];
   /** Optional extra rule disabling a source row (categories: mixed kinds). */
   isSourceDisabled?: (id: string, selectedIds: string[]) => boolean;
-  onConfirm: (sourceIds: string[], targetId: string) => void;
+  /** Runs the merge; resolves when the server has answered. The dialog stays open
+   *  until the caller closes it (`onOpenChange(false)`), so a refusal keeps the choice. */
+  onConfirm: (sourceIds: string[], targetId: string) => void | Promise<void>;
 }
 
 export function MergeDialog({
@@ -65,6 +67,20 @@ export function MergeDialog({
   const tCommon = useTranslations('common');
   const [sources, setSources] = useState<Set<string>>(() => new Set(initialSourceIds));
   const [targetId, setTargetId] = useState('');
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+
+  const submit = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await onConfirm(sourceIds, effectiveTarget);
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
 
   const sourceIds = [...sources];
   const options = targetOptions(sourceIds);
@@ -82,7 +98,7 @@ export function MergeDialog({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
+    <Dialog open={open} onOpenChange={onOpenChange} busy={busy}>
       <DialogContent>
         <DialogHeader>
           <DialogTitle>{title}</DialogTitle>
@@ -115,11 +131,11 @@ export function MergeDialog({
 
         <DialogFooter>
           <DialogClose asChild>
-            <Button variant="outline">{tCommon('cancel')}</Button>
+            <Button variant="outline" disabled={busy}>{tCommon('cancel')}</Button>
           </DialogClose>
           <Button
-            disabled={!sourceIds.length || !effectiveTarget}
-            onClick={() => onConfirm(sourceIds, effectiveTarget)}
+            disabled={!sourceIds.length || !effectiveTarget || busy}
+            onClick={() => void submit()}
           >
             {confirmLabel}
           </Button>

@@ -86,7 +86,7 @@ Plus two escape hatches:
 
 Plus the central types file:
 
-- `domain/_args.ts` — the discriminated `Args` union keyed by action name. The wire contract for `/api/mutate`. `ActionName = keyof Args`; `ArgsFor<A> = Args[A]` is the per-action args shape. There is also `domain/_args.test.ts` — a union-shape smoke test that asserts the union is exhaustive and non-overlapping.
+- `shared/api/actions.ts` — the discriminated `Args` union keyed by action name. The wire contract for `/api/mutate`. `ActionName = keyof Args`; `ArgsFor<A> = Args[A]` is the per-action args shape. There is also `shared/api/actions.test.ts` — a union-shape smoke test that asserts the union is exhaustive and non-overlapping.
 
 ### `lib/db/mutate.ts` — the thin dispatcher
 
@@ -96,7 +96,7 @@ Plus the central types file:
 
 ### The route layer (outside `lib/db/`)
 
-`app/api/mutate/route.ts` calls `applyMutation(exec, action, args)`. It catches errors and uses `toWireError` (from `shared/i18n-error.ts`) to serialize I18nError to the wire shape. No other route file imports from `lib/db/`.
+`app/api/mutate/route.ts` calls `applyMutation(exec, action, args)`. It catches errors and uses `toWireError` (from `shared/i18n-error.ts`) to serialize I18nError to the wire shape. What each route takes and answers is described in `shared/api/index.ts`, and the compiler holds the route to it (`lib/api-route.ts`).
 
 ## Undo after a delete
 
@@ -141,7 +141,7 @@ The native engine's `TransactionUndo` is the model; nothing of the offer is in t
 | `domain/<x>/` | `core/*` | ✓ |
 | `domain/<x>/` | `domain/_shared/` | ✓ |
 | `domain/<x>/` | `domain/_app/` | ✓ |
-| `domain/<x>/` | `domain/_args.ts` | ✓ |
+| `domain/<x>/` | `shared/api/actions.ts` | ✓ |
 | `domain/<x>/` | sibling domain `domain/<y>/` | ⚠ — 5 known cross-domain deps use direct `queries` imports today (`accounts → accountGroups`, `transactions → attachments`, `budgets → budgetGroups`, `rules → counterparties`, `scheduled → counterparties`); a future PR introduces `domain/<x>/_deps.ts` re-exports to formalize this |
 | `lib/db/*` | `shared/*` | ✓ |
 | `app/api/*` and the server's `lib/` files | `lib/db/domain/<x>/queries` | ✓ (read queries are public) |
@@ -184,7 +184,7 @@ Scenario: add a `mergeTags(sourceId, targetId)` action that reassigns all transa
    export interface MergeTagsArgs { sourceId: string; targetId: string; }
    ```
 
-2. **Add the row to the central Args map** in `domain/_args.ts`:
+2. **Add the row to the central Args map** in `shared/api/actions.ts`:
    ```ts
    import type { MergeTagsArgs, ... } from '@/shared/types/tags';
 
@@ -193,6 +193,8 @@ Scenario: add a `mergeTags(sourceId, targetId)` action that reassigns all transa
      mergeTags: MergeTagsArgs;
    };
    ```
+   A new action doesn't raise `API_VERSION`; changing what an existing one takes or means can (`shared/api/version.ts`).
+
    `tsc` will fail at the dispatcher if you forget this — the `Handler<A>` constraint enforces that every action in `Args` is reachable from the merged `ALL` map.
 
 3. **Add the query function** in `lib/db/queries/tags.ts` (the SQL home), then re-export it via `domain/tags/queries.ts`:
@@ -241,6 +243,6 @@ That's it. The `mutate.ts` dispatcher auto-picks up the new handler from the mer
 
 - Total: 533 pass / 0 fail
 - Per-domain tests: split across `domain/<x>/{queries,mutations}.test.ts` and `domain/_app/{system,export}.test.ts` (only 4 domains have `queries.test.ts`; 7 domains have `mutations.test.ts` — the rest are read-only or have no test surface yet)
-- Central types: `lib/db/domain/_args.test.ts` (union-shape smoke test)
+- Central types: `shared/api/actions.test.ts` (union-shape smoke test)
 - Dispatcher tests: `lib/db/mutate.test.ts`
 - Engine tests: `lib/db/{driver,migrate,pack,paths,seed,server,state,entries,import,metadata,autobackup,probe}.test.ts`

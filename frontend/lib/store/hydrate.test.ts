@@ -36,7 +36,7 @@ test('a rejected mutation is announced on window, not just logged', async () => 
   const logged = console.error;
   console.error = () => {};
   try {
-    syncMutation('addTransaction', { amount: -5 });
+    syncMutation('addTransaction', { ledgerId: 'personal', merchant: 'x', date: '2026-01-01', amount: -5 });
     const e = await failed;
     expect(e.detail.action).toBe('addTransaction');
     expect(e.detail.error.message).toBe('This looks like a duplicate');

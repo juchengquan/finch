@@ -159,13 +159,13 @@ describe('an ambient write', () => {
     const src = await fs.readFile(path.join(import.meta.dir, '../../components/store-hydration.tsx'), 'utf8');
     expect(src).toMatch(/mutate\('generateDueScheduled', \{[^}]*\}, \{ origin: 'ambient' \}\)/);
     const { mutateBody } = await import('@/lib/mutate-body');
-    expect(JSON.parse(mutateBody('generateDueScheduled', { today: '2026-01-01' }, { origin: 'ambient' }))).toEqual({
+    expect(mutateBody('generateDueScheduled', { today: '2026-01-01' }, { origin: 'ambient' })).toEqual({
       action: 'generateDueScheduled', args: { today: '2026-01-01' }, origin: 'ambient',
     });
-    expect(JSON.parse(mutateBody('createTag', { name: 'x' }))).toEqual({ action: 'createTag', args: { name: 'x' } });
+    expect(mutateBody('createTag', { name: 'x' })).toEqual({ action: 'createTag', args: { name: 'x' } });
     // mutate() sends that body.
     const client = await fs.readFile(path.join(import.meta.dir, '../api-client.ts'), 'utf8');
-    expect(client).toContain('body: mutateBody(action, args, opts)');
+    expect(client).toContain('body: mutateBody(action, ...sending)');
   });
 
   test('only generateDueScheduled may be ambient', () => {

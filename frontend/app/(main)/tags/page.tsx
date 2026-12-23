@@ -1,6 +1,6 @@
 'use client';
 
-import { useMemo, useState } from 'react';
+import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ColorSwatches } from '@/components/ui/color-swatches';
@@ -57,24 +57,48 @@ function TagsList() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState(DEFAULT_TAG_HEX);
-  const submitCreate = () => {
+  const [creating, setCreating] = useState(false);
+  const creatingRef = useRef(false);
+  const submitCreate = async () => {
+    if (creatingRef.current) return;
     const n = name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
-    createTag({ name: n, color, ledgerId: activeId });
-    toast.success(t('createDialog.createdToast'), { description: n });
-    setName('');
-    setColor(DEFAULT_TAG_HEX);
-    setCreateOpen(false);
+    creatingRef.current = true;
+    setCreating(true);
+    try {
+      // Saved is said, cleared and closed only on the server's answer; a refusal keeps
+      // the dialog and what was typed (the store or the update notice says why).
+      const { synced } = createTag({ name: n, color, ledgerId: activeId });
+      const res = await synced;
+      if (!res.ok) return;
+      toast.success(t('createDialog.createdToast'), { description: n });
+      setName('');
+      setColor(DEFAULT_TAG_HEX);
+      setCreateOpen(false);
+    } finally {
+      creatingRef.current = false;
+      setCreating(false);
+    }
   };
 
   const [editing, setEditing] = useState<{ id: string; name: string; color: string } | null>(null);
-  const submitEdit = () => {
-    if (!editing) return;
+  const [savingEdit, setSavingEdit] = useState(false);
+  const savingEditRef = useRef(false);
+  const submitEdit = async () => {
+    if (!editing || savingEditRef.current) return;
     const n = editing.name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
-    updateTag(editing.id, { name: n, color: editing.color });
-    toast.success(t('editDialog.updatedToast'), { description: n });
-    setEditing(null);
+    savingEditRef.current = true;
+    setSavingEdit(true);
+    try {
+      const res = await updateTag(editing.id, { name: n, color: editing.color });
+      if (!res.ok) return;
+      toast.success(t('editDialog.updatedToast'), { description: n });
+      setEditing(null);
+    } finally {
+      savingEditRef.current = false;
+      setSavingEdit(false);
+    }
   };
 
   // Merge flow: a row's ⋯ opens a pairwise merge; the toolbar opens a
@@ -121,7 +145,7 @@ function TagsList() {
                   onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
                   onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
                   mergeLabel={t('merge.action')}
-                  onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
+                  onDelete={() => void deleteTag(tg.id).then((res) => { if (res.ok) toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); })}
                   confirmTitle={t('deleteConfirm.title', { name: tg.name })}
                   confirmDescription={t('deleteConfirm.description')}
                 />
@@ -131,7 +155,7 @@ function TagsList() {
         </ListCard>
       )}
 
-      <Dialog open={createOpen} onOpenChange={setCreateOpen}>
+      <Dialog open={createOpen} onOpenChange={setCreateOpen} busy={creating}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('createDialog.title')}</DialogTitle>
@@ -140,7 +164,7 @@ function TagsList() {
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="new-tag-name">{t('createDialog.name')}</Label>
-              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void submitCreate(); } }} />
             </Field>
             <div className="flex flex-col gap-1.5">
               <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>
@@ -149,14 +173,14 @@ function TagsList() {
           </div>
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={creating}>{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitCreate}>{tCommon('create')}</Button>
+            <Button onClick={() => void submitCreate()} disabled={creating}>{tCommon('create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
 
-      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
+      <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)} busy={savingEdit}>
         <DialogContent>
           <DialogHeader>
             <DialogTitle>{t('editDialog.title')}</DialogTitle>
@@ -176,9 +200,9 @@ function TagsList() {
           )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button variant="outline">{tCommon('cancel')}</Button>
+              <Button variant="outline" disabled={savingEdit}>{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitEdit}>{tCommon('save')}</Button>
+            <Button onClick={() => void submitEdit()} disabled={savingEdit}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -212,9 +236,9 @@ function TagsList() {
           targetOptions={(sourceIds) =>
             mergeItems.filter((item) => !sourceIds.includes(item.id))
           }
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeTag(sourceIds[0], targetId);
-            else mergeTags(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeTag(sourceIds[0], targetId) : mergeTags(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

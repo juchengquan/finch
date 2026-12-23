@@ -203,7 +203,8 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     setSaving(false);
     setUnsure(unknown);
     if (!unknown) sent.current = null;
-    setError(unknown ? t('noAnswer') : t('failed', { reason: errorText(error) }));
+    const reason = errorText(error);
+    setError(unknown ? t('noAnswer') : reason && t('failed', { reason }));
   };
 
   const scheduledDone = () => tScheduled(status === 'pending' ? 'toasts.postedPending' : 'toasts.posted');
