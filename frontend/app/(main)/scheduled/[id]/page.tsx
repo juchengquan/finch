@@ -133,8 +133,10 @@ function ScheduledDetail({ template, today }: { template: ScheduledTemplate; tod
               <div className="text-[13px]">{title}</div>
             </div>
           </div>
-          {due && <div className="flex gap-2"><DateActions template={template} date={due.date} state="upcoming" /></div>}
-          {due && block && <p className="text-muted-foreground w-full text-[13px]">{t(`blocked.${block}`)}</p>}
+          {due && <div className="flex flex-wrap gap-2"><DateActions template={template} date={due.date} state="upcoming" /></div>}
+          {due && (block || template.amount == null) && (
+            <p className="text-muted-foreground w-full text-[13px]">{t(block ? `blocked.${block}` : 'enterAmount')}</p>
+          )}
           {item.pending.length > 0 && (
             <p className="text-warning w-full text-[13px]">{t('detail.toConfirm', { dates: item.pending.map(words.day).join(', ') })}</p>
           )}

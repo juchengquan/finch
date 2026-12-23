@@ -220,8 +220,9 @@ test('an item knows what waits to be confirmed, and the skips that still matter'
 
 test('Post is not offered without a fixed amount, or for a transfer from nowhere', () => {
   expect(postBlock(item())).toBeNull();
-  expect(postBlock(item({ amount: null }))).toBe('variableAmount');
-  expect(postBlock(item({ type: 'transfer', amount: null, fromAccountId: 'usd' }))).toBe('variableAmount');
+  // Without an amount it is posted from the add form, which asks for it.
+  expect(postBlock(item({ amount: null }))).toBeNull();
+  expect(postBlock(item({ type: 'transfer', amount: null, fromAccountId: 'usd' }))).toBeNull();
   expect(postBlock(item({ type: 'transfer' }))).toBe('missingAccount');
   expect(postBlock(item({ type: 'transfer', fromAccountId: 'usd' }))).toBeNull();
 });
