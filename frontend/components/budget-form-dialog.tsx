@@ -119,7 +119,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   const savedNum = Number.isFinite(parseFloat(saved)) ? parseFloat(saved) : 0;
   const income = type === 'income';
   const recurringNow = editing ? live?.isRecurring === 1 : recurring;
-  const rolloverInt = type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0;
+  const rolloverInt = type === 'expense' && rollover ? 1 : 0;
   const recurringInt = income ? 0 : recurring ? 1 : 0;
 
   // What is different from the budget as it is now (the ledger, after a save).
@@ -222,7 +222,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
       sent.current = {
         id, ledgerId: activeId, groupId: groupId || null, name: n, type, amount: amt,
         saved: income ? savedNum : 0, frequency, startDate, endDate: null,
-        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: type === 'expense' && rollover && frequency !== 'daily' ? 1 : 0,
+        isRecurring: income ? 0 : recurring ? 1 : 0, rollover: rolloverInt,
         rolloverLimit: null, accountIds, categoryIds,
         tagIds: income ? tagIds : [], counterpartyIds: income ? counterpartyIds : [], warningPct: 80,
       };
@@ -296,7 +296,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
               <input id="b-start" type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} className="w-full bg-transparent text-base outline-none md:text-[15px]" />
             </FormRow>
             <FormControlRow icon={Sync} label={t('recurring')} control={<Switch aria-label={t('recurring')} checked={recurring} onCheckedChange={setRecurring} />} />
-            <FormControlRow icon={Sync} label={t('rollover')} control={<Switch aria-label={t('rollover')} checked={rollover && frequency !== 'daily'} disabled={frequency === 'daily'} onCheckedChange={setRollover} />} />
+            <FormControlRow icon={Sync} label={t('rollover')} control={<Switch aria-label={t('rollover')} checked={rollover} onCheckedChange={setRollover} />} />
           </FormCard>
         ) : (
           <FormCard>
