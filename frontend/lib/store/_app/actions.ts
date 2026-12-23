@@ -63,7 +63,7 @@ export const appActions = (set: SetState, get: GetState) => ({
     set((s) => ({
       ledgers: s.ledgers.map((l) => (l.id === ledgerId ? { ...l, base: newBase } : l)),
     }));
-    syncMutation('changeLedgerBase', { ledgerId, newBase });
+    return syncMutation('changeLedgerBase', { ledgerId, newBase });
   },
 
   reset: async () => {

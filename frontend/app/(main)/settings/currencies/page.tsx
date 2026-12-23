@@ -6,10 +6,12 @@ import { AddRateDialog } from '@/components/exchange-rate-dialogs';
 import { ListPage } from '@/components/list-page';
 import { useHydrated } from '@/components/use-hydrated';
 import { useReturnToRow } from '@/components/use-return-to-row';
+import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import { ListCard, ListLinkRow, ListRow } from '@/components/ui/list-card';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Switch } from '@/components/ui/switch';
-import { ALL_CURRENCY_CODES, effectiveTrackedCurrencies } from '@/lib/currencies';
+import { ALL_CURRENCY_CODES } from '@/lib/currencies';
+import { currencySymbol } from '@/lib/data';
 import { HUB_CURRENCY } from '@/lib/fx';
 import { currencyListings, currencyName, rateText } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
@@ -23,45 +25,60 @@ export default function CurrenciesPage() {
 function Currencies() {
   const t = useTranslations('exchangeRates');
   const tNav = useTranslations('nav');
+  const tPicker = useTranslations('picker');
   const locale = useLocale();
   const rates = useFinanceStore((s) => s.exchangeRates);
-  const storedTracked = useFinanceStore((s) => s.trackedCurrencies);
-  const setTrackedCurrencies = useFinanceStore((s) => s.setTrackedCurrencies);
+  const { tracked, first, setTracked } = useTrackedCurrencies();
   const [addOpen, setAddOpen] = useState(false);
+  const [query, setQuery] = useState('');
   useReturnToRow('/settings/currencies');
 
-  const tracked = effectiveTrackedCurrencies(storedTracked);
+  // Which currencies stand in the first card: decided when the page opens, so that a
+  // row stays under the finger that has just switched it. The cards have no headings
+  // for the same reason: the switch says what is on (iOS's `frozenGrouping`).
+  const [upTop] = useState(first);
   const listings = useMemo(() => currencyListings(ALL_CURRENCY_CODES, tracked, rates), [tracked, rates]);
-  // A rate can be added for what is on, and for what has rates already.
-  const addable = listings.filter((c) => c.code !== HUB_CURRENCY && (c.tracked || c.latest)).map((c) => c.code);
+  const q = query.trim().toLowerCase();
+  const found = q
+    ? listings.filter(({ code }) => `${code}\n${currencySymbol(code) ?? ''}\n${currencyName(code, locale)}`.toLowerCase().includes(q))
+    : listings;
+  const cards = [found.filter((c) => upTop.has(c.code)), found.filter((c) => !upTop.has(c.code))].filter((card) => card.length > 0);
 
   return (
     <ListPage
       title={tNav('currencies')}
+      search={{ value: query, onChange: setQuery, label: tPicker('currency.search'), placeholder: tPicker('currency.search') }}
       intro={t('intro')}
-      add={{ label: t('addRate'), onPress: () => setAddOpen(true), disabled: addable.length === 0 }}
+      add={{ label: t('addRate'), onPress: () => setAddOpen(true) }}
     >
-      <ListCard>
-        {listings.map(({ code, tracked: on, latest }) => (code === HUB_CURRENCY ? (
-          <ListRow key={code} title={code} subtitle={`${currencyName(code, locale)} · ${t('hub')}`} />
-        ) : (
-          <ListLinkRow
-            key={code}
-            href={`/settings/currencies/${code}`}
-            title={code}
-            subtitle={currencyName(code, locale)}
-            figure={<span className="text-[13px] sm:text-[15px]">{latest ? rateText(latest.rate, code, locale) : t('noRate')}</span>}
-            trailing={
-              <Switch
-                checked={on}
-                aria-label={t('trackAria', { currency: code })}
-                onCheckedChange={(next) => setTrackedCurrencies(next ? [...tracked, code] : tracked.filter((c) => c !== code))}
+      {cards.length === 0 && (
+        <div className="text-muted-foreground py-8 text-center text-sm">{tPicker('noMatches', { query: query.trim() })}</div>
+      )}
+      <div className="flex flex-col gap-5">
+        {cards.map((card) => (
+          <ListCard key={upTop.has(card[0].code) ? 'first' : 'rest'}>
+            {card.map(({ code, tracked: on, latest }) => (code === HUB_CURRENCY ? (
+              <ListRow key={code} title={code} subtitle={`${currencyName(code, locale)} · ${t('hub')}`} />
+            ) : (
+              <ListLinkRow
+                key={code}
+                href={`/settings/currencies/${code}`}
+                title={code}
+                subtitle={currencyName(code, locale)}
+                figure={<span className="text-[13px] sm:text-[15px]">{latest ? rateText(latest.rate, code, locale) : t('noRate')}</span>}
+                trailing={
+                  <Switch
+                    checked={on}
+                    aria-label={t('trackAria', { currency: code })}
+                    onCheckedChange={(next) => setTracked(next ? [...tracked, code] : tracked.filter((c) => c !== code))}
+                  />
+                }
               />
-            }
-          />
-        )))}
-      </ListCard>
-      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} currencies={addable} />
+            )))}
+          </ListCard>
+        ))}
+      </div>
+      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} />
     </ListPage>
   );
 }

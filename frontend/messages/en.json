@@ -97,9 +97,142 @@
       "topLevel": "— Top-level —",
       "type": "Type",
       "icon": "Icon",
+      "iconSearch": "Search icons",
       "color": "Color",
+      "sameAsParent": "Same as parent",
+      "noOwn": "Default",
       "createdToast": "Category created",
       "updatedToast": "Category updated"
+    },
+    "iconGroups": {
+      "food": "Food & Drink",
+      "shopping": "Shopping",
+      "transport": "Transport",
+      "travel": "Travel",
+      "home": "Home & Bills",
+      "health": "Health & Fitness",
+      "entertainment": "Entertainment",
+      "tech": "Tech & Comms",
+      "personal": "Personal",
+      "money": "Money & Work"
+    },
+    "icons": {
+      "fork": "Dining",
+      "cup": "Coffee",
+      "mug": "Tea",
+      "cart": "Groceries",
+      "wineglass": "Drinks",
+      "takeout": "Takeout",
+      "fish": "Seafood",
+      "carrot": "Produce",
+      "leaf": "Organic",
+      "water": "Water",
+      "cake": "Celebration",
+      "bag": "Shopping",
+      "handbag": "Accessories",
+      "tshirt": "Clothing",
+      "jewelry": "Jewelry",
+      "gift": "Gifts",
+      "giftcard": "Gift Card",
+      "tag": "Sale",
+      "sparkles": "Beauty",
+      "creditcard": "Card",
+      "laptop": "Electronics",
+      "box": "Package",
+      "car": "Car",
+      "fuel": "Fuel",
+      "charging": "Charging",
+      "plane": "Travel",
+      "tram": "Transit",
+      "bus": "Bus",
+      "ferry": "Ferry",
+      "bike": "Cycling",
+      "scooter": "Scooter",
+      "truck": "Moving",
+      "parking": "Parking",
+      "hotel": "Hotel",
+      "suitcase": "Luggage",
+      "map": "Map",
+      "beach": "Beach",
+      "mountain": "Outdoors",
+      "globe": "Abroad",
+      "tent": "Camping",
+      "home": "Home",
+      "key": "Rent",
+      "bolt": "Electricity",
+      "drop": "Water",
+      "flame": "Gas",
+      "wifi": "Internet",
+      "phone": "Phone",
+      "wrench": "Repairs",
+      "paint": "Improvement",
+      "sofa": "Furniture",
+      "light": "Lighting",
+      "washer": "Laundry",
+      "tree": "Garden",
+      "trash": "Waste",
+      "heart": "Health",
+      "pills": "Pharmacy",
+      "cross": "Medical",
+      "bandage": "First Aid",
+      "stethoscope": "Doctor",
+      "checkup": "Checkup",
+      "vision": "Vision",
+      "dumbbell": "Gym",
+      "run": "Running",
+      "swim": "Swimming",
+      "yoga": "Yoga",
+      "wellness": "Wellness",
+      "mental": "Mental Health",
+      "sports": "Sports",
+      "film": "Movies",
+      "tv": "TV",
+      "streaming": "Streaming",
+      "music": "Music",
+      "headphones": "Audio",
+      "podcast": "Podcasts",
+      "game": "Games",
+      "book": "Books",
+      "school": "Education",
+      "camera": "Photography",
+      "art": "Art",
+      "concert": "Concerts",
+      "theater": "Theater",
+      "ticket": "Events",
+      "mail": "Mail",
+      "message": "Messages",
+      "computer": "Computer",
+      "device": "Devices",
+      "cloud": "Cloud",
+      "printer": "Printing",
+      "pet": "Pets",
+      "child": "Kids",
+      "baby": "Baby",
+      "couple": "Family",
+      "friends": "Friends",
+      "toy": "Toys",
+      "balloon": "Party",
+      "scissors": "Grooming",
+      "person": "Personal",
+      "crown": "Luxury",
+      "briefcase": "Work",
+      "coins": "Money",
+      "cash": "Cash",
+      "wallet": "Wallet",
+      "chart": "Investments",
+      "analytics": "Analytics",
+      "growth": "Growth",
+      "crypto": "Crypto",
+      "bank": "Bank",
+      "office": "Business",
+      "insurance": "Insurance",
+      "doc": "Bills",
+      "receipt": "Receipts",
+      "calendar": "Subscriptions",
+      "goal": "Goals",
+      "sync": "Recurring",
+      "percent": "Interest",
+      "charity": "Donations"
     },
     "merge": {
       "action": "Merge…",
@@ -1546,7 +1679,10 @@
     },
     "searchFor": "Search {what}",
     "currency": {
-      "search": "Search currencies"
+      "search": "Search currencies",
+      "placeholder": "Pick a currency",
+      "yours": "Your currencies",
+      "others": "All other currencies"
     }
   },
   "txn": {
@@ -1767,6 +1903,11 @@
     },
     "appearance": {
       "theme": "Theme",
+      "themes": {
+        "light": "Light",
+        "dark": "Dark",
+        "system": "Same as device"
+      },
       "language": "Language",
       "english": "English",
       "chinese": "中文(简体)"
@@ -1798,6 +1939,7 @@
       "baseCurrencyToastDescription": "{count, plural, one {# transaction} other {# transactions}} reconverted.",
       "displayCurrency": "Display currency",
       "displayCurrencyHint": "What its amounts are shown in. Nothing stored changes.",
+      "displayNoRate": "There is no rate between {currency} and {base} yet, so amounts stay in {base}. Add one in Settings › Currencies & rates.",
       "dangerZoneSection": "Danger zone",
       "deleteRow": "Delete this ledger",
       "deleteButton": "Delete…",
@@ -1842,7 +1984,8 @@
       },
       "retention": {
         "row": "Backups kept",
-        "files": "{count} files"
+        "files": "{count} files",
+        "hint": "When there are more, the oldest are deleted. One marked \"kept copy\" stays until you delete it: it is a ledger finch couldn't open, saved as it was."
       },
       "restore": {
         "section": "Restore from a backup",
@@ -1857,7 +2000,18 @@
         "busy": "Restoring…",
         "success": "Backup restored",
         "failure": "Restore failed"
-      }
+      },
+      "delete": {
+        "title": "Delete this backup?",
+        "description": "The backup of {date} is deleted for good. Your ledgers aren't touched.",
+        "keptDescription": "This is the copy finch kept, on {date}, of a ledger it couldn't open. It may be the only one. It is deleted for good; your ledgers aren't touched.",
+        "success": "Backup deleted",
+        "failure": "Could not delete the backup"
+      },
+      "download": {
+        "failure": "Could not download the backup"
+      },
+      "actionsAria": "Actions for the backup of {date}"
     },
     "importExport": {
       "exportSection": "Export",
@@ -1946,6 +2100,7 @@
     "merge": "Merge",
     "create": "Create",
     "add": "Add",
+    "download": "Download",
     "back": "Back",
     "done": "Done",
     "loading": "Loading…",
@@ -1996,27 +2151,30 @@
     },
     "addRate": "Add rate",
     "rateError": "Enter a rate greater than 0",
-    "setToast": "{currency} → USD set",
-    "setDescription": "{rate} on {date}",
+    "currencyError": "Pick a currency",
+    "setToast": "{currency} rate saved",
     "dialog": {
-      "title": "Add exchange rate",
-      "description": "How many USD equals one unit of the foreign currency (USD-pivoted). Used by display conversion and locked into new transactions at insert time.",
+      "title": "Add a rate",
       "currency": "Currency",
       "date": "Date",
-      "rateLabel": "Rate (1 {currency} = ? USD)",
-      "source": "Source"
+      "rate": "Rate",
+      "turn": "Turn it round",
+      "noBaseRate": "{base} has no rate yet, so this one is against {hub}.",
+      "replaces": "This day has a rate already. Saving replaces it."
     },
-    "intro": "Currencies that are on are offered in pickers and have their rates fetched. Open one for its past rates.",
+    "intro": "Currencies that are on come first when you pick one. Rates aren't fetched on the web yet: add them yourself. Open a currency for its past rates.",
     "hub": "every rate is against it",
     "trackAria": "Use {currency}",
     "noRate": "No rate",
     "noRates": "No rates yet",
     "noSource": "Source not recorded",
     "deleteAria": "Delete the {currency} rate for {date}",
-    "dateError": "Enter a date"
-  },
-  "themeToggle": {
-    "aria": "Toggle theme"
+    "dateError": "Enter a date",
+    "replaceConfirm": {
+      "title": "Replace the {currency} rate for {date}?",
+      "description": "That day has one already: {rate}.",
+      "confirm": "Replace"
+    }
   },
   "shell": {
     "brand": "Finch",
@@ -2206,7 +2364,7 @@
       "dateFormat": "Date must be YYYY-MM-DD",
       "rateGt0": "Rate must be greater than 0",
       "usdHub": "USD is the hub currency and is not stored",
-      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate on the FX page."
+      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate in Settings › Currencies & rates."
     },
     "ledger": {
       "baseISO": "base must be a 3-letter ISO code",
@@ -2245,6 +2403,9 @@
     "importOverwrite": {
       "changes": "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
       "unknown": "This ledger may have changes this backup doesn't have, and you'd lose them. Your ledger hasn't been replaced yet. Nothing in it has been changed."
+    },
+    "backup": {
+      "notFound": "That backup is no longer there"
     },
     "unknownAction": "Unknown action: {action}",
     "attachment": {

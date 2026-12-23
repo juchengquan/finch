@@ -24,7 +24,12 @@ export const LEDGER = {
   exchangeRates: exchangeRatesData,
 };
 
-export const CURRENCIES = currenciesData;
+// How the currencies with a symbol of their own are written; the symbols are FinchCore's
+// (`Money.symbols`), but for the yuan, which iOS writes like the yen. Which currencies
+// can be picked is ALL_CURRENCY_CODES (lib/currencies.ts), and how many decimals one has
+// is `minorUnits` (lib/currency.ts). Read it through the two functions below: most
+// currencies are not in here.
+const CURRENCY_STYLES: Record<string, { sym: string; locale: string } | undefined> = currenciesData;
 
 // Id → name lookups live in components/use-lookups.ts (they read the store;
 // these seed lists are only their pre-hydration fallback).
@@ -32,9 +37,11 @@ export const CURRENCIES = currenciesData;
 /** How a currency's amounts are written. One we have no symbol for goes by its code
  *  (`KWD 12.500`), never by another currency's symbol. */
 export function currencyStyle(currency: string): { sym: string; locale: string } {
-  return (CURRENCIES as Record<string, { sym: string; locale: string } | undefined>)[currency]
-    ?? { sym: `${currency}\u00a0`, locale: 'en-US' };
+  return CURRENCY_STYLES[currency] ?? { sym: `${currency}\u00a0`, locale: 'en-US' };
 }
+
+/** "€", or null for a currency that goes by its code. */
+export const currencySymbol = (currency: string): string | null => CURRENCY_STYLES[currency]?.sym ?? null;
 
 // Formats an amount that is already denominated in `currency` (no FX
 // conversion). Use for ledger data where amounts are stored natively.

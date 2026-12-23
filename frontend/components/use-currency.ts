@@ -3,8 +3,6 @@
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
 
-export type Currency = 'USD' | 'EUR' | 'GBP' | 'JPY' | 'SGD' | 'CNY';
-
 // Display currency is per-ledger: the currency a ledger's amounts are converted
 // to for viewing. The choice is persisted in the synced store (DB-backed), so it
 // follows the user across devices. Until a ledger has an explicit choice, it
@@ -15,8 +13,8 @@ export function useCurrency() {
   const byLedger = useFinanceStore((s) => s.displayCurrencyByLedger);
   const setDisplayCurrency = useFinanceStore((s) => s.setDisplayCurrency);
 
-  const currency = (byLedger[activeId] ?? active.base) as Currency;
-  const setCurrency = (c: Currency) => setDisplayCurrency(activeId, c);
+  const currency = byLedger[activeId] ?? active.base;
+  const setCurrency = (c: string) => setDisplayCurrency(activeId, c);
 
   return { currency, setCurrency };
 }

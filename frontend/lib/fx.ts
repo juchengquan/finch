@@ -58,13 +58,10 @@ export function convertViaRates(
   return (amount * rf) / rt;
 }
 
-/**
- * USD-per-1-unit of `currency` at `date`, matching the write path's
- * `rateToHub`: nearest stored rate on or before `date`, else nearest stored
- * rate on or after it, else the static fallback, else null. 'derived' rows are
- * never rates. Reads only.
- */
-export function rateToHubAt(rates: ExchangeRate[], currency: string, date: string): number | null {
+/** USD-per-1-unit of `currency` at `date` from the stored rates alone: the nearest on
+ *  or before `date`, else the nearest after it, else null. 'derived' rows are never
+ *  rates. Reads only. */
+export function storedRateToHubAt(rates: readonly ExchangeRate[], currency: string, date: string): number | null {
   if (currency === HUB_CURRENCY) return 1;
   let before: { date: string; rate: number } | null = null;
   let after: { date: string; rate: number } | null = null;
@@ -76,9 +73,13 @@ export function rateToHubAt(rates: ExchangeRate[], currency: string, date: strin
       after = { date: r.date, rate: r.rate };
     }
   }
-  if (before) return before.rate;
-  if (after) return after.rate;
-  return FALLBACK_USD_PER_UNIT[currency] ?? null;
+  return (before ?? after)?.rate ?? null;
+}
+
+/** The same, matching the write path's `rateToHub`: with no stored rate at all it is
+ *  the static fallback, else null. */
+export function rateToHubAt(rates: readonly ExchangeRate[], currency: string, date: string): number | null {
+  return storedRateToHubAt(rates, currency, date) ?? FALLBACK_USD_PER_UNIT[currency] ?? null;
 }
 
 /** Convert at `date`, resolving each currency's rate as the posting write path

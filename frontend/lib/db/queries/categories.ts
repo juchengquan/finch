@@ -184,25 +184,6 @@ export function categoryPath(
   return parts.join(' › ');
 }
 
-/** Resolve a category's effective color, falling back to the nearest
- *  ancestor with a non-null `color` (CATEGORIES_LEVEL3_PLAN §6 color
- *  inheritance). Returns null when the entire chain to the root has no
- *  color — the caller picks a DEFAULT in that case. */
-export function resolveCategoryColor(
-  c: { id: string; parentId: string | null; color: string | null },
-  byId: Map<string, { id: string; parentId: string | null; color: string | null }>,
-): string | null {
-  if (c.color) return c.color;
-  let cur = c.parentId;
-  for (let hop = 0; cur != null && hop < 10; hop++) {
-    const p = byId.get(cur);
-    if (!p) break;
-    if (p.color) return p.color;
-    cur = p.parentId;
-  }
-  return null;
-}
-
 /** The digits a sum of a ledger's base amounts is rounded to: its base
  *  currency's, never fewer than 2 (older rows were stored to the cent whatever
  *  the currency). 2 for a dollar or yen ledger, as before; 3 for dinar (#926). */

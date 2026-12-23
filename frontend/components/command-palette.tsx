@@ -29,6 +29,7 @@ import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { MOBILE_INSTANT_CLOSE } from '@/components/ui/motion';
+import { effectiveCategory } from '@/lib/category-style';
 import { useFinanceStore } from '@/lib/store';
 import { useLedger } from '@/components/ledger-provider';
 import { useTransactionDialog } from '@/components/transaction-dialog';
@@ -242,17 +243,19 @@ function PaletteBody({ close }: { close: () => void }) {
       }
 
       // Categories — their transactions.
+      const catById = new Map(categories.map((c) => [c.id, c]));
       const catMatches = categories
         .filter((c) => c.ledgerId === activeId)
         .filter((c) => matches(q, c.name))
         .slice(0, 5);
       for (const c of catMatches) {
+        const style = effectiveCategory(c, catById);
         out.push({
           key: `cat:${c.id}`,
           group: tGroups('categories'),
           label: c.name,
-          icon: c.icon ?? 'tag',
-          iconColor: c.color ?? undefined,
+          icon: style.icon ?? 'tag',
+          iconColor: style.color,
           run: () => {
             go(`/categories/${c.id}`);
             close();

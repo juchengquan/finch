@@ -1,20 +1,26 @@
 'use client';
 
 import { useMemo, useState, type ReactNode } from 'react';
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { Badge } from '@/components/ui/badge';
 import { AccountTypeGlyph } from '@/components/account-type-glyph';
 import { CategoryGlyph } from '@/components/category-glyph';
-import { Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
+import { ChevD, Coins, Filter, Grid, Store, Tag, Wallet, type LucideIcon } from '@/components/icons';
 import { MerchantGlyph } from '@/components/merchant-glyph';
 import { useLookups } from '@/components/use-lookups';
+import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
+import { Button } from '@/components/ui/button';
 import { FormPickRow, RowNote, type FormTone } from '@/components/ui/form-row';
 import { SearchPicker, type PickerOption } from '@/components/ui/search-picker';
 import { categoryOptions } from '@/lib/category-options';
+import { ALL_CURRENCY_CODES } from '@/lib/currencies';
+import { currencySymbol } from '@/lib/data';
+import { HUB_CURRENCY } from '@/lib/fx';
+import { currencyName } from '@/lib/rate-history';
 import { newId } from '@/lib/store/_shared/ids';
-import { CURRENCIES } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import type { MerchantPick } from '@/lib/transaction-edit';
+import { cn } from '@/lib/utils';
 
 // The searchable pickers of the forms, each with the row that opens it. They only
 // say what was picked. Nothing is written until the form is saved.
@@ -365,21 +371,53 @@ export function MultiPickRow({ icon, tone = 'plain', label, options, selected, o
   );
 }
 
-/** Currencies, searchable: there are many.
- */
-export function CurrencyPicker({ id, label, value, onChange, disabled }: {
+/** Every currency there is, the ledger file's own first. Found by code, by symbol or
+ *  by its name in the reader's language. */
+function CurrencySearch({ open, onOpenChange, title, value, onChange, hub }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  title: string;
+  value: string;
+  onChange: (code: string) => void;
+  hub: boolean;
+}) {
+  const t = useTranslations('picker.currency');
+  const locale = useLocale();
+  const { first } = useTrackedCurrencies();
+  const options = useMemo<PickerOption[]>(() => {
+    if (!open) return [];
+    const yours = new Set([...first, value].filter(Boolean));
+    const codes = [...new Set([...ALL_CURRENCY_CODES, ...yours])].sort().filter((code) => hub || code !== HUB_CURRENCY);
+    const option = (code: string, group: string): PickerOption => {
+      const symbol = currencySymbol(code);
+      return { id: code, label: symbol ? `${code} (${symbol})` : code, detail: currencyName(code, locale), showDetail: true, group };
+    };
+    return [
+      ...codes.filter((code) => yours.has(code)).map((code) => option(code, t('yours'))),
+      ...codes.filter((code) => !yours.has(code)).map((code) => option(code, t('others'))),
+    ];
+  }, [open, first, value, hub, locale, t]);
+  return (
+    <SearchPicker open={open} onOpenChange={onOpenChange} title={title} searchLabel={t('search')} options={options} selected={value} onPick={onChange} />
+  );
+}
+
+interface CurrencyPickerProps {
   id?: string;
+  /** What the currency is for: the row's label, or the box's name. */
   label: string;
+  /** '' while none is picked. */
   value: string;
   onChange: (code: string) => void;
   disabled?: boolean;
-}) {
-  const t = useTranslations('picker');
+}
+
+/** Pick a currency, as a row of a form. `hub` false leaves out the US dollar, which has
+ *  no rate of its own. */
+export function CurrencyPicker({ id, label, value, onChange, disabled, hub = true }: CurrencyPickerProps & { hub?: boolean }) {
+  const t = useTranslations('picker.currency');
+  const locale = useLocale();
   const [open, setOpen] = useState(false);
-  const options = useMemo(
-    () => Object.keys(CURRENCIES).sort().map((code) => ({ id: code, label: code, detail: CURRENCIES[code as keyof typeof CURRENCIES]?.sym })),
-    [],
-  );
   return (
     <>
       <FormPickRow
@@ -387,11 +425,39 @@ export function CurrencyPicker({ id, label, value, onChange, disabled }: {
         tone="amount"
         label={label}
         id={id}
-        value={value}
+        value={value && `${value} · ${currencyName(value, locale)}`}
+        placeholder={t('placeholder')}
         disabled={disabled}
         onClick={() => setOpen(true)}
       />
-      <SearchPicker open={open} onOpenChange={setOpen} title={label} searchLabel={t('currency.search')} options={options} selected={value} onPick={onChange} />
+      <CurrencySearch {...{ open, onOpenChange: setOpen, title: label, value, onChange, hub }} />
+    </>
+  );
+}
+
+/** The same as a box, beside a setting or in a small dialog: it looks like an
+ *  OptionSelect, and opens the search. */
+export function CurrencySelect({ id, label, value, onChange, disabled, size, className }: CurrencyPickerProps & {
+  size?: 'sm' | 'default';
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  return (
+    <>
+      <Button
+        id={id}
+        variant="outline"
+        size={size}
+        aria-haspopup="dialog"
+        aria-label={`${label}: ${value}`}
+        disabled={disabled}
+        onClick={() => setOpen(true)}
+        className={cn('justify-between font-normal', className)}
+      >
+        {value}
+        <ChevD aria-hidden className="text-muted-foreground opacity-50" />
+      </Button>
+      <CurrencySearch {...{ open, onOpenChange: setOpen, title: label, value, onChange, hub: true }} />
     </>
   );
 }

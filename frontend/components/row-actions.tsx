@@ -2,7 +2,7 @@
 
 import { useState } from 'react';
 import { useTranslations } from 'next-intl';
-import { Dots, Edit, Plus, Swap, Trash } from '@/components/icons';
+import { Dots, Download, Edit, Plus, Swap, Trash } from '@/components/icons';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import {
@@ -17,12 +17,15 @@ interface RowActionsProps {
   onDelete?: () => void;
   /** Optional entry that adds something under this row, after Edit. */
   onAdd?: () => void;
+  /** Optional entry that saves a file, before Delete. */
+  onDownload?: () => void;
   /** Optional merge entry, shown between Edit and Delete. */
   onMerge?: () => void;
   editLabel?: string;
   deleteLabel?: string;
   addLabel?: string;
   mergeLabel?: string;
+  downloadLabel?: string;
   confirmTitle: string;
   confirmDescription?: string;
   confirmLabel?: string;
@@ -33,7 +36,7 @@ interface RowActionsProps {
 }
 
 /**
- * A trailing "⋯" menu with optional Edit / Delete items. Delete opens a built-in
+ * A trailing "⋯" menu with optional items (Edit, Download, Delete…). Delete opens a built-in
  * confirm dialog so callers only supply the action and copy. `stopPropagation`
  * on the trigger keeps it safe inside clickable rows.
  */
@@ -42,10 +45,12 @@ export function RowActions({
   onDelete,
   onAdd,
   onMerge,
+  onDownload,
   editLabel,
   deleteLabel,
   addLabel,
   mergeLabel,
+  downloadLabel,
   confirmTitle,
   confirmDescription,
   confirmLabel,
@@ -89,6 +94,11 @@ export function RowActions({
           {onMerge && (
             <DropdownMenuItem onClick={() => onMerge()}>
               <Swap size={14} />{resolvedMerge}
+            </DropdownMenuItem>
+          )}
+          {onDownload && (
+            <DropdownMenuItem onClick={() => onDownload()}>
+              <Download size={14} />{downloadLabel ?? tCommon('download')}
             </DropdownMenuItem>
           )}
           {onDelete && (

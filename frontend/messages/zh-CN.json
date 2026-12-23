@@ -97,9 +97,142 @@
       "topLevel": "— 一级 —",
       "type": "类型",
       "icon": "图标",
+      "iconSearch": "搜索图标",
       "color": "颜色",
+      "sameAsParent": "与父级相同",
+      "noOwn": "默认",
       "createdToast": "类别已创建",
       "updatedToast": "类别已更新"
+    },
+    "iconGroups": {
+      "food": "餐饮",
+      "shopping": "购物",
+      "transport": "交通",
+      "travel": "旅行",
+      "home": "居家与账单",
+      "health": "健康与健身",
+      "entertainment": "娱乐",
+      "tech": "科技与通讯",
+      "personal": "个人",
+      "money": "财务与工作"
+    },
+    "icons": {
+      "fork": "餐厅",
+      "cup": "咖啡",
+      "mug": "茶饮",
+      "cart": "买菜",
+      "wineglass": "酒水",
+      "takeout": "外卖",
+      "fish": "海鲜",
+      "carrot": "果蔬",
+      "leaf": "有机",
+      "water": "水",
+      "cake": "庆祝",
+      "bag": "购物",
+      "handbag": "配饰",
+      "tshirt": "服装",
+      "jewelry": "珠宝",
+      "gift": "礼物",
+      "giftcard": "礼品卡",
+      "tag": "促销",
+      "sparkles": "美妆",
+      "creditcard": "银行卡",
+      "laptop": "电子产品",
+      "box": "快递",
+      "car": "汽车",
+      "fuel": "加油",
+      "charging": "充电",
+      "plane": "旅行",
+      "tram": "公共交通",
+      "bus": "公交",
+      "ferry": "轮渡",
+      "bike": "骑行",
+      "scooter": "滑板车",
+      "truck": "搬家",
+      "parking": "停车",
+      "hotel": "酒店",
+      "suitcase": "行李",
+      "map": "地图",
+      "beach": "海滩",
+      "mountain": "户外",
+      "globe": "出境",
+      "tent": "露营",
+      "home": "住房",
+      "key": "房租",
+      "bolt": "电费",
+      "drop": "水",
+      "flame": "燃气",
+      "wifi": "网费",
+      "phone": "话费",
+      "wrench": "维修",
+      "paint": "装修",
+      "sofa": "家具",
+      "light": "照明",
+      "washer": "洗衣",
+      "tree": "园艺",
+      "trash": "垃圾处理",
+      "heart": "健康",
+      "pills": "药店",
+      "cross": "医疗",
+      "bandage": "急救",
+      "stethoscope": "看医生",
+      "checkup": "体检",
+      "vision": "眼科",
+      "dumbbell": "健身房",
+      "run": "跑步",
+      "swim": "游泳",
+      "yoga": "瑜伽",
+      "wellness": "养生",
+      "mental": "心理健康",
+      "sports": "运动",
+      "film": "电影",
+      "tv": "电视",
+      "streaming": "流媒体",
+      "music": "音乐",
+      "headphones": "音频",
+      "podcast": "播客",
+      "game": "游戏",
+      "book": "书籍",
+      "school": "教育",
+      "camera": "摄影",
+      "art": "艺术",
+      "concert": "演唱会",
+      "theater": "戏剧",
+      "ticket": "活动",
+      "mail": "邮件",
+      "message": "短信",
+      "computer": "电脑",
+      "device": "设备",
+      "cloud": "云服务",
+      "printer": "打印",
+      "pet": "宠物",
+      "child": "孩子",
+      "baby": "婴儿",
+      "couple": "家庭",
+      "friends": "朋友",
+      "toy": "玩具",
+      "balloon": "聚会",
+      "scissors": "理发",
+      "person": "个人",
+      "crown": "奢侈品",
+      "briefcase": "工作",
+      "coins": "钱",
+      "cash": "现金",
+      "wallet": "钱包",
+      "chart": "投资",
+      "analytics": "分析",
+      "growth": "增长",
+      "crypto": "加密货币",
+      "bank": "银行",
+      "office": "商务",
+      "insurance": "保险",
+      "doc": "账单",
+      "receipt": "收据",
+      "calendar": "订阅",
+      "goal": "目标",
+      "sync": "周期",
+      "percent": "利息",
+      "charity": "捐赠"
     },
     "merge": {
       "action": "合并…",
@@ -1546,7 +1679,10 @@
     },
     "searchFor": "搜索{what}",
     "currency": {
-      "search": "搜索货币"
+      "search": "搜索货币",
+      "placeholder": "选择货币",
+      "yours": "你的货币",
+      "others": "其他货币"
     }
   },
   "txn": {
@@ -1767,6 +1903,11 @@
     },
     "appearance": {
       "theme": "主题",
+      "themes": {
+        "light": "浅色",
+        "dark": "深色",
+        "system": "跟随系统"
+      },
       "language": "语言",
       "english": "English",
       "chinese": "中文(简体)"
@@ -1798,6 +1939,7 @@
       "baseCurrencyToastDescription": "已重新折算 {count} 笔交易。",
       "displayCurrency": "显示货币",
       "displayCurrencyHint": "金额以此货币显示，存储的数据不变。",
+      "displayNoRate": "{currency} 与 {base} 之间暂无汇率，因此金额仍以 {base} 显示。请在「设置 › 货币与汇率」中添加汇率。",
       "dangerZoneSection": "危险操作",
       "deleteRow": "删除此账本",
       "deleteButton": "删除…",
@@ -1842,7 +1984,8 @@
       },
       "retention": {
         "row": "保留备份数",
-        "files": "{count} 个文件"
+        "files": "{count} 个文件",
+        "hint": "超出数量时，最早的备份会被删除。标为「保留的副本」的会一直保留，直到你将其删除：它是 finch 无法打开的账本，按原样保存。"
       },
       "restore": {
         "section": "从备份恢复",
@@ -1857,7 +2000,18 @@
         "busy": "正在恢复…",
         "success": "备份已恢复",
         "failure": "恢复失败"
-      }
+      },
+      "delete": {
+        "title": "删除此备份?",
+        "description": "{date} 的备份将被永久删除。你的账本不受影响。",
+        "keptDescription": "这是 finch 在 {date} 为无法打开的账本保留的副本，可能是唯一的一份。它将被永久删除；你的账本不受影响。",
+        "success": "备份已删除",
+        "failure": "无法删除备份"
+      },
+      "download": {
+        "failure": "无法下载备份"
+      },
+      "actionsAria": "{date} 备份的操作"
     },
     "importExport": {
       "exportSection": "导出",
@@ -1946,6 +2100,7 @@
     "merge": "合并",
     "create": "创建",
     "add": "添加",
+    "download": "下载",
     "back": "返回",
     "done": "完成",
     "loading": "加载中…",
@@ -1996,27 +2151,30 @@
     },
     "addRate": "添加汇率",
     "rateError": "请输入大于 0 的汇率",
-    "setToast": "{currency} → USD 已设置",
-    "setDescription": "{date} 的 {rate}",
+    "currencyError": "请选择货币",
+    "setToast": "{currency} 汇率已保存",
     "dialog": {
       "title": "添加汇率",
-      "description": "1 单位外币等于多少美元(以 USD 为枢纽)。用于显示折算并在新交易插入时锁定。",
       "currency": "货币",
       "date": "日期",
-      "rateLabel": "汇率(1 {currency} = ? USD)",
-      "source": "来源"
+      "rate": "汇率",
+      "turn": "切换方向",
+      "noBaseRate": "{base} 暂无汇率，因此以 {hub} 计算。",
+      "replaces": "当天已有汇率，保存后将被替换。"
     },
-    "intro": "已开启的货币会出现在选择器中，并获取汇率。打开一种货币可查看历史汇率。",
+    "intro": "已开启的货币在选择货币时排在前面。网页版尚不会自动获取汇率，请自行添加。打开一种货币可查看历史汇率。",
     "hub": "所有汇率均以其为基准",
     "trackAria": "使用 {currency}",
     "noRate": "无汇率",
     "noRates": "暂无汇率",
     "noSource": "未记录来源",
     "deleteAria": "删除 {date} 的 {currency} 汇率",
-    "dateError": "请输入日期"
-  },
-  "themeToggle": {
-    "aria": "切换主题"
+    "dateError": "请输入日期",
+    "replaceConfirm": {
+      "title": "替换 {date} 的 {currency} 汇率?",
+      "description": "当天已有汇率:{rate}。",
+      "confirm": "替换"
+    }
   },
   "shell": {
     "brand": "Finch",
@@ -2206,7 +2364,7 @@
       "dateFormat": "日期必须为 YYYY-MM-DD 格式",
       "rateGt0": "汇率必须大于 0",
       "usdHub": "USD 是中转货币,不会被存储",
-      "noRate": "还没有 {from} → {to} 的汇率。请在汇率页面添加 {currency} 的汇率。"
+      "noRate": "还没有 {from} → {to} 的汇率。请在「设置 › 货币与汇率」中添加 {currency} 的汇率。"
     },
     "ledger": {
       "baseISO": "base 必须为 3 字母 ISO 代码",
@@ -2245,6 +2403,9 @@
     "importOverwrite": {
       "changes": "你将丢失此备份之后所做的 {count} 项更改。你的账本尚未被替换，其中的内容未作任何更改。",
       "unknown": "此账本可能有此备份中没有的更改，替换后这些更改将会丢失。你的账本尚未被替换，其中的内容未作任何更改。"
+    },
+    "backup": {
+      "notFound": "该备份已不存在"
     },
     "unknownAction": "未知操作: {action}",
     "attachment": {

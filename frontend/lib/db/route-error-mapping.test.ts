@@ -66,7 +66,7 @@ test('restore-backup route: unknown backup verbatim, read fault as a generic 500
 
   const missing = await post('finch-missing.finch.bak');
   expect(missing.status).toBe(400);
-  expect(await missing.json()).toEqual({ error: { message: 'Backup not found' } });
+  expect(await missing.json()).toMatchObject({ error: { code: 'error.backup.notFound', message: 'Backup not found' } });
 
   // A directory that looks like a backup makes fs.readFile throw EISDIR — an
   // unexpected fault, not a refusal the user should see raw.
