@@ -1,7 +1,8 @@
 'use client';
 
-import { isValidElement, useId, type ComponentProps, type ReactElement, type ReactNode } from 'react';
-import { Chev, type LucideIcon } from '@/components/icons';
+import { isValidElement, useId, useRef, type ComponentProps, type ReactElement, type ReactNode } from 'react';
+import { Calendar, Chev, X, type LucideIcon } from '@/components/icons';
+import { Button } from '@/components/ui/button';
 import { ListCard } from '@/components/ui/list-card';
 import { cn } from '@/lib/utils';
 
@@ -86,11 +87,14 @@ export function FormRow({ icon, tone = 'plain', label, htmlFor, children, note, 
 }
 
 /** A row whose control says the value itself: a switch, a segmented control. */
-export function FormControlRow({ icon, tone = 'plain', label, control }: Pick<FormRowProps, 'icon' | 'tone' | 'label'> & { control: ReactNode }) {
+export function FormControlRow({ icon, tone = 'plain', label, note, control }: Pick<FormRowProps, 'icon' | 'tone' | 'label' | 'note'> & { control: ReactNode }) {
   return (
     <div className={ROW}>
       <RowIcon icon={icon} tone={tone} />
-      <span className="min-w-0 flex-1 text-[15px]">{label}</span>
+      <div className="min-w-0 flex-1">
+        <span className="block text-[15px]">{label}</span>
+        {note}
+      </div>
       {control}
     </div>
   );
@@ -146,6 +150,51 @@ export function FormTextRow({
         className={FORM_INPUT}
         {...props}
       />
+    </FormRow>
+  );
+}
+
+/** A row for a date that may be left out, with a button that clears it. With `time` it
+ *  takes a time of day too, once there is a date. Values are 'YYYY-MM-DD' and 'HH:mm';
+ *  '' is none. */
+export function FormDateRow({ icon = Calendar, tone = 'date', label, value, onChange, min, time, clearLabel, id, note }: Pick<FormRowProps, 'tone' | 'label' | 'note'> & {
+  icon?: FormRowProps['icon'];
+  id: string;
+  value: string;
+  onChange: (date: string) => void;
+  min?: string;
+  time?: { label: string; value: string; onChange: (time: string) => void };
+  /** The clear button's name, for a screen reader. */
+  clearLabel: string;
+}) {
+  const date = useRef<HTMLInputElement>(null);
+  return (
+    <FormRow
+      icon={icon}
+      tone={tone}
+      label={label}
+      htmlFor={id}
+      note={note}
+      trailing={value && (
+        <Button
+          variant="ghost" size="icon" className="text-muted-foreground size-8 shrink-0" aria-label={clearLabel}
+          onClick={() => {
+            onChange('');
+            time?.onChange('');
+            // The button goes, so the focus moves to the field it cleared.
+            date.current?.focus();
+          }}
+        >
+          <X size={15} />
+        </Button>
+      )}
+    >
+      <span className="flex flex-wrap gap-x-4">
+        <input ref={date} id={id} type="date" value={value} min={min} onChange={(e) => onChange(e.target.value)} className="bg-transparent text-base outline-none md:text-[15px]" />
+        {time && value && (
+          <input type="time" aria-label={time.label} value={time.value} onChange={(e) => time.onChange(e.target.value)} className="bg-transparent text-base outline-none md:text-[15px]" />
+        )}
+      </span>
     </FormRow>
   );
 }

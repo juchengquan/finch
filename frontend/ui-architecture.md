@@ -189,8 +189,9 @@ function BudgetForm({ leave, onDone, onWork }) {
 |---|---|
 | The frame | `FormSheet`: a phone's whole screen; from tablet width up a dialog in the middle (`size="fit"` for a few fixed rows), or `variant="panel"` |
 | A text, amount or date field | `FormTextRow`; `error` puts the message under it |
+| A date that may be left out | `FormDateRow`: it has a clear button, and `time` adds a time of day once there is a date |
 | A field that opens a picker | `AccountRow`, `CategoryRow`, `MerchantRow`, `TagRow` (`components/form-pickers.tsx`), or your own `FormPickRow` with a `SearchPicker` |
-| A switch or a segmented control | `FormControlRow` |
+| A switch or a segmented control | `FormControlRow`; `note` says what the switch does now, or why it can't be used |
 | Posted or pending | `StatusRow` (`components/status-row.tsx`) |
 | A value that can't be changed | `FormRow` |
 | Something to do (split, delete) | `FormActionRow` |
@@ -324,6 +325,12 @@ figures. Don't work any of them out in a component.
 - **Days left** is `budgetDaysLeft`: today counts, as on iOS, and a turnover time ends
   it. A forecast's `daysRemaining` is another figure, without today.
 - **Words:** `useBudgetWords()` for what is left or over, the period and the time left.
+- **The form** sends only what was changed (`budgetEditPatch`), so a value it doesn't show
+  is never lost. A new "Carry over at most" (`rolloverLimit`) recalculates nothing: closed
+  periods keep what they carried, and the one in progress is the first it applies to
+  (`editBudgetWithRollover`). A goal's target date (`endDate`) is the last day that counts;
+  its time (`endTime`) is only shown, in both apps. A spending budget shows an end date
+  only when it came with one.
 - **The bar** is `BudgetBar`, and `BudgetHistoryChart` for past periods. Over a budget,
   both show the limit as a line and stripe what is past it: never cut off at 100%, and
   never told by colour alone.
@@ -354,6 +361,15 @@ any of them out in a component.
   the date shown beside its button, asks before posting one still to come, and ignores a
   second press for a moment, because the row has moved to its next date by then. Use
   `DateActions` and `ScheduledMenu` rather than calling them from a new button.
+- **Auto-post** is on for a new item, as on iOS, so saving one due today books it at once.
+  It can do nothing for an amount that varies or for split income: the form shows the
+  switch off with the reason (`AutoPostNote`) and saves it off. A transfer has it like any
+  other item; between two currencies what arrives is worked out at the rate of the date.
+- **An item's end** (`endDate`) is a day: both engines drop a time stored with it.
+- **Detected charges** end the list (`DetectedCharges`): merchants that charge at a steady
+  pace and have no item, from `detectRecurring` (`lib/detect-recurring.ts`), a port of the
+  native selector: change both or neither. A press opens the form filled in
+  (`openFromCharge`). They can be folded, not dismissed.
 - **Words** (days, months, frequencies, "next …"): `useScheduledWords()`.
 
 ## Activity and Pending

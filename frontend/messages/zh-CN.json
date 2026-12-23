@@ -575,10 +575,14 @@
       "wholeMonth": "整月"
     },
     "list": {
-      "ended": "已结束"
+      "ended": "已结束",
+      "detected": "检测到的定期支出,尚未计划",
+      "detectedPerMonth": "每月约 {amount}",
+      "detectedHint": "这些是你定期支付的款项。点按即可加入计划。"
     },
     "row": {
       "next": "下次 {date}",
+      "nextAbout": "下次约 {date}",
       "overdue": "已逾期 {date}",
       "ended": "已于 {date} 结束",
       "complete": "分期已完成",
@@ -675,11 +679,19 @@
       "repeat": "次数",
       "repeatPlaceholder": "无限",
       "untilDate": "截止日期",
+      "untilDateHint": "这是最后一天,之后不再添加。",
+      "clearUntilDate": "清除截止日期",
       "installmentPlan": "分期计划",
       "installmentPlaceholder": "例如 24 表示 24 期",
       "installmentHint": "在该期数后停止自动入账并显示进度。一般循环开支可留空。",
       "color": "颜色",
       "autoPost": "自动入账",
+      "autoPostOn": "到期日自动入账,余额当天变动。",
+      "autoPostConfirm": "到期日放入待确认。",
+      "autoPostOff": {
+        "amount": "需要固定金额。",
+        "splits": "拆分到多个账户的收入不会自动入账,请手动入账。"
+      },
       "past": {
         "auto": "从今天起,每笔都会在到期日自动入账。之前的不会补加。",
         "confirm": "从今天起,每笔都会在到期日放入待确认。之前的不会补加。",
@@ -699,8 +711,10 @@
       "nameRequired": "请输入名称",
       "accountRequired": "请选择账户",
       "fromAccountRequired": "请选择来源账户",
+      "sameAccount": "请选择两个不同的账户",
+      "endBeforeStart": "截止日期不能早于开始日期",
       "invalidInstallment": "分期数必须是整数",
-      "amountInvalid": "请输入有效金额",
+      "amountInvalid": "请输入大于 0 的金额;金额不固定时可留空",
       "dayOfMonth": "日期必须在 1 到 31 之间",
       "repeat": "重复次数必须是大于等于 1 的整数"
     },
@@ -1070,6 +1084,18 @@
       },
       "recurring": "循环",
       "rollover": "未用预算结转",
+      "rolloverLimit": "最多结转",
+      "rolloverLimitNone": "不限",
+      "rolloverLimitHint": "最多可转入下一周期的金额。",
+      "rolloverLimitHintEdit": "最多可转入下一周期的金额。新的上限从本周期结束时起生效,已结转的金额不变。",
+      "endDate": "结束日期",
+      "endDateHint": "这是最后一天,之后预算即结束。",
+      "clearEndDate": "清除结束日期",
+      "targetDate": "目标日期",
+      "targetDateHint": "这一天之后的收入不再计入,目标即结束。时间仅供显示:当天全天都计入。",
+      "targetDateNone": "可选。希望在哪天之前达成。",
+      "clearTargetDate": "清除目标日期",
+      "endTime": "时间",
       "categories": "类别",
       "accounts": "账户",
       "tags": "标签",
@@ -1086,6 +1112,9 @@
         "name": "请输入预算名称",
         "targetGt0": "请输入大于 0 的目标",
         "limitGt0": "请输入大于 0 的上限",
+        "rolloverLimit": "请输入有效的最多结转金额,或留空",
+        "endBeforeStart": "结束日期不能早于起始日期 {date}",
+        "targetBeforeStart": "目标日期不能早于该目标的起始日 {date}",
         "needDimension": "请至少选择一个类别、账户、标签或商户来跟踪。"
       },
       "toasts": {
@@ -1111,6 +1140,8 @@
       "pctUsed": "已用 {pct}%",
       "pctSaved": "已存 {pct}%",
       "carried": "结转 +{amount}",
+      "targetDate": "目标日期:{date}",
+      "carryLimit": "最多结转 {amount}",
       "pendingFromNext": "{period} 起为 {amount}",
       "clearPending": "清除",
       "clearPendingAria": "清除待生效金额",

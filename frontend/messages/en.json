@@ -575,10 +575,14 @@
       "wholeMonth": "Whole month"
     },
     "list": {
-      "ended": "Ended"
+      "ended": "Ended",
+      "detected": "Detected, not scheduled",
+      "detectedPerMonth": "~{amount} a month",
+      "detectedHint": "You pay these regularly. Press one to schedule it."
     },
     "row": {
       "next": "next {date}",
+      "nextAbout": "next ~{date}",
       "overdue": "overdue {date}",
       "ended": "ended {date}",
       "complete": "plan complete",
@@ -675,11 +679,19 @@
       "repeat": "Repeat",
       "repeatPlaceholder": "Infinite",
       "untilDate": "Until date",
+      "untilDateHint": "The last day. Nothing is added after it.",
+      "clearUntilDate": "Clear the until date",
       "installmentPlan": "Installment plan",
       "installmentPlaceholder": "e.g. 24 for a 24-month plan",
       "installmentHint": "Stops auto-posting after this many payments and shows progress. Leave blank for an ordinary recurring expense.",
       "color": "Color",
       "autoPost": "Auto-post",
+      "autoPostOn": "Posted by itself on its due date. The balance changes that day.",
+      "autoPostConfirm": "Waits in To confirm on its due date.",
+      "autoPostOff": {
+        "amount": "Needs a fixed amount.",
+        "splits": "Income split across accounts isn't added by itself. Post it by hand."
+      },
       "past": {
         "auto": "From today on, each one is posted on its due date. Earlier ones aren't added.",
         "confirm": "From today on, each one waits in To confirm on its due date. Earlier ones aren't added.",
@@ -699,8 +711,10 @@
       "nameRequired": "Enter a name",
       "accountRequired": "Pick an account",
       "fromAccountRequired": "Pick a source account",
+      "sameAccount": "Pick two different accounts",
+      "endBeforeStart": "The until date can't be before the start date",
       "invalidInstallment": "Installment plan must be a whole number",
-      "amountInvalid": "Enter a valid amount",
+      "amountInvalid": "Enter an amount greater than 0, or leave it empty if it varies",
       "dayOfMonth": "Day of month must be between 1 and 31",
       "repeat": "Repeat must be a whole number of 1 or more"
     },
@@ -1070,6 +1084,18 @@
       },
       "recurring": "Recurring",
       "rollover": "Roll over unused budget",
+      "rolloverLimit": "Carry over at most",
+      "rolloverLimitNone": "No limit",
+      "rolloverLimitHint": "The most that moves on to the next period.",
+      "rolloverLimitHintEdit": "The most that moves on to the next period. A new limit counts from the end of this one: what was carried over already stays.",
+      "endDate": "End date",
+      "endDateHint": "The last day. After it the budget has ended.",
+      "clearEndDate": "Clear the end date",
+      "targetDate": "Target date",
+      "targetDateHint": "Income after this day no longer counts, and the goal has ended. The time is only shown: the whole day counts.",
+      "targetDateNone": "Optional. When you want to have it by.",
+      "clearTargetDate": "Clear the target date",
+      "endTime": "Time",
       "categories": "Categories",
       "accounts": "Accounts",
       "tags": "Tags",
@@ -1086,6 +1112,9 @@
         "name": "Enter a budget name",
         "targetGt0": "Enter a target greater than 0",
         "limitGt0": "Enter a limit greater than 0",
+        "rolloverLimit": "Enter a valid amount to carry over at most, or leave it empty",
+        "endBeforeStart": "The end date can't be before the start date, {date}",
+        "targetBeforeStart": "The target date can't be before {date}, the day this goal starts",
         "needDimension": "Pick at least one category, account, tag, or merchant to track."
       },
       "toasts": {
@@ -1111,6 +1140,8 @@
       "pctUsed": "{pct}% used",
       "pctSaved": "{pct}% saved",
       "carried": "+{amount} carried over",
+      "targetDate": "Target date: {date}",
+      "carryLimit": "Carries over {amount} at most",
       "pendingFromNext": "{amount} from {period}",
       "clearPending": "Clear",
       "clearPendingAria": "Clear the pending amount",

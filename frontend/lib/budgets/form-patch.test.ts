@@ -37,6 +37,9 @@ const values = (b: BudgetRow, p: Partial<BudgetFormValues> = {}): BudgetFormValu
   amount: b.amount,
   isRecurring: b.isRecurring,
   rollover: b.rollover,
+  rolloverLimit: b.rolloverLimit,
+  endDate: b.endDate,
+  endTime: b.endTime ?? null,
   accountIds: b.accountIds ?? [],
   categoryIds: b.categoryIds ?? [],
   tagIds: b.tagIds ?? [],
@@ -75,6 +78,21 @@ test('id lists compare order-insensitively and income-only fields are sent when 
     counterpartyIds: ['cp-2'],
     saved: 120,
   });
+});
+
+test('a limit on what carries over: set, changed and cleared alone, and kept while the switch is off', () => {
+  const b = budget({ rollover: 1, rolloverLimit: 50 });
+  expect(budgetEditPatch(b, values(b))).toEqual({});
+  expect(budgetEditPatch(b, values(b, { rolloverLimit: 0 }))).toEqual({ rolloverLimit: 0 });
+  expect(budgetEditPatch(b, values(b, { rolloverLimit: null }))).toEqual({ rolloverLimit: null });
+  expect(budgetEditPatch(b, values(b, { rollover: 0, rolloverLimit: null }))).toEqual({ rollover: 0 });
+});
+
+test('a target date: what iOS stored is no change, and clearing clears the time with it', () => {
+  const b = budget({ type: 'income', isRecurring: 0, endDate: '2027-06-30', endTime: '18:00' });
+  expect(budgetEditPatch(b, values(b))).toEqual({});
+  expect(budgetEditPatch(b, values(b, { endDate: '2027-07-31' }))).toEqual({ endDate: '2027-07-31' });
+  expect(budgetEditPatch(b, values(b, { endDate: null, endTime: null }))).toEqual({ endDate: null, endTime: null });
 });
 
 test('expense edits never send income-only fields', () => {

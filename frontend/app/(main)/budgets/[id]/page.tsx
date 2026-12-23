@@ -26,13 +26,14 @@ import { HeaderButton } from '@/components/ui/header-button';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
-import { useBudgetWords, windowLabel } from '@/components/use-budget-words';
+import { fullDay, useBudgetWords, windowLabel } from '@/components/use-budget-words';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
 import { useToday } from '@/components/use-today';
 import { nextPeriod, periodLabel, type Frequency } from '@/lib/budgets/period';
+import { budgetEnd } from '@/lib/budgets/form-patch';
 import { budgetDay, budgetTone } from '@/lib/budgets/summary';
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import { budgetCycleHistory, budgetMatchedTransactions, budgetProgress } from '@/lib/select';
@@ -112,6 +113,12 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
   const selected = history.find((c) => c.from === selectedFrom && !c.isCurrent) ?? null;
   const matched = budgetMatchedTransactions(budget, transactions, selected ?? p, categories);
   const nameOf = (from: string) => periodLabel(from, frequency, budget.startDate, locale);
+  const end = budgetEnd(budget);
+  const settings = [
+    // Midnight reads as no time, as it does for a period (`cycleWindow`).
+    isIncome && end.date && t('targetDate', { date: [fullDay(end.date, locale), end.time !== '00:00' && end.time].filter(Boolean).join(', ') }),
+    !isIncome && budget.rollover === 1 && budget.rolloverLimit != null && t('carryLimit', { amount: fmt(budget.rolloverLimit) }),
+  ].filter(Boolean).join(' · ');
   const labels = [
     ...budget.categoryIds.map((id) => ({ id, name: catById(id).name })),
     ...budget.accountIds.map((id) => ({ id, name: acctById(id).name })),
@@ -163,6 +170,7 @@ function BudgetDetail({ budget, today }: { budget: BudgetRow; today: string }) {
             {[words.period(budget), windowLabel(p), words.ends(budget, p)].filter(Boolean).join(' · ')}
             {budget.carryForward > 0 && !isIncome && <> · <span className="text-success">{t('carried', { amount: fmt(budget.carryForward) })}</span></>}
           </p>
+          {settings && <p className="mt-1">{settings}</p>}
           {budget.pendingAmount != null && (
             <div className="bg-warning/10 text-warning mt-3 flex items-center justify-between gap-2 rounded-lg py-1 pr-1 pl-3">
               <span className="flex min-w-0 items-center gap-1.5">

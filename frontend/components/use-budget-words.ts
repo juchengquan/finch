@@ -7,7 +7,8 @@ import { budgetDaysLeft, budgetPeriod, budgetPhase, endsBefore } from '@/lib/bud
 import type { BudgetRow } from '@/lib/db/domain/budgets/types';
 import type { BudgetProgress, CycleWindow } from '@/lib/select';
 
-const day = (ymd: string, locale: string) =>
+/** "Dec 31, 2026". */
+export const fullDay = (ymd: string, locale: string) =>
   new Date(`${ymd.slice(0, 10)}T12:00:00Z`).toLocaleDateString(locale, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
 
 export const slashes = (ymd: string) => ymd.replace(/-/g, '/');
@@ -42,14 +43,14 @@ export function useBudgetWords() {
     time: (b: BudgetRow, window: CycleWindow) => {
       if (!now) return null;
       const phase = budgetPhase(b, now);
-      if (phase === 'upcoming') return t('starts', { date: day(b.startDate, locale) });
-      if (phase === 'ended') return t('ended', { date: day(b.endDate!, locale) });
+      if (phase === 'upcoming') return t('starts', { date: fullDay(b.startDate, locale) });
+      if (phase === 'ended') return t('ended', { date: fullDay(b.endDate!, locale) });
       if (!b.isRecurring && !b.endDate) return null;
       const days = budgetDaysLeft(endsBefore(b, window) ? { to: b.endDate! } : window, now);
       return days > 0 ? t('daysLeft', { days }) : null;
     },
     /** The last day of a running budget that stops before its period does, else null. */
     ends: (b: BudgetRow, window: CycleWindow) =>
-      now && budgetPhase(b, now) === 'running' && endsBefore(b, window) ? t('ends', { date: day(b.endDate!, locale) }) : null,
+      now && budgetPhase(b, now) === 'running' && endsBefore(b, window) ? t('ends', { date: fullDay(b.endDate!, locale) }) : null,
   };
 }
