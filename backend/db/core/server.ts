@@ -18,7 +18,7 @@ import {
   isBusyError,
   PROBE_BUSY_TIMEOUT_MS,
 } from './version-probe';
-import { LedgerRefusedError, LedgerBusyError, ImportOverwriteError, InputRefusal, liveRefusal } from './refusal';
+import { LedgerRefusedError, LedgerBusyError, ImportOverwriteError, InputRefusal, ShuttingDownError, liveRefusal } from './refusal';
 import { readTimeline, verdict } from './timeline';
 import {
   settleSwap,
@@ -37,6 +37,7 @@ import type { Exec } from './repo';
 import type { ProjectedState } from '@/shared/types/state';
 import type { DbAudit } from '@/shared/types/audit';
 import type { BackupEntry, ImportResult, LedgerNotice } from '@/shared/types/backups';
+import type { HealthResponse } from '@/shared/types/health';
 import { I18nError } from '@/shared/i18n-error';
 import { today } from '../domain/_shared/clock';
 import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
@@ -112,6 +113,12 @@ interface ProcessDb {
   /** What to tell the user once, after finch recovered a ledger an older finch had
    *  opened (design §2.6.2 step 7, Q12 a and b). Taken by POST /api/ledger-notice. */
   notice?: LedgerNotice | null;
+  /** The program holds the ledger alone (holdLedgerExclusively), also after a reopen. */
+  exclusive?: boolean;
+  /** The program is stopping: nothing new starts (beginStopping). */
+  stopping?: boolean;
+  /** The program closes the ledger on a stop signal itself (ownShutdown). */
+  shutdownOwner?: boolean;
 }
 
 const PROCESS_DB = Symbol.for('finch.db.process');
@@ -206,6 +213,16 @@ async function open(): Promise<ServerDb> {
 
   const driver = await openDb(full);
   applyPragmaBootstrap(driver);
+  // The program holds the ledger alone: from the first lock, so no other program can
+  // get in between (SQLite takes the lock on the first read or write).
+  if (proc.exclusive) {
+    try {
+      holdExclusive(driver);
+    } catch (err) {
+      driver.close();
+      throw err;
+    }
+  }
   const exec = execFor(driver);
   try {
     // A new ledger comes from the contract's DDL; an existing one through the
@@ -294,6 +311,9 @@ export function _resetServerDbForTests(): void {
     proc.db.then((d) => d.driver.close()).catch(() => {});
   }
   proc.db = null;
+  proc.exclusive = false;
+  proc.stopping = false;
+  proc.shutdownOwner = false;
 }
 
 // ---------------------------------------------------------------------------
@@ -359,6 +379,9 @@ function registerShutdownCheckpoint(): void {
   if (g[SHUTDOWN_FLAG]) return;
   g[SHUTDOWN_FLAG] = true;
   const onExit = () => {
+    // A program that stops itself (backend/server/main.ts) closes the ledger when the
+    // write in progress is done, not here, in the middle of one.
+    if (proc.shutdownOwner) return;
     void closeLiveDb();
   };
   process.once('SIGTERM', onExit);
@@ -394,10 +417,82 @@ async function closeLiveDb(): Promise<void> {
 // transaction", or reopen the file mid-import. Single-process by design;
 // multi-worker is out of scope. Never call serialize() from inside a
 // serialized function — it would wait on itself.
-function serialize<T>(fn: () => Promise<T>): Promise<T> {
-  const next = proc.writeChain.then(fn, fn);
+function serialize<T>(fn: () => Promise<T>, evenWhenStopping = false): Promise<T> {
+  const run = () => {
+    if (proc.stopping && !evenWhenStopping) throw new ShuttingDownError();
+    return fn();
+  };
+  const next = proc.writeChain.then(run, run);
   proc.writeChain = next.catch(() => {});
   return next;
+}
+
+/** Hold the ledger for this process alone, until it exits: another finch, the `sqlite3`
+ *  command or any other program then finds it locked, and can read nothing of it and
+ *  write nothing to it. A program that serves one ledger does this (#1070). It is
+ *  re-applied whenever the file is reopened (an import, a restore). Rejects with
+ *  LedgerBusyError when another program has it open. */
+export function holdLedgerExclusively(): Promise<void> {
+  return serialize(async () => {
+    proc.exclusive = true;
+    try {
+      const db = await getServerDb();
+      holdExclusive(db.driver);
+    } catch (err) {
+      proc.exclusive = false;
+      if (isBusyError(err)) throw new LedgerBusyError();
+      throw err;
+    }
+  });
+}
+
+/** The lock, on a connection: held from now on, and taken now rather than at the first
+ *  read or write. */
+function holdExclusive(driver: SqliteDriver): void {
+  driver.exec('PRAGMA locking_mode = EXCLUSIVE');
+  driver.exec('BEGIN IMMEDIATE');
+  driver.exec('COMMIT');
+}
+
+/** The program closes the ledger on a stop signal itself (backend/server/main.ts): the
+ *  shutdown checkpoint then leaves it alone. */
+export function ownShutdown(): void {
+  proc.shutdownOwner = true;
+}
+
+/** From now on nothing new starts: what waits for the ledger and what comes after is
+ *  refused with error.shuttingDown. What runs finishes. */
+export function beginStopping(): void {
+  proc.stopping = true;
+}
+
+/** Close the ledger once the work in progress is done, for a program that is stopping. */
+export function closeLedger(): Promise<void> {
+  return serialize(closeLiveDb, true);
+}
+
+/** The live ledger, as this process has it, for /api/health: it opens nothing, and says
+ *  nothing of the ledger's contents. */
+export async function ledgerStatus(): Promise<HealthResponse['ledger']> {
+  if (proc.db === null) return { state: 'notOpen' };
+  try {
+    await proc.db;
+    return { state: 'open' };
+  } catch (err) {
+    if (err instanceof LedgerRefusedError) return { state: 'refused', code: err.code, message: err.message };
+    return { state: 'notOpen' };
+  }
+}
+
+/** The program's version, from backend/package.json. */
+export function backendVersion(): string {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-require-imports
+    const pkg = require('@/backend/package.json') as { version?: string };
+    return String(pkg.version ?? '0.0.0');
+  } catch {
+    return '0.0.0';
+  }
 }
 
 /** Run a read against the server database under the process lock (see
@@ -1084,15 +1179,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
   }
 }
 
-async function readAppVersion(): Promise<string> {
-  try {
-    // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const pkg = require('@/backend/package.json') as { version?: string };
-    return String(pkg.version ?? '0.0.0');
-  } catch {
-    return '0.0.0';
-  }
-}
+const readAppVersion = async (): Promise<string> => backendVersion();
 
 const fileTimestamp = () => new Date().toISOString().replace(/[:.]/g, '-');
 

@@ -43,6 +43,7 @@ const DESCRIBED: Record<ApiRoute, true> = {
   'GET /api/db-info': true,
   'POST /api/ledger-notice': true,
   'POST /api/upgrade-anyway': true,
+  'GET /api/health': true,
 };
 
 describe('the routes', () => {

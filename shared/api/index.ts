@@ -32,6 +32,7 @@ import type { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import type { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { DbInfoResponse } from '@/shared/types/audit';
+import type { HealthResponse } from '@/shared/types/health';
 import type { BackupEntry, DbMetadata, ImportResult, LedgerNotice } from '@/shared/types/backups';
 import type { RateStatus, RefreshAnswer } from '@/shared/types/rates';
 import type { ProjectedState } from '@/shared/types/state';
@@ -146,6 +147,8 @@ export interface Api {
 
   // --- about the ledger ---
   'GET /api/db-info': { answer: DbInfoResponse };
+  /** The program, and whether it has the ledger open. What a health check asks. */
+  'GET /api/health': { answer: HealthResponse };
   /** What to tell the user once. Taking it clears it, so it isn't a GET. */
   'POST /api/ledger-notice': { answer: { notice: LedgerNotice | null } };
   /** "Upgrade anyway" on a ledger finch holds. */

@@ -2554,7 +2554,8 @@
     "refund": {
       "purchaseGone": "该退款对应的消费已不存在",
       "ofItself": "一笔交易不能是自己的退款"
-    }
+    },
+    "shuttingDown": "finch 正在停止。等待中的操作未执行，请在其恢复后重试。"
   },
   "monthCalendar": {
     "month": "月份",

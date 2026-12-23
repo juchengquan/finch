@@ -78,6 +78,16 @@ export class LedgerRefusedError extends I18nError {
   }
 }
 
+/** The program is stopping: this work waited for the ledger and never started.
+ *  The ledger is closed once the work in progress is done. */
+export class ShuttingDownError extends I18nError {
+  readonly status = 503;
+  constructor() {
+    super('error.shuttingDown', {}, 'finch is stopping. Nothing waiting was done; try again once it is back.');
+    this.name = 'ShuttingDownError';
+  }
+}
+
 /** Another connection held the live file past the probe's busy timeout. Not
  *  cached: the next request tries again. */
 export class LedgerBusyError extends I18nError {
