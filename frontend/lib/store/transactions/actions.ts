@@ -291,7 +291,9 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   // Every delete's answer can carry `undo`: hand it to `useUndoToast`.
   deleteTransaction: (id: string): Promise<SyncResult> => {
     set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
-    return syncMutation('deleteTransaction', { id });
+    // As voiding and deleting several do, and iOS: the scheduled date it was posted for
+    // counts as skipped, or the next load would book it again.
+    return syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 
   /** Put back what a delete took, by the token in its answer. Safe to send again. The

@@ -9,6 +9,7 @@
 
 import { syncMutation, type SyncResult } from '../hydrate';
 import { addOnce } from '../transactions/actions';
+import { localToday } from '@/lib/local-today';
 import type { SetState, GetState } from '../_shared/types';
 import type { TransferInput } from './state';
 
@@ -23,7 +24,8 @@ export const transferActions = (set: SetState, get: GetState) => ({
   deleteTransfer: (id: string): Promise<SyncResult> => {
     // A transfer is two transactions sharing a group id; drop both optimistically.
     set((s) => ({ transactions: s.transactions.filter((t) => t.transferGroupId !== id) }));
-    return syncMutation('deleteTransfer', { id });
+    // A scheduled transfer isn't booked again on the next load (see deleteTransaction).
+    return syncMutation('deleteTransactionSkippingOccurrence', { id, today: localToday() });
   },
 
   // Cross-ledger transfers: two complete entries, one per ledger, tied by a
