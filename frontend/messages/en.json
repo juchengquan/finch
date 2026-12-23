@@ -1111,7 +1111,23 @@
       "searchPlaceholder": "Search transactions",
       "noMatches": "No matching transactions",
       "noTransactions": "No transactions yet",
-      "showMore": "Show more ({total} left)"
+      "showMore": "Show more ({total} left)",
+      "delete": "Delete",
+      "deleteDialog": {
+        "title": "Delete {name}?",
+        "description": "No transaction, holding, scheduled item, budget or rule uses it. Only the account itself is deleted. This can't be undone.",
+        "withOpening": "No transaction, holding, scheduled item, budget or rule uses it. The account and its opening balance of {amount} are deleted. This can't be undone.",
+        "deletedToast": "Account deleted"
+      },
+      "last4": "Ends in {digits}",
+      "limit": {
+        "left": "{amount} of {limit} left",
+        "over": "{amount} over the {limit} limit",
+        "credit": "{limit} limit, {amount} in credit"
+      },
+      "nextPayment": "Payment due {date}",
+      "statementDay": "Statement on the {day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "notInNetWorth": "Not in net worth"
     },
     "groupActionsAria": "Group actions: {name}",
     "groupActions": {
@@ -1165,8 +1181,20 @@
       "noAnswer": "finch didn't answer, so this may have been saved. Look for it before saving again.",
       "errors": {
         "name": "Enter a name",
-        "openingBalance": "Enter an opening balance"
-      }
+        "openingBalance": "Enter an opening balance",
+        "creditLimit": "Enter a credit limit"
+      },
+      "notSet": "Not set",
+      "optional": "Optional",
+      "dayOfMonth": "{day, selectordinal, one {#st} two {#nd} few {#rd} other {#th}}",
+      "statementDay": "Statement day",
+      "dueDay": "Payment due day",
+      "shortMonths": "In a shorter month, that is its last day.",
+      "creditLimit": "Credit limit · {currency}",
+      "institution": "Bank",
+      "last4": "Last 4 digits",
+      "notes": "Note",
+      "includeInNetWorth": "Include in net worth"
     }
   },
   "merchants": {

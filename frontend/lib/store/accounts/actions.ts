@@ -64,4 +64,8 @@ export const accountActions = (set: SetState, get: GetState) => ({
   unarchiveAccount: (id: string): void => {
     syncMutation('unarchiveAccount', { id });
   },
+
+  /** For good, with its opening balance. Offer it only when `accountUnused`. The row
+   *  stays until the server has done it, because it may refuse. */
+  deleteAccount: (id: string): Promise<SyncResult> => syncMutation('deleteAccount', { id }),
 });

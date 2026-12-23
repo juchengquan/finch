@@ -13,7 +13,7 @@ import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { TransactionsCalendar, useCalendarView, ViewSwitch } from '@/components/transactions-calendar';
 import { TransactionRow } from '@/components/transaction-row';
-import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet } from '@/components/icons';
+import { Archive, Check, Dots, Edit, Plus, Sliders, Trash, Wallet } from '@/components/icons';
 import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
 import { EmptyState } from '@/components/empty-state';
 import { MobilePage, PageBody } from '@/components/mobile-page';
@@ -46,10 +46,12 @@ import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
+import { accountUnused } from '@/lib/account-unused';
 import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { rowsAt } from '@/lib/month-cash';
+import { limitUse, nextMonthDay } from '@/lib/credit-card';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountForecast } from '@/components/account-forecast';
@@ -59,6 +61,8 @@ import { localDateTime, localToday } from '@/lib/local-today';
 import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
+import { useDayWords } from '@/components/use-day-words';
+import { useItemGone } from '@/components/use-item-gone';
 import { useReconcileSession } from '@/components/use-reconcile-session';
 import { useSearchNames } from '@/components/use-search-names';
 import { useToday } from '@/components/use-today';
@@ -71,6 +75,7 @@ export default function AccountDetailPage() {
   const hydrated = useHydrated();
   const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
   const ledgerReady = useFollowLedger(account, '/accounts');
+  const gone = useItemGone(accountId, hydrated && !!account, '/accounts');
 
   // Until the first server load the store is empty or the seed: a deep link would
   // paint Not Found, or the seed's figures.
@@ -81,6 +86,7 @@ export default function AccountDetailPage() {
       </MobilePage>
     );
   }
+  if (gone) return null;
   if (!account) return <AccountNotFound id={accountId} />;
   // Another account starts clean, from its first page of rows. What was typed while
   // reconciling is kept per account (useReconcileSession).
@@ -122,6 +128,9 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const holdings = useFinanceStore((s) => s.holdings);
   const archiveAccount = useFinanceStore((s) => s.archiveAccount);
   const unarchiveAccount = useFinanceStore((s) => s.unarchiveAccount);
+  const deleteAccount = useFinanceStore((s) => s.deleteAccount);
+  const unused = useFinanceStore((s) => accountUnused(s, accountId));
+  const words = useDayWords();
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
@@ -161,6 +170,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const [limit, setLimit] = useState(TXN_PAGE);
   const [editOpen, setEditOpen] = useState(false);
   const [confirmArchive, setConfirmArchive] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [deleting, setDeleting] = useState(false);
   const [adjustOpen, setAdjustOpen] = useState(false);
   const [adjustTarget, setAdjustTarget] = useState('');
   const [adjustWhen, setAdjustWhen] = useState('');
@@ -329,6 +340,14 @@ function AccountDetail({ account }: { account: AccountRow }) {
     toast.success(tAccounts('unarchive.toast', { name }));
   };
 
+  const doDelete = async () => {
+    setDeleting(true);
+    // The page closes with the account (useItemGone). A refusal is told by the store.
+    if ((await deleteAccount(accountId)).ok) toast.success(t('deleteDialog.deletedToast'), { description: name });
+    setDeleting(false);
+    setConfirmDelete(false);
+  };
+
   const menu = (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
@@ -345,16 +364,30 @@ function AccountDetail({ account }: { account: AccountRow }) {
         ) : (
           <DropdownMenuItem variant="destructive" onClick={() => setConfirmArchive(true)}><Archive size={14} />{t('archive')}</DropdownMenuItem>
         )}
+        {unused && (
+          <DropdownMenuItem variant="destructive" onClick={() => setConfirmDelete(true)}><Trash size={14} />{t('delete')}</DropdownMenuItem>
+        )}
       </DropdownMenuContent>
     </DropdownMenu>
   );
 
+  // A card's figures only while it is one: iOS keeps them through a change of type.
+  const card = type === 'credit_card' ? account : null;
+  const creditLimit = card?.creditLimit ?? null;
+  const use = creditLimit === null ? null : limitUse(balance, creditLimit, currency);
+  const bank = [account.institution, account.accountLast4 && t('last4', { digits: account.accountLast4 })].filter(Boolean).join(' · ');
+
   // What else the account is and is worth, quietly under the header.
   const facts = [
     `${accountTypeLabel(type)} · ${currency}`,
+    bank !== '' && bank,
+    creditLimit !== null && use !== null && t(`limit.${use.state}`, { amount: native(use.amount, currency), limit: native(creditLimit, currency) }),
+    card?.dueDay != null && today !== null && t('nextPayment', { date: words.day(nextMonthDay(card.dueDay, today)) }),
+    card?.statementDay != null && t('statementDay', { day: card.statementDay }),
     currency !== display && hasRate(currency, display) && `≈ ${fmtFrom(balance, currency)}`,
     Math.abs(fxDelta) >= 0.01 && (fxDelta >= 0 ? t('fxGain', { amount: fmt(Math.abs(fxDelta)) }) : t('fxLoss', { amount: fmt(Math.abs(fxDelta)) })),
     holdingsTotal > 0 && t('holdingsLine', { holdings: native(holdingsTotal, currency), total: native(balance + holdingsTotal, currency) }),
+    (account.includeInNetWorth ?? 1) === 0 && t('notInNetWorth'),
   ].filter((fact) => fact !== false);
 
   const pendingRow = (tx: Tx) => (
@@ -408,6 +441,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         <div className="text-muted-foreground flex flex-wrap gap-x-4 gap-y-1 px-4 text-[13px] tabular-nums">
           {facts.map((fact) => <span key={fact}>{fact}</span>)}
           <ReconcileStatus account={account} />
+          {account.notes && <p className="w-full break-words whitespace-pre-line">{account.notes}</p>}
         </div>
 
         {account.isActive === false && (
@@ -649,6 +683,19 @@ function AccountDetail({ account }: { account: AccountRow }) {
         confirmLabel={t('archiveDialog.confirm')}
         destructive
         onConfirm={doArchive}
+      />
+
+      <ConfirmDialog
+        open={confirmDelete}
+        onOpenChange={setConfirmDelete}
+        title={t('deleteDialog.title', { name })}
+        description={account.openingBalance
+          ? t('deleteDialog.withOpening', { amount: native(account.openingBalance, currency) })
+          : t('deleteDialog.description')}
+        confirmLabel={tCommon('delete')}
+        destructive
+        busy={deleting}
+        onConfirm={doDelete}
       />
 
       <Dialog open={adjustOpen} onOpenChange={setAdjustOpen}>

@@ -1111,7 +1111,23 @@
       "searchPlaceholder": "搜索交易",
       "noMatches": "没有匹配的交易",
       "noTransactions": "暂无交易",
-      "showMore": "显示更多（还剩 {total} 条）"
+      "showMore": "显示更多（还剩 {total} 条）",
+      "delete": "删除",
+      "deleteDialog": {
+        "title": "删除 {name}?",
+        "description": "没有交易、持仓、定期项目、预算或规则使用它。只会删除账户本身。此操作不可撤销。",
+        "withOpening": "没有交易、持仓、定期项目、预算或规则使用它。账户及其期初余额 {amount} 将被删除。此操作不可撤销。",
+        "deletedToast": "账户已删除"
+      },
+      "last4": "尾号 {digits}",
+      "limit": {
+        "left": "额度 {limit}，剩余 {amount}",
+        "over": "超出额度 {limit} 达 {amount}",
+        "credit": "额度 {limit}，溢缴 {amount}"
+      },
+      "nextPayment": "还款日 {date}",
+      "statementDay": "每月 {day} 日出账单",
+      "notInNetWorth": "不计入净资产"
     },
     "groupActionsAria": "分组操作:{name}",
     "groupActions": {
@@ -1165,8 +1181,20 @@
       "noAnswer": "finch 没有响应,可能已经保存。再次保存前请先查看。",
       "errors": {
         "name": "请输入名称",
-        "openingBalance": "请输入期初余额"
-      }
+        "openingBalance": "请输入期初余额",
+        "creditLimit": "请输入信用额度"
+      },
+      "notSet": "未设置",
+      "optional": "可选",
+      "dayOfMonth": "每月 {day} 日",
+      "statementDay": "账单日",
+      "dueDay": "还款日",
+      "shortMonths": "遇到天数不足的月份，按当月最后一天计算。",
+      "creditLimit": "信用额度 · {currency}",
+      "institution": "银行",
+      "last4": "后四位",
+      "notes": "备注",
+      "includeInNetWorth": "计入净资产"
     }
   },
   "merchants": {
