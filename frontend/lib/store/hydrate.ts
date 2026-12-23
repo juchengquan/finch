@@ -100,6 +100,28 @@ function send(action: string, args?: Record<string, unknown>): Promise<SyncResul
     });
 }
 
+/** Several writes that are one change to the user, one after the other. Only the last
+ *  answer goes into the store, so a list on screen doesn't pass through the states in
+ *  between. The first refusal stops the rest and is told as in `syncMutation`. */
+export function syncInOrder(writes: readonly { action: string; args: Record<string, unknown> }[]): Promise<SyncResult> {
+  if (typeof window === 'undefined' || writes.length === 0) return Promise.resolve({ ok: true });
+  const run = async (): Promise<SyncResult> => {
+    const { mutateWithOutcome } = await import('@/lib/api-client');
+    for (const [i, { action, args }] of writes.entries()) {
+      try {
+        const { state } = await mutateWithOutcome(action, args);
+        if (i === writes.length - 1) applyServerState(state);
+      } catch (error) {
+        console.error(`Sync failed (${action})`, error);
+        window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error } }));
+        return { ok: false, error };
+      }
+    }
+    return { ok: true };
+  };
+  return onItsWay(run(), writes[0].action, writes[0].args);
+}
+
 /** `syncMutation` for a form that stays open until its save is done: it shows a
  *  failure itself, so there is no toast. After a failure the server's state is read
  *  again before this resolves, because the write may have gone through and only its

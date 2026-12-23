@@ -1135,7 +1135,7 @@
       "delete": "删除"
     },
     "filter": {
-      "aria": "筛选账户",
+      "aria": "列表选项",
       "includeArchived": "显示已归档账户"
     },
     "unarchive": {
@@ -1195,6 +1195,14 @@
       "last4": "后四位",
       "notes": "备注",
       "includeInNetWorth": "计入净资产"
+    },
+    "reorder": {
+      "start": "排序",
+      "hint": "用箭头移动账户和分组。位于分组边缘的账户会继续移到相邻分组。",
+      "noGroup": "未分组",
+      "toGroup": "将{name}移到{group}",
+      "outOfGroup": "将{name}移出分组",
+      "empty": "无账户"
     }
   },
   "merchants": {

@@ -1135,7 +1135,7 @@
       "delete": "Delete"
     },
     "filter": {
-      "aria": "Filter accounts",
+      "aria": "List options",
       "includeArchived": "Include archived accounts"
     },
     "unarchive": {
@@ -1195,6 +1195,14 @@
       "last4": "Last 4 digits",
       "notes": "Note",
       "includeInNetWorth": "Include in net worth"
+    },
+    "reorder": {
+      "start": "Reorder",
+      "hint": "Move accounts and groups with the arrows. An account at the edge of its group moves on into the next one.",
+      "noGroup": "No group",
+      "toGroup": "Move {name} to {group}",
+      "outOfGroup": "Move {name} out of its group",
+      "empty": "No accounts"
     }
   },
   "merchants": {
