@@ -1,0 +1,42 @@
+// What the server says about automatic exchange rates. Types only: the client imports
+// them without pulling in the server's modules.
+
+import type { ProjectedState } from '@/lib/db/core/repo';
+
+/** GET /api/rates. */
+export interface RateStatus {
+  /** False when FINCH_FETCH_RATES turns every outside call off. */
+  allowed: boolean;
+  /** The "Auto-update exchange rates" switch. */
+  auto: boolean;
+  /** When a service last answered, ISO. */
+  lastUpdated: string | null;
+  /** When none did, if that is the last thing that happened, ISO. */
+  lastFailed: string | null;
+}
+
+export type RefreshResult =
+  /** Nobody was asked: outside calls or the switch are off, or it isn't time yet. */
+  | { kind: 'off' | 'notDue' }
+  /** No currency is on, so there is nothing to ask for. */
+  | { kind: 'skipped' }
+  /** No service gave a usable answer. The stored rates are as they were. */
+  | { kind: 'failed' }
+  | {
+      kind: 'done';
+      /** Rates stored, new or changed. */
+      written: number;
+      /** Rates finch had already. */
+      same: number;
+      /** Rates held back for one typed by hand for that day. */
+      kept: number;
+      /** Currencies no service had a rate for. */
+      missing: string[];
+    };
+
+/** POST /api/rates. `state` is there when something was written. */
+export interface RefreshAnswer {
+  result: RefreshResult;
+  status: RateStatus;
+  state?: ProjectedState;
+}
