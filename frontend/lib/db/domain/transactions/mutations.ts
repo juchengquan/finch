@@ -153,8 +153,9 @@ export const handlers = {
   },
   adjustAccountBalance: async (exec, args: Args['adjustAccountBalance']) => {
     const accountId = str(args.accountId);
+    const date = args.date ? str(args.date) : new Date().toISOString().slice(0, 10);
     // The amount isn't said: it was worked out from the balance of that moment.
-    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date: str(args.date), time: args.time, note: args.note, kind: 'adjustment' })) {
+    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date, time: args.time, note: args.note, kind: 'adjustment' })) {
       return { skippedLocked: 0, entryId: args.id };
     }
     const target = Number(args.targetBalance);
@@ -169,7 +170,7 @@ export const handlers = {
       ledgerId: String(acct.ledger_id),
       accountId,
       delta,
-      date: args.date ? str(args.date) : new Date().toISOString().slice(0, 10),
+      date,
       time: args.time ? str(args.time) : undefined,
       note: args.note ? str(args.note) : undefined,
       source,

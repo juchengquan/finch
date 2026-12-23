@@ -268,6 +268,14 @@ describe('adjusting a balance', () => {
     }
   });
 
+  test('without a day it is today’s, and a second try knows it', async () => {
+    const id = newId('e');
+    const args = { id, accountId: 'chk', targetBalance: 5000 };
+    await act('adjustAccountBalance', args);
+    expect(await refusal('adjustAccountBalance', args)).toBe('done');
+    expect(await sql('SELECT COUNT(*) AS n FROM entries WHERE kind = ?', ['adjustment'])).toEqual([{ n: 1 }]);
+  });
+
   test('at the target already: nothing is booked, however often', async () => {
     const id = newId('e');
     const args = { ...adjust, id, targetBalance: await balance('chk') };
