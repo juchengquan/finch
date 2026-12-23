@@ -360,7 +360,8 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
             items={TYPES.map((id) => ({ id, label: t(`types.${id}`) }))}
             value={type}
             onChange={(next) => { setType(next); setWrong([]); setError(null); }}
-            disabled={saving || locked}
+            // The parts of a split are in categories of its type, as in the transaction view.
+            disabled={saving || locked || splits !== null}
             className="p-0.5"
             itemClassName={FORM_BAR_PILL}
           />

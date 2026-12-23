@@ -279,3 +279,13 @@ test('a receipt picked before the type became a transfer goes with it, also when
   expect(attachments.map((a) => a.originalFilename)).toEqual(['a.jpg', 'b.jpg']);
   expect(attachments.every((a) => legs.some((x) => x.id === a.transactionId))).toBe(true);
 });
+
+test('while it is split the type is locked, as in the transaction view', async () => {
+  await start();
+  const types = () => (['expense', 'income', 'transfer'] as const).map((id) => (button(t.types[id], sheet()) as HTMLButtonElement).disabled);
+  await dom.type(input(t.fields.amount), '50');
+  await dom.click(button(en.txn.actions.split, sheet()));
+  expect(types()).toEqual([true, true, true]);
+  await dom.click(button(en.txn.split.remove, sheet()));
+  expect(types()).toEqual([false, false, false]);
+});
