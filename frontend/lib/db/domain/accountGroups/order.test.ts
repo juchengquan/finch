@@ -61,6 +61,19 @@ test('updateAccount: a change into a group that is gone is refused', async () =>
   expect(await accounts()).toEqual(before);
 });
 
+test('createAccount: a group that is gone or another ledger’s is refused in words, and nothing is written', async () => {
+  const { exec } = await start();
+  await applyMutation(exec, 'createAccountGroup', { id: 'elsewhere', ledgerId: 'family', name: 'Elsewhere' });
+  const base = { id: 'new', ledgerId: 'personal', name: 'New', type: 'cash', currency: 'USD', openingBalance: 0 };
+  for (const groupId of ['no-such-group', 'elsewhere']) {
+    await expect(applyMutation(exec, 'createAccount', { ...base, groupId })).rejects.toMatchObject({ code: 'error.notFound.accountGroup' });
+  }
+  expect(Number((await exec("SELECT COUNT(*) AS n FROM accounts WHERE id = 'new'"))[0].n)).toBe(0);
+  // Its own ledger's group is fine.
+  await applyMutation(exec, 'createAccount', { ...base, groupId: 'g1' });
+  expect(Number((await exec("SELECT COUNT(*) AS n FROM accounts WHERE id = 'new'"))[0].n)).toBe(1);
+});
+
 test('updateAccount: the group an account is already in is not refused, even one of another ledger', async () => {
   const { exec, accounts } = await start();
   await applyMutation(exec, 'createAccountGroup', { id: 'elsewhere', ledgerId: 'family', name: 'Elsewhere' });

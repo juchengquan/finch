@@ -192,6 +192,19 @@ describe('a rate that can’t be right', () => {
     expect((await status()).held).toEqual([]);
   });
 
+  test('three held days more than 15 days apart still add up before 90 days are out', async () => {
+    await known(0.01, '2027-02-20'); // typed upside down once
+    quotes = { EUR: 0.8, JPY: 160 }; // 1.25 dollars for a euro, as it should be
+    const said: string[][] = [];
+    for (const day of ['2027-03-01', '2027-03-22', '2027-04-12']) {
+      on(day); // 21 days apart, so the first is 42 days old by the third
+      said.push(await fetched() as string[]);
+    }
+    expect(said).toEqual([['EUR'], ['EUR'], []]);
+    expect((await readState()).exchangeRates).toContainEqual({ date: '2027-04-12', currency: 'EUR', rate: 1.25, source: 'ECB' });
+    expect((await status()).held).toEqual([]);
+  });
+
   test('a day that doesn’t agree with the others is no third agreeing day', async () => {
     await known(0.01, '2027-02-20');
     const days: [string, number][] = [

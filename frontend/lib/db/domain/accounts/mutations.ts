@@ -32,13 +32,15 @@ export const handlers = {
     const openingBalance = Number(args.openingBalance ?? 0);
     checkAmount(openingBalance, currency, { zero: true });
     if (args.openingDate) checkDate(args.openingDate);
+    const groupId = args.groupId ? str(args.groupId) : null;
+    if (groupId !== null) await assertAccountGroupInLedger(exec, groupId, ledgerId);
     await qCreateAccount(exec, {
       id: str(args.id || newId('acct')),
       ledgerId,
       name,
       type,
       currency,
-      groupId: args.groupId ? str(args.groupId) : null,
+      groupId,
       openingBalance,
       openingDate: args.openingDate ? str(args.openingDate) : null,
       color: args.color ? str(args.color) : null,

@@ -161,6 +161,33 @@ test('on a drive without hard links backups are made all the same, and none over
   }
 });
 
+test('on a drive without hard links a failed placement leaves no backup under any name', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  const first = await autoBackup({ force: true });
+  const before = (await fs.readdir(tmpDir)).sort();
+  const link = spyOn(fs, 'link').mockImplementation(async () => { throw Object.assign(new Error('no links here'), { code: 'ENOTSUP' }); });
+  const rename = spyOn(fs, 'rename').mockImplementation(async () => { throw Object.assign(new Error('disk full'), { code: 'ENOSPC' }); });
+  try {
+    await expect(autoBackup({ force: true })).rejects.toMatchObject({ code: 'ENOSPC' });
+  } finally {
+    rename.mockRestore();
+    link.mockRestore();
+  }
+  // The name it reserved was removed on the failure, and the partial it wrote is gone.
+  expect((await fs.readdir(tmpDir)).sort()).toEqual(before);
+  expect((await listBackups()).map((b) => b.path)).toEqual([first.path]);
+});
+
+test('an empty file under a backup name, a name reserved before a crash, is not a backup', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '60000';
+  const made = await autoBackup();
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  const empty = path.join(tmpDir, 'finch-2027-03-01T00-00-00Z.finch.bak');
+  await fs.writeFile(empty, '');
+  expect((await listBackups()).map((b) => b.path)).toEqual([made.path]);
+  expect(await autoBackup()).toEqual({ path: made.path, created: false });
+});
+
 test('a backup dated ahead takes no place among the newest, and is left alone', async () => {
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
   process.env.FINCH_BACKUP_KEEP = '3';

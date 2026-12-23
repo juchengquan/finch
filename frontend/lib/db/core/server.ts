@@ -734,6 +734,8 @@ export async function listBackups(): Promise<BackupEntry[]> {
     try {
       const st = await fs.stat(full);
       if (live && st.dev === live.dev && st.ino === live.ino) continue;
+      // A name reserved by a placement that crashed before the rename: not a backup.
+      if (st.size === 0) continue;
       out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name) });
     } catch {
       // race: file vanished between readdir and stat — skip
@@ -905,8 +907,9 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     const { bytes } = await exportPackBytesLocked();
     await fs.writeFile(partial, Buffer.from(bytes), { flag: 'wx' });
     await fsyncPath(partial);
-    // Linked (or copied, on a drive without links), which never overwrites: of two in one
-    // second the first may be the copy of a ledger that an import has just replaced.
+    // Linked where the drive has them, or renamed over a name reserved for it where it
+    // doesn't. Neither overwrites: of two in one second the first may be the copy of a
+    // ledger that an import has just replaced.
     const stamp = fsSafeTimestamp();
     for (let n = 1; target === ''; n++) {
       const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${forced ? '.kept' : ''}${BACKUP_NEW_SUFFIX}`);
@@ -1194,9 +1197,11 @@ async function asIsPackBytes(refusal: LedgerRefusedError): Promise<Uint8Array> {
 
 /** Keep the refused live ledger, as it is, before an import or restore
  *  replaces it: `finch-<stamp>.kept.finch.bak` beside the backups. Written
- *  under a temporary name in the same folder, fsynced, then linked to its
- *  name, which never overwrites another copy, so a crash never leaves a
- *  partial `.kept.` copy that looks whole. Returns its path. */
+ *  under a temporary name in the same folder, fsynced, then named by
+ *  `placeFile`: linked where the drive has hard links, or renamed over a name
+ *  reserved for it where it doesn't. Neither overwrites another copy, so a
+ *  crash never leaves a partial `.kept.` copy that looks whole (at most an
+ *  empty reservation, which `listBackups` skips). Returns its path. */
 async function keepAsIsCopyLocked(refusal: LedgerRefusedError): Promise<string> {
   const { dir } = dbFile();
   const bytes = await asIsPackBytes(refusal);
