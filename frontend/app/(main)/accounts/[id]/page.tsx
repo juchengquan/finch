@@ -43,7 +43,7 @@ import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
-import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
@@ -174,7 +174,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const setCleared = useFinanceStore((s) => s.setCleared);
   const reconcileAccount = useFinanceStore((s) => s.reconcileAccount);
   const addTransaction = useFinanceStore((s) => s.addTransaction);
-  const storeCategories = useFinanceStore((s) => s.categories);
+  const merchants = useFinanceStore((s) => s.counterparties);
 
   const openEdit = () => setEditOpen(true);
 
@@ -241,8 +241,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // Add a missing transaction during reconcile, then auto-clear it so it counts
   // toward the cleared balance immediately (§10.2(1)). The entry is in the
   // account's currency; mirror add-expense-form's optimistic base figure (the
-  // server re-derives + locks it on sync). Defaults the category to the first
-  // expense/income category in the ledger; the user recategorises later.
+  // server re-derives + locks it on sync). Spending goes under the category this
+  // merchant usually has; without one, and for income, there is none.
   const addMissing = () => {
     const value = parseFloat(addAmount);
     if (!value || Number.isNaN(value)) return void toast.error(t('reconcileCard.amountError'));
@@ -250,11 +250,13 @@ function AccountDetail({ account }: { account: AccountRow }) {
     const signed = addExpense ? -Math.abs(value) : Math.abs(value);
     // Without a rate the server refuses the add, so this row goes again.
     const baseAmount = convertAmountAtDate(signed, currency, base, statementDate, rates) ?? signed;
-    const fallbackCat = storeCategories.find((c) => c.ledgerId === ledgerId)?.id ?? null;
+    const merchant = addMerchant.trim();
+    const merchantId = merchants.find((c) => c.name.trim().toLowerCase() === merchant.toLowerCase())?.id;
+    const usual = addExpense ? suggestCategory(allTxns, ledgerId, merchant, merchantId) : null;
     // Booked cleared in the same write: it's on the statement, that's why we're adding it.
     addTransaction({
-      merchant: addMerchant.trim(),
-      category: fallbackCat,
+      merchant,
+      category: usual?.categoryId ?? null,
       amount: baseAmount,
       currency,
       nativeAmount: signed,
@@ -265,7 +267,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       pending: false,
       ledgerId,
     }, { cleared: true });
-    toast.success(t('reconcileCard.addedClearedToast'), { description: `${addMerchant.trim()} · ${native(Math.abs(value), currency)}` });
+    toast.success(t('reconcileCard.addedClearedToast'), { description: `${merchant} · ${native(Math.abs(value), currency)}` });
     updateSession({ addMerchant: '', addAmount: '', addOpen: false });
   };
 
