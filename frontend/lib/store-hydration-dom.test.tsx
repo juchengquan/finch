@@ -1,10 +1,12 @@
 // What StoreHydration says when a change that is already on screen isn't answered.
 
 import { afterEach, expect, test } from 'bun:test';
+import { act } from 'react';
 import { toast } from 'sonner';
 import { StoreHydration } from '@/components/store-hydration';
 import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
+import { _setWaitsForTests, useReach } from './reach';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
 
@@ -43,4 +45,22 @@ test('a fault of the server or of a proxy can come after the save', async () => 
   const { remove } = await start();
   dom.serve((path) => (path === 'mutate' ? new Response(JSON.stringify({ error: { message: 'disk is full' } }), { status: 500 }) : undefined));
   expect(await remove()).toMatchObject({ title: en.error.maybeSaved, description: 'disk is full' });
+});
+
+test('what was said about the ledger makes room for the bar while the server can’t be reached', async () => {
+  console.error = () => {};
+  dom.setStore();
+  dom.serve(() => new Response(JSON.stringify({ error: { code: 'error.ledgerRefused.unreadable', params: {}, message: 'x' } }), { status: 409 }));
+  await dom.render(<StoreHydration />, { pathname: '/settings/backups' });
+  await dom.flush();
+  const notices = () => document.querySelectorAll('[role="alert"]').length;
+  try {
+    expect(notices()).toBe(1);
+    await act(async () => useReach.getState().lost());
+    expect(notices()).toBe(0);
+    await act(async () => useReach.getState().back());
+    expect(notices()).toBe(1);
+  } finally {
+    _setWaitsForTests(null);
+  }
 });

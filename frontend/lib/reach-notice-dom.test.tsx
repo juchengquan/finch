@@ -40,9 +40,9 @@ test('over an open dialog, and not hidden from a screen reader by it', async () 
     await act(async () => useReach.getState().lost());
     await dom.flush();
     const bar = document.querySelector('[data-slot="reach-notice"]')!;
-    expect(document.querySelector('[role="dialog"], [role="alertdialog"]')).not.toBeNull();
-    expect(bar.parentElement).toBe(document.body);
-    expect(bar.closest('[aria-hidden="true"], [inert], [data-base-ui-inert]')).toBeNull();
+    expect(document.querySelectorAll('[role="dialog"], [role="alertdialog"]').length).toBe(1);
+    expect(bar.parentElement === document.body).toBe(true); // a failure would print the whole page
+    expect(bar.closest('[aria-hidden="true"], [inert], [data-base-ui-inert]') === null).toBe(true);
     await act(async () => useReach.getState().back());
   }
 });
