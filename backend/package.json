@@ -2,7 +2,10 @@
   "name": "backend",
   "version": "0.1.0",
   "private": true,
+  "type": "module",
   "scripts": {
+    "build": "bun build server/main.ts --target=node --define process.env.NODE_ENV='\"production\"' --outdir dist --external better-sqlite3 --external sharp --external fontkit --external jszip --external file-type --sourcemap=linked",
+    "start": "node dist/main.js",
     "typecheck": "tsc --noEmit",
     "test": "bun test"
   },

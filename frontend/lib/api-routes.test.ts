@@ -43,6 +43,7 @@ const DESCRIBED: Record<ApiRoute, true> = {
   'GET /api/db-info': true,
   'POST /api/ledger-notice': true,
   'POST /api/upgrade-anyway': true,
+  'GET /api/health': true,
 };
 
 describe('the routes', () => {
@@ -84,6 +85,39 @@ describe('the routes', () => {
     return { routes, problems };
   }
   const files = filesIn('backend/api').filter((f) => /\.[cm]?[jt]sx?$/.test(f));
+
+  /** What a route that opens the ledger leaves out of its error handling: it must answer a
+   *  refused, busy or stopping ledger as those are (409, 503), not as a bare 500. The
+   *  functions that open nothing are named. */
+  const OPENS_NOTHING = new Set(['ledgerStatus', 'backendVersion']);
+  function unmapped(file: string, source: string): string[] {
+    const imported = parse(file, source).statements.flatMap((n) => ts.isImportDeclaration(n) && n.moduleSpecifier.getText().replaceAll(/['"]/g, '') === '@/backend/db/core/server'
+      ? (n.importClause?.namedBindings && ts.isNamedImports(n.importClause.namedBindings) ? n.importClause.namedBindings.elements.map((e) => e.name.text) : [])
+      : []);
+    if (!imported.some((name) => !OPENS_NOTHING.has(name))) return [];
+    if (/ledgerUnavailableResponse\s*\(|errorResponse\s*\(/.test(source)) return [];
+    return [`${file}: opens the ledger (${imported.join(', ')}) but answers its refusals as a plain 500`];
+  }
+
+  test('each that opens the ledger maps its refusals', () => {
+    expect(files.map((f) => unmapped(f, read(f))).flat()).toEqual([]);
+  });
+
+  test.each([
+    // [what, why it is found]
+    [`import { withDb } from '@/backend/db/core/server';
+export async function GET() { return withDb(async () => answer({})); }`, 'opens the ledger'],
+    [`import { takeLedgerNotice } from '@/backend/db/core/server';
+export async function POST() { return answer({ notice: await takeLedgerNotice() }); }`, 'opens the ledger'],
+    [`import { ledgerStatus } from '@/backend/db/core/server';
+export async function GET() { return answer(await ledgerStatus()); }`, null],
+    [`import { readState } from '@/backend/db/core/server';
+export async function GET() { try { return answer(await readState()); } catch (err) { const no = ledgerUnavailableResponse(err); if (no) return no; return errorMessage('no', 500); } }`, null],
+  ])('a route that opens the ledger is held to it: %s', (source, why) => {
+    const found = unmapped('backend/api/x/route.ts', source.replaceAll('\n', '\n'));
+    expect(found.length).toBe(why ? 1 : 0);
+    if (why) expect(found[0]).toContain(why);
+  });
 
   test('are the described ones, each held to its own entry', () => {
     expect(files.filter((f) => !f.endsWith('/route.ts'))).toEqual([]);

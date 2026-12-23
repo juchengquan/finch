@@ -2554,7 +2554,8 @@
     "refund": {
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
-    }
+    },
+    "shuttingDown": "finch is stopping. Nothing waiting was done; try again once it is back."
   },
   "monthCalendar": {
     "month": "Month",

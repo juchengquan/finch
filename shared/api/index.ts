@@ -20,7 +20,7 @@
 //   allowed or a write without `x-finch-request` (backend/api-guard.ts); 404 is something that
 //   isn't there; 409 is a write from another version, a ledger finch won't open or an import
 //   that would lose changes; 413 is a file that is too large, 500 a fault, 503 a busy
-//   ledger. When the server itself is in trouble the body can be anything, so the screens
+//   ledger or a server that is stopping. When the server itself is in trouble the body can be anything, so the screens
 //   don't rely on it (`responseError`).
 // - A route marked `textErrors` (the receipt, which the browser opens by itself) answers its
 //   own errors as plain text: 400, 403 for a path outside the receipts, 404 and 500.
@@ -32,6 +32,7 @@ import type { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import type { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { DbInfoResponse } from '@/shared/types/audit';
+import type { HealthResponse } from '@/shared/types/health';
 import type { BackupEntry, DbMetadata, ImportResult, LedgerNotice } from '@/shared/types/backups';
 import type { RateStatus, RefreshAnswer } from '@/shared/types/rates';
 import type { ProjectedState } from '@/shared/types/state';
@@ -146,6 +147,8 @@ export interface Api {
 
   // --- about the ledger ---
   'GET /api/db-info': { answer: DbInfoResponse };
+  /** The program, and whether it has the ledger open. What a health check asks. */
+  'GET /api/health': { answer: HealthResponse };
   /** What to tell the user once. Taking it clears it, so it isn't a GET. */
   'POST /api/ledger-notice': { answer: { notice: LedgerNotice | null } };
   /** "Upgrade anyway" on a ledger finch holds. */

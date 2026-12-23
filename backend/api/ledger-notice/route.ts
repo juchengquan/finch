@@ -1,3 +1,4 @@
+import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { answer, type ApiAnswer } from '@/backend/api-route';
 import { takeLedgerNotice } from '@/backend/db/core/server';
 
@@ -6,5 +7,12 @@ import { takeLedgerNotice } from '@/backend/db/core/server';
 // step 7, open question 12 a and b): `{ notice: { problems } }`, or
 // `{ notice: null }`. Taking it clears it, so it is a POST, not a GET.
 export async function POST(): Promise<ApiAnswer<'POST /api/ledger-notice'>> {
-  return answer<'POST /api/ledger-notice'>({ notice: await takeLedgerNotice() });
+  try {
+    return answer<'POST /api/ledger-notice'>({ notice: await takeLedgerNotice() });
+  } catch (err) {
+    const unavailable = ledgerUnavailableResponse(err);
+    if (unavailable) return unavailable;
+    console.error('POST /api/ledger-notice failed', err);
+    return errorMessage('Could not read the notice', 500);
+  }
 }

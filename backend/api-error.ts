@@ -24,12 +24,12 @@ function ownStatus(err: unknown): number | undefined {
   return typeof s === 'number' ? s : undefined;
 }
 
-/** The response for a live ledger finch won't open (refused: 409; busy: 503),
- *  or null for any other error. For routes whose other failures are a generic
+/** The response for a live ledger that can't be had: finch won't open it (409), it is
+ *  busy, or the program is stopping (503). Null for any other error. For routes whose other failures are a generic
  *  500. */
 export function ledgerUnavailableResponse(err: unknown): ApiFailure | null {
   if (!(err instanceof I18nError)) return null;
-  if (!err.code.startsWith('error.ledgerRefused.') && err.code !== 'error.ledgerBusy') return null;
+  if (!err.code.startsWith('error.ledgerRefused.') && err.code !== 'error.ledgerBusy' && err.code !== 'error.shuttingDown') return null;
   return errorResponse(err);
 }
 

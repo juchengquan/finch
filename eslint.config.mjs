@@ -17,6 +17,8 @@ const eslintConfig = defineConfig([
     "frontend/next-env.d.ts",
     // Vendored static assets (e.g. the sqlite-wasm ESM build).
     "frontend/public/**",
+    // Built output of the backend program.
+    "backend/dist/**",
   ]),
   // Per the post-refactor (PR 1-6) DB layout, backend/db/domain/<x>/ is the
   // unit of layering. Cross-domain direct imports go through

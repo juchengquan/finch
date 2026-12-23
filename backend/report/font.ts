@@ -15,11 +15,17 @@ export type FontWeight = 'regular' | 'bold';
 
 const WEIGHT_AXIS: Record<FontWeight, number> = { regular: 400, bold: 700 };
 
-/** The font file is found from the process's working folder, like the SQLite data
- *  dir (db/core/paths.ts): frontend/ for the web server, backend/ for the tests.
- *  Both are folders beside backend/. */
+/** Where the font file is. By default beside the process's working folder: that is
+ *  frontend/ for the web server and backend/ for the tests. The backend program can be
+ *  started from anywhere, and says where it is itself (server/main.ts). */
+let fontFolder = path.join(process.cwd(), '../backend/report/fonts');
+
+export function setReportFontFolder(folder: string): void {
+  fontFolder = folder;
+}
+
 export function reportFontFile(): string {
-  return path.join(process.cwd(), '../backend/report/fonts/NotoSansSC.ttf');
+  return path.join(fontFolder, 'NotoSansSC.ttf');
 }
 
 let base: fontkit.Font | null = null;
