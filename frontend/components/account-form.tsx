@@ -4,7 +4,7 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chart, CreditCard, Grid, Landmark, Note, Wallet } from '@/components/icons';
-import { ACCOUNT_TYPE_OPTIONS, defaultIncludeInNetWorth } from '@/lib/account-types';
+import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
 import { CurrencyPicker, ChoiceRow } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
@@ -115,7 +115,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
   // A new account follows its type until the switch is pressed.
   const [startIncluded] = useState(() => (account ? (account.includeInNetWorth ?? 1) !== 0 : null));
   const [pickedIncluded, setIncluded] = useState(startIncluded);
-  const included = pickedIncluded ?? defaultIncludeInNetWorth(type) === 1;
+  const included = pickedIncluded ?? true;
   const [revealed, setRevealed] = useState(false);
   const [id] = useState(() => (editing ? account!.id : newId('acct', { long: false })));
   // What a try without an answer sent: ✓ sends exactly that again until an answer comes.
@@ -130,7 +130,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
 
   const changed = {
     ...changedDetails(details, startDetails, isCard, currency),
-    ...(included !== (startIncluded ?? defaultIncludeInNetWorth(type) === 1) && { includeInNetWorth: included ? 1 : 0 }),
+    ...(included !== (startIncluded ?? true) && { includeInNetWorth: included ? 1 : 0 }),
   };
 
   const dirty = Object.keys(changed).length > 0 || (editing

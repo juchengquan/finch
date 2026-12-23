@@ -2063,7 +2063,7 @@
       "retention": {
         "row": "Backups kept",
         "files": "{count} files",
-        "hint": "When there are more, the oldest are deleted. One marked \"kept copy\" stays until you delete it: it is a ledger finch couldn't open, saved as it was."
+        "hint": "When there are more, the oldest are deleted. One marked \"kept copy\" stays until you delete it, such as a ledger finch couldn't open, saved as it was."
       },
       "restore": {
         "section": "Restore from a backup",

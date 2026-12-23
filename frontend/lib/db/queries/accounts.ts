@@ -2,7 +2,6 @@
 // curve from snapshots, net worth, and editing account details.
 
 import type { Exec } from '../core/repo';
-import { defaultIncludeInNetWorth } from '@/lib/account-types';
 import { recomputeAccountFromPostings, postOpening, deleteEntry, resolveEntryRef } from '../core/entries';
 import { I18nError } from '@/lib/i18n-error';
 import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
@@ -161,7 +160,8 @@ export async function createAccount(exec: Exec, a: NewAccount): Promise<void> {
     a.groupId == null ? [a.ledgerId] : [a.ledgerId, a.groupId],
   );
   const sortOrder = Number(rows[0]?.n ?? 0);
-  const inw = a.includeInNetWorth ?? defaultIncludeInNetWorth(a.type);
+  // Every type counts, a card too: what is owed on it is taken off. As in FinchCore.
+  const inw = a.includeInNetWorth ?? 1;
   const today = new Date().toISOString().slice(0, 10);
   await exec(
     `INSERT INTO accounts

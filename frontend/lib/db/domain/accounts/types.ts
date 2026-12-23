@@ -80,7 +80,7 @@ export interface NewAccount {
   /** Date the opening figure applies FROM; defaults to today when absent. */
   openingDate?: string | null;
   color: string | null;
-  /** 0/1; what the type starts with when absent (`defaultIncludeInNetWorth`). */
+  /** 0/1; it counts when absent. */
   includeInNetWorth?: number;
   icon?: string | null;
   notes?: string | null;

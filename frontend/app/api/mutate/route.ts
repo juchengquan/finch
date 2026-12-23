@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { queueBackup } from '@/lib/db/backup-queue';
 import { withWrite } from '@/lib/db/core/server';
 import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
@@ -44,6 +45,8 @@ export async function POST(req: Request) {
     const state = await withWrite(async (exec) => {
       outcome = await applyMutation(exec, body.action, body.args ?? {}, { origin });
     });
+    // What the app does by itself on opening isn't a change worth a backup.
+    if (origin === 'user') queueBackup();
     const res = NextResponse.json(state);
     if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));
     if (outcome.count !== undefined) res.headers.set(MUTATION_COUNT_HEADER, String(outcome.count));

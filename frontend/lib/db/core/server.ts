@@ -99,6 +99,8 @@ interface ProcessDb {
    *  observed). */
   swap: Promise<void> | null;
   writeChain: Promise<unknown>;
+  /** Set while a change waits for the next automatic backup (`backUpAfterChange`). */
+  backupTimer?: ReturnType<typeof setTimeout> | null;
   /** What to tell the user once, after finch recovered a ledger an older finch had
    *  opened (design §2.6.2 step 7, Q12 a and b). Taken by POST /api/ledger-notice. */
   notice?: LedgerNotice | null;
@@ -801,12 +803,42 @@ async function pruneBackups(keep: number): Promise<void> {
  * backup," whether we wrote it just now or not. result.created is true
  * iff a new file was just written.
  */
-export function autoBackup(opts?: { force?: boolean }): Promise<{ path: string; created: boolean }> {
-  return serialize(() => autoBackupLocked(opts));
+export async function autoBackup(opts?: { force?: boolean }): Promise<{ path: string; created: boolean }> {
+  const { path, created } = await serialize(() => autoBackupLocked(opts));
+  return { path, created };
 }
 
-// Inner backup — assumes the caller already holds the write-chain lock.
-async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: string; created: boolean }> {
+/** The user changed something: back up as often as Settings › Backups says. When the last
+ *  backup is too recent, the change waits until the next one is due, so that
+ *  the last of several changes is in a backup too. The answer to the change doesn't wait for it, and a
+ *  backup that fails is only logged. */
+export async function backUpAfterChange(): Promise<void> {
+  if (proc.backupTimer) return;
+  try {
+    const { created, waitMs } = await serialize(() => autoBackupLocked());
+    if (created || waitMs === undefined || proc.backupTimer) return;
+    proc.backupTimer = setTimeout(() => {
+      proc.backupTimer = null;
+      void backUpAfterChange();
+    }, waitMs);
+    // It must not keep the process running.
+    proc.backupTimer.unref();
+  } catch (err) {
+    console.error('Automatic backup failed', err);
+  }
+}
+
+/** Test-only: forget a change that is waiting. */
+export function _clearBackupTimerForTests(): boolean {
+  const waiting = !!proc.backupTimer;
+  if (proc.backupTimer) clearTimeout(proc.backupTimer);
+  proc.backupTimer = null;
+  return waiting;
+}
+
+// Inner backup — assumes the caller already holds the write-chain lock. `waitMs` is how
+// long until the next one is due, when it was too early for this one.
+async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: string; created: boolean; waitMs?: number }> {
   const db = await getServerDb();
   const cfg = await readBackupConfig(db.exec);
   const forced = opts?.force === true;
@@ -823,7 +855,8 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
   if (!forced && existing.length > 0 && cfg.frequencyMs > 0) {
     const newest = existing[0];
     const ageMs = Date.now() - new Date(newest.createdAt).getTime();
-    if (ageMs < cfg.frequencyMs) return { path: newest.path, created: false };
+    // A file from a wrong clock, dated ahead, would hold the next one back for good.
+    if (ageMs >= 0 && ageMs < cfg.frequencyMs) return { path: newest.path, created: false, waitMs: cfg.frequencyMs - ageMs };
   }
 
   const { dir } = dbFile();

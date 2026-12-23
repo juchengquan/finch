@@ -3,6 +3,7 @@ import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import type { Exec } from '@/lib/db/core/repo';
+import { queueBackup } from '@/lib/db/backup-queue';
 import { withDb, withWrite } from '@/lib/db/core/server';
 import { projectState } from '@/lib/db/state';
 import { countingUserChange } from '@/lib/db/core/timeline';
@@ -187,6 +188,7 @@ export async function POST(req: Request) {
       throw err;
     }
 
+    queueBackup();
     return NextResponse.json(state);
   } catch (err) {
     if (err instanceof HttpError) {

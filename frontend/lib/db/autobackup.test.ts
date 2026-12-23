@@ -1,8 +1,9 @@
-import { test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { autoBackup, listBackups, _resetServerDbForTests } from './core/server';
+import { autoBackup, backUpAfterChange, getServerDb, listBackups, _clearBackupTimerForTests, _resetServerDbForTests } from './core/server';
+import { setAppState } from '@/lib/db/queries/appState';
 import { detectFileKind } from './core/pack';
 
 // Each test gets a fresh tmp dir + resets the cached server connection so it
@@ -24,6 +25,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+  _clearBackupTimerForTests();
   _resetServerDbForTests();
   if (originalDir === undefined) delete process.env.FINCH_DB_DIR;
   else process.env.FINCH_DB_DIR = originalDir;
@@ -168,5 +170,64 @@ test('listBackups lists .kept. copies, marked', async () => {
   expect(Object.fromEntries(all.map((b) => [b.name, b.kept]))).toEqual({
     'finch-2026-01-01T00-00-00Z.kept.finch.bak': true,
     'finch-2026-01-02T00-00-00Z.finch.bak': false,
+  });
+});
+
+describe('backUpAfterChange', () => {
+  const setFrequency = async (frequencyMs: number) =>
+    setAppState((await getServerDb()).exec, 'backupConfig', JSON.stringify({ frequencyMs, retention: 14 }));
+
+  test('the first change is backed up; one soon after waits instead of being forgotten', async () => {
+    await setFrequency(60 * 60 * 1000);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(false);
+
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('a change that waited is backed up once the time has passed', async () => {
+    await setFrequency(1500);
+    await backUpAfterChange();
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(1);
+    await new Promise((r) => setTimeout(r, 2200));
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  test('off means off', async () => {
+    await setFrequency(-1);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(0);
+    expect(_clearBackupTimerForTests()).toBe(false);
+  });
+
+  test('a copy kept by hand neither counts as the last backup nor is pruned', async () => {
+    await setFrequency(60 * 60 * 1000);
+    await fs.writeFile(path.join(tmpDir, 'finch-by-hand.kept.finch.bak'), 'x');
+    await backUpAfterChange();
+    expect((await listBackups()).map((b) => b.kept).sort()).toEqual([false, true]);
+  });
+
+  test('a backup dated ahead by a wrong clock does not hold the next one back', async () => {
+    await setFrequency(60 * 60 * 1000);
+    const ahead = path.join(tmpDir, 'finch-2099-01-01T00-00-00Z.finch.bak');
+    await fs.writeFile(ahead, 'x');
+    await fs.utimes(ahead, new Date('2099-01-01'), new Date('2099-01-01'));
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(2);
+  });
+
+  test('a failure is swallowed: the change it followed is saved already', async () => {
+    await setFrequency(0);
+    await fs.chmod(tmpDir, 0o500);
+    try {
+      await backUpAfterChange();
+    } finally {
+      await fs.chmod(tmpDir, 0o700);
+    }
+    expect(await listBackups()).toHaveLength(0);
   });
 });
