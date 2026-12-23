@@ -3,9 +3,7 @@
 import { useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { Check, Plus, Search } from '@/components/icons';
-import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
-import { Drawer } from '@/components/ui/drawer';
-import { useIsDesktop } from '@/components/use-is-desktop';
+import { PickerFrame } from '@/components/ui/picker-frame';
 import { cn } from '@/lib/utils';
 
 export interface PickerOption {
@@ -52,23 +50,10 @@ const MOST = 200;
  * it stays open and each pick is a toggle.
  */
 export function SearchPicker({ open, onOpenChange, title, ...body }: SearchPickerProps) {
-  const isDesktop = useIsDesktop();
-  const close = () => onOpenChange(false);
-  if (isDesktop) {
-    return (
-      <Dialog open={open} onOpenChange={onOpenChange}>
-        {/* One height, so the box doesn't jump as the search narrows. */}
-        <DialogContent aria-describedby={undefined} className="flex h-[min(34rem,80dvh)] flex-col gap-0 overflow-hidden p-0 md:max-w-md">
-          <DialogTitle className="px-4 pt-4 pr-12 pb-3 text-base">{title}</DialogTitle>
-          {open && <PickerBody {...body} close={close} />}
-        </DialogContent>
-      </Dialog>
-    );
-  }
   return (
-    <Drawer open={open} onOpenChange={onOpenChange} title={title}>
-      {open && <PickerBody {...body} close={close} />}
-    </Drawer>
+    <PickerFrame open={open} onOpenChange={onOpenChange} title={title}>
+      <PickerBody {...body} close={() => onOpenChange(false)} />
+    </PickerFrame>
   );
 }
 
