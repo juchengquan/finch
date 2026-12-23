@@ -146,7 +146,7 @@ test('Calendar: days, months and Today; the place it was at outlives an open ite
   const el = await dom.render(<Section />);
   const detail = el.querySelector('[data-slot="column-detail"]')!;
   const at = () => detail.querySelector('[data-day]')!.getAttribute('data-day')!.slice(0, 7);
-  await dom.click(labelled(detail, t.calendar.nextMonth));
+  await dom.click(labelled(detail, en.monthCalendar.nextMonth));
   await dom.click(day(detail, '2027-01-01'));
   expect(headings(detail)).toEqual(['Fri, Jan 1']);
   await act(() => show('item'));
@@ -155,16 +155,16 @@ test('Calendar: days, months and Today; the place it was at outlives an open ite
   expect(at()).toBe('2027-01');
   expect(day(detail, '2027-01-01').getAttribute('aria-pressed')).toBe('true');
   expect(headings(detail)).toEqual(['Fri, Jan 1']);
-  await dom.click(button(detail, t.calendar.wholeMonth));
+  await dom.click(button(detail, en.monthCalendar.wholeMonth));
   expect(Boolean(detail.querySelector('[data-day][aria-pressed="true"]'))).toBe(false);
   await dom.click(day(detail, '2027-01-02'));
   expect(detail.textContent).toContain(t.calendar.nothingOnDay);
   // Another month lets go of the day.
-  await dom.click(labelled(detail, t.calendar.prevMonth));
-  await dom.click(labelled(detail, t.calendar.prevMonth));
+  await dom.click(labelled(detail, en.monthCalendar.prevMonth));
+  await dom.click(labelled(detail, en.monthCalendar.prevMonth));
   expect(at()).toBe('2026-11');
   expect(detail.textContent).toContain(t.calendar.nothingInMonth);
-  await dom.click(button(detail, t.calendar.today));
+  await dom.click(button(detail, en.monthCalendar.today));
   expect(day(detail, '2026-12-22').getAttribute('aria-pressed')).toBe('true');
 });
 

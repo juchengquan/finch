@@ -427,19 +427,13 @@
       "noAccount": "请先添加一个账户,计划项才有地方入账。"
     },
     "calendar": {
-      "month": "月份",
-      "year": "年份",
-      "prevMonth": "上一月",
-      "nextMonth": "下一月",
-      "today": "今天",
       "in": "计划入账",
       "out": "计划支出",
       "unrated": "未计入,缺少汇率:{names}",
       "dayItems": "{count, plural, =0 {无计划} other {# 项}}",
       "daySkipped": "已跳过 {count} 项",
       "nothingOnDay": "当日无计划",
-      "nothingInMonth": "本月无计划",
-      "wholeMonth": "整月"
+      "nothingInMonth": "本月无计划"
     },
     "list": {
       "ended": "已结束"
@@ -2260,5 +2254,31 @@
       "purchaseGone": "该退款对应的消费已不存在",
       "ofItself": "一笔交易不能是自己的退款"
     }
+  },
+  "monthCalendar": {
+    "month": "月份",
+    "year": "年份",
+    "prevMonth": "上一月",
+    "nextMonth": "下一月",
+    "today": "今天",
+    "wholeMonth": "整月"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "视图",
+      "list": "列表",
+      "calendar": "日历"
+    },
+    "about": {
+      "all": "仅统计已入账的交易。你自己账户之间的转账不计入。",
+      "filtered": "仅统计符合搜索和筛选的已入账交易。",
+      "account": "仅统计此账户已入账的交易，包括转账。",
+      "searched": "仅统计此账户中符合搜索的已入账交易。"
+    },
+    "pending": "各日金额另含 {count} 笔待处理交易。",
+    "dayCount": "{count, plural, =0 {无交易} other {# 笔交易}}",
+    "nothingOnDay": "当日无交易",
+    "nothingInMonth": "本月无交易",
+    "showMore": "显示更多（还剩 {total} 条）"
   }
 }

@@ -49,6 +49,9 @@ export function useMoney() {
     // The same two without a sign or a symbol, for a calendar's small cells.
     plain: (amount: number) => (privacy ? MONEY_MASK : plainAmount(convert(amount), display)),
     plainShort: (amount: number) => (privacy ? MONEY_MASK : plainAmountShort(convert(amount))),
+    // The same in the amount's own currency, for the calendar of one account.
+    plainNative: (amount: number, currency: string) => (privacy ? MONEY_MASK : plainAmount(amount, currency)),
+    plainNativeShort: (amount: number) => (privacy ? MONEY_MASK : plainAmountShort(amount)),
     // Re-express an account-currency amount into the ledger base (for cross-account
     // sums like net worth) or into the display currency (for an "≈" secondary line).
     // Numeric — feeds further math, so privacy doesn't touch it. 0 without a rate: the

@@ -427,19 +427,13 @@
       "noAccount": "Add an account first, so there is somewhere for it to go."
     },
     "calendar": {
-      "month": "Month",
-      "year": "Year",
-      "prevMonth": "Previous month",
-      "nextMonth": "Next month",
-      "today": "Today",
       "in": "Scheduled in",
       "out": "Scheduled out",
       "unrated": "Not counted, no exchange rate: {names}",
       "dayItems": "{count, plural, =0 {nothing scheduled} one {# item} other {# items}}",
       "daySkipped": "{count} skipped",
       "nothingOnDay": "Nothing on this day",
-      "nothingInMonth": "Nothing scheduled this month",
-      "wholeMonth": "Whole month"
+      "nothingInMonth": "Nothing scheduled this month"
     },
     "list": {
       "ended": "Ended"
@@ -2260,5 +2254,31 @@
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
     }
+  },
+  "monthCalendar": {
+    "month": "Month",
+    "year": "Year",
+    "prevMonth": "Previous month",
+    "nextMonth": "Next month",
+    "today": "Today",
+    "wholeMonth": "Whole month"
+  },
+  "transactionsCalendar": {
+    "views": {
+      "aria": "View",
+      "list": "List",
+      "calendar": "Calendar"
+    },
+    "about": {
+      "all": "Posted transactions. Transfers between your accounts count in neither.",
+      "filtered": "Posted transactions that match the search and filters.",
+      "account": "Posted transactions of this account, transfers included.",
+      "searched": "Posted transactions of this account that match the search."
+    },
+    "pending": "{count, plural, one {The days also count # pending one.} other {The days also count # pending ones.}}",
+    "dayCount": "{count, plural, =0 {no transactions} one {# transaction} other {# transactions}}",
+    "nothingOnDay": "Nothing on this day",
+    "nothingInMonth": "Nothing in this month",
+    "showMore": "Show more ({total} left)"
   }
 }
