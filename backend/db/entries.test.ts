@@ -861,7 +861,7 @@ test('CATEGORIES_UPGRADE replays to a populated table after a mid-dance crash', 
 
 // Always-on audit: the full seeded DB must pass auditLedger with no problems.
 // This is the gate that catches any regression in the seed, postEntry, or
-// postings shape — the double-entry audit runs on every `bun test lib` invocation.
+// postings shape — the double-entry audit runs on every `bun run test`.
 test('always-on audit: seeded DB is double-entry clean (DOUBLE_ENTRY_PLAN §I7)', async () => {
   const { exec } = await seededDb();
   const problems = await auditLedger(exec, undefined, { checkBalances: true });

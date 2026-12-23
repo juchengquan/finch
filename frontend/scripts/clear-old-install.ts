@@ -10,7 +10,7 @@
 // has by now, so it installs once more after that.
 
 import { spawnSync } from 'node:child_process';
-import { lstatSync, rmSync } from 'node:fs';
+import { lstatSync, readdirSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 
 /** Removes `<repo>/frontend/node_modules` if it is the old layout's. True if it was. */
@@ -19,6 +19,9 @@ export function clearOldInstall(repo: string): boolean {
   const isRealFolder = (dir: string) => lstatSync(dir, { throwIfNoEntry: false })?.isDirectory() ?? false;
   // A node_modules that is itself a link belongs to another checkout.
   if (!isRealFolder(modules) || !isRealFolder(join(modules, 'next'))) return false;
+  // `next` goes last: if this is interrupted, the next install still finds it and goes on.
+  for (const name of readdirSync(modules)) if (name !== 'next') rmSync(join(modules, name), { recursive: true });
+  rmSync(join(modules, 'next'), { recursive: true });
   rmSync(modules, { recursive: true });
   return true;
 }

@@ -1,6 +1,6 @@
 // `bun install` clears the packages the old layout left in frontend/node_modules, and only those.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { clearOldInstall } from '@/scripts/clear-old-install';
@@ -22,6 +22,24 @@ test('the old layout’s packages go, and nothing beside them', () => {
   expect(existsSync(at('node_modules/next/package.json'))).toBe(true);
   expect(existsSync(at('frontend/.data/finch.sqlite3'))).toBe(true);
   expect(clearOldInstall(repo)).toBe(false);
+});
+
+test('a removal that was interrupted is finished the next time', () => {
+  const names = ['.bin', '@types', 'autoprefixer', 'next', 'next-intl', 'react', 'zustand'];
+  for (const name of names) pkg(at('frontend/node_modules', name));
+  // Whichever package it stops at, `next` is still there to say that the rest is to go.
+  for (const stuck of names.filter((name) => name !== 'next')) {
+    pkg(at('frontend/node_modules', stuck));
+    chmodSync(at('frontend/node_modules', stuck), 0o555);
+    try {
+      expect(() => clearOldInstall(repo)).toThrow();
+    } finally {
+      chmodSync(at('frontend/node_modules', stuck), 0o755);
+    }
+    expect(existsSync(at('frontend/node_modules/next/package.json'))).toBe(true);
+  }
+  expect(clearOldInstall(repo)).toBe(true);
+  expect(existsSync(at('frontend/node_modules'))).toBe(false);
 });
 
 test('what bun nests there now stays', () => {
