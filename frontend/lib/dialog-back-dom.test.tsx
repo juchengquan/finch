@@ -7,6 +7,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useLedger } from '@/components/ledger-provider';
+import { backIsFree } from '@/components/use-hold-back';
 import { useItemGone } from '@/components/use-item-gone';
 import en from '@/shared/messages/en.json';
 import { useFinanceStore } from '@/lib/store';
@@ -102,4 +103,27 @@ test.each(['gone', 'ledger'] as const)('the page of an item goes to its list onl
   await dom.flush();
   await dom.arrive();
   expect([dom.visits, dom.address()]).toEqual([['/list'], '/list']);
+});
+
+test('a history that refuses an entry once doesn’t hold up the pages after it', async () => {
+  const error = console.error;
+  console.error = () => {};
+  const { history } = window;
+  const { pushState } = history;
+  await dom.render(<Box busy={false} />);
+  history.pushState = () => { throw new DOMException('too many calls', 'SecurityError'); };
+  await dom.rerender(<Box busy />);
+  history.pushState = pushState;
+  await dom.rerender(<Box busy={false} />);
+  await dom.flush();
+  console.error = error;
+  expect(await Promise.race([backIsFree().then(() => 'free'), Bun.sleep(300).then(() => 'held')])).toBe('free');
+  // The next one is held, and let go, as ever.
+  await dom.rerender(<Box busy />);
+  await dom.flush();
+  expect(window.history.state?.finchGuard).toBeDefined();
+  await dom.rerender(<Box busy={false} />);
+  await dom.flush();
+  await dom.flush();
+  expect(window.history.state?.finchGuard).toBeUndefined();
 });

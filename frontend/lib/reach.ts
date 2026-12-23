@@ -41,6 +41,10 @@ export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];
  *  save is never dropped; after as long, reads stop waiting for it (lib/store/hydrate.ts). */
 const READ_LIMIT_MS = 15_000;
 
+/** After this a save without an answer gets a read beside it, to find out whether the server is
+ *  there (lib/api-client.ts). */
+const SAVE_QUIET_MS = 8000;
+
 /** Every 30 s while unreachable. */
 const ASK_AGAIN_MS = 30_000;
 
@@ -76,12 +80,15 @@ export function whenReachableAgain(tryAgain: () => void): () => void {
 export let retryDelays = RETRY_DELAYS_MS;
 /** The limit in use. */
 export let readLimitMs = READ_LIMIT_MS;
+/** The time before a read beside a save. */
+export let saveQuietMs = SAVE_QUIET_MS;
 
 /** Test-only: the waits, short. Null puts them back. */
-export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[]; readLimitMs?: number } | null): void {
+export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[]; readLimitMs?: number; saveQuietMs?: number } | null): void {
   askAgainMs = opts?.askAgainMs ?? ASK_AGAIN_MS;
   retryDelays = opts?.retryDelaysMs ?? RETRY_DELAYS_MS;
   readLimitMs = opts?.readLimitMs ?? READ_LIMIT_MS;
+  saveQuietMs = opts?.saveQuietMs ?? SAVE_QUIET_MS;
   useReach.setState({ away: false });
   stopAsking();
 }

@@ -18,7 +18,8 @@ export function useHoldBack(busy: boolean): void {
     let done!: () => void;
     const hold = new Promise<void>((resolve) => { done = resolve; });
     holds.add(hold);
-    return () => void release().then(() => { holds.delete(hold); done(); });
+    // Also when letting go failed: pages wait for this.
+    return () => void release().finally(() => { holds.delete(hold); done(); });
   }, [busy]);
 }
 

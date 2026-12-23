@@ -12,7 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
-import { isGatewayError, readLimitMs, retryDelays, useReach } from '@/lib/reach';
+import { isGatewayError, readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -75,9 +75,61 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
   const file = route in FILES;
   // Every read of a page has the limit. A save never: the server may be doing it.
-  const res = await reading(() => whole(send, read && !file ? readLimitMs : undefined), { read, file, once });
+  const answer = reading(() => whole(send, read && !file ? readLimitMs : undefined), { read, file, once });
+  // A file can take as long as it likes, so it tells nothing about the server.
+  const res = await (file ? answer : noted(answer, read ? reads : saves));
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
+}
+
+/** When each request still without an answer was sent. */
+const reads = new Set<{ at: number }>();
+const saves = new Set<{ at: number }>();
+let nextLook: ReturnType<typeof setTimeout> | undefined;
+let lookedAt = 0;
+/** How many answers have come, to anything. */
+let answers = 0;
+
+/** Test-only: forget what was left unanswered. */
+export function _forgetRequestsForTests(): void {
+  reads.clear();
+  saves.clear();
+  clearTimeout(nextLook);
+  nextLook = undefined;
+  lookedAt = 0;
+}
+
+async function noted<T>(answer: Promise<T>, among: Set<{ at: number }>): Promise<T> {
+  const request = { at: Date.now() };
+  among.add(request);
+  if (among === saves) lookBeside();
+  try {
+    return await answer;
+  } finally {
+    among.delete(request);
+    if (saves.size === 0) {
+      clearTimeout(nextLook);
+      nextLook = undefined;
+    }
+  }
+}
+
+/** A save is waited for without an end, so by itself it never tells that the server is gone.
+ *  While one has had no answer for a while, a read beside it does, one at a time and as often as
+ *  that while. It asks for `/api/health`: that doesn't wait for a save the server is still busy
+ *  with, and holds nothing of the ledger to put on screen. */
+function lookBeside(): void {
+  if (nextLook !== undefined || saves.size === 0) return;
+  const oldest = Math.min(...[...saves].map(({ at }) => at));
+  nextLook = setTimeout(() => {
+    nextLook = undefined;
+    if ([...saves].some(({ at }) => Date.now() - at >= saveQuietMs)) {
+      lookedAt = Date.now();
+      // Another read on its way finds out just the same: the one before this, too.
+      if (reads.size === 0) void callApi('GET /api/health', { cache: 'no-store', once: true }).catch(() => {});
+    }
+    lookBeside();
+  }, Math.max(0, Math.max(oldest, lookedAt) + saveQuietMs - Date.now()));
 }
 
 /** Routes that answer with a file: no limit (owner decision, 2026-12-23). The server makes it
@@ -137,14 +189,18 @@ async function reading(ask: () => Promise<Response>, { read, file, once }: { rea
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
   for (let attempt = 0; ; attempt++) {
+    const before = answers;
     // Only what `whole` throws is looked at here, so a TypeError is "no answer".
     const got = await ask().catch((err: unknown) => ({ err }));
     if (!('err' in got) && !isGatewayError(got.status)) {
+      answers += 1;
       back();
       return got;
     }
     const noAnswer = !('err' in got) || got.err instanceof TypeError;
-    if (read && noAnswer) lost();
+    // One made only once has no next try to take the bar away: it says nothing when the server
+    // has answered something else meanwhile.
+    if (read && noAnswer && !(once && answers > before)) lost();
     if (!noAnswer || attempt >= pauses.length || (file && 'err' in got && got.err instanceof BrokenOff)) {
       if ('err' in got) throw got.err;
       return got;

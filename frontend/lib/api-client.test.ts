@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
 import { API_VERSION } from '@/shared/api/version';
-import { callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
+import { _forgetRequestsForTests, callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
 import { isOutdated, useOutdated } from './outdated';
 import { _setWaitsForTests, useReach, whenReachableAgain } from './reach';
 
@@ -10,6 +10,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  _forgetRequestsForTests();
   _setWaitsForTests(null);
   useOutdated.setState({ outdated: false });
 });
@@ -311,4 +312,120 @@ test('a save that hangs is not dropped, nor is a file the server is still making
     await Bun.sleep(60);
     expect([server.calls(), server.dropped(), useReach.getState().away]).toEqual([1, 0, false]);
   }
+});
+
+/** A server where a save takes until `answer`, and `/api/health` does what the test says. */
+function whileSaving(health: 'answers' | 'hangs') {
+  const saves: ((r: Response) => void)[] = [];
+  const asked: string[] = [];
+  let now = 0;
+  let most = 0;
+  globalThis.fetch = (async (url: string, init?: RequestInit) => {
+    asked.push(`${init?.method} ${url.replace(/^.*\/api\//, '')}`);
+    if (init?.method !== 'GET') return new Promise<Response>((resolve) => { saves.push(resolve); });
+    most = Math.max(most, ++now);
+    try {
+      if (health === 'hangs') await new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
+      return new Response('{}', { status: 200 });
+    } finally {
+      now -= 1;
+    }
+  }) as unknown as typeof fetch;
+  return {
+    reads: () => asked.filter((a) => a.startsWith('GET')),
+    sent: () => asked.filter((a) => !a.startsWith('GET')).length,
+    most: () => most,
+    answerOne: () => saves.shift()?.(new Response('{"transactions":[]}', { status: 200 })),
+    answer: async () => { for (const save of saves.splice(0)) save(new Response('{"transactions":[]}', { status: 200 })); await Bun.sleep(1); },
+  };
+}
+
+test('saves that hang: one read at a time finds out that the server is away, and they are left alone', async () => {
+  // One that was answered leaves nothing behind that these would wait for.
+  const earlier = whileSaving('answers');
+  const done = mutate('createTag', { name: 'x' });
+  await Bun.sleep(1);
+  await earlier.answer();
+  await done;
+  _setWaitsForTests({ saveQuietMs: 100, readLimitMs: 150, retryDelaysMs: [0] });
+  const server = whileSaving('hangs');
+  const saves = [mutate('createTag', { name: 'x' }), uploadAttachment('t', new File(['a'], 'a.jpg'), 'att-1')];
+  await Bun.sleep(170);
+  expect([server.reads(), useReach.getState().away]).toEqual([['GET health'], false]);
+  await Bun.sleep(250);
+  expect([server.most(), server.sent(), useReach.getState().away]).toEqual([1, 2, true]);
+  await server.answer();
+  await Promise.all(saves);
+  expect(useReach.getState().away).toBe(false);
+  // The read that was still waiting then doesn't bring the bar back.
+  // And nothing more is asked once they are answered.
+  await Bun.sleep(200);
+  const reads = server.reads().length;
+  await Bun.sleep(200);
+  expect([server.reads().length, useReach.getState().away]).toEqual([reads, false]);
+});
+
+test('a save that is only slow raises no bar, and a fast one asks nothing', async () => {
+  _setWaitsForTests({ saveQuietMs: 20, readLimitMs: 30 });
+  const slow = whileSaving('answers');
+  const save = mutate('createTag', { name: 'x' });
+  await Bun.sleep(70);
+  // It goes on looking: the server can freeze later.
+  expect(slow.reads().length).toBeGreaterThanOrEqual(2);
+  expect(useReach.getState().away).toBe(false);
+  await slow.answer();
+  await save;
+  const fast = whileSaving('answers');
+  for (let i = 0; i < 8; i++) {
+    const one = mutate('createTag', { name: 'x' });
+    await Bun.sleep(5);
+    await fast.answer();
+    await one;
+  }
+  // Also when there is always one under way.
+  _setWaitsForTests({ saveQuietMs: 200, readLimitMs: 30 });
+  for (let i = 0; i < 25; i++) {
+    const one = mutate('createTag', { name: 'x' });
+    const two = Bun.sleep(15).then(() => fast.answerOne());
+    if (i > 0) await two;
+    void one;
+  }
+  await fast.answer();
+  await Bun.sleep(30);
+  expect([fast.sent(), fast.reads()]).toEqual([33, []]);
+});
+
+test('two saves that hang get one read between them', async () => {
+  _setWaitsForTests({ saveQuietMs: 200, readLimitMs: 1000 });
+  const server = whileSaving('answers');
+  const first = mutate('createTag', { name: 'x' });
+  await Bun.sleep(60);
+  const second = mutate('createTag', { name: 'y' });
+  await Bun.sleep(250); // 310 ms: the first look was at 200, the next is due at 400
+  expect(server.reads()).toEqual(['GET health']);
+  await server.answer();
+  await Promise.all([first, second]);
+});
+
+test('nothing is asked beside a read that is on its way already', async () => {
+  _setWaitsForTests({ saveQuietMs: 20, readLimitMs: 60, retryDelaysMs: [] });
+  const server = whileSaving('hangs');
+  const save = mutate('createTag', { name: 'x' });
+  const read = callApi('GET /api/rates', {}).catch(() => {});
+  await Bun.sleep(45);
+  expect(server.reads()).toEqual(['GET rates']);
+  await read;
+  await server.answer();
+  await save;
+});
+
+test('a download that takes long doesn’t count as a read that finds out', async () => {
+  _setWaitsForTests({ saveQuietMs: 30, readLimitMs: 30 });
+  const server = whileSaving('hangs');
+  void callApi('GET /api/export', {}).catch(() => {});
+  const save = mutate('createTag', { name: 'x' });
+  await Bun.sleep(150);
+  expect([server.reads().includes('GET health'), useReach.getState().away]).toEqual([true, true]);
+  await server.answer();
+  await save;
 });

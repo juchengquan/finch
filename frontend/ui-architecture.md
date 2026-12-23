@@ -233,7 +233,8 @@ function BudgetForm({ leave, onDone, onWork }) {
 - **The server can't be reached**: a quiet bar along the top says so and goes away by itself
   (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses,
   and one is dropped once nothing has arrived for 15 s, also halfway (a file download isn't);
-  a save is never sent twice by itself, nor cut short. Put what a read answers in the store with
+  a save is never sent twice by itself, nor cut short: its dialog stays held until the answer,
+  and after 8 s a read beside it finds out whether the bar has to say something. Put what a read answers in the store with
   `applyRead` (`lib/store/hydrate.ts`): a save's late answer then doesn't go over it.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
   (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
