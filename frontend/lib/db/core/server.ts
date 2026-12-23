@@ -908,8 +908,8 @@ async function autoBackupLocked(opts?: { force?: boolean }): Promise<{ path: str
     await fs.writeFile(partial, Buffer.from(bytes), { flag: 'wx' });
     await fsyncPath(partial);
     // Linked where the drive has them, or renamed over a name reserved for it where it
-    // doesn't: neither overwrites, so of two in one second the first may be the copy of
-    // a ledger that an import has just replaced.
+    // doesn't. Neither overwrites: of two in one second the first may be the copy of a
+    // ledger that an import has just replaced.
     const stamp = fsSafeTimestamp();
     for (let n = 1; target === ''; n++) {
       const free = path.join(dir, `${BACKUP_PREFIX}${stamp}${n === 1 ? '' : `-${n}`}${forced ? '.kept' : ''}${BACKUP_NEW_SUFFIX}`);

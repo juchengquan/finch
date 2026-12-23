@@ -66,6 +66,14 @@ test('a rename that fails removes the empty reservation this call made', async (
   }
 });
 
+test('a drive that refuses to rename over the reservation is a failure, not a name that is taken', async () => {
+  const ops = fake({ link: async () => { throw errno('ENOTSUP'); }, rename: async () => { throw errno('EEXIST'); } });
+  const err = await placeFile('partial', 'named', ops).then(() => null, (e: NodeJS.ErrnoException) => e);
+  expect(err?.message).toContain("can't rename over named");
+  expect(err?.code).toBeUndefined();
+  expect(ops.done).toEqual(['link', 'reserve', 'rename', 'remove']);
+});
+
 test('on a real folder the file is there under its name, and the name is never taken twice', async () => {
   const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-place-'));
   try {

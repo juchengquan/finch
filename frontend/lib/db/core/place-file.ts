@@ -44,6 +44,8 @@ export async function placeFile(from: string, to: string, ops: PlaceOps = realPl
     await ops.rename(from, to);
   } catch (err) {
     await ops.remove(to).catch(() => {});
+    // The name was free: passed on as EEXIST, the caller would try one name after another.
+    if ((err as NodeJS.ErrnoException).code === 'EEXIST') throw new Error(`can't rename over ${to}`, { cause: err });
     throw err;
   }
 }
