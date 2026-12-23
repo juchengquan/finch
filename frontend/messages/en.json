@@ -2064,7 +2064,7 @@
       "retention": {
         "row": "Backups kept",
         "files": "{count} files",
-        "hint": "When there are more, the oldest automatic ones are deleted. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
+        "hint": "When there are more, the oldest automatic ones are deleted, except the last of each day for 30 days. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
       },
       "restore": {
         "section": "Restore from a backup",

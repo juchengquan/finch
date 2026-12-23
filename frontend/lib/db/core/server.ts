@@ -784,11 +784,24 @@ export function openBackup(name: string): Promise<{ file: fs.FileHandle; name: s
   });
 }
 
+/** For so many days, today included, the last backup of each day stays as well: with one
+ *  an hour, the newest 14 can all be from today. */
+const DAILY_BACKUP_DAYS = 30;
+
+/** Delete the automatic backups that are neither among the newest `keep` nor the last of
+ *  one of the past days. Days are the server's own, as the clock on its wall has them. */
 async function pruneBackups(keep: number): Promise<void> {
-  const all = (await listBackups()).filter((b) => !b.kept);
-  if (all.length <= keep) return;
-  for (const old of all.slice(keep)) {
-    await fs.unlink(old.path).catch(() => {});
+  const all = (await listBackups()).filter((b) => !b.kept); // newest first
+  const from = new Date();
+  from.setHours(0, 0, 0, 0);
+  from.setDate(from.getDate() - (DAILY_BACKUP_DAYS - 1));
+  const days = new Set<string>();
+  for (const [i, b] of all.entries()) {
+    const at = new Date(b.createdAt);
+    const day = at.toDateString();
+    const lastOfItsDay = at >= from && !days.has(day);
+    days.add(day);
+    if (i >= keep && !lastOfItsDay) await fs.unlink(b.path).catch(() => {});
   }
 }
 
@@ -809,7 +822,7 @@ async function pruneBackups(keep: number): Promise<void> {
  *     `created: false` in the result.
  *   - throttle: if the newest existing backup is younger than frequencyMs,
  *     return its path with `created: false`.
- *   - else: write a fresh pack; prune oldest beyond retention.
+ *   - else: write a fresh pack; prune beyond retention (`pruneBackups`).
  *
  * Result.path is the file path that should be considered "the current
  * backup," whether we wrote it just now or not. result.created is true

@@ -71,12 +71,31 @@ test('autoBackup retention: prunes oldest beyond FINCH_BACKUP_KEEP', async () =>
     const name = `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`;
     const p = path.join(tmpDir, name);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (10 + i) * 86400000);
+    const past = new Date(Date.now() - (40 + i) * 86400000);
     await fs.utimes(p, past, past);
   }
   await autoBackup(); // real one — should retain 3 newest (incl. itself), prune 2
   const all = await listBackups();
   expect(all.length).toBe(3);
+});
+
+test('the last backup of each of the past 30 days stays, beside the newest ones', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const at = async (daysAgo: number, hour: number) => {
+    const d = new Date();
+    d.setDate(d.getDate() - daysAgo);
+    d.setHours(hour, 0, 0, 0);
+    const p = path.join(tmpDir, `finch-${daysAgo}d-${hour}h.finch.bak`);
+    await fs.writeFile(p, 'x');
+    await fs.utimes(p, d, d);
+  };
+  for (const day of [1, 2, 29, 30]) for (const hour of [0, 9, 23]) await at(day, hour);
+  const { path: now } = await autoBackup();
+  // The newest two are today's and yesterday's last; day 30 before today is too old.
+  expect((await listBackups()).map((b) => b.name)).toEqual([
+    path.basename(now), 'finch-1d-23h.finch.bak', 'finch-2d-23h.finch.bak', 'finch-29d-23h.finch.bak',
+  ]);
 });
 
 test('listBackups returns newest first; mixes new .finch.bak and legacy .sqlite3.bak', async () => {
@@ -147,7 +166,7 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   for (let i = 0; i < 3; i++) {
     const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (10 + i) * 86400000);
+    const past = new Date(Date.now() - (40 + i) * 86400000);
     await fs.utimes(p, past, past);
   }
   await autoBackup();
