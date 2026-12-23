@@ -25,7 +25,7 @@
 		<key>PATH</key>
 		<string>/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin</string>
 		<key>FINCH_DB_DIR</key>
-		<string>__DATA__</string>
+		<string>__DATA__</string>__SETTINGS__
 	</dict>
 	<!-- Left unset, launchd slows the server's CPU, disk and timers down. -->
 	<key>ProcessType</key>

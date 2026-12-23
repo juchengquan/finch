@@ -1,43 +1,148 @@
-// The launchd agent finch runs as: what is written for it, and when it isn't installed.
-import { afterAll, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+// finch as a launchd agent: what is written for it, and installing it on a Mac that is played
+// here, with one ledger that must never be swapped for an empty one or opened twice.
+import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { parseArgs, portOf, refusal, renderPlist, type Service } from '../scripts/service';
+import { install, parseArgs, readPlist, renderPlist, type Answer, type Machine, type Service } from '../scripts/service';
 
-const tree = mkdtempSync(join(tmpdir(), 'finch-service-'));
-afterAll(() => rmSync(tree, { recursive: true, force: true }));
-const service: Service = { tree, data: join(tree, '.data'), port: 3000, home: '/Users/x' };
-const quiet = { ownPort: null, portTaken: false, dataGiven: false };
+const root = realpathSync(mkdtempSync(join(tmpdir(), 'finch-service-')));
+afterAll(() => rmSync(root, { recursive: true, force: true }));
+const at = (name: string) => join(root, name);
+const folder = (name: string, file?: string) => {
+  mkdirSync(at(name), { recursive: true });
+  if (file) { mkdirSync(join(at(name), file, '..'), { recursive: true }); writeFileSync(join(at(name), file), 'x'); }
+  return at(name);
+};
+const [old, next, ledgers, empty] = [folder('old', '.next/BUILD_ID'), folder('next', '.next/BUILD_ID'), folder('ledger', 'finch.sqlite3'), folder('empty')];
 
-test('the agent runs this checkout’s start script on the given ledger', () => {
-  const plist = renderPlist({ tree: '/a/R&D <1>', data: '/b/__HOME__/.data', port: 3005, home: '/Users/x' });
-  expect(plist).toContain('<string>/a/R&amp;D &lt;1&gt;</string>');
-  expect(plist).toContain('<key>FINCH_DB_DIR</key>\n\t\t<string>/b/__HOME__/.data</string>');
-  expect(plist).toContain('<string>-p</string>\n\t\t<string>3005</string>');
-  expect(plist).toContain('<string>/Users/x/Library/Logs/finch/finch.log</string>');
-  expect(portOf(plist)).toBe(3005);
-  expect(plist.replace('/b/__HOME__', '')).not.toMatch(/__[A-Z]+__|undefined/);
+describe('the agent’s file', () => {
+  const odd: Service = { tree: '/a/R&D <1>', data: '/b/__HOME__/.data', port: 3005, env: { FINCH_ALLOWED_HOSTS: 'a&b' } };
+  const plist = renderPlist(odd, '/Users/x');
+
+  test('runs the start script, which answers this machine only, comes back after a crash and has time to finish', async () => {
+    const args = /<key>ProgramArguments<\/key>\s*<array>([\s\S]*?)<\/array>/.exec(plist)![1];
+    expect([...args.matchAll(/<string>(.*?)</g)].map((m) => m[1])).toEqual(['/opt/homebrew/bin/bun', 'run', 'start', '-p', '3005']);
+    expect(plist).toMatch(/<key>RunAtLoad<\/key>\s*<true\/>/);
+    expect(plist).toMatch(/<key>KeepAlive<\/key>\s*<true\/>/);
+    expect(plist).toMatch(/<key>ExitTimeOut<\/key>\s*<integer>30</);
+    const { scripts } = await Bun.file(join(import.meta.dir, '../package.json')).json();
+    expect(scripts.start).toMatch(/ipv4first next start -H localhost$/);
+  });
+
+  test('names are written as they are and read back the same', () => {
+    expect(readPlist(plist)).toEqual(odd);
+    expect(plist).toContain('<string>/a/R&amp;D &lt;1&gt;</string>');
+    expect(plist.replace('/b/__HOME__', '')).not.toMatch(/__[A-Z]+__|undefined/);
+  });
 });
 
-test('the start script answers this machine only: the agent relies on it', async () => {
-  const { scripts } = await Bun.file(join(import.meta.dir, '../package.json')).json();
-  expect(scripts.start).toMatch(/ipv4first next start -H localhost$/);
+test('arguments: a folder and a port; anything else is refused', () => {
+  expect(parseArgs(['--port', '3005', '--data', '/l'])).toEqual({ data: '/l', port: 3005 });
+  for (const wrong of [['--data'], ['--port', 'x'], ['--port', '70000'], ['--dta', '/l'], ['/l']]) expect(() => parseArgs(wrong)).toThrow(/can't read/);
 });
 
-test('arguments: the checkout’s own ledger and port 3000, unless given; anything else is refused', () => {
-  expect(parseArgs([], '/t')).toEqual({ data: '/t/.data', port: 3000 });
-  expect(parseArgs(['--port', '3005', '--data', '/l'], '/t')).toEqual({ data: '/l', port: 3005 });
-  for (const wrong of [['--data'], ['--port', 'x'], ['--port', '70000'], ['--dta', '/l'], ['/l']]) expect(() => parseArgs(wrong, '/t')).toThrow(/can't read/);
-});
+describe('installing', () => {
+  let file: string | null;
+  let running: Service | null;
+  /** Servers that aren't the agent: port and ledger. */
+  let others: { port: number; ledger: string }[];
+  /** What a folder's build does once it runs; it serves its ledger unless said here. */
+  let builds: Record<string, Answer>;
+  let clock: number;
+  let disabled: boolean;
+  /** The ledgers that had two servers at once. */
+  let shared: string[];
+  const mac: Machine = {
+    home: '/Users/x',
+    read: () => file,
+    write: (p) => { file = p; },
+    loaded: () => running !== null,
+    disabled: () => disabled,
+    load: () => {
+      running = readPlist(file!);
+      if (others.some((o) => o.ledger === `${running!.data}/finch.sqlite3`)) shared.push(running.data);
+      return true;
+    },
+    unload: async () => { running = null; },
+    answer: async (port) => {
+      const other = others.find((o) => o.port === port);
+      if (other) return { kind: 'reply', ledger: other.ledger };
+      if (running?.port !== port) return { kind: 'none' };
+      if (builds[running.tree]?.kind === 'silent') clock += 5000;
+      return builds[running.tree] ?? { kind: 'reply', ledger: `${running.data}/finch.sqlite3` };
+    },
+    holders: (l) => [...others.filter((o) => o.ledger === l).map(() => 77), ...(running && `${running.data}/finch.sqlite3` === l ? [88] : [])],
+    sleep: async (ms) => { clock += ms; },
+    now: () => clock,
+  };
+  const before = { tree: old, data: ledgers, port: 3000, env: { FINCH_FETCH_RATES: '0' } };
+  beforeEach(() => {
+    [file, running, others, builds, clock, disabled, shared] = [renderPlist(before, '/Users/x'), before, [], {}, 0, false, []];
+  });
+  const update = (args: string[] = [], env = {}) => install(mac, next, args, env);
 
-test('not without a build, on a ledger folder that isn’t there, or on a port something else holds', () => {
-  expect(refusal(service, quiet)).toContain('has no build');
-  mkdirSync(join(tree, '.next'));
-  writeFileSync(join(tree, '.next', 'BUILD_ID'), 'x');
-  expect(refusal(service, quiet)).toBeNull(); // a new Mac: finch makes its ledger
-  expect(refusal(service, { ...quiet, dataGiven: true })).toContain("doesn't exist");
-  expect(refusal(service, { ...quiet, portTaken: true })).toContain('port 3000');
-  expect(refusal(service, { ...quiet, portTaken: true, ownPort: 3000 })).toBeNull(); // finch itself
-  expect(refusal({ ...service, port: 4000 }, { ...quiet, portTaken: true, ownPort: 3000 })).toContain('port 4000');
+  test('another version takes over, on the same ledger, port and settings', async () => {
+    expect(await update()).toEqual({ ...before, tree: next });
+    expect(running).toEqual({ ...before, tree: next });
+    expect((await update([], { FINCH_FETCH_RATES: '1', FINCH_DB_DIR: empty, PATH: '/x' })).env).toEqual({ FINCH_FETCH_RATES: '1' });
+    expect(running!.data).toBe(ledgers);
+  });
+
+  test('also from an agent that isn’t loaded', async () => {
+    running = null;
+    expect((await update()).data).toBe(ledgers);
+  });
+
+  test('a folder without a ledger is refused before anything stops', async () => {
+    await expect(update(['--data', empty])).rejects.toThrow('there is no ledger');
+    await expect(update(['--data', at('nowhere')])).rejects.toThrow('there is no ledger');
+    expect(running).toEqual(before);
+  });
+
+  test('only a Mac without finch gets a new ledger', async () => {
+    [file, running] = [null, null];
+    expect(await update()).toEqual({ tree: next, data: join(next, '.data'), port: 3000, env: {} });
+  });
+
+  test('no build, or an agent that is switched off: refused before anything stops', async () => {
+    await expect(install(mac, empty, [], {})).rejects.toThrow('has no build');
+    disabled = true;
+    await expect(update()).rejects.toThrow('switched off');
+    expect(running).toEqual(before);
+  });
+
+  for (const [what, does, says] of [
+    ['doesn’t answer', { kind: 'none' }, /doesn't serve the ledger\. The version before runs again/],
+    ['never replies', { kind: 'silent' }, /doesn't reply\. The version before runs again/],
+    ['refuses the ledger', { kind: 'reply', why: 'made by a newer finch' }, /made by a newer finch\. The version before runs again/],
+    ['serves another ledger', { kind: 'reply', ledger: '/tmp/finch.sqlite3' }, /The version before runs again/],
+  ] as [string, Answer, RegExp][]) {
+    test(`a version that ${what} is taken back`, async () => {
+      builds[next] = does;
+      await expect(update()).rejects.toThrow(says);
+      expect([running, readPlist(file!)]).toEqual([before, before]);
+      expect(clock).toBeLessThan(60_000);
+    });
+  }
+
+  test('when the one before doesn’t answer either, it says so', async () => {
+    builds = { [next]: { kind: 'none' }, [old]: { kind: 'silent' } };
+    await expect(update()).rejects.toThrow('DOESN\'T ANSWER EITHER');
+  });
+
+  test('a server started by hand on the same ledger: never two at once', async () => {
+    others = [{ port: 3091, ledger: `${ledgers}/finch.sqlite3` }];
+    [file, running] = [null, null];
+    await expect(update(['--data', ledgers])).rejects.toThrow('another program has the ledger open (process 77)');
+    expect([running, shared]).toEqual([null, []]);
+  });
+
+  test('something else on the port: its answer is not taken for finch’s', async () => {
+    others = [{ port: 3000, ledger: '/other/finch.sqlite3' }];
+    await expect(update(['--port', '3000'])).rejects.toThrow('port 3000');
+    others = [{ port: 4000, ledger: '/other/finch.sqlite3' }];
+    await expect(update(['--port', '4000'])).rejects.toThrow('something else answers on port 4000: stop it first. The version before runs again');
+    expect(running).toEqual(before);
+  });
 });

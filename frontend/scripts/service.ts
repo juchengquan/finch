@@ -3,112 +3,203 @@
 //
 //   bun run service:install [--data <folder>] [--port <port>]
 //
-// It runs the build of the checkout it is installed from, on the ledger in --data (this
-// checkout's .data unless given). Installing again from another checkout moves finch there: so an
-// update is built in a folder of its own while the old one runs, and installing from the old
-// folder is the way back. A version that doesn't answer is taken back at once. The ledger never
-// moves.
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+// It runs the build of the checkout it is installed from. Installing again from another checkout
+// moves finch there: so an update is built in a folder of its own while the old one runs, and
+// installing from the old folder is the way back. What isn't given stays as the installed agent
+// has it, the ledger above all. A version that doesn't serve that very ledger is taken back.
+import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { basename, dirname, join, resolve } from 'node:path';
 
 export const LABEL = 'local.finch';
-const TREE = resolve(import.meta.dir, '..');
+const LEDGER = 'finch.sqlite3';
 
-export interface Service { tree: string; data: string; port: number; home: string }
-
-const xml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
-
-export const plistPath = (home: string) => join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`);
-
-export function renderPlist({ tree, data, port, home }: Service): string {
-  const values: Record<string, string> = { TREE: tree, DATA: data, PORT: String(port), HOME: home };
-  // In one pass, so that a folder called __HOME__ stays what it is.
-  return readFileSync(join(import.meta.dir, 'local.finch.plist'), 'utf8').replace(/__([A-Z]+)__/g, (_, key: string) => xml(values[key]));
+export interface Service {
+  tree: string;
+  data: string;
+  port: number;
+  /** FINCH_* settings besides the ledger's folder. */
+  env: Record<string, string>;
 }
 
-export function parseArgs(args: string[], tree: string): { data: string; port: number } {
-  const out = { data: join(tree, '.data'), port: 3000 };
+/** What answers on a port: nothing, something that doesn't reply in time, or a reply. `ledger` is
+ *  the file it serves; `why` is what finch says when it serves none. */
+export type Answer = { kind: 'none' } | { kind: 'silent' } | { kind: 'reply'; ledger?: string; why?: string };
+
+/** The Mac, as far as installing needs it. */
+export interface Machine {
+  home: string;
+  /** The agent's file as it is now, null when there is none. */
+  read(): string | null;
+  write(plist: string): void;
+  loaded(): boolean;
+  /** Switched off with `launchctl disable`: launchd would load nothing under this name. */
+  disabled(): boolean;
+  load(): boolean;
+  /** Ends when the agent and everything it started is gone. */
+  unload(): Promise<void>;
+  answer(port: number): Promise<Answer>;
+  /** Processes that have this ledger open. */
+  holders(ledger: string): number[];
+  sleep(ms: number): Promise<void>;
+  now(): number;
+}
+
+const xml = (s: string) => s.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;');
+const text = (s: string) => s.replaceAll('&lt;', '<').replaceAll('&gt;', '>').replaceAll('&amp;', '&');
+
+export function renderPlist({ tree, data, port, env }: Service, home: string): string {
+  const settings = Object.entries(env).map(([k, v]) => `\n\t\t<key>${xml(k)}</key>\n\t\t<string>${xml(v)}</string>`).join('');
+  const values: Record<string, string> = { TREE: xml(tree), DATA: xml(data), PORT: String(port), HOME: xml(home), SETTINGS: settings };
+  // In one pass, so that a folder called __HOME__ stays what it is.
+  return readFileSync(join(import.meta.dir, 'local.finch.plist'), 'utf8').replace(/__([A-Z]+)__/g, (_, key: string) => values[key]);
+}
+
+/** What an agent file written by `renderPlist` runs. */
+export function readPlist(plist: string): Service {
+  const after = (key: string) => text(new RegExp(`<key>${key}</key>\\s*<string>([^<]*)<`).exec(plist)?.[1] ?? '');
+  const env = Object.fromEntries([...plist.matchAll(/<key>(FINCH_[A-Z_]+)<\/key>\s*<string>([^<]*)</g)].map((m) => [m[1], text(m[2])]));
+  const { FINCH_DB_DIR: data = '', ...rest } = env;
+  return { tree: after('WorkingDirectory'), data, port: Number(/<string>-p<\/string>\s*<string>(\d+)</.exec(plist)?.[1]), env: rest };
+}
+
+export function parseArgs(args: string[]): { data?: string; port?: number } {
+  const out: { data?: string; port?: number } = {};
   for (let i = 0; i < args.length; i += 2) {
     const value = args[i + 1];
     if (args[i] === '--data' && value) out.data = resolve(value);
     else if (args[i] === '--port' && /^[1-9]\d{1,4}$/.test(value ?? '') && Number(value) < 65536) out.port = Number(value);
-    else throw new Error(`service: can't read "${[args[i], value].join(' ').trim()}"`);
+    else throw new Error(`can't read "${[args[i], value].join(' ').trim()}"`);
   }
   return out;
 }
 
-/** The port an installed agent answers on. */
-export const portOf = (plist: string): number | null => Number(/<string>-p<\/string>\s*<string>(\d+)</.exec(plist)?.[1]) || null;
-
-/** Why it can't be installed, or null. A port someone else holds would have launchd start finch
- *  again and again; a mistyped folder would give the owner an empty ledger. */
-export function refusal(s: Service, now: { ownPort: number | null; portTaken: boolean; dataGiven: boolean }): string | null {
-  if (!existsSync(join(s.tree, '.next', 'BUILD_ID'))) return `${s.tree} has no build: run bun run build there first`;
-  if (now.dataGiven && !existsSync(s.data)) return `${s.data} doesn't exist`;
-  if (now.portTaken && now.ownPort !== s.port) return `something else answers on port ${s.port}: stop it first`;
-  return null;
+/** Its real path, also for one that isn't there yet. */
+function real(file: string): string {
+  try { return realpathSync(file); } catch { /* not there */ }
+  try { return join(realpathSync(dirname(file)), basename(file)); } catch { return file; }
 }
 
-function run(...argv: string[]): boolean {
-  return Bun.spawnSync(argv, { stdout: 'ignore', stderr: 'ignore' }).exitCode === 0;
-}
+/** Install `tree`'s build. Throws with what is running now when it doesn't come to that. */
+export async function install(m: Machine, tree: string, args: string[], env: Record<string, string | undefined>): Promise<Service> {
+  const given = parseArgs(args);
+  const plist = m.read();
+  const before = plist === null ? null : readPlist(plist);
+  const wasLoaded = m.loaded();
+  const settings = Object.entries(env).filter((e): e is [string, string] => /^FINCH_/.test(e[0]) && e[0] !== 'FINCH_DB_DIR' && e[1] !== undefined);
+  const service: Service = {
+    tree,
+    data: given.data ?? before?.data ?? join(tree, '.data'),
+    port: given.port ?? before?.port ?? 3000,
+    env: { ...before?.env, ...Object.fromEntries(settings) },
+  };
+  const ledger = join(service.data, LEDGER);
 
-async function until(what: () => boolean | Promise<boolean>, seconds: number): Promise<boolean> {
-  for (let i = 0; i < seconds * 4; i++) {
-    if (await what()) return true;
-    await Bun.sleep(250);
+  if (!existsSync(join(tree, '.next', 'BUILD_ID'))) throw new Error(`${tree} has no build: run bun run build there first`);
+  // finch makes a ledger where it finds none. That is for a Mac that has had no finch; here it
+  // would look as if everything was gone.
+  if ((before || given.data) && !existsSync(ledger)) throw new Error(`there is no ledger in ${service.data}`);
+  if (m.disabled()) throw new Error(`${LABEL} is switched off: launchctl enable gui/${process.getuid!()}/${LABEL}`);
+
+  const until = async (what: () => Promise<boolean>, seconds: number) => {
+    for (const end = m.now() + seconds * 1000; ;) {
+      if (await what()) return true;
+      if (m.now() >= end) return false;
+      await m.sleep(250);
+    }
+  };
+  let last: Answer = { kind: 'none' };
+  const start = async (text: string, serves: Service) => {
+    m.write(text);
+    const wanted = real(join(serves.data, LEDGER));
+    return m.load() && until(async () => {
+      last = await m.answer(serves.port);
+      return last.kind === 'reply' && last.ledger !== undefined && real(last.ledger) === wanted;
+    }, 30);
+  };
+  const failed = async (why: string): Promise<never> => {
+    if (plist === null || !before) {
+      await m.unload();
+      throw new Error(`${why}. Nothing is installed`);
+    }
+    await m.unload();
+    if (!wasLoaded) { m.write(plist); throw new Error(`${why}. The agent is as it was: not running`); }
+    throw new Error(`${why}. ${(await start(plist, before)) ? 'The version before runs again' : 'THE VERSION BEFORE DOESN\'T ANSWER EITHER'}`);
+  };
+
+  await m.unload();
+  // Looked at only now: until here it may have been the agent itself.
+  const free = await until(async () => (await m.answer(service.port)).kind === 'none' && m.holders(ledger).length === 0, 5);
+  if (!free) {
+    const by = m.holders(ledger);
+    return failed(by.length > 0 ? `another program has the ledger open (process ${by.join(', ')}): stop it first` : `something else answers on port ${service.port}: stop it first`);
   }
-  return false;
+  if (!(await start(renderPlist(service, m.home), service))) {
+    const said = last as Answer;
+    return failed(`finch from ${tree} doesn't serve the ledger${said.kind === 'reply' && said.why ? `: ${said.why}` : said.kind === 'silent' ? ': it doesn\'t reply' : ''}`);
+  }
+  if (m.holders(ledger).length === 0) return failed(`finch from ${tree} answers without having the ledger open`);
+  return service;
 }
 
-async function main(action: string | undefined, args: string[]): Promise<void> {
-  const target = `gui/${process.getuid!()}/${LABEL}`;
-  const loaded = () => run('launchctl', 'print', target);
+const plistPath = (home: string) => join(home, 'Library', 'LaunchAgents', `${LABEL}.plist`);
+
+function thisMac(): Machine {
   const home = homedir();
-  const stop = async () => {
-    if (!loaded()) return;
-    run('launchctl', 'bootout', target);
-    // It goes on in the background: loading it again too soon fails.
-    if (!(await until(() => !loaded(), 40))) throw new Error(`service: ${LABEL} doesn't stop`);
+  const domain = `gui/${process.getuid!()}`;
+  const run = (...argv: string[]) => {
+    const { exitCode, stdout } = Bun.spawnSync(argv, { stdout: 'pipe', stderr: 'ignore' });
+    return { ok: exitCode === 0, out: stdout.toString() };
   };
-
-  if (action === 'uninstall') {
-    await stop();
-    rmSync(plistPath(home), { force: true });
-    console.log(`removed ${LABEL}. The ledger and the logs stay.`);
-    return;
-  }
-  if (action !== 'install') throw new Error('usage: bun run service:install [--data <folder>] [--port <port>] | service:uninstall');
-
-  const service: Service = { tree: TREE, home, ...parseArgs(args, TREE) };
-  const before = loaded() && existsSync(plistPath(home)) ? readFileSync(plistPath(home), 'utf8') : null;
-  const url = `http://127.0.0.1:${service.port}`;
-  const portTaken = await fetch(url).then(() => true, () => false);
-  const why = refusal(service, { ownPort: before === null ? null : portOf(before), portTaken, dataGiven: args.includes('--data') });
-  if (why) throw new Error(`service: not installed: ${why}`);
-
-  mkdirSync(join(home, 'Library', 'Logs', 'finch'), { recursive: true });
-  mkdirSync(join(home, 'Library', 'LaunchAgents'), { recursive: true });
-  const start = async (plist: string) => {
-    await stop();
-    writeFileSync(plistPath(home), plist);
-    const at = `http://127.0.0.1:${portOf(plist)}/api/db-info`;
-    return run('launchctl', 'bootstrap', `gui/${process.getuid!()}`, plistPath(home))
-      && until(() => fetch(at).then((r) => r.ok, () => false), 30);
+  const m: Machine = {
+    home,
+    read: () => (existsSync(plistPath(home)) ? readFileSync(plistPath(home), 'utf8') : null),
+    write: (plist) => {
+      mkdirSync(join(home, 'Library', 'Logs', 'finch'), { recursive: true });
+      mkdirSync(dirname(plistPath(home)), { recursive: true });
+      writeFileSync(plistPath(home), plist);
+    },
+    loaded: () => run('launchctl', 'print', `${domain}/${LABEL}`).ok,
+    disabled: () => new RegExp(`"${LABEL.replaceAll('.', '\\.')}" => (disabled|true)`).test(run('launchctl', 'print-disabled', domain).out),
+    load: () => run('launchctl', 'bootstrap', domain, plistPath(home)).ok,
+    unload: async () => {
+      if (!m.loaded()) return;
+      run('launchctl', 'bootout', `${domain}/${LABEL}`);
+      // It goes on in the background, up to the agent's ExitTimeOut.
+      for (const end = Date.now() + 40_000; m.loaded(); await Bun.sleep(250)) {
+        if (Date.now() > end) throw new Error(`${LABEL} doesn't stop`);
+      }
+    },
+    answer: async (port) => {
+      try {
+        const res = await fetch(`http://127.0.0.1:${port}/api/db-info`, { signal: AbortSignal.timeout(5000) });
+        const body = (await res.json().catch(() => ({}))) as { path?: string; error?: { message?: string } };
+        return { kind: 'reply', ledger: res.ok ? body.path : undefined, why: body.error?.message };
+      } catch (err) {
+        return { kind: (err as Error).name === 'TimeoutError' ? 'silent' : 'none' };
+      }
+    },
+    holders: (ledger) => run('/usr/sbin/lsof', '-t', '--', ledger).out.split('\n').filter(Boolean).map(Number),
+    sleep: (ms) => Bun.sleep(ms),
+    now: () => Date.now(),
   };
-  if (!(await start(renderPlist(service)))) {
-    const log = 'See ~/Library/Logs/finch/finch.log';
-    if (!before) throw new Error(`service: installed, but finch doesn't answer. ${log}`);
-    const back = await start(before);
-    throw new Error(`service: finch didn't answer from ${service.tree}. ${back ? 'The version before runs again' : 'THE VERSION BEFORE DOESN\'T ANSWER EITHER'}. ${log}`);
-  }
-  console.log(`${LABEL} runs ${service.tree} on port ${service.port}, with the ledger in ${service.data}`);
+  return m;
 }
 
 if (import.meta.main) {
-  await main(process.argv[2], process.argv.slice(3)).catch((err: Error) => {
-    console.error(err.message);
+  const [action, ...args] = process.argv.slice(2);
+  const m = thisMac();
+  try {
+    if (action === 'install') {
+      const s = await install(m, resolve(import.meta.dir, '..'), args, process.env);
+      console.log(`${LABEL} runs ${s.tree} on port ${s.port}, with the ledger in ${s.data}`);
+    } else if (action === 'uninstall') {
+      await m.unload();
+      rmSync(plistPath(m.home), { force: true });
+      console.log(`removed ${LABEL}. The ledger and the logs stay.`);
+    } else throw new Error('usage: bun run service:install [--data <folder>] [--port <port>], or service:uninstall');
+  } catch (err) {
+    console.error(`service: ${(err as Error).message}`);
     process.exit(1);
-  });
+  }
 }

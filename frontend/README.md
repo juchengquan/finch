@@ -116,15 +116,17 @@ If other apps installed on an iPhone's home screen are served from the same host
 
 ### Starting with the Mac
 
-`bun run service:install` makes finch a launchd agent, `local.finch`: started at login, restarted if it exits, with its log in `~/Library/Logs/finch/`. It runs the build of the folder it is installed from.
+`bun run service:install` makes finch a launchd agent, `local.finch`: started at login, restarted if it exits, with its log in `~/Library/Logs/finch/`. It runs the build of the folder it is installed from. The first time, name the ledger's folder with `--data`; without it a Mac that has had no finch gets a new ledger.
 
-To update, build the new version in another folder (a git worktree) while the old one runs, then install from there on the same ledger:
+To update, build the new version in another folder (a git worktree) while the old one runs, then install from there:
 
 ```bash
-bun run build && bun run service:install --data <the folder with finch.sqlite3>
+bun run build && bun run service:install
 ```
 
-If the new version doesn't answer, the old one is put back. Installing again from the old folder is the way back later on. `bun run service:uninstall` removes the agent; the ledger stays.
+It keeps the ledger, the port and the `FINCH_*` settings of the agent before it; `--data`, `--port` and `FINCH_*` in the environment change them. A version that doesn't serve that ledger is taken back at once. It refuses to start while another server has the ledger open. Installing from the old folder is the way back later on, as long as the newer version hasn't upgraded the ledger: then the old one refuses it, and says so.
+
+`bun run service:uninstall` removes the agent; the ledger stays.
 
 ### How it works
 
