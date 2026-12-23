@@ -36,6 +36,10 @@ export const isGatewayError = (status: number): boolean => status === 502 || sta
 /** How long to wait before each try again: 1 s, then twice as long, at most 30 s. */
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];
 
+/** A read without an answer after this is dropped, and counts as none (owner decision,
+ *  2026-12-23): a server that hangs would otherwise be waited for forever. */
+const READ_LIMIT_MS = 15_000;
+
 /** Every 30 s while unreachable. */
 const ASK_AGAIN_MS = 30_000;
 
@@ -69,11 +73,14 @@ export function whenReachableAgain(tryAgain: () => void): () => void {
 
 /** The delays in use, for the retry of a read (api-client.ts). */
 export let retryDelays = RETRY_DELAYS_MS;
+/** The limit in use. */
+export let readLimitMs = READ_LIMIT_MS;
 
 /** Test-only: the waits, short. Null puts them back. */
-export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[] } | null): void {
+export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[]; readLimitMs?: number } | null): void {
   askAgainMs = opts?.askAgainMs ?? ASK_AGAIN_MS;
   retryDelays = opts?.retryDelaysMs ?? RETRY_DELAYS_MS;
+  readLimitMs = opts?.readLimitMs ?? READ_LIMIT_MS;
   useReach.setState({ away: false });
   stopAsking();
 }

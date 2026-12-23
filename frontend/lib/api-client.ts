@@ -12,7 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
-import { isGatewayError, retryDelays, useReach } from '@/lib/reach';
+import { isGatewayError, readLimitMs, retryDelays, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -71,9 +71,36 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   }
 
   const url = `${BASE_PATH}${path}${search && `?${search}`}`;
-  const res = await reading(() => fetch(url, { method, headers, body: sent, keepalive, cache }), { read: method === 'GET', once });
+  const read = method === 'GET';
+  const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
+  const res = await reading(read && !(route in FILES) ? () => inTime(send) : () => send(), { read, once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
+}
+
+/** Routes that answer with a file. The server makes it before it answers, which can take long
+ *  for a backup with every receipt: dropped and asked for again, it would never be done. */
+type FileRoute = { [K in ApiRoute]: 'file' extends keyof Api[K] ? K : never }[ApiRoute];
+const FILES: Record<FileRoute, true> = {
+  'GET /api/attachments/[id]': true,
+  'GET /api/export': true,
+  'GET /api/export/transactions': true,
+  'GET /api/export/report': true,
+  'GET /api/backups/[name]': true,
+};
+
+/** A read dropped when no answer has begun in time, as a connection that is lost: a
+ *  TypeError. Never for a save: the server may be doing it. */
+async function inTime(send: (signal: AbortSignal) => Promise<Response>): Promise<Response> {
+  const drop = new AbortController();
+  const timer = setTimeout(() => drop.abort(), readLimitMs);
+  try {
+    return await send(drop.signal);
+  } catch (err) {
+    throw drop.signal.aborted ? new TypeError('No answer in time') : err;
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 /** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
@@ -83,7 +110,7 @@ async function reading(ask: () => Promise<Response>, { read, once }: { read: boo
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
   for (let attempt = 0; ; attempt++) {
-    // Only what `fetch` itself throws is looked at here, so a TypeError is its "no connection".
+    // Only what `fetch` or `inTime` throws is looked at here, so a TypeError is "no connection".
     const got = await ask().catch((err: unknown) => ({ err }));
     if (!('err' in got) && !isGatewayError(got.status)) {
       back();

@@ -200,3 +200,49 @@ test('a read asked for once isn’t tried again', async () => {
   await expect(fetchState({ once: true })).rejects.toThrow('Failed to fetch');
   expect([calls, useReach.getState().away]).toEqual([1, true]);
 });
+
+/** A server that takes the request and never answers. As fetch does, it stops when told to. */
+function hangs(): { calls: () => number; dropped: () => number } {
+  let calls = 0;
+  let dropped = 0;
+  globalThis.fetch = ((_: unknown, init?: RequestInit) => new Promise((_resolve, reject) => {
+    calls += 1;
+    init?.signal?.addEventListener('abort', () => { dropped += 1; reject(new DOMException('aborted', 'AbortError')); });
+  })) as unknown as typeof fetch;
+  return { calls: () => calls, dropped: () => dropped };
+}
+
+test('a read that hangs is dropped, tried again, and counts as no answer', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0, 0], readLimitMs: 20 });
+  const server = hangs();
+  const failed = await Promise.race([fetchState().catch((err: unknown) => err), Bun.sleep(2000)]);
+  expect(failed).toBeInstanceOf(TypeError); // said as "finch didn't answer" (use-error-text.ts)
+  expect([server.calls(), server.dropped(), useReach.getState().away]).toEqual([3, 3, true]);
+});
+
+test('an answer that begins in time is read to its end, however long that takes', async () => {
+  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 30 });
+  let signal: AbortSignal | null | undefined;
+  globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+    signal = init?.signal;
+    return new Response(new ReadableStream({
+      async start(c) { await Bun.sleep(80); c.enqueue(new TextEncoder().encode('{"transactions":[]}')); c.close(); },
+    }));
+  }) as unknown as typeof fetch;
+  expect(await fetchState()).toEqual({ transactions: [] } as never);
+  expect(signal?.aborted).toBe(false);
+});
+
+test('a save that hangs is not dropped, nor is a file the server is still making', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0], readLimitMs: 10 });
+  for (const ask of [
+    () => mutate('createTag', { name: 'x' }),
+    () => uploadAttachment('t', new File(['a'], 'a.jpg'), 'att-1'),
+    () => callApi('GET /api/export', {}),
+  ]) {
+    const server = hangs();
+    void ask().catch(() => {});
+    await Bun.sleep(60);
+    expect([server.calls(), server.dropped(), useReach.getState().away]).toEqual([1, 0, false]);
+  }
+});

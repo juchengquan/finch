@@ -137,9 +137,14 @@ export function StoreHydration() {
       }
     };
 
+    let opening = true;
     fallbackId = setTimeout(() => {
       fallbackId = undefined;
-      if (!cancelled) markHydrated();
+      if (cancelled) return;
+      markHydrated();
+      // The first load is a save, so it is never cut short (lib/api-client.ts). Reads don't
+      // wait for one that hangs: they are how it shows that the server can't be reached.
+      if (opening) void sync(true);
     }, HYDRATION_FALLBACK_MS);
 
     // First load: materialize any due scheduled occurrences (idempotent), which
@@ -156,6 +161,7 @@ export function StoreHydration() {
         failed = true;
         if (!noticed(err)) console.error('Could not generate scheduled items', err);
       } finally {
+        opening = false;
         inFlight = false;
       }
       if (cancelled) return;

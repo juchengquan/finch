@@ -229,8 +229,9 @@ function BudgetForm({ leave, onDone, onWork }) {
   pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
   send exactly the same again, as `add-expense-form.tsx` does.
 - **The server can't be reached**: a quiet bar along the top says so and goes away by itself
-  (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses;
-  a save is never sent twice by itself.
+  (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses,
+  and one without an answer after 15 s is dropped first (a file download isn't); a save is
+  never sent twice by itself, nor cut short.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
   (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
   start with. What it starts with is not an unsaved change. The + in the shell and in ⌘K

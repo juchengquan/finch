@@ -1,6 +1,6 @@
 // What StoreHydration says when a change that is already on screen isn't answered.
 
-import { afterEach, expect, test } from 'bun:test';
+import { afterEach, expect, spyOn, test } from 'bun:test';
 import { act } from 'react';
 import { toast } from 'sonner';
 import { StoreHydration } from '@/components/store-hydration';
@@ -61,6 +61,31 @@ test('what was said about the ledger makes room for the bar while the server can
     await act(async () => useReach.getState().back());
     expect(notices()).toBe(1);
   } finally {
+    _setWaitsForTests(null);
+  }
+});
+
+test('the server hangs while the page opens: reads go on beside the first save, and the bar shows', async () => {
+  console.error = () => {};
+  dom.setStore();
+  _setWaitsForTests({ retryDelaysMs: [], readLimitMs: 20 });
+  const asked: string[] = [];
+  let saveDropped = false;
+  dom.serve((path, init) => new Promise((_resolve, reject) => {
+    asked.push(path);
+    init?.signal?.addEventListener('abort', () => { saveDropped ||= path === 'mutate'; reject(new DOMException('aborted', 'AbortError')); });
+  }));
+  // The page waits 8 s for the first load before it shows what it has.
+  const wait = globalThis.setTimeout;
+  const spy = spyOn(globalThis, 'setTimeout').mockImplementation(((fn: () => void, ms?: number) => wait(fn, ms === 8000 ? 10 : ms)) as typeof setTimeout);
+  try {
+    await dom.render(<StoreHydration />);
+    await act(async () => { await Bun.sleep(100); });
+    // The providers around it read too.
+    expect(asked.filter((path) => path === 'mutate' || path === 'state')).toEqual(['mutate', 'state']);
+    expect([saveDropped, useReach.getState().away]).toEqual([false, true]);
+  } finally {
+    spy.mockRestore();
     _setWaitsForTests(null);
   }
 });
