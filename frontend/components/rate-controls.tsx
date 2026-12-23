@@ -9,7 +9,10 @@ import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
 import { useErrorText } from '@/components/use-error-text';
 import { loadRateStatus, refreshRatesNow, setAutoRates, useRateUpdates } from '@/components/use-rate-updates';
+import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
 import type { RefreshResult } from '@/lib/rates/types';
+import { useFinanceStore } from '@/lib/store';
+import { mutationsSettled } from '@/lib/store/hydrate';
 
 /** Automatic exchange rates: the switch, when they were last fetched, and fetching them
  *  now. */
@@ -18,15 +21,25 @@ export function RateControls() {
   const locale = useLocale();
   const errorText = useErrorText();
   const { status, running, result } = useRateUpdates();
+  const rates = useFinanceStore((s) => s.exchangeRates);
+  const { tracked } = useTrackedCurrencies();
+  useEffect(() => useRateUpdates.setState({ result: null }), []); // what it said last time is old
+  // Again when a rate was typed or deleted, which can settle what is held back.
   useEffect(() => {
-    useRateUpdates.setState({ result: null }); // what it said last time is old
-    loadRateStatus().catch(() => {}); // then the controls can't be used
-  }, []);
+    mutationsSettled().then(loadRateStatus).catch(() => {}); // then the controls can't be used
+  }, [rates]);
 
   const when = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const allowed = status?.allowed === true;
+  const heldLine = (codes: string[]) =>
+    t(codes.length > 5 ? 'heldMany' : 'held', { count: codes.length, codes: codes.slice(0, 5).join(', ') });
   const said = running > 0 ? [] : describe(result);
-  const lines = said.length > 0 || !status?.lastFailed || running > 0 ? said : [t('unreachableAt', { when: when(status.lastFailed) })];
+  const held = (status?.held ?? []).filter((code) => tracked.includes(code));
+  // Until "Refresh now" says something: what is still held back, and the last failure.
+  const lines = said.length > 0 || running > 0 ? said : [
+    ...(held.length > 0 ? [heldLine(held)] : []),
+    ...(status?.lastFailed ? [t('unreachableAt', { when: when(status.lastFailed) })] : []),
+  ];
 
   function describe(r: RefreshResult | null): string[] {
     if (r?.kind === 'failed') return [t('unreachable')];
@@ -36,7 +49,7 @@ export function RateControls() {
     return [
       written > 0 ? t('updated', { count: written }) : t('nothingNew'),
       ...(kept > 0 ? [t('kept', { count: kept })] : []),
-      ...(held.length > 0 ? [t(held.length > 5 ? 'heldMany' : 'held', { count: held.length, codes: held.slice(0, 5).join(', ') })] : []),
+      ...(held.length > 0 ? [heldLine(held)] : []),
       ...(missing.length > 0 ? [t(missing.length > 5 ? 'missingMany' : 'missing', { count: missing.length, codes: missing.slice(0, 5).join(', ') })] : []),
     ];
   }

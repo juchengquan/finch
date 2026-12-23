@@ -1,4 +1,4 @@
-import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
+import { describe, test, expect, beforeEach, afterEach, setSystemTime, spyOn } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -67,11 +67,13 @@ test('autoBackup retention: prunes oldest beyond FINCH_BACKUP_KEEP', async () =>
   // Drop 4 fake older backup files into the dir (with mtimes in the past so
   // listBackups() sorts them after the real one we're about to write). This
   // avoids the >1s/file wait that the second-precision timestamp would force.
+  // All on one day: the last of each day stays for 30 days, so only the newest
+  // count is what is left to test here.
   for (let i = 0; i < 4; i++) {
     const name = `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`;
     const p = path.join(tmpDir, name);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (40 + i) * 86400000);
+    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
     await fs.utimes(p, past, past);
   }
   await autoBackup(); // real one — should retain 3 newest (incl. itself), prune 2
@@ -92,10 +94,87 @@ test('the last backup of each of the past 30 days stays, beside the newest ones'
   };
   for (const day of [1, 2, 29, 30]) for (const hour of [0, 9, 23]) await at(day, hour);
   const { path: now } = await autoBackup();
-  // The newest two are today's and yesterday's last; day 30 before today is too old.
+  // The newest two are today's and yesterday's last; then the last of each of the 30 most
+  // recent days that have a backup, so the 30th day back stays too.
   expect((await listBackups()).map((b) => b.name)).toEqual([
-    path.basename(now), 'finch-1d-23h.finch.bak', 'finch-2d-23h.finch.bak', 'finch-29d-23h.finch.bak',
+    path.basename(now), 'finch-1d-23h.finch.bak', 'finch-2d-23h.finch.bak', 'finch-29d-23h.finch.bak', 'finch-30d-23h.finch.bak',
   ]);
+});
+
+test('only the 30 most recent days that have a backup keep theirs', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '1';
+  for (let day = 1; day <= 31; day++) await backupAt(day, 12);
+  await autoBackup();
+  const names = (await listBackups()).map((b) => b.name);
+  // The one just made, and 30 days before it.
+  expect(names).toHaveLength(31);
+  expect(names).toContain('finch-30d-12h.finch.bak');
+  expect(names).not.toContain('finch-31d-12h.finch.bak');
+});
+
+/** An automatic backup file dated `daysAgo` days back at `hour`, as the writer would
+ *  have stamped it then. */
+async function backupAt(daysAgo: number, hour: number): Promise<string> {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  d.setHours(hour, 0, 0, 0);
+  const p = path.join(tmpDir, `finch-${daysAgo}d-${hour}h.finch.bak`);
+  await fs.writeFile(p, 'x');
+  await fs.utimes(p, d, d);
+  return p;
+}
+
+test('a backup made with the clock a year ahead deletes no backup of the past 30 days', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '2';
+  const { path: today } = await autoBackup();
+  const past = Array.from({ length: 29 }, (_, i) => i + 1);
+  for (const day of past) await backupAt(day, 23);
+  const wrong = new Date(Date.now() + 366 * 86400000);
+  // The disk dates a file by the same wrong clock; the test's clock doesn't reach it.
+  const link = fs.link;
+  const spy = spyOn(fs, 'link').mockImplementation(async (from, to) => { await link(from, to); await fs.utimes(to, wrong, wrong); });
+  setSystemTime(wrong);
+  try {
+    expect((await autoBackup()).created).toBe(true);
+  } finally {
+    setSystemTime();
+    spy.mockRestore();
+  }
+  const names = (await listBackups()).map((b) => b.name);
+  expect(names).toEqual(expect.arrayContaining([path.basename(today), ...past.map((day) => `finch-${day}d-23h.finch.bak`)]));
+  expect(names).toHaveLength(31);
+});
+
+test('on a drive without hard links backups are made all the same, and none overwrites another', async () => {
+  const spy = spyOn(fs, 'link').mockImplementation(async () => { throw Object.assign(new Error('no links here'), { code: 'ENOTSUP' }); });
+  try {
+    const made = [await autoBackup({ force: true }), await autoBackup({ force: true })];
+    expect(new Set(made.map((b) => b.path)).size).toBe(2);
+    for (const b of made) expect(detectFileKind(new Uint8Array((await fs.readFile(b.path)).subarray(0, 16)))).toBe('zip');
+    const { bytes } = await exportPackBytes();
+    const { backupPath } = await importPackBytes(bytes, { confirmOverwrite: true });
+    expect((await listBackups()).map((b) => b.path)).toContain(backupPath);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('a backup dated ahead takes no place among the newest, and is left alone', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '3';
+  const ahead = path.join(tmpDir, 'finch-2099-01-01T00-00-00Z.finch.bak');
+  await fs.writeFile(ahead, 'x');
+  await fs.utimes(ahead, new Date('2099-01-01'), new Date('2099-01-01'));
+  await backupAt(1, 23);
+  await backupAt(1, 9);
+  await autoBackup();
+  const names = (await listBackups()).map((b) => b.name);
+  // The newest three are today's and yesterday's two, not the one from 2099.
+  expect(names).toContain('finch-1d-9h.finch.bak');
+  // It can't be judged yet, so it is kept rather than deleted.
+  expect(names).toContain('finch-2099-01-01T00-00-00Z.finch.bak');
 });
 
 test('listBackups returns newest first; mixes new .finch.bak and legacy .sqlite3.bak', async () => {
@@ -166,7 +245,7 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   for (let i = 0; i < 3; i++) {
     const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - (40 + i) * 86400000);
+    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
     await fs.utimes(p, past, past);
   }
   await autoBackup();

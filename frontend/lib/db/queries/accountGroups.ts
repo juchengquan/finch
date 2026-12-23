@@ -5,6 +5,7 @@
 
 import type { Exec } from '../core/repo';
 import type { AccountGroupRow, NewAccountGroup, AccountGroupPatch } from '@/lib/db/domain/accountGroups/types';
+import { I18nError } from '@/lib/i18n-error';
 
 /** List groups; pass a ledgerId to scope, or omit for all ledgers. */
 export async function listAccountGroups(exec: Exec, ledgerId?: string): Promise<AccountGroupRow[]> {
@@ -44,6 +45,14 @@ export async function updateAccountGroup(exec: Exec, id: string, patch: AccountG
   sets.push("updated_at = datetime('now')");
   bind.push(id);
   await exec(`UPDATE account_groups SET ${sets.join(', ')} WHERE id = ?`, bind);
+}
+
+/** Refuse a group that is not this ledger's: one deleted elsewhere, or another
+ *  ledger's. The database would fail on the first halfway through a write, with a
+ *  technical error and no word of what is wrong. */
+export async function assertAccountGroupInLedger(exec: Exec, groupId: string, ledgerId: string): Promise<void> {
+  const [group] = await exec('SELECT 1 AS there FROM account_groups WHERE id = ? AND ledger_id = ?', [groupId, ledgerId]);
+  if (!group) throw new I18nError('error.notFound.accountGroup', {}, 'Account group not found');
 }
 
 /** Hard-delete a group; accounts in it get group_id = NULL via the schema FK. */

@@ -78,7 +78,7 @@ About once a day, when finch is opened, the **server** (never the browser) gets 
 
 No names, amounts, cookies or anything naming finch. Like any website, they see your network address.
 
-- **Settings › Currencies & rates** has the switch (on by default) and "Refresh now". The switch and the time of the last update are in `<ledger file>.rates.json` beside the ledger, not in it: they belong to this server, and a restored backup doesn't change them.
+- **Settings › Currencies & rates** has the switch (on by default) and "Refresh now". The switch, the time of the last update and the rates held back as too far from the last ones (until several fetched days agree) are in `<ledger file>.rates.json` beside the ledger, not in it: they belong to this server, and a restored backup doesn't change them.
 - **`FINCH_FETCH_RATES=0`** turns every one of these calls off for good, "Refresh now" too. Set it where the server is started.
 - A rate typed by hand is never replaced, past days are not filled in, and transactions already stored keep the rate they were booked at.
 

@@ -13,6 +13,8 @@ export interface RateStatus {
   lastUpdated: string | null;
   /** When none did, if that is the last thing that happened, ISO. */
   lastFailed: string | null;
+  /** Currencies whose fetched rates are being held back, as too far from the one in use. */
+  held: string[];
 }
 
 export type RefreshResult =

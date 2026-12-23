@@ -7,6 +7,7 @@ import {
   createAccountGroup as qCreateAccountGroup,
   updateAccountGroup as qUpdateAccountGroup,
   deleteAccountGroup as qDeleteAccountGroup,
+  assertAccountGroupInLedger,
 } from './queries';
 import { updateAccount as qUpdateAccount } from '../accounts/queries';
 import type { AccountGroupPatch } from './types';
@@ -41,6 +42,13 @@ export const handlers = {
     // Before anything is written: at the SQL bind it would fail halfway through.
     if ([...groups, ...accounts].some(({ patch }) => !Number.isFinite(patch?.sortOrder))) {
       throw new I18nError('error.invalidArgs', {}, 'sortOrder must be a finite number');
+    }
+    // A group deleted elsewhere, or another ledger's: refused in words, before the
+    // first write, not by the database halfway through.
+    for (const { id, patch } of accounts) {
+      if (patch.groupId === undefined || patch.groupId === null) continue;
+      const [acct] = await exec('SELECT ledger_id AS ledgerId FROM accounts WHERE id = ?', [str(id)]);
+      if (acct) await assertAccountGroupInLedger(exec, str(patch.groupId), String(acct.ledgerId));
     }
     for (const { id, patch } of groups) await qUpdateAccountGroup(exec, str(id), { sortOrder: patch.sortOrder });
     for (const { id, patch: { sortOrder, groupId } } of accounts) {

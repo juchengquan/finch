@@ -6,7 +6,7 @@ import type { RefreshAnswer } from '@/lib/rates/types';
 
 // Automatic exchange rates (lib/rates/). The server asks the services, never the browser.
 //
-// GET  /api/rates            — the switch, and when rates were last fetched. Asks nobody.
+// GET  /api/rates            — the switch, when rates were last fetched, and what is held back. Asks nobody.
 // POST /api/rates            — finch was opened: fetch if the switch is on and it is time.
 // POST /api/rates {force}    — "Refresh now": fetch whatever they say.
 // PUT  /api/rates {auto}     — turn the switch on or off.
@@ -15,14 +15,14 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  return NextResponse.json(rateStatus());
+  return NextResponse.json(await rateStatus());
 }
 
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { force?: unknown } | null;
   try {
     const { result, rates } = await refreshRates({ auto: body?.force !== true });
-    return NextResponse.json({ result, status: rateStatus(), rates } satisfies RefreshAnswer);
+    return NextResponse.json({ result, status: await rateStatus(), rates } satisfies RefreshAnswer);
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
@@ -36,7 +36,7 @@ export async function PUT(req: Request) {
   if (typeof body?.auto !== 'boolean') return errorMessage('Missing auto', 400);
   try {
     writeRateSettings({ auto: body.auto });
-    return NextResponse.json(rateStatus());
+    return NextResponse.json(await rateStatus());
   } catch (err) {
     console.error('PUT /api/rates failed', err);
     return errorMessage('Could not save the setting', 500);

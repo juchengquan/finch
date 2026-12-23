@@ -418,7 +418,7 @@ test('Currencies: one row each, its rate beside its switch, and the row opens it
 
 test('Refresh now says what it did, and the page shows the new rate', async () => {
   const { default: CurrenciesPage } = await import('@/app/(main)/settings/currencies/page');
-  const status = { allowed: true, auto: true, lastUpdated: null as string | null, lastFailed: null as string | null };
+  const status = { allowed: true, auto: true, lastUpdated: null as string | null, lastFailed: null as string | null, held: [] };
   let result: object = { kind: 'failed' };
   dom.serve((path, init) => {
     if (path !== 'rates') return undefined;

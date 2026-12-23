@@ -31,3 +31,41 @@ test('setAccountOrder: a place that is no number is refused before anything is w
   })).rejects.toThrow('sortOrder');
   expect([await groups(), await accounts()]).toEqual(before);
 });
+
+test('setAccountOrder: a group deleted elsewhere is refused in words, and nothing is written', async () => {
+  const { exec, groups, accounts } = await start();
+  await applyMutation(exec, 'deleteAccountGroup', { id: 'g2' });
+  const before = [await groups(), await accounts()];
+  await expect(applyMutation(exec, 'setAccountOrder', {
+    groups: [{ id: 'g1', patch: { sortOrder: 5 } }],
+    accounts: [{ id: 'chk', patch: { sortOrder: 1, groupId: 'g2' } }],
+  })).rejects.toMatchObject({ code: 'error.notFound.accountGroup' });
+  expect([await groups(), await accounts()]).toEqual(before);
+});
+
+test('setAccountOrder: another ledger’s group is not this account’s to join', async () => {
+  const { exec, accounts } = await start();
+  await applyMutation(exec, 'createAccountGroup', { id: 'elsewhere', ledgerId: 'family', name: 'Elsewhere' });
+  const before = await accounts();
+  await expect(applyMutation(exec, 'setAccountOrder', {
+    groups: [], accounts: [{ id: 'chk', patch: { sortOrder: 1, groupId: 'elsewhere' } }],
+  })).rejects.toMatchObject({ code: 'error.notFound.accountGroup' });
+  expect(await accounts()).toEqual(before);
+});
+
+test('updateAccount: a change into a group that is gone is refused', async () => {
+  const { exec, accounts } = await start();
+  const before = await accounts();
+  await expect(applyMutation(exec, 'updateAccount', { id: 'chk', patch: { name: 'Renamed', groupId: 'no-such-group' } }))
+    .rejects.toMatchObject({ code: 'error.notFound.accountGroup' });
+  expect(await accounts()).toEqual(before);
+});
+
+test('updateAccount: the group an account is already in is not refused, even one of another ledger', async () => {
+  const { exec, accounts } = await start();
+  await applyMutation(exec, 'createAccountGroup', { id: 'elsewhere', ledgerId: 'family', name: 'Elsewhere' });
+  // As an older app could have left it: no change of group, so nothing to validate.
+  await exec("UPDATE accounts SET group_id = 'elsewhere' WHERE id = 'chk'");
+  await applyMutation(exec, 'updateAccount', { id: 'chk', patch: { name: 'Renamed', groupId: 'elsewhere' } });
+  expect((await accounts()).find(([id]) => id === 'chk')).toEqual(['chk', 'elsewhere', 0]);
+});

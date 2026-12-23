@@ -4,7 +4,7 @@
 // what an older build leaves: schema_version re-stamped to 2026-10-19 below the
 // ledger's contract_version, and the damage its old code can do. FinchCore's
 // LoweredRecoveryTests run the same cases.
-import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
+import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import fs from 'node:fs/promises';
 import os from 'node:os';
@@ -295,6 +295,18 @@ describe('with a step waiting (§2.6.2 step 5)', () => {
     await closeLive();
     await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
     expect(await takeLedgerNotice()).toBeNull();
+  });
+
+  test('the copy of a held ledger is kept on a drive without hard links too', async () => {
+    await visited(NEW_PROBLEM, { lastAudit: [] });
+    await expect(getServerDb()).rejects.toBeInstanceOf(LedgerRefusedError);
+    const spy = spyOn(fs, 'link').mockImplementation(async () => { throw Object.assign(new Error('no links here'), { code: 'ENOTSUP' }); });
+    try {
+      const { keptPath } = await upgradeAnyway();
+      expect((await listBackups()).find((b) => b.path === keptPath)?.kept).toBe(true);
+    } finally {
+      spy.mockRestore();
+    }
   });
 
   test('Upgrade anyway keeps a copy first, records the problems, runs the step, and opens', async () => {

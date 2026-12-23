@@ -22,16 +22,19 @@ let clock: number;
 let requests: string[];
 /** Units per US dollar that Frankfurter has; null when nothing can be reached. */
 let quotes: Record<string, number> | null;
+/** The day the services answer for. */
+let quoteDay: string;
 
 const transport: Transport = async (url) => {
   requests.push(url);
   await new Promise((resolve) => setTimeout(resolve, 5));
   if (!quotes || !url.includes('frankfurter')) return null;
   const asked = new URL(url).searchParams.get('quotes')!.split(',');
-  const rows = asked.filter((c) => quotes![c]).map((quote) => ({ date: DAY, base: 'USD', quote, rate: quotes![quote] }));
+  const rows = asked.filter((c) => quotes![c]).map((quote) => ({ date: quoteDay, base: 'USD', quote, rate: quotes![quote] }));
   return { status: 200, body: JSON.stringify(rows) };
 };
 const deps = { now: () => new Date(clock), transport };
+const status = () => rateStatus(new Date(clock));
 const open = () => refreshRates({ auto: true }, deps);
 const now = () => refreshRates({ auto: false }, deps);
 
@@ -52,6 +55,7 @@ beforeEach(async () => {
   _resetRatesForTests();
   clock = Date.parse(`${DAY}T10:00:00Z`);
   requests = [];
+  quoteDay = DAY;
   quotes = { EUR: 0.8, JPY: 160 };
   await act('setTrackedCurrencies', { codes: ['EUR', 'JPY'] });
 });
@@ -132,6 +136,9 @@ describe('a rate that can’t be right', () => {
   const known = (rate: number, date: string, source = 'ECB') => act('setExchangeRate', { date, currency: 'EUR', rate, source });
   /** What becomes of a fetched rate of 1.25 dollars for a euro. */
   const fetched = async () => { const { result } = await now(); return result.kind === 'done' ? result.held : result.kind; };
+  /** The services answer for `day`, and it is that day here too (a date after tomorrow is
+   *  not believed). */
+  const on = (day: string) => { quoteDay = day; clock = Date.parse(`${day}T10:00:00Z`); };
 
   test('more than three times the last one, or less than a third, is held back; the others are stored', async () => {
     // 1.5 is exactly three times this one, and still fine.
@@ -168,6 +175,108 @@ describe('a rate that can’t be right', () => {
   test('a copy an older finch saved is nothing to go by', async () => {
     await withDb(({ exec }) => exec("INSERT INTO exchange_rates (date, currency, rate, source) VALUES ('2027-02-28', 'EUR', 100, 'derived')"));
     expect(await fetched()).toEqual([]);
+  });
+
+  test('a wrong rate doesn’t hold the right one back for good: three fetched days that agree are taken', async () => {
+    await known(0.01, '2027-02-20'); // typed upside down once
+    quotes = { EUR: 0.8, JPY: 160 }; // 1.25 dollars for a euro, as it should be
+    for (const day of ['2027-03-01', '2027-03-02']) {
+      on(day);
+      expect(await fetched()).toEqual(['EUR']);
+    }
+    // Said on the page without anyone pressing "Refresh now".
+    expect((await status()).held).toEqual(['EUR']);
+    on('2027-03-03');
+    expect(await fetched()).toEqual([]);
+    expect((await readState()).exchangeRates).toContainEqual({ date: '2027-03-03', currency: 'EUR', rate: 1.25, source: 'ECB' });
+    expect((await status()).held).toEqual([]);
+  });
+
+  test('a day that doesn’t agree with the others is no third agreeing day', async () => {
+    await known(0.01, '2027-02-20');
+    const days: [string, number][] = [
+      ['2027-03-01', 0.8], // 1.25
+      ['2027-03-02', 1 / 1000], // 0.001
+      ['2027-03-03', 0.8],
+      ['2027-03-04', 0.8], // the 0.001 is still among the last three
+      ['2027-03-05', 0.8], // now three agree
+    ];
+    const answers: string[][] = [];
+    for (const [day, quote] of days) {
+      on(day);
+      quotes = { EUR: quote, JPY: 160 };
+      answers.push(await fetched() as string[]);
+    }
+    expect(answers).toEqual([['EUR'], ['EUR'], ['EUR'], ['EUR'], []]);
+  });
+
+  test('a rate typed by hand is believed at once, and clears what was held', async () => {
+    await known(0.01, '2027-02-20');
+    on('2027-03-01');
+    expect(await fetched()).toEqual(['EUR']);
+    expect((await status()).held).toEqual(['EUR']);
+    on('2027-03-02');
+    await act('setExchangeRate', { date: '2027-03-02', currency: 'EUR', rate: 1.25, source: 'manual' });
+    expect((await now()).result).toMatchObject({ kept: 1, held: [] });
+    expect((await status()).held).toEqual([]);
+  });
+
+  test('a rate typed upside down today: the page names it from tomorrow, and the right one is back in three days', async () => {
+    await act('setExchangeRate', { date: DAY, currency: 'EUR', rate: 0.08, source: 'manual' });
+    const said: string[][] = [];
+    for (const day of [DAY, '2027-03-02', '2027-03-03', '2027-03-04']) {
+      on(day);
+      await open(); // never "Refresh now"
+      said.push((await status()).held);
+    }
+    expect(said).toEqual([[], ['EUR'], ['EUR'], []]);
+    const euro = (await readState()).exchangeRates.filter((r) => r.currency === 'EUR' && r.date >= DAY);
+    expect(euro.map((r) => [r.date, r.rate]).sort()).toEqual([[DAY, 0.08], ['2027-03-04', 1.25]]);
+  });
+
+  test('a rate that fits in between ends the row: the odd ones before it no longer count', async () => {
+    await known(1.2, '2027-02-20');
+    const answers: unknown[] = [];
+    for (const [day, dollars] of [['2027-03-01', 12], ['2027-03-02', 12], ['2027-03-03', 1.25], ['2027-03-04', 12]] as const) {
+      on(day);
+      quotes = { EUR: 1 / dollars, JPY: 160 };
+      answers.push(await fetched());
+    }
+    expect(answers).toEqual([['EUR'], ['EUR'], [], ['EUR']]);
+  });
+
+  test('the same day asked for again is no other day', async () => {
+    await known(0.01, '2027-02-20');
+    for (let i = 0; i < 4; i++) expect(await fetched()).toEqual(['EUR']);
+  });
+
+  test('no longer named once the right rate is typed, the wrong one is deleted, or the currency is off', async () => {
+    const wrong = () => known(0.01, '2027-02-20');
+    await wrong();
+    expect(await fetched()).toEqual(['EUR']);
+    expect((await status()).held).toEqual(['EUR']);
+    await act('setExchangeRate', { date: DAY, currency: 'EUR', rate: 1.3, source: 'manual' });
+    expect((await status()).held).toEqual([]);
+    await act('deleteExchangeRate', { date: DAY, currency: 'EUR' });
+    expect((await status()).held).toEqual(['EUR']);
+    await act('deleteExchangeRate', { date: '2027-02-20', currency: 'EUR' });
+    expect((await status()).held).toEqual([]);
+    await wrong();
+    expect((await status()).held).toEqual(['EUR']);
+    await act('setTrackedCurrencies', { codes: ['JPY'] });
+    expect((await status()).held).toEqual([]);
+  });
+
+  test('what is held is kept beside the ledger, through a restart and a change of the switch', async () => {
+    await known(0.01, '2027-02-20');
+    await now();
+    writeRateSettings({ auto: false });
+    _resetRatesForTests();
+    _resetServerDbForTests();
+    expect(await status()).toMatchObject({ auto: false, held: ['EUR'] });
+    // A file with anything else in it is read without it.
+    await fs.writeFile(path.join(dir, 'finch.sqlite3.rates.json'), JSON.stringify({ auto: true, held: { EUR: [{ date: 'x', rate: 1 }, { date: DAY, rate: -1 }, 5], JPY: 'no' } }));
+    expect(await status()).toMatchObject({ auto: true, held: [] });
   });
 
   test('one typed by hand is never held back, and the next fetched one is compared with it', async () => {
@@ -273,7 +382,7 @@ describe('when', () => {
     const before = (await readState()).exchangeRates;
     expect((await open()).result.kind).toBe('failed');
     expect((await readState()).exchangeRates).toEqual(before);
-    expect(rateStatus()).toMatchObject({ lastUpdated: null, lastFailed: new Date(clock).toISOString() });
+    expect(await status()).toMatchObject({ lastUpdated: null, lastFailed: new Date(clock).toISOString() });
     const tries = requests.length;
     clock += 10 * 60 * 1000;
     expect((await open()).result.kind).toBe('notDue');
@@ -281,19 +390,19 @@ describe('when', () => {
     quotes = { EUR: 0.8, JPY: 160 };
     clock += HOUR;
     expect((await open()).result.kind).toBe('done');
-    expect(rateStatus().lastFailed).toBeNull();
+    expect((await status()).lastFailed).toBeNull();
   });
 });
 
 describe('turned off', () => {
   test('the switch stops the daily fetch but not a request, and is kept beside the ledger', async () => {
-    expect(rateStatus()).toMatchObject({ allowed: true, auto: true });
+    expect(await status()).toMatchObject({ allowed: true, auto: true });
     expect(existsSync(path.join(dir, 'finch.sqlite3.rates.json'))).toBe(false);
     writeRateSettings({ auto: false });
     expect((await open()).result.kind).toBe('off');
     expect(requests).toEqual([]);
     expect((await now()).result.kind).toBe('done');
-    expect(rateStatus().auto).toBe(false);
+    expect((await status()).auto).toBe(false);
   });
 
   test('settings that can’t be read count as off', async () => {
@@ -328,9 +437,9 @@ describe('the route', () => {
 
   test('reading the status asks nobody; the switch takes only yes or no', async () => {
     const { GET, POST } = await import('@/app/api/rates/route');
-    expect(await (await GET()).json()).toEqual({ allowed: true, auto: true, lastUpdated: null, lastFailed: null });
+    expect(await (await GET()).json()).toEqual({ allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: [] });
     for (const body of [{}, null, { auto: 'false' }, { auto: 0 }]) expect((await put(body)).status).toBe(400);
-    expect(rateStatus().auto).toBe(true);
+    expect((await status()).auto).toBe(true);
     expect(await (await put({ auto: false })).json()).toMatchObject({ auto: false });
     const opened = await POST(new Request('http://localhost/api/rates', { method: 'POST' }));
     expect(await opened.json()).toMatchObject({ result: { kind: 'off' }, status: { auto: false } });

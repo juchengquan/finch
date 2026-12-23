@@ -154,22 +154,43 @@ describe('automatic rates', () => {
   const t = en.exchangeRates.auto;
   async function page(status: object, answer?: (init: RequestInit) => Response) {
     dom.serve((path, init) => (path !== 'rates' ? undefined : init?.method === 'GET' ? Response.json(status) : answer?.(init!)));
-    dom.setStore({ trackedCurrencies: ['EUR'], exchangeRates: [{ date: '2026-12-22', currency: 'EUR', rate: 1.1, source: 'ECB' }] });
+    dom.setStore({ trackedCurrencies: ['CHF', 'EUR'], exchangeRates: [{ date: '2026-12-22', currency: 'EUR', rate: 1.1, source: 'ECB' }] });
     const { default: Page } = await import('@/app/(main)/settings/currencies/page');
     return dom.render(<><Page /><Toaster /></>);
   }
   const sw = (el: ParentNode) => el.querySelector<HTMLElement>(`[role="switch"][aria-label="${t.label}"]`)!;
 
   test('where finch may not fetch, both controls are off and it says so', async () => {
-    const el = await page({ allowed: false, auto: true, lastUpdated: null, lastFailed: null });
+    const el = await page({ allowed: false, auto: true, lastUpdated: null, lastFailed: null, held: [] });
     expect(sw(el).getAttribute('aria-checked')).toBe('false');
     expect(sw(el).getAttribute('aria-disabled') ?? String((sw(el) as HTMLButtonElement).disabled)).toBe('true');
     expect((button(t.refreshButton, el) as HTMLButtonElement).disabled).toBe(true);
     expect(el.textContent).toContain(t.notAllowed);
   });
 
+  test('a rate held back is named when the page opens, without pressing Refresh now', async () => {
+    const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: ['CHF', 'EUR', 'THB'] }); // THB isn't on
+    await dom.flush();
+    expect(el.querySelector('[role="status"]')!.textContent).toBe(
+      "Didn't use the new rates for CHF, EUR: they are too far from the last ones. If they are right, type them in yourself.",
+    );
+  });
+
+  test('the word about a rate held back goes once the right one is typed in', async () => {
+    const status = { allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: ['EUR'] };
+    const el = await page(status);
+    await dom.flush();
+    const said = () => el.querySelector('[role="status"]')!.textContent;
+    expect(said()).toContain('EUR');
+    status.held = [];
+    const { useFinanceStore } = await import('@/lib/store');
+    await act(async () => useFinanceStore.getState().setExchangeRate({ date: '2026-12-23', currency: 'EUR', rate: 1.2, source: 'manual' }));
+    await dom.flush();
+    expect(said()).toBe('');
+  });
+
   test('a switch the server didn’t take goes back, with a word', async () => {
-    const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null }, () => Response.json({ error: { message: 'No' } }, { status: 500 }));
+    const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: [] }, () => Response.json({ error: { message: 'No' } }, { status: 500 }));
     await dom.click(sw(el));
     await dom.flush();
     expect(sw(el).getAttribute('aria-checked')).toBe('true');
@@ -178,9 +199,9 @@ describe('automatic rates', () => {
 
   test('switching on a currency without a rate fetches it, after the switch was saved', async () => {
     const asks: string[] = [];
-    const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null }, (init) => {
+    const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: [] }, (init) => {
       asks.push(`${init.method} ${init.body} after ${dom.calls.filter((c) => c.action === 'setTrackedCurrencies').length}`);
-      return Response.json({ result: { kind: 'done', written: 1, same: 0, kept: 0, held: [], missing: [] }, status: { allowed: true, auto: true, lastUpdated: null, lastFailed: null } });
+      return Response.json({ result: { kind: 'done', written: 1, same: 0, kept: 0, held: [], missing: [] }, status: { allowed: true, auto: true, lastUpdated: null, lastFailed: null, held: [] } });
     });
     await dom.type(el.querySelector('input')!, 'THB');
     await dom.click(el.querySelector('[aria-label="Use THB"]')!);
