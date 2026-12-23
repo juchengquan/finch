@@ -2582,5 +2582,9 @@
     "nothingOnDay": "当日无交易",
     "nothingInMonth": "本月无交易",
     "showMore": "显示更多（还剩 {total} 条）"
+  },
+  "reachNotice": {
+    "title": "无法连接 finch",
+    "body": "正在重试。已输入的内容不会丢失。"
   }
 }

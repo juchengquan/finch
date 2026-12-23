@@ -6,6 +6,7 @@ import { I18nProvider } from '@/components/i18n-provider';
 import { LedgerProvider } from '@/components/ledger-provider';
 import { StoreHydration } from '@/components/store-hydration';
 import { UpdateNotice } from '@/components/update-notice';
+import { ReachNotice } from '@/components/reach-notice';
 import { RatesOnOpen } from '@/components/rates-on-open';
 import { SqliteBackupProvider } from '@/components/sqlite-backup-provider';
 import { TransactionDialogProvider } from '@/components/transaction-dialog';
@@ -81,6 +82,7 @@ export default function RootLayout({
             <I18nProvider>
             <LedgerProvider>
               <StoreHydration />
+              <ReachNotice />
               <UpdateNotice />
               <RatesOnOpen />
               <SqliteBackupProvider>

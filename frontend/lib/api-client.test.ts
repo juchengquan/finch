@@ -2,6 +2,7 @@ import { afterEach, beforeEach, test, expect } from 'bun:test';
 import { API_VERSION } from '@/shared/api/version';
 import { callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
 import { isOutdated, useOutdated } from './outdated';
+import { _setWaitsForTests, useReach } from './reach';
 
 let realFetch: typeof fetch;
 beforeEach(() => {
@@ -9,6 +10,7 @@ beforeEach(() => {
 });
 afterEach(() => {
   globalThis.fetch = realFetch;
+  _setWaitsForTests(null);
   useOutdated.setState({ outdated: false });
 });
 
@@ -109,4 +111,55 @@ test('any other refusal is not: a 409 about the ledger, or no answer at all', as
   record(() => new Response('<html>', { status: 409 }));
   await mutate('createTag', { name: 'x' }).catch(() => {});
   expect(useOutdated.getState().outdated).toBe(false);
+});
+
+test('a read tries again while no answer comes, and says so meanwhile', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0, 0] });
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    if (calls < 3) throw new TypeError('Failed to fetch');
+    return new Response(JSON.stringify({ transactions: [] }), { status: 200 });
+  }) as unknown as typeof fetch;
+  const state = await fetchState();
+  expect([calls, state]).toEqual([3, { transactions: [] } as never]);
+  expect(useReach.getState().away).toBe(false);
+});
+
+test('a read that never answers stops after the last pause, and the bar stays', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0, 0] });
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+  await expect(fetchState()).rejects.toThrow('Failed to fetch');
+  expect(calls).toBe(3);
+  expect(useReach.getState().away).toBe(true);
+  // The next answer of any kind takes it back.
+  globalThis.fetch = (async () => new Response(JSON.stringify({ transactions: [] }), { status: 200 })) as unknown as typeof fetch;
+  await fetchState();
+  expect(useReach.getState().away).toBe(false);
+});
+
+test('a save is never sent twice by itself', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0, 0] });
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    throw new TypeError('Failed to fetch');
+  }) as unknown as typeof fetch;
+  await expect(mutate('createTag', { name: 'x' })).rejects.toThrow();
+  expect(calls).toBe(1);
+});
+
+test('a 502 is no answer, a 503 is the server’s own', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0] });
+  let calls = 0;
+  globalThis.fetch = (async () => {
+    calls += 1;
+    return new Response('{}', { status: calls === 1 ? 502 : 503 });
+  }) as unknown as typeof fetch;
+  const res = await callApi('GET /api/state', {});
+  expect([calls, res.status]).toEqual([2, 503]);
 });

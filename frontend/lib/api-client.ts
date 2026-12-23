@@ -12,6 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
+import { noAnswer, retryDelays, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -66,9 +67,37 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
     for (const [part, value] of Object.entries(form)) if (value !== undefined) sent.append(part, value);
   }
 
-  const res = await fetch(`${BASE_PATH}${path}${search && `?${search}`}`, { method, headers, body: sent, keepalive, cache });
+  const res = await reading(() => fetch(`${BASE_PATH}${path}${search && `?${search}`}`, { method, headers, body: sent, keepalive, cache }), method === 'GET' || method === 'HEAD');
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
+}
+
+/** The answer, trying again while none comes: a read only (a save is never sent twice
+ *  by itself), with growing pauses (lib/reach.ts), and no longer than the last of them.
+ *  Says in the reach store whether the server can be reached. */
+async function reading(ask: () => Promise<Response>, read: boolean): Promise<Response> {
+  const { lost, back } = useReach.getState();
+  for (let attempt = 0; ; attempt++) {
+    const again = attempt < retryDelays.length;
+    try {
+      const res = await ask();
+      // A gateway in front of the server couldn't reach it: no answer either.
+      if (read && again && noAnswer(undefined, res.status)) {
+        lost();
+        await res.body?.cancel();
+      } else {
+        back();
+        return res;
+      }
+    } catch (err) {
+      if (!read || !again || !noAnswer(err)) {
+        if (read && noAnswer(err)) lost();
+        throw err;
+      }
+      lost();
+    }
+    await new Promise((resolve) => setTimeout(resolve, retryDelays[attempt]));
+  }
 }
 
 /** `callApi` for an answer that is only of use when it worked. Throws the server's error. */

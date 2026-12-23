@@ -220,14 +220,17 @@ function BudgetForm({ leave, onDone, onWork }) {
   failure. Give an add an id of its own (`useState(() => newId('e'))`): sent again it
   finishes the first try instead of booking a second one.
 - **A plain `Dialog` that saves** and stays open for the answer passes `busy` while it waits:
-  then nothing dismisses it, so a refusal finds the form with what was typed. `FormSheet` has
-  the same from `useLeaveGuard`. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
+  then nothing dismisses it - the browser's Back button included (`useHoldBack`) - so a refusal
+  finds the form with what was typed. `FormSheet` has the same from `useLeaveGuard`. `lib/busy-dialog-dom.test.tsx` lists them all: add a new one there.
 - **finch was updated** while the page stayed open: the save is refused, and the notice along the
   top says so, once for all of them (`components/update-notice.tsx`). A form adds nothing:
   `useErrorText` gives null for it, and `failureToast` stays silent. What was typed stays.
 - **No answer** (`result.unknown`) means it may be saved. Say that, not "not saved";
   pass `unsure` to `useFormWork`; and until an answer comes, keep the fields locked and
   send exactly the same again, as `add-expense-form.tsx` does.
+- **The server can't be reached**: a quiet bar along the top says so and goes away by itself
+  (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses;
+  a save is never sent twice by itself.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
   (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
   start with. What it starts with is not an unsaved change. The + in the shell and in ⌘K

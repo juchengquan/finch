@@ -11,6 +11,7 @@ import {
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
+import { whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { failureToast } from '@/components/failure-toast';
@@ -190,6 +191,8 @@ export function StoreHydration() {
       if (!cancelled) void sync(true);
     };
 
+    // While the server can't be reached, a try again every 30 s (lib/reach.ts).
+    const stopAsking = whenReachableAgain(() => void sync());
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     window.addEventListener(SYNC_FAILED_EVENT, onSyncFailed);
@@ -197,6 +200,7 @@ export function StoreHydration() {
     return () => {
       cancelled = true;
       if (fallbackId !== undefined) clearTimeout(fallbackId);
+      stopAsking();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);

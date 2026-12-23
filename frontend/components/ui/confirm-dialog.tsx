@@ -8,6 +8,7 @@ import {
   DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
 } from '@/components/ui/dialog';
 import { noRepeat } from '@/lib/no-repeat';
+import { useHoldBack } from '@/components/use-hold-back';
 
 interface ConfirmDialogProps {
   open: boolean;
@@ -53,6 +54,7 @@ export function ConfirmDialog({
   destructive = false, busy = false, waiting = false, finalFocus, children,
 }: ConfirmDialogProps) {
   const tCommon = useTranslations('common');
+  useHoldBack(busy);
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => { if (!busy) onOpenChange(next); }}>
       <DialogContent showCloseButton={false} finalFocus={exactly(finalFocus)}>
