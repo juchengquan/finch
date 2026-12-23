@@ -13,8 +13,8 @@ import {
   archiveAccount as qArchiveAccount,
   unarchiveAccount as qUnarchiveAccount,
   deleteAccount as qDeleteAccount,
-  type AccountPatch,
 } from './queries';
+import type { AccountPatch } from '@/shared/types/accounts';
 import { assertAccountGroupInLedger } from '../accountGroups/queries';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
