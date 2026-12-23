@@ -18,7 +18,7 @@ export interface AddSaid {
   kind?: string;
   merchant?: string;
   categoryId?: string | null;
-  /** The tags asked for. A rule can only have put more on. */
+  /** The tags asked for: these and no others, unless a rule put more on. */
   tagIds?: readonly string[];
   /** The parts it was split into, in the currency of its one account leg. Always
    *  compared: what the person split is written over what a rule did. */
@@ -61,7 +61,7 @@ export async function alreadyAdded(exec: Exec, id: string | undefined, said: Add
     && (said.refundOf === undefined || said.refundOf === entry.refunded_entry_id)
     && (said.scheduled === undefined
       || (said.scheduled.templateId === entry.source_template_id && said.scheduled.date === (entry.occurrence_date ?? entry.date)))
-    && await hasTags(exec, id, said.tagIds)
+    && await hasTags(exec, id, said.tagIds, { orMore: entry.applied_rule_ids != null })
     && (said.splits === undefined || await sameSplit(exec, entry, said.splits))
     && (entry.applied_rule_ids != null || await sameWords(exec, id, entry, said));
   if (!same) {
@@ -74,10 +74,10 @@ export async function alreadyAdded(exec: Exec, id: string | undefined, said: Add
   return true;
 }
 
-async function hasTags(exec: Exec, id: string, wanted: readonly string[] = []): Promise<boolean> {
-  if (wanted.length === 0) return true;
+async function hasTags(exec: Exec, id: string, wanted: readonly string[] | undefined, { orMore }: { orMore: boolean }): Promise<boolean> {
+  if (wanted === undefined) return true;
   const on = new Set((await exec('SELECT tag_id FROM entry_tags WHERE entry_id = ?', [id])).map((r) => String(r.tag_id)));
-  return wanted.every((tagId) => on.has(tagId));
+  return wanted.every((tagId) => on.has(tagId)) && (orMore || on.size === new Set(wanted).size);
 }
 
 /** The parts of an entry: its category legs, without what only balances it. */

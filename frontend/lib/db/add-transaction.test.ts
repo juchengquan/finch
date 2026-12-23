@@ -207,6 +207,8 @@ describe('sent again after a lost answer', () => {
       'one part more': { splits: split(-10, -10, -10) },
       'no split': { splits: undefined, categoryId: 'food' },
       'another tag': { tagIds: ['tag-business'] },
+      'one tag less': { newTags: [] },
+      'no tags': { tagIds: undefined, newTags: undefined },
       'one more new tag': { newTags: [...full.newTags, { id: 'tag-more', name: 'More' }] },
       'a scheduled date': { sourceTemplateId: 'rt-spotify', occurrenceDate: '2026-07-10' },
     };
