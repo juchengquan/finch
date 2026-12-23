@@ -139,8 +139,8 @@ function TagsList() {
           </DialogHeader>
           <div className="flex flex-col gap-3">
             <Field className="flex flex-col gap-1.5">
-              <Label>{t('createDialog.name')}</Label>
-              <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
+              <Label htmlFor="new-tag-name">{t('createDialog.name')}</Label>
+              <Input id="new-tag-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={t('createDialog.namePlaceholder')} autoFocus onKeyDown={(e) => e.key === 'Enter' && submitCreate()} />
             </Field>
             <div className="flex flex-col gap-1.5">
               <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>
@@ -165,8 +165,8 @@ function TagsList() {
           {editing && (
             <div className="flex flex-col gap-3">
               <Field className="flex flex-col gap-1.5">
-                <Label>{t('createDialog.name')}</Label>
-                <Input value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
+                <Label htmlFor="tag-name">{t('createDialog.name')}</Label>
+                <Input id="tag-name" value={editing.name} onChange={(e) => setEditing((p) => (p ? { ...p, name: e.target.value } : p))} autoFocus />
               </Field>
               <div className="flex flex-col gap-1.5">
                 <label data-slot="label" className={labelClassName}>{t('createDialog.color')}</label>

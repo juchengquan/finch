@@ -331,3 +331,22 @@ describe('one backup', () => {
     expect(names).toEqual(['finch 1.finch']);
   });
 });
+
+test('the name of a category, tag or merchant is a field with that name', async () => {
+  const pages = [
+    [await import('@/app/(main)/categories/page'), en.categories.dialog.name],
+    [await import('@/app/(main)/tags/page'), en.tags.createDialog.name],
+    [await import('@/app/(main)/merchants/page'), en.merchants.createDialog.name],
+  ] as const;
+  for (const [{ default: Page }, label] of pages) {
+    dom.setStore({
+      tags: [{ id: 'biz', ledgerId: 'personal', name: 'Thing', color: null }], counterparties: [{ id: 'm', name: 'Thing', verified: true }],
+      categories: [{ id: 'c', ledgerId: 'personal', parentId: null, name: 'Thing', type: 'expense', icon: null, color: null }],
+    });
+    const el = await dom.render(<Page />);
+    await pressMenuItem(dom, el, 'Actions for Thing', en.common.edit);
+    const name = document.querySelector<HTMLInputElement>('[data-slot="dialog-content"] input')!;
+    expect(name.value).toBe('Thing');
+    expect(document.querySelector(`label[for="${name.id}"]`)?.textContent).toBe(label);
+  }
+});
