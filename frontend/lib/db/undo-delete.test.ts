@@ -24,10 +24,18 @@ const undo = (token: string) => refusal('undoDelete', { token });
 const kindId = async (kind: string, ledgerId = 'personal') =>
   String((await sql('SELECT id FROM entries WHERE kind = ? AND ledger_id = ? ORDER BY rowid DESC LIMIT 1', [kind, ledgerId]))[0].id);
 
-/** The ledger, but for a skip list that was made and is empty again: it says nothing. */
+/** The ledger, but for two things about the skip list: one that was made and is empty again
+ *  says nothing, and when the list was last written is no part of what the undo gives back.
+ *  Its stamp has whole seconds, so a comparison of it would hold only within one second. */
 async function dump(): Promise<Dump> {
   const all = await ledger.dump();
-  return { ...all, app_state: all.app_state.filter((r) => !(r.includes('"key":"scheduledSkips"') && r.includes('"value":"{}"'))) };
+  const isSkips = (r: string) => r.includes('"key":"scheduledSkips"');
+  return {
+    ...all,
+    app_state: all.app_state
+      .filter((r) => !(isSkips(r) && r.includes('"value":"{}"')))
+      .map((r) => (isSkips(r) ? r.replace(/"updated_at":"[^"]*"/, '"updated_at":"-"') : r)),
+  };
 }
 
 // The server ends an offer by a timer. Held here, so a test can let the time be up.
