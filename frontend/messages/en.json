@@ -2140,6 +2140,12 @@
     "dialogClose": "Close",
     "colorAria": "color {color}"
   },
+  "undo": {
+    "action": "Undo",
+    "done": "{count, plural, one {Transaction restored} other {# transactions restored}}",
+    "failed": "Couldn't undo",
+    "retry": "Try again"
+  },
   "common": {
     "cancel": "Cancel",
     "save": "Save",
@@ -2476,6 +2482,9 @@
     "attachment": {
       "invalidKind": "Invalid attachment kind: {kind}"
     },
+    "undo": {
+      "stale": "This can't be undone any more: something else changed since, or too much time has passed."
+    },
     "noAnswer": "finch didn't answer. Check that it is running and try again.",
     "transaction": {
       "changedElsewhere": "This transaction was changed somewhere else in the meantime. Check it and press ✓ again.",
@@ -2484,15 +2493,6 @@
     "refund": {
       "purchaseGone": "The purchase this refunds is not there any more",
       "ofItself": "A transaction can't be the refund of itself"
-    },
-    "undo": {
-      "stale": "This can't be undone any more: something else changed since, or too much time has passed."
     }
-  },
-  "undo": {
-    "action": "Undo",
-    "done": "{count, plural, one {Transaction restored} other {# transactions restored}}",
-    "failed": "Couldn't undo",
-    "retry": "Try again"
   }
 }

@@ -2140,6 +2140,12 @@
     "dialogClose": "关闭",
     "colorAria": "颜色 {color}"
   },
+  "undo": {
+    "action": "撤销",
+    "done": "已恢复 {count} 笔交易",
+    "failed": "无法撤销",
+    "retry": "重试"
+  },
   "common": {
     "cancel": "取消",
     "save": "保存",
@@ -2476,6 +2482,9 @@
     "attachment": {
       "invalidKind": "无效的附件类型：{kind}"
     },
+    "undo": {
+      "stale": "已无法撤销:此后有其他更改,或时间已过。"
+    },
     "noAnswer": "finch 没有响应。请确认它正在运行,然后重试。",
     "transaction": {
       "changedElsewhere": "这笔交易在此期间已在别处更改。请核对后再次点按 ✓。",
@@ -2484,15 +2493,6 @@
     "refund": {
       "purchaseGone": "该退款对应的消费已不存在",
       "ofItself": "一笔交易不能是自己的退款"
-    },
-    "undo": {
-      "stale": "已无法撤销:此后有其他更改,或时间已过。"
     }
-  },
-  "undo": {
-    "action": "撤销",
-    "done": "已恢复 {count} 笔交易",
-    "failed": "无法撤销",
-    "retry": "重试"
   }
 }
