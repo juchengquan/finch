@@ -75,14 +75,15 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
   const file = route in FILES;
   // Every read of a page has the limit. A save never: the server may be doing it.
-  const answer = reading(() => whole(send, read && !file ? readLimitMs : undefined), { read, file, once });
-  // A file can take as long as it likes, so it tells nothing about the server.
-  const res = await (file ? answer : noted(answer, read ? reads : saves));
+  const ask = () => whole(send, read && !file ? readLimitMs : undefined);
+  // A file can take as long as it likes, so it tells nothing about the server; nor does a read
+  // in one of its pauses.
+  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, file, once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
 }
 
-/** When each request still without an answer was sent. */
+/** When each request that is out now was sent. */
 const reads = new Set<{ at: number }>();
 const saves = new Set<{ at: number }>();
 let nextLook: ReturnType<typeof setTimeout> | undefined;
@@ -90,8 +91,12 @@ let lookedAt = 0;
 /** How many answers have come, to anything. */
 let answers = 0;
 
+/** Goes up when a test ends: what an earlier one asked is not tried again. */
+let era = 0;
+
 /** Test-only: forget what was left unanswered. */
 export function _forgetRequestsForTests(): void {
+  era += 1;
   reads.clear();
   saves.clear();
   clearTimeout(nextLook);
@@ -188,10 +193,12 @@ async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?
 async function reading(ask: () => Promise<Response>, { read, file, once }: { read: boolean; file: boolean; once: boolean }): Promise<Response> {
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
+  const mine = era;
   for (let attempt = 0; ; attempt++) {
     const before = answers;
     // Only what `whole` throws is looked at here, so a TypeError is "no answer".
     const got = await ask().catch((err: unknown) => ({ err }));
+    if (mine !== era) throw new Error('asked by a test that is over');
     if (!('err' in got) && !isGatewayError(got.status)) {
       answers += 1;
       back();
@@ -206,6 +213,7 @@ async function reading(ask: () => Promise<Response>, { read, file, once }: { rea
       return got;
     }
     await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
+    if (mine !== era) throw new Error('asked by a test that is over');
   }
 }
 

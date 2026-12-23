@@ -14,6 +14,8 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import en from '@/shared/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
+import { _forgetRequestsForTests } from './api-client';
+import { useReach } from './reach';
 import { useOutdated } from '@/lib/outdated';
 import type { Tx } from '@/shared/types/transactions';
 
@@ -148,6 +150,8 @@ export function setupDom() {
     // Kept outside that store, and as long: what one file's fetch said is not the next one's.
     useRateUpdates.setState(useRateUpdates.getInitialState(), true);
     useOutdated.setState(useOutdated.getInitialState(), true);
+    _forgetRequestsForTests();
+    useReach.getState().back();
     savedState = null;
     calls.length = 0;
     refusal = null;

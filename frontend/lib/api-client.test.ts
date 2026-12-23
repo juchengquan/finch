@@ -429,3 +429,18 @@ test('a download that takes long doesn’t count as a read that finds out', asyn
   await server.answer();
   await save;
 });
+
+test('nor does a read in one of its pauses: nothing of it is on its way', async () => {
+  _setWaitsForTests({ saveQuietMs: 30, readLimitMs: 30, retryDelaysMs: [60_000] });
+  globalThis.fetch = (async () => { throw new TypeError('Failed to fetch'); }) as unknown as typeof fetch;
+  void callApi('GET /api/rates', {}).catch(() => {});
+  await Bun.sleep(5);
+  // The server answered something else, so the bar went. Then it freezes during a save.
+  useReach.getState().back();
+  const server = whileSaving('hangs');
+  const save = mutate('createTag', { name: 'x' });
+  await Bun.sleep(150);
+  expect([server.reads().includes('GET health'), useReach.getState().away]).toEqual([true, true]);
+  await server.answer();
+  await save;
+});
