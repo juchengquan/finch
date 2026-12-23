@@ -14,8 +14,8 @@ import { getTransaction } from '../transactions/queries';
 import { deleteAttachment, getAttachmentFile } from '../attachments/queries';
 import { handlers as transactions } from '../transactions/mutations';
 import { handlers as transfers } from '../transfers/mutations';
-import { handlers as tags } from '../tags/mutations';
 import { deferAttachmentCleanup } from '../_shared/attachment-cleanup';
+import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { I18nError } from '@/lib/i18n-error';
 import type { Tx } from '@/lib/store';
@@ -91,15 +91,7 @@ async function write(exec: Exec, request: Args['editTransaction']): Promise<Muta
 
   // Tags first, so rules that run on an edit see them, and only the ones that
   // were added or removed: tags put on somewhere else stay.
-  const addTagIds = [...(args.addTagIds ?? [])];
-  for (const tag of args.newTags ?? []) {
-    const [had] = await exec(
-      'SELECT id FROM tags WHERE id = ? OR (ledger_id = ? AND name = ? COLLATE NOCASE) LIMIT 1',
-      [tag.id, ledgerId, tag.name.trim()],
-    );
-    if (!had) await tags.createTag(exec, { id: tag.id, ledgerId, name: tag.name });
-    addTagIds.push(had ? String(had.id) : tag.id);
-  }
+  const addTagIds = [...(args.addTagIds ?? []), ...await ensureTags(exec, ledgerId, args.newTags)];
   if (addTagIds.length > 0 || args.removeTagIds?.length) {
     const gone = new Set(args.removeTagIds ?? []);
     const kept = (tx.tags ?? []).filter((id) => !gone.has(id));

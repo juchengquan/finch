@@ -473,6 +473,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       skipRules: input.skipRules,
       sourceTemplateId: input.sourceTemplateId ?? null,
       occurrenceDate: input.occurrenceDate ?? null,
+      tagIds: input.tagIds,
       legs: shares.map((s) => ({ accountId: s.accountId, amount: s.amount })),
       autoBalanceCategoryId: input.categoryId ?? null,
     });
@@ -510,6 +511,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
       skipRules: input.skipRules,
       sourceTemplateId: input.sourceTemplateId ?? null,
       occurrenceDate: input.occurrenceDate ?? null,
+      tagIds: input.tagIds,
       legs: [{
         accountId,
         amount: convToAcct.amountBase,  // account-native
@@ -536,6 +538,7 @@ export async function addTransaction(exec: Exec, input: AddInput): Promise<strin
     kind,
     status: input.status ?? 'confirmed',
     notes: input.note || null,
+    tagIds: input.tagIds,
     counterpartyId,
     refundedEntryId,
     skipRules: input.skipRules,

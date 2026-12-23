@@ -137,6 +137,9 @@ export interface NewEntry {
   occurrenceDate?: string | null;
   timestamp?: string;
   skipRules?: boolean;
+  /** Tags the caller chose for the new entry (the Add form). Written with the
+   *  entry, after the rules' own tags. */
+  tagIds?: string[];
 }
 
 interface ResolvedLeg {
@@ -580,6 +583,19 @@ export async function postEntry(exec: Exec, e: NewEntry): Promise<{ entryId: str
     }
   }
 
+  // Tags chosen by the user, on top of any the rules added: written with the
+  // entry, and checked here because the join table has no ledger of its own.
+  if (e.tagIds?.length) {
+    for (const tagId of e.tagIds) {
+      const [tag] = await exec('SELECT ledger_id FROM tags WHERE id = ?', [tagId]);
+      if (!tag) throw new I18nError('error.notFound.tag', {}, 'Tag does not exist');
+      if (String(tag.ledger_id) !== e.ledgerId) {
+        throw new I18nError('error.tag.otherLedger', {}, 'Tag belongs to a different ledger');
+      }
+    }
+    tagIdsAdd = [...(tagIdsAdd ?? []), ...e.tagIds];
+  }
+
   await appendResidue(exec, e.ledgerId, base, legs);
   validateShape(kind, legs, await categoryMeta(exec, legs));
 
@@ -637,6 +653,7 @@ export interface SimpleEntryInput {
   skipRules?: boolean;
   id?: string;
   timestamp?: string;
+  tagIds?: string[];
 }
 
 /** One account leg + one auto-balanced category leg — today's addTransaction
@@ -651,6 +668,7 @@ export async function postSimple(exec: Exec, s: SimpleEntryInput): Promise<{ ent
     skipRules: s.skipRules, timestamp: s.timestamp,
     legs: [{ accountId: s.accountId, amount: s.amount }],
     autoBalanceCategoryId: s.categoryId ?? null,
+    tagIds: s.tagIds,
   });
 }
 

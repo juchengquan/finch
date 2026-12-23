@@ -4,7 +4,7 @@ import { useMemo, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowD, ArrowU, Banknote, Bell, Calendar, Note, Sync } from '@/components/icons';
-import { AccountRow, CategoryRow, MerchantRow, useCategoryPath } from '@/components/form-pickers';
+import { AccountRow, CategoryRow, MerchantRow, TagRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { useLedger } from '@/components/ledger-provider';
 import { ReceiptsRow } from '@/components/transaction-attachments';
@@ -44,6 +44,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const allAccounts = useFinanceStore((s) => s.accounts);
   const transactions = useFinanceStore((s) => s.transactions);
   const merchants = useFinanceStore((s) => s.counterparties);
+  const allTags = useFinanceStore((s) => s.tags);
   const rates = useFinanceStore((s) => s.exchangeRates);
   const addTransaction = useFinanceStore((s) => s.addTransactionWithAttachments);
   const uploadAttachments = useFinanceStore((s) => s.uploadAttachments);
@@ -65,6 +66,9 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const [typedReceived, setReceived] = useState<string>();
   const [when, setWhen] = useState(startedAt);
   const [note, setNote] = useState('');
+  const [pickedTags, setPickedTags] = useState<string[]>([]);
+  /** Tags typed here that don't exist yet; saved with the transaction. */
+  const [newTags, setNewTags] = useState<{ id: string; name: string }[]>([]);
   const [files, setFiles] = useState<File[]>([]);
 
   const [saving, setSaving] = useState(false);
@@ -88,6 +92,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   }, [options, income]);
   // A choice from before the ledger or the type changed may not be there any more.
   const category = options.some((c) => c.id === pickedCategory) ? pickedCategory! : defaultCategory ?? null;
+  const tagIds = pickedTags.filter((id) => allTags.some((tag) => tag.id === id && tag.ledgerId === activeId));
   const accountById = (id: string | undefined) => allAccounts.find((a) => a.id === id);
   // Only a transfer can reach another ledger's account.
   const picked = accountById(pickedAccount);
@@ -108,7 +113,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const received = typedReceived ?? (expected === null ? '' : amountText(expected, toCurrency));
   const receivedValue = parseFloat(received);
 
-  const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || typedReceived !== undefined
+  const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || tagIds.length > 0 || newTags.length > 0 || typedReceived !== undefined
     || when !== startedAt || (pickedCategory !== undefined && pickedCategory !== defaultCategory)
     || (pickedAccount !== undefined && pickedAccount !== own[0]?.id) || pickedTo !== undefined;
   useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
@@ -177,6 +182,8 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
       ledgerId: activeId,
       createMerchant: merchant?.create,
       verifyMerchantId: merchant?.verifyId,
+      tags: tagIds,
+      newTags,
     }, files, entryId);
     const plan = receiptSavePlan(result);
     if (plan.kind === 'keepOpen') return failed(result);
@@ -222,6 +229,10 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
 
   const fix = (field: Field) => setWrong((w) => w.filter((f) => f !== field));
   const changeAmount = (text: string) => { setAmount(cleanAmount(text)); fix('amount'); };
+  const toggleTag = (id: string) => {
+    if (newTags.some((tag) => tag.id === id)) setNewTags((list) => list.filter((tag) => tag.id !== id));
+    else setPickedTags((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
+  };
   const unit = (code: string) => <span className="text-muted-foreground text-[15px]">{code}</span>;
 
   const amountRow = (
@@ -351,6 +362,13 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
                 </button>
               )}
               <MerchantRow value={name} onChange={setMerchant} />
+              <TagRow
+                ledgerId={activeId}
+                value={[...tagIds, ...newTags.map((tag) => tag.id)]}
+                added={newTags}
+                onToggle={toggleTag}
+                onCreate={(tag) => setNewTags((list) => [...list, tag])}
+              />
             </FormCard>
           )}
           {between && <p className="text-muted-foreground px-4 text-[13px] leading-snug">{t('betweenHint')}</p>}

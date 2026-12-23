@@ -64,6 +64,11 @@ export interface AddInput extends PickedMerchant {
   counterpartyId?: string | null;
   /** Bypass the rules engine for this insert. */
   skipRules?: boolean;
+  /** Tags the Add form chose for the new entry. */
+  tagIds?: string[];
+  /** Tags typed in the Add form: created with the entry when the ledger has none
+   *  of that name. Web only. */
+  newTags?: { id: string; name: string }[];
   /** Links this entry to the scheduled template it fulfils (posting a
    *  scheduled occurrence through the normal add-transaction flow). Optional
    *  — omitted/undefined behaves exactly as before. */

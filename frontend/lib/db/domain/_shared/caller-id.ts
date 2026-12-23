@@ -16,6 +16,8 @@ export interface AddSaid {
   kind?: string;
   merchant?: string;
   categoryId?: string | null;
+  /** The tags asked for. A rule can only have put more on. */
+  tagIds?: readonly string[];
 }
 
 /** Whether the entry with this caller-minted id is there already: an earlier try
@@ -46,6 +48,7 @@ export async function alreadyAdded(exec: Exec, id: string | undefined, said: Add
       && (leg.amount === undefined || sameStoredAmount(leg.amount, Number(legs[i].amount), String(legs[i].currency))))
     && text(entry.date) === said.date
     && text(entry.time) === text(said.time)
+    && await hasTags(exec, id, said.tagIds)
     && (entry.applied_rule_ids != null || await sameWords(exec, id, entry, said));
   if (!same) {
     throw new I18nError(
@@ -55,6 +58,12 @@ export async function alreadyAdded(exec: Exec, id: string | undefined, said: Add
     );
   }
   return true;
+}
+
+async function hasTags(exec: Exec, id: string, wanted: readonly string[] = []): Promise<boolean> {
+  if (wanted.length === 0) return true;
+  const on = new Set((await exec('SELECT tag_id FROM entry_tags WHERE entry_id = ?', [id])).map((r) => String(r.tag_id)));
+  return wanted.every((tagId) => on.has(tagId));
 }
 
 async function sameWords(exec: Exec, id: string, entry: Record<string, unknown>, said: AddSaid): Promise<boolean> {

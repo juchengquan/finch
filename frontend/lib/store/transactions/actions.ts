@@ -79,13 +79,17 @@ function confirmedWith(rows: readonly Tx[], named: (t: Tx) => boolean): (t: Tx) 
 }
 
 /** A transaction to add, with what its merchant picker asked for. */
-export type NewTransaction = Omit<Tx, 'id'> & { counterpartyId?: string | null } & PickedMerchant;
+export type NewTransaction = Omit<Tx, 'id'> & {
+  counterpartyId?: string | null;
+  /** Tags typed in the form that don't exist yet: the server creates them with it. */
+  newTags?: { id: string; name: string }[];
+} & PickedMerchant;
 
 /** Insert a transaction optimistically. Returns the client id and the arguments
  *  of its server write. */
 function insertTransaction(
   set: SetState,
-  { createMerchant, verifyMerchantId, ...tx }: NewTransaction,
+  { createMerchant, verifyMerchantId, newTags, ...tx }: NewTransaction,
   opts?: { cleared?: boolean },
 ): { id: string; args: Record<string, unknown> } {
   const id = newId('t', { long: false });
@@ -113,6 +117,8 @@ function insertTransaction(
     cleared: opts?.cleared === true,
     createMerchant,
     verifyMerchantId,
+    tagIds: tx.tags,
+    newTags,
   };
   return { id, args };
 }

@@ -32,6 +32,7 @@ import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
 import { alreadyAdded } from '../_shared/caller-id';
+import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
@@ -69,17 +70,19 @@ function isCalendarDate(s: string): boolean {
 }
 
 export const handlers = {
-  addTransaction: async (exec, args: Args['addTransaction']) => {
+  addTransaction: async (exec, { newTags, ...args }: Args['addTransaction']) => {
+    // Before the comparison below, which needs their ids; a refusal takes them back.
+    const tagIds = [...new Set([...(args.tagIds ?? []), ...await ensureTags(exec, args.ledgerId, newTags)])];
     const said = {
       legs: args.accounts?.length
         ? args.accounts
         : [{ accountId: args.accountId, amount: args.amount, currency: args.currency }],
       date: args.date, time: args.time, note: args.note, merchant: args.merchant,
-      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null,
+      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null, tagIds,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
     await keepPickedMerchant(exec, args.merchant, args);
-    const id = await withDedupMessage(() => qAddTransaction(exec, args as unknown as AddInput));
+    const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, tagIds } as unknown as AddInput));
     // In the same write, so it doesn't depend on the client knowing the new id
     // (it doesn't: it mints its own, and a follow-up setCleared matched nothing).
     if (args.cleared === true) {
