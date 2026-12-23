@@ -59,7 +59,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const [type, setType] = useState<AddType>(initialType);
   const [amount, setAmount] = useState('');
   const [merchant, setMerchant] = useState<MerchantPick | null>(null);
-  const [pickedCategory, setCategory] = useState<string>();
+  const [pickedCategory, setCategory] = useState<string | null>();
   const [pickedAccount, setAccount] = useState<string>();
   const [pickedTo, setTo] = useState<string>();
   /** What arrived; undefined follows the amount sent. */
@@ -86,12 +86,10 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const transfer = type === 'transfer';
   const own = allAccounts.filter((a) => a.ledgerId === activeId && a.isActive !== false);
   const options = useMemo(() => categoryOptions(categories, activeId, income), [categories, activeId, income]);
-  const defaultCategory = useMemo(() => {
-    const sameType = options.filter((c) => c.income === income);
-    return [...(sameType.length ? sameType : options)].sort((a, b) => a.path.localeCompare(b.path))[0]?.id;
-  }, [options, income]);
-  // A choice from before the ledger or the type changed may not be there any more.
-  const category = options.some((c) => c.id === pickedCategory) ? pickedCategory! : defaultCategory ?? null;
+  const categoryHere = (id: string | null | undefined) => options.find((c) => c.id === id)?.id ?? null;
+  // No category unless there is a reason for one, as on iOS: a guess would file spending
+  // where nobody put it. A choice from before the ledger changed may not be there any more.
+  const category = categoryHere(pickedCategory);
   const tagIds = pickedTags.filter((id) => allTags.some((tag) => tag.id === id && tag.ledgerId === activeId));
   const accountById = (id: string | undefined) => allAccounts.find((a) => a.id === id);
   // Only a transfer can reach another ledger's account.
@@ -114,7 +112,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
   const receivedValue = parseFloat(received);
 
   const dirty = amount !== '' || merchant !== null || note !== '' || files.length > 0 || tagIds.length > 0 || newTags.length > 0 || typedReceived !== undefined
-    || when !== startedAt || (pickedCategory !== undefined && pickedCategory !== defaultCategory)
+    || when !== startedAt || category !== null
     || (pickedAccount !== undefined && pickedAccount !== own[0]?.id) || pickedTo !== undefined;
   useFormWork(onWork, saved ? files.length > 0 : dirty, saving, unsure);
 
@@ -291,7 +289,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
                   onClick={() => {
                     changeAmount(String(r.amount));
                     setMerchant({ name: r.merchant });
-                    if (r.categoryId) setCategory(r.categoryId);
+                    setCategory(r.categoryId);
                     setAccount(r.accountId);
                   }}
                   aria-label={t('repeatAria', { merchant: r.merchant, amount: native(r.amount, r.currency) })}
@@ -348,7 +346,7 @@ export function AddExpenseForm({ initialType = 'expense', leave, onDone, onWork 
               />
               {amountRow}
               {dateRow}
-              <CategoryRow ledgerId={activeId} income={income} value={category} onChange={(id) => id && setCategory(id)} />
+              <CategoryRow ledgerId={activeId} income={income} value={category} onChange={setCategory} allowNone />
               {suggestion && suggestedName && (
                 <button
                   type="button"
