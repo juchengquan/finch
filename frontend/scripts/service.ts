@@ -32,6 +32,7 @@ export interface Machine {
   /** The agent's file as it is now, null when there is none. */
   read(): string | null;
   write(plist: string): void;
+  remove(): void;
   loaded(): boolean;
   /** Switched off with `launchctl disable`: launchd would load nothing under this name. */
   disabled(): boolean;
@@ -41,6 +42,10 @@ export interface Machine {
   answer(port: number): Promise<Answer>;
   /** Processes that have this ledger open. */
   holders(ledger: string): number[];
+  /** Other finch servers answering on this machine: every listening port of node or bun, asked
+   *  what they serve. A server started by hand opens its ledger on the first request only, so
+   *  `holders` misses it. */
+  servers(except: number): Promise<{ pid: number; port: number }[]>;
   sleep(ms: number): Promise<void>;
   now(): number;
 }
@@ -86,19 +91,22 @@ export async function install(m: Machine, tree: string, args: string[], env: Rec
   const plist = m.read();
   const before = plist === null ? null : readPlist(plist);
   const wasLoaded = m.loaded();
-  const settings = Object.entries(env).filter((e): e is [string, string] => /^FINCH_/.test(e[0]) && e[0] !== 'FINCH_DB_DIR' && e[1] !== undefined);
+  const settings = Object.entries(env).filter((e): e is [string, string] => /^FINCH_/.test(e[0]) && e[1] !== undefined);
+  const fromEnv = env.FINCH_DB_DIR ? resolve(env.FINCH_DB_DIR) : undefined;
   const service: Service = {
     tree,
-    data: given.data ?? before?.data ?? join(tree, '.data'),
+    data: given.data ?? before?.data ?? fromEnv ?? join(tree, '.data'),
     port: given.port ?? before?.port ?? 3000,
-    env: { ...before?.env, ...Object.fromEntries(settings) },
+    env: { ...before?.env, ...Object.fromEntries(settings.filter(([k]) => k !== 'FINCH_DB_DIR')) },
   };
+  // A ledger named on this computer, rather than one finch would make.
+  const named = given.data !== undefined || (!before && fromEnv !== undefined);
   const ledger = join(service.data, LEDGER);
 
   if (!existsSync(join(tree, '.next', 'BUILD_ID'))) throw new Error(`${tree} has no build: run bun run build there first`);
   // finch makes a ledger where it finds none. That is for a Mac that has had no finch; here it
   // would look as if everything was gone.
-  if ((before || given.data) && !existsSync(ledger)) throw new Error(`there is no ledger in ${service.data}`);
+  if ((before || named) && !existsSync(ledger)) throw new Error(`there is no ledger in ${service.data}`);
   if (m.disabled()) throw new Error(`${LABEL} is switched off: launchctl enable gui/${process.getuid!()}/${LABEL}`);
 
   const until = async (what: () => Promise<boolean>, seconds: number) => {
@@ -118,11 +126,12 @@ export async function install(m: Machine, tree: string, args: string[], env: Rec
     }, 30);
   };
   const failed = async (why: string): Promise<never> => {
-    if (plist === null || !before) {
-      await m.unload();
+    await m.unload();
+    if (plist === null || before === null) {
+      // The file this run wrote: left behind, launchd would load it at the next login.
+      m.remove();
       throw new Error(`${why}. Nothing is installed`);
     }
-    await m.unload();
     if (!wasLoaded) { m.write(plist); throw new Error(`${why}. The agent is as it was: not running`); }
     throw new Error(`${why}. ${(await start(plist, before)) ? 'The version before runs again' : 'THE VERSION BEFORE DOESN\'T ANSWER EITHER'}`);
   };
@@ -133,6 +142,13 @@ export async function install(m: Machine, tree: string, args: string[], env: Rec
   if (!free) {
     const by = m.holders(ledger);
     return failed(by.length > 0 ? `another program has the ledger open (process ${by.join(', ')}): stop it first` : `something else answers on port ${service.port}: stop it first`);
+  }
+  // A finch started by hand that hasn't opened its ledger yet, or another finch on this one.
+  const servers = await m.servers(service.port);
+  const same = (await Promise.all(servers.map(async (s) => ({ p: s.pid, a: await m.answer(s.port) }))))
+    .filter(({ a }) => a.kind === 'reply' && (a.why !== undefined || (a.ledger !== undefined && real(a.ledger) === real(ledger))));
+  if (same.length > 0) {
+    return failed(`another finch (process ${same.map((s) => s.p).join(', ')}) serves ${same.some((s) => s.a.kind === 'reply' && s.a.why === undefined) ? 'this ledger' : 'a ledger it cannot open'}: stop it first`);
   }
   if (!(await start(renderPlist(service, m.home), service))) {
     const said = last as Answer;
@@ -159,6 +175,7 @@ function thisMac(): Machine {
       mkdirSync(dirname(plistPath(home)), { recursive: true });
       writeFileSync(plistPath(home), plist);
     },
+    remove: () => rmSync(plistPath(home), { force: true }),
     loaded: () => run('launchctl', 'print', `${domain}/${LABEL}`).ok,
     disabled: () => new RegExp(`"${LABEL.replaceAll('.', '\\.')}" => (disabled|true)`).test(run('launchctl', 'print-disabled', domain).out),
     load: () => run('launchctl', 'bootstrap', domain, plistPath(home)).ok,
@@ -180,6 +197,20 @@ function thisMac(): Machine {
       }
     },
     holders: (ledger) => run('/usr/sbin/lsof', '-t', '--', ledger).out.split('\n').filter(Boolean).map(Number),
+    servers: async (except) => {
+      // Who listens on this machine, and from where.
+      const found: { pid: number; port: number }[] = [];
+      let pid = 0;
+      for (const line of run('/usr/sbin/lsof', '-nP', '-iTCP', '-sTCP:LISTEN', '-Fpn').out.split('\n')) {
+        if (line.startsWith('p')) pid = Number(line.slice(1));
+        const n = /^n(?:127\.0\.0\.1|\[::1\]|\*)?:(\d+)$/.exec(line);
+        if (!n || Number(n[1]) === except || found.some((f) => f.pid === pid && f.port === Number(n[1]))) continue;
+        // Only a finch: its folder is called frontend and holds next.config.ts.
+        const dir = run('/usr/sbin/lsof', '-a', '-p', String(pid), '-d', 'cwd', '-Fn').out.split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? '';
+        if (basename(dir) === 'frontend' && existsSync(join(dir, 'next.config.ts'))) found.push({ pid, port: Number(n[1]) });
+      }
+      return found;
+    },
     sleep: (ms) => Bun.sleep(ms),
     now: () => Date.now(),
   };

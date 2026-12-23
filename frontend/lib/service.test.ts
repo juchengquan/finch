@@ -46,17 +46,21 @@ describe('installing', () => {
   let file: string | null;
   let running: Service | null;
   /** Servers that aren't the agent: port and ledger. */
-  let others: { port: number; ledger: string }[];
+  let others: { port: number; ledger: string; idle?: boolean; why?: string }[];
   /** What a folder's build does once it runs; it serves its ledger unless said here. */
   let builds: Record<string, Answer>;
   let clock: number;
   let disabled: boolean;
+  let otherFinch: { pid: number; port: number }[];
   /** The ledgers that had two servers at once. */
   let shared: string[];
+  /** The agent's server answers without holding the ledger open. */
+  let noHold = false;
   const mac: Machine = {
     home: '/Users/x',
     read: () => file,
     write: (p) => { file = p; },
+    remove: () => { file = null; },
     loaded: () => running !== null,
     disabled: () => disabled,
     load: () => {
@@ -67,18 +71,19 @@ describe('installing', () => {
     unload: async () => { running = null; },
     answer: async (port) => {
       const other = others.find((o) => o.port === port);
-      if (other) return { kind: 'reply', ledger: other.ledger };
+      if (other) return { kind: 'reply', ledger: other.ledger, why: other.why };
       if (running?.port !== port) return { kind: 'none' };
       if (builds[running.tree]?.kind === 'silent') clock += 5000;
       return builds[running.tree] ?? { kind: 'reply', ledger: `${running.data}/finch.sqlite3` };
     },
-    holders: (l) => [...others.filter((o) => o.ledger === l).map(() => 77), ...(running && `${running.data}/finch.sqlite3` === l ? [88] : [])],
+    servers: async (except) => otherFinch.filter((s) => s.port !== except),
+    holders: (l) => (noHold && running && `${running.data}/finch.sqlite3` === l ? [] : [...others.filter((o) => o.ledger === l && !o.idle).map(() => 77), ...(running && `${running.data}/finch.sqlite3` === l ? [88] : [])]),
     sleep: async (ms) => { clock += ms; },
     now: () => clock,
   };
   const before = { tree: old, data: ledgers, port: 3000, env: { FINCH_FETCH_RATES: '0' } };
   beforeEach(() => {
-    [file, running, others, builds, clock, disabled, shared] = [renderPlist(before, '/Users/x'), before, [], {}, 0, false, []];
+    [file, running, others, builds, clock, disabled, shared, otherFinch, noHold] = [renderPlist(before, '/Users/x'), before, [], {}, 0, false, [], [], false];
   });
   const update = (args: string[] = [], env = {}) => install(mac, next, args, env);
 
@@ -129,6 +134,59 @@ describe('installing', () => {
   test('when the one before doesn’t answer either, it says so', async () => {
     builds = { [next]: { kind: 'none' }, [old]: { kind: 'silent' } };
     await expect(update()).rejects.toThrow('DOESN\'T ANSWER EITHER');
+  });
+
+  test('a failed first install leaves no agent file behind', async () => {
+    [file, running] = [null, null];
+    builds[next] = { kind: 'none' };
+    await expect(update(['--data', ledgers])).rejects.toThrow("Nothing is installed");
+    expect([file, running]).toEqual([null, null]);
+    // With nothing given, a Mac without finch gets a new ledger; this one fails to serve it and is removed.
+    await expect(update()).rejects.toThrow("doesn't serve the ledger. Nothing is installed");
+    expect(file).toBeNull();
+    delete builds[next];
+    expect(await update(['--data', ledgers])).toEqual({ tree: next, data: ledgers, port: 3000, env: {} });
+  });
+
+  test('FINCH_DB_DIR in the environment names the ledger, as --data does', async () => {
+    [file, running] = [null, null];
+    expect((await update([], { FINCH_DB_DIR: ledgers, FINCH_FETCH_RATES: '0' })).data).toBe(ledgers);
+    [file, running] = [null, null];
+    await expect(update([], { FINCH_DB_DIR: empty })).rejects.toThrow('there is no ledger');
+    expect(await update(['--data', ledgers], { FINCH_DB_DIR: empty })).toMatchObject({ data: ledgers, env: {} });
+  });
+
+  test('a finch started by hand that hasn’t opened its ledger is found too', async () => {
+    otherFinch = [{ pid: 55, port: 3091 }];
+    [file, running] = [null, null];
+    others = [{ port: 3091, ledger: `${ledgers}/finch.sqlite3`, idle: true }];
+    expect(mac.holders(`${ledgers}/finch.sqlite3`)).toEqual([]);
+    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 55) serves this ledger: stop it first');
+    await expect(update(['--data', empty])).rejects.toThrow('there is no ledger');
+    [file, running] = [null, null];
+    others = [{ port: 3091, ledger: `${empty}/finch.sqlite3`, idle: true, why: 'made by a newer finch' }];
+    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 55) serves a ledger it cannot open');
+    expect([file, running]).toEqual([null, null]);
+  });
+
+  test('the installed agent’s ledger is gone, and it isn’t loaded: refused, the file kept', async () => {
+    rmSync(`${ledgers}/finch.sqlite3`); running = null;
+    await expect(update()).rejects.toThrow('there is no ledger');
+    expect(readPlist(file!)).toEqual(before);
+    writeFileSync(`${ledgers}/finch.sqlite3`, 'x');
+  });
+
+  test('a failed update from an agent that wasn’t running leaves it not running', async () => {
+    running = null; builds[next] = { kind: 'none' };
+    await expect(update()).rejects.toThrow('The agent is as it was: not running');
+    expect([running, readPlist(file!)]).toEqual([null, before]);
+  });
+
+  test('a finch that answers without having the ledger open is not taken for it', async () => {
+    otherFinch = [];
+    noHold = true;
+    await expect(update()).rejects.toThrow('answers without having the ledger open');
+    expect(running).toEqual(before);
   });
 
   test('a server started by hand on the same ledger: never two at once', async () => {
