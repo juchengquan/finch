@@ -1566,7 +1566,8 @@
     "charge": {
       "out": "按 {date} 的汇率,{account} 扣款 {amount}。",
       "in": "按 {date} 的汇率,{account} 收到 {amount}。",
-      "noRate": "没有 {missing} 的汇率,因此无法保存。请在“设置 › 货币与汇率”中添加,或改用 {currency} 输入金额。"
+      "noRate": "没有 {missing} 的汇率,因此无法保存。请在“设置 › 货币与汇率”中添加,或改用 {currency} 输入金额。",
+      "tooSmall": "金额太小,折算为 {currency} 后为零。"
     },
     "betweenHint": "这是跨两个账本的一笔转账。在这里修改或删除,两侧会一起改变。",
     "orphanHint": "这笔转账的另一侧已不存在,因此金额、日期和备注无法更改。",
@@ -1714,7 +1715,6 @@
     },
     "errors": {
       "amount": "请输入金额",
-      "tooSmall": "金额太小,折算为 {currency} 后为零",
       "account": "请选择账户",
       "accounts": "请选择两个账户",
       "sameAccount": "请选择两个不同的账户",

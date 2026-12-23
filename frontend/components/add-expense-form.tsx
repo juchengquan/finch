@@ -35,7 +35,7 @@ export type { AddStart, AddType };
 
 const TYPES: readonly AddType[] = ['expense', 'income', 'transfer'];
 
-type Field = 'amount' | 'tooSmall' | 'rate' | 'splits' | 'accounts' | 'received';
+type Field = 'amount' | 'charge' | 'splits' | 'accounts' | 'received';
 
 /** Adds spending, income or a transfer (also between ledgers): blank, as a copy of a
  *  transaction, or for one date of a scheduled item. Nothing is written until ✓. */
@@ -291,8 +291,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
     if (!sent.current) {
       const problems: Field[] = [
         ...(value > 0 ? [] : ['amount' as const]),
-        ...(charge && 'missing' in charge ? ['rate' as const] : []),
-        ...(value > 0 && charge && 'charged' in charge && charge.charged === 0 ? ['tooSmall' as const] : []),
+        ...(charge && ('missing' in charge || charge.charged === 0) ? ['charge' as const] : []),
         ...(splits && !splitEditorState(splits, value, currency).canSave ? ['splits' as const] : []),
         ...(!account || (transfer && (!to || to.id === account.id)) ? ['accounts' as const] : []),
         ...(asksReceived && !(receivedValue > 0) ? ['received' as const] : []),
@@ -311,8 +310,8 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
   /** What arrived the last time says nothing about another amount or account: a copy's
    *  figure goes back to following the rate. One that was typed stays. */
   const forgetReceived = () => setReceived((r) => (r === start.received ? undefined : r));
-  const changeAmount = (text: string) => { setAmount(cleanAmount(text)); forgetReceived(); fix('amount', 'tooSmall', 'splits'); };
-  const changeAccount = (id: string) => { setAccount(id); forgetReceived(); fix('accounts', 'rate', 'tooSmall'); };
+  const changeAmount = (text: string) => { setAmount(cleanAmount(text)); forgetReceived(); fix('amount', 'charge', 'splits'); };
+  const changeAccount = (id: string) => { setAccount(id); forgetReceived(); fix('accounts', 'charge'); };
   const toggleTag = (id: string) => {
     if (newTags.some((tag) => tag.id === id)) setNewTags((list) => list.filter((tag) => tag.id !== id));
     else setPickedTags((list) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]));
@@ -330,10 +329,10 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
       inputMode="decimal"
       placeholder="0"
       className="tabular-nums"
-      error={wrong.includes('amount') ? t('errors.amount') : wrong.includes('tooSmall') && t('errors.tooSmall', { currency: accountCurrency })}
-      note={account && <ChargeNote charge={charge} account={account} date={day} incoming={income || refund} refused={wrong.includes('rate')} />}
+      error={wrong.includes('amount') && t('errors.amount')}
+      note={account && <ChargeNote charge={charge} account={account} date={day} incoming={income || refund} refused={wrong.includes('charge')} />}
       trailing={transfer ? unit(currency) : (
-        <CurrencyPicker inline label={t('fields.currency')} value={currency} onChange={(code) => { setCurrency(code); fix('rate', 'tooSmall', 'splits'); }} />
+        <CurrencyPicker inline label={t('fields.currency')} value={currency} onChange={(code) => { setCurrency(code); fix('charge', 'splits'); }} />
       )}
     />
   );
@@ -386,7 +385,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
                     // It may have been typed in another currency than the account's.
                     setCurrency(accountById(r.accountId)?.currency === r.currency ? undefined : r.currency);
                     setSplits(undefined);
-                    fix('rate', 'accounts');
+                    fix('charge', 'accounts');
                   }}
                   aria-label={t('repeatAria', { merchant: r.merchant, amount: native(r.amount, r.currency) })}
                   className="bg-secondary text-secondary-foreground hover:bg-secondary/80 focus-visible:ring-ring/60 flex shrink-0 cursor-pointer items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] outline-none focus-visible:ring-2 focus-visible:ring-inset"

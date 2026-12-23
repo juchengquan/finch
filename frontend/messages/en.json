@@ -1566,7 +1566,8 @@
     "charge": {
       "out": "{account} is charged {amount}, at the rate for {date}.",
       "in": "{account} receives {amount}, at the rate for {date}.",
-      "noRate": "There is no exchange rate for {missing}, so this can't be saved. Add one in Settings › Currencies & rates, or enter the amount in {currency}."
+      "noRate": "There is no exchange rate for {missing}, so this can't be saved. Add one in Settings › Currencies & rates, or enter the amount in {currency}.",
+      "tooSmall": "Too small: it comes to zero in {currency}."
     },
     "betweenHint": "One transfer in two ledgers. What you change or delete here changes on both sides.",
     "orphanHint": "The other half of this transfer is gone, so its amount, date and note can't be changed.",
@@ -1714,7 +1715,6 @@
     },
     "errors": {
       "amount": "Enter an amount",
-      "tooSmall": "Too small: it comes to zero in {currency}",
       "account": "Pick an account",
       "accounts": "Pick both accounts",
       "sameAccount": "Pick two different accounts",

@@ -162,13 +162,13 @@ function OpenTransaction({
   const charge = recharged && !transfer && !paidFromSeveral && account
     ? accountCharge(now.amount, currency, account.currency, now.date || snapshot.date, rates)
     : null;
-  const noRate = charge !== null && 'missing' in charge;
+  const noCharge = charge !== null && ('missing' in charge || charge.charged === 0);
 
   const save = useOnce(async () => {
     if (!dirty) return onDone();
-    if (clashes.length > 0 || noRate || problems(d, snapshot).length > 0) {
+    if (clashes.length > 0 || noCharge || problems(d, snapshot).length > 0) {
       setChecks((n) => n + 1);
-      if (noRate) setRevealed(true);
+      if (noCharge) setRevealed(true);
       return;
     }
     setBusy(true);
