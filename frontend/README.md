@@ -114,6 +114,18 @@ tailscale serve --bg --set-path /finch http://127.0.0.1:3000
 
 If other apps installed on an iPhone's home screen are served from the same host, give finch a port of its own: `tailscale serve --bg --https=8443 --set-path /finch http://127.0.0.1:3000`. On one address, closing and reopening one of them made iOS reload the others (seen 2026-12-23).
 
+### Starting with the Mac
+
+`bun run service:install` makes finch a launchd agent, `local.finch`: started at login, restarted if it exits, with its log in `~/Library/Logs/finch/`. It runs the build of the folder it is installed from.
+
+To update, build the new version in another folder (a git worktree) while the old one runs, then install from there on the same ledger:
+
+```bash
+bun run build && bun run service:install --data <the folder with finch.sqlite3>
+```
+
+Installing again from the old folder is the way back. `bun run service:uninstall` removes the agent; the ledger stays.
+
 ### How it works
 
 - `next.config.ts` sets `basePath: '/finch'` so Next.js prefixes all links and asset URLs.
