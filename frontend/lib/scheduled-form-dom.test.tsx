@@ -45,10 +45,11 @@ test('a new item: nothing without an account; with one picked it is created once
   await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
   await save();
   await dom.flush();
-  expect(server.writes).toEqual(['createScheduled']);
+  // Auto-post is on, so the generator runs after it.
+  expect(server.writes.filter((w) => w !== 'generateDueScheduled')).toEqual(['createScheduled']);
   expect((await server.state()).scheduled.length).toBe(before + 1);
   const item = (await server.state()).scheduled.find((x) => x.name === 'Rent')!;
-  expect(item).toMatchObject({ amount: 1500, accountId: 'chk', type: 'expense' });
+  expect(item).toMatchObject({ amount: 1500, accountId: 'chk', type: 'expense', autoPost: 1 });
 });
 
 test('a refused save keeps the form open with the reason, and a retry does not add twice', async () => {

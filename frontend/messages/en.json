@@ -442,10 +442,14 @@
       "wholeMonth": "Whole month"
     },
     "list": {
-      "ended": "Ended"
+      "ended": "Ended",
+      "detected": "Detected, not scheduled",
+      "detectedPerMonth": "~{amount} a month",
+      "detectedHint": "You pay these regularly. Press one to schedule it."
     },
     "row": {
       "next": "next {date}",
+      "nextAbout": "next ~{date}",
       "overdue": "overdue {date}",
       "ended": "ended {date}",
       "complete": "plan complete",
@@ -542,11 +546,19 @@
       "repeat": "Repeat",
       "repeatPlaceholder": "Infinite",
       "untilDate": "Until date",
+      "untilDateHint": "The last day. Nothing is added after it.",
+      "clearUntilDate": "Clear the until date",
       "installmentPlan": "Installment plan",
       "installmentPlaceholder": "e.g. 24 for a 24-month plan",
       "installmentHint": "Stops auto-posting after this many payments and shows progress. Leave blank for an ordinary recurring expense.",
       "color": "Color",
       "autoPost": "Auto-post",
+      "autoPostOn": "Posted by itself on its due date. The balance changes that day.",
+      "autoPostConfirm": "Waits in To confirm on its due date.",
+      "autoPostOff": {
+        "amount": "Needs a fixed amount.",
+        "splits": "Income split across accounts isn't added by itself. Post it by hand."
+      },
       "past": {
         "auto": "From today on, each one is posted on its due date. Earlier ones aren't added.",
         "confirm": "From today on, each one waits in To confirm on its due date. Earlier ones aren't added.",
@@ -566,8 +578,10 @@
       "nameRequired": "Enter a name",
       "accountRequired": "Pick an account",
       "fromAccountRequired": "Pick a source account",
+      "sameAccount": "Pick two different accounts",
+      "endBeforeStart": "The until date can't be before the start date",
       "invalidInstallment": "Installment plan must be a whole number",
-      "amountInvalid": "Enter a valid amount",
+      "amountInvalid": "Enter an amount greater than 0, or leave it empty if it varies",
       "dayOfMonth": "Day of month must be between 1 and 31",
       "repeat": "Repeat must be a whole number of 1 or more"
     },
