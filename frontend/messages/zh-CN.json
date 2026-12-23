@@ -1078,11 +1078,7 @@
         "subNormal": "尚未计入余额",
         "confirmAndClearLabel": "确认并清算",
         "confirmAndClearAria": "确认并清算 {merchant}",
-        "confirmAria": "确认 {merchant}",
-        "voidAria": "作废 {merchant}",
-        "confirmAndClearedToast": "已确认并清算",
-        "confirmedToast": "已确认 {merchant}",
-        "voidedToast": "已作废 {merchant}"
+        "confirmAndClearedToast": "已确认并清算"
       },
       "noTransactions": "暂无交易",
       "showMore": "显示更多（还剩 {total} 条）"

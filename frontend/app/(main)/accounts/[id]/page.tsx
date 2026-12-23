@@ -11,11 +11,12 @@ import { HeaderButton } from '@/components/ui/header-button';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { TransactionRow } from '@/components/transaction-row';
-import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet, X } from '@/components/icons';
+import { Archive, Check, Dots, Edit, Plus, Sliders, Wallet } from '@/components/icons';
 import { DETAIL_WIDTH, DetailHeader } from '@/components/detail-header';
 import { EmptyState } from '@/components/empty-state';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { MonthHeader } from '@/components/month-header';
+import { PendingButtons, usePendingActions } from '@/components/pending-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -40,9 +41,10 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/lib/currency';
 import { convertAmountAtDate } from '@/lib/transaction-edit';
-import { useFinanceStore } from '@/lib/store';
+import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
+import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
@@ -118,7 +120,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const adjustAccountBalance = useFinanceStore((s) => s.adjustAccountBalance);
   const setOpeningBalance = useFinanceStore((s) => s.setOpeningBalance);
   const confirmPending = useFinanceStore((s) => s.confirmPending);
-  const cancelPending = useFinanceStore((s) => s.cancelPending);
+  const pendingActions = usePendingActions();
 
   // The posted list is confirmed-only; unconfirmed (pending) rows surface in
   // sections of their own and don't affect the balance until confirmed: "To
@@ -129,6 +131,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const pendingSections = (['due', 'upcoming'] as const)
     .map((kind) => ({ kind, rows: pending.filter((tx) => pendingKindOf(tx, today) === kind) }))
     .filter(({ rows }) => rows.length > 0);
+  /** The whole transaction behind a row, both sides of a transfer, to confirm or void. */
+  const wholeOf = (tx: Tx) => activityRows(allTxns.filter((o) => (o.entryId ?? o.id) === (tx.entryId ?? tx.id)), ledgerId)[0];
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
   // ledger base; only meaningful for foreign-currency accounts.
@@ -511,7 +515,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
             clears together (§10.2(2)). Pending rows can't be cleared while
             pending, so this is the bridge. */}
         {pendingSections.map(({ kind, rows }) => (
-          <section key={kind}>
+          <section key={kind} data-pending-section>
             <SectionHeader
               title={kind === 'upcoming'
                 ? t('pending.headerUpcoming', { count: rows.length })
@@ -536,20 +540,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
                       {t('pending.confirmAndClearLabel')}
                     </Button>
                   ) : (
-                    <>
-                      <Button
-                        size="icon" variant="ghost" className="rounded-full" aria-label={t('pending.confirmAria', { merchant: tx.merchant })}
-                        onClick={() => { confirmPending(tx.id); toast.success(t('pending.confirmedToast', { merchant: tx.merchant })); }}
-                      >
-                        <Check size={16} strokeWidth={2} />
-                      </Button>
-                      <Button
-                        size="icon" variant="ghost" className="text-muted-foreground rounded-full" aria-label={t('pending.voidAria', { merchant: tx.merchant })}
-                        onClick={() => { cancelPending(tx.id); toast(t('pending.voidedToast', { merchant: tx.merchant })); }}
-                      >
-                        <X size={16} />
-                      </Button>
-                    </>
+                    <PendingButtons row={wholeOf(tx)} actions={pendingActions} />
                   )}
                 />
               ))}
@@ -588,6 +579,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
           </button>
         )}
       </PageBody>
+
+      {pendingActions.prompt}
 
       <AccountFormDialog open={editOpen} onOpenChange={setEditOpen} account={account} />
 

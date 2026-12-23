@@ -1078,11 +1078,7 @@
         "subNormal": "Not in your balance yet",
         "confirmAndClearLabel": "Confirm & clear",
         "confirmAndClearAria": "Confirm and clear {merchant}",
-        "confirmAria": "Confirm {merchant}",
-        "voidAria": "Void {merchant}",
-        "confirmAndClearedToast": "Confirmed & cleared",
-        "confirmedToast": "Confirmed {merchant}",
-        "voidedToast": "Voided {merchant}"
+        "confirmAndClearedToast": "Confirmed & cleared"
       },
       "noTransactions": "No transactions yet",
       "showMore": "Show more ({total} left)"
