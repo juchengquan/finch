@@ -12,6 +12,7 @@ import { auditLedger } from './core/entries';
 import type { Row, SqlBind } from './core/repo';
 import type { MutationOutcome } from './core/locked-entries';
 import { applyMutation, type Origin } from './mutate';
+import { insertAttachment } from './domain/attachments/queries';
 import { newId } from './domain/_shared/ids';
 
 /** Every table by name, its rows as text. */
@@ -74,12 +75,30 @@ export function ledgerFile() {
     }
   });
 
+  /** A receipt of an entry: its file on disk and its row, as the upload route leaves
+   *  them. Gives the file's path. */
+  async function receipt(entryId: string, name: string): Promise<string> {
+    const relPath = `attachments/${entryId}/${name}`;
+    const file = path.join(dir, ...relPath.split('/'));
+    await fs.mkdir(path.dirname(file), { recursive: true });
+    await fs.writeFile(file, `receipt ${name}`);
+    await withWrite(async (exec) => {
+      const [entry] = await exec('SELECT ledger_id FROM entries WHERE id = ?', [entryId]);
+      await insertAttachment(exec, {
+        id: `att-${name}`, ledgerId: String(entry.ledger_id), transactionId: entryId, kind: 'image', relPath,
+        mimeType: 'image/jpeg', byteSize: 1, sha256: 'x', originalFilename: name,
+      });
+    });
+    return file;
+  }
+
   return {
     get dir() { return dir; },
     act,
     refusal,
     sql,
     dump,
+    receipt,
     state: readState,
     /** Stop the server and start it again on the same file. */
     restart: open,

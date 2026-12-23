@@ -19,15 +19,16 @@ const template = (id: string, over: Record<string, unknown> = {}) =>
   act('createScheduled', { id, ledgerId: 'personal', name: `Gym ${id}`, type: 'expense', amount: 30, accountId: 'chk', category: 'health', dayOfMonth: 10, startDate: '2026-07-10', ...over });
 
 /** What the form sends for one date of an item, by the kind of the item. */
-const forms = {
-  expense: (id: string, over: Record<string, unknown> = {}) => ['addTransaction', {
+type Form = (id: string, over?: Record<string, unknown>) => [action: string, args: Record<string, unknown>];
+const forms: { expense: Form; transfer: Form } = {
+  expense: (id, over = {}) => ['addTransaction', {
     ledgerId: 'personal', accountId: 'chk', amount: -30, currency: 'USD', merchant: `Gym ${id}`, categoryId: 'health',
     date: DUE, time: '08:00', status: 'confirmed', kind: 'expense', sourceTemplateId: id, occurrenceDate: DUE, expectOpen: true, ...over,
-  }] as const,
-  transfer: (id: string, over: Record<string, unknown> = {}) => ['createTransfer', {
+  }],
+  transfer: (id, over = {}) => ['createTransfer', {
     fromAccountId: 'chk', toAccountId: 'sav', fromAmount: 30, date: DUE, time: '08:00',
     sourceTemplateId: id, occurrenceDate: DUE, expectOpen: true, ...over,
-  }] as const,
+  }],
 };
 const toSavings = { type: 'transfer', accountId: 'sav', fromAccountId: 'chk' };
 const KINDS = [['expense', {}], ['transfer', toSavings]] as const;
@@ -38,7 +39,8 @@ async function itemOf(id: string) {
   const { transactions, scheduled, scheduledSkips } = await state();
   const t = scheduled.find((s) => s.id === id)!;
   const ctx = { posted: scheduledPostedMap(transactions), skips: scheduledSkips, today: TODAY };
-  const { template: _, ...item } = scheduledItem(t, ctx);
+  const { due, ended, pending, refused, skipping, lastSkip } = scheduledItem(t, ctx);
+  const item = { due, ended, pending, refused, skipping, lastSkip };
   const months = ['2026-07', '2026-08', '2026-09', '2026-10', '2026-11', '2026-12'].flatMap((m) => monthOccurrences([t], m, ctx).map((o) => [o.date, o.state]));
   return { item, months, paid: t.installmentPaid, booked: transactions.filter((x) => x.sourceTemplateId === id && x.account === 'chk').map((x) => [x.date, x.occurrenceDate, x.amount, x.pending]) };
 }
