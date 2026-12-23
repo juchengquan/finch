@@ -384,36 +384,101 @@ export type DraftError =
   | 'noConditions'
   | 'emptyGroup'
   | 'amountValue'
+  | 'conditionText'
+  | 'conditionPick'
+  | 'conditionCurrency'
+  | 'conditionDays'
   | 'noActions'
+  | 'actionCategory'
+  | 'actionCounterparty'
+  | 'actionTag'
+  | 'actionMerchant'
+  | 'actionNote'
   | 'splitNeedsTwo'
   | 'splitZeroRow'
   | 'splitNotBalanced'
   | 'splitNeedsCategory';
 
+const blank = (v: unknown): boolean => (Array.isArray(v) ? v.length === 0 || v.some(blank) : String(v ?? '').trim() === '');
+
+/** What a condition still needs before it means anything. A blank text is in every
+ *  merchant and every note, so such a condition would match every transaction. */
+function leafError(leaf: Leaf): DraftError | null {
+  switch (leaf.field) {
+    case 'merchant':
+    case 'note':
+      return blank(leaf.value) ? 'conditionText' : null;
+    case 'currency':
+      return blank(leaf.value) ? 'conditionCurrency' : null;
+    case 'date_dow':
+      return blank(leaf.value) ? 'conditionDays' : null;
+    case 'category_id':
+    case 'counterparty_id':
+      return leaf.op !== 'is_null' && blank(leaf.value) ? 'conditionPick' : null;
+    case 'account_id':
+    case 'tag_id':
+    case 'kind':
+      return blank(leaf.value) ? 'conditionPick' : null;
+    case 'amount':
+    case 'date_dom':
+      return null;
+  }
+}
+
+/** What an action still needs. "No category" is not a choice here, as on iOS: the rule
+ *  would clear the category of everything it matches. */
+function actionError(action: Action): DraftError | null {
+  switch (action.type) {
+    case 'set_category': return blank(action.categoryId) ? 'actionCategory' : null;
+    case 'set_counterparty': return blank(action.counterpartyId) ? 'actionCounterparty' : null;
+    case 'add_tag':
+    case 'remove_tag': return blank(action.tagId) ? 'actionTag' : null;
+    case 'set_merchant': return blank(action.merchant) ? 'actionMerchant' : null;
+    case 'set_note': return blank(action.note) ? 'actionNote' : null;
+    case 'split':
+      if (action.splits.length < 2) return 'splitNeedsTwo';
+      if (action.splits.some((s) => splitPercent(s) <= 0)) return 'splitZeroRow';
+      if (!isSplitBalanced(action.splits)) return 'splitNotBalanced';
+      if (action.splits.some((s) => !s.categoryId)) return 'splitNeedsCategory';
+      return null;
+    case 'set_kind':
+    case 'mark_reviewed': return null;
+  }
+}
+
+/** The parts of a draft that are not in the stored rule. Matched by value, not position:
+ *  removing an earlier one shifts the others without editing them. Each stored one stands
+ *  for one of the draft's, so a second blank condition is not taken for the first. */
+function edited<T>(draft: readonly T[], stored: readonly T[]): T[] {
+  const left = stored.map((x) => JSON.stringify(x));
+  return draft.filter((x) => {
+    const at = left.indexOf(JSON.stringify(x));
+    if (at < 0) return true;
+    left.splice(at, 1);
+    return false;
+  });
+}
+
 /**
  * First problem that would make a save meaningless, if any. `original` is the
- * stored rule when editing one: a split action left exactly as stored is not
- * re-validated, so a rule the builder itself could not have produced (a
- * one-row split, an uncategorized row from an older tool) still opens and
- * saves unchanged — validation applies to a split once the draft edits it.
+ * stored rule when editing one: a condition or an action left exactly as stored is
+ * not checked for what it lacks, so a rule the builder itself could not have produced
+ * (a one-row split, a blank condition from an older build) still opens and saves
+ * unchanged — the check applies to it once the draft edits it.
  */
 export function draftError(draft: RuleDraft, original?: Rule | null): DraftError | null {
   if (countLeaves(draft.condition) === 0) return 'noConditions';
   if (hasEmptyGroup(draft.condition)) return 'emptyGroup';
-  if (!leavesOf(draft.condition).every(amountFits)) return 'amountValue';
+  const leaves = leavesOf(draft.condition);
+  if (!leaves.every(amountFits)) return 'amountValue';
+  for (const leaf of edited(leaves, original ? leavesOf(original.condition) : [])) {
+    const error = leafError(leaf);
+    if (error) return error;
+  }
   if (draft.actions.length === 0) return 'noActions';
-  const storedSplits = (original?.actions ?? [])
-    .filter((a): a is Extract<Action, { type: 'split' }> => a.type === 'split')
-    .map((a) => JSON.stringify(a));
-  for (const action of draft.actions) {
-    if (action.type !== 'split') continue;
-    // Matched by value, not position: removing an earlier action shifts the
-    // split's index but has not edited the split.
-    if (storedSplits.includes(JSON.stringify(action))) continue;
-    if (action.splits.length < 2) return 'splitNeedsTwo';
-    if (action.splits.some((s) => splitPercent(s) <= 0)) return 'splitZeroRow';
-    if (!isSplitBalanced(action.splits)) return 'splitNotBalanced';
-    if (action.splits.some((s) => !s.categoryId)) return 'splitNeedsCategory';
+  for (const action of edited(draft.actions, original?.actions ?? [])) {
+    const error = actionError(action);
+    if (error) return error;
   }
   return null;
 }
