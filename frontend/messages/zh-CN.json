@@ -2418,7 +2418,9 @@
       "minTwo": "拆分至少需要两行",
       "multiAccount": "由多个账户支付的消费只能使用一个类别",
       "noAccount": "交易需要一个账户",
-      "sumMismatch": "拆分金额必须等于交易总额"
+      "sumMismatch": "拆分金额必须等于交易总额",
+      "zeroPart": "拆分的每一部分都需要金额",
+      "signMismatch": "拆分的各部分必须与交易方向一致"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" 的 {total} 期分期付款已完成",

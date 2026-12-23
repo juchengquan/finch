@@ -64,12 +64,41 @@ describe('split while adding', () => {
     const made = { newTags: [{ id: 'tag-trip', name: 'Trip' }], merchant: 'Never Seen Before', createMerchant: true };
     await leavesNothing({ ...made, splits: split(-10, -10) }, 'error.split.sumMismatch');
     await leavesNothing({ ...made, splits: split(-30) }, 'error.split.minTwo');
-    await leavesNothing({ ...made, splits: split(-30, 0) }, 'error.split.sumMismatch');
-    await leavesNothing({ ...made, splits: split(-30, NaN) }, 'error.split.sumMismatch');
+    await leavesNothing({ ...made, splits: split(-30, 0) }, 'error.split.zeroPart');
+    await leavesNothing({ ...made, splits: split(-30, NaN) }, 'error.amount.invalid');
     await leavesNothing({
       ...made, accountId: undefined, accounts: [{ accountId: 'chk', amount: -10 }, { accountId: 'sav', amount: -20 }], splits: split(-10, -20),
     }, 'error.split.multiAccount');
     await leavesNothing({ ...made, splits: [{ categoryId: 'food', amount: -10 }, { categoryId: 'f-kids', amount: -20 }] }, 'error.category.otherLedger');
+  });
+
+  test('a part that is nothing once stored, or that goes the other way, is refused, new or changed', async () => {
+    const id = await add();
+    const income = await add({ amount: 30, time: '10:00' });
+    const before = await dump();
+    const cases: [entry: string, amounts: number[], code: string][] = [
+      [id, [-30, -0.004], 'error.split.zeroPart'], [id, [-10, 20], 'error.split.signMismatch'], [id, [10, -20], 'error.split.signMismatch'],
+      [income, [10, -20], 'error.split.signMismatch'], [income, [-10, -20], 'error.split.signMismatch'], [id, [-10, -2e12], 'error.amount.tooLarge'],
+    ];
+    for (const [entry, amounts, code] of cases) {
+      expect([amounts, await refusal('setTransactionSplits', { id: entry, splits: split(...amounts) })]).toEqual([amounts, code]);
+      expect([amounts, await refusal('editTransaction', { id: entry, splits: split(...amounts).map((s) => ({ ...s, description: null })) })]).toEqual([amounts, code]);
+      expect([amounts, await refusal('addTransaction', { ...EXPENSE, id: newId('e'), amount: entry === id ? -30 : 30, time: '11:00', splits: split(...amounts) })]).toEqual([amounts, code]);
+    }
+    expect(await dump()).toEqual(before);
+    // Sizes without a sign are what they always were.
+    expect(await refusal('setTransactionSplits', { id, splits: split(10, 20) })).toBe('done');
+    expect(await parts(id)).toEqual([['food', 10, null], ['shop', 20, null]]);
+  });
+
+  test('a split with a part of nothing, stored before, is shown and edited, and its amount scales', async () => {
+    const id = await add({ splits: split(-10, -20) });
+    await sql('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+    await sql("UPDATE postings SET amount = CASE category_id WHEN 'food' THEN 30 ELSE 0 END, amount_base = CASE category_id WHEN 'food' THEN 30 ELSE 0 END WHERE entry_id = ? AND account_id IS NULL", [id]);
+    await sql('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+    expect((await rowOf(id)).splits?.map((s) => Math.abs(s.amount))).toEqual([30, 0]);
+    expect(await refusal('editTransaction', { id, patch: { note: 'x', amount: -60 } })).toBe('done');
+    expect((await parts(id)).map(([, b]) => b)).toEqual([60, 0]);
   });
 
   test('typed in another currency: the parts are in that one, and add up to the booked dollars', async () => {

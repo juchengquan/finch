@@ -36,7 +36,7 @@ import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
 import { undoable } from '../_app/undo-delete';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
-import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
+import { allocateByLargestRemainder, isSplitPart, splitSumOutOfTolerance } from '@/lib/split-allocation';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
@@ -119,9 +119,6 @@ export const handlers = {
     await refuseUnlessOpen(exec, { ...args, accountId: args.accountId ?? args.accounts?.[0]?.accountId });
     if (splits && args.accounts?.length) {
       throw new I18nError('error.split.multiAccount', {}, 'A purchase paid from several accounts takes a single category');
-    }
-    if (splits?.some((part) => !(Math.abs(part.amount) > 0))) {
-      throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
     }
     await keepPickedMerchant(exec, args.merchant, args);
     const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, categoryId, tagIds } as unknown as AddInput));
@@ -587,6 +584,18 @@ export const handlers = {
             ? String(acctLeg.orig_currency) : String(acctLeg.currency);
           const splitTarget = Math.abs(hasTyped
             ? Number(acctLeg.orig_amount) : Number(acctLeg.amount));
+          const whole = Number(hasTyped ? acctLeg.orig_amount : acctLeg.amount);
+          for (const { amount } of splits) {
+            checkAmount(amount, splitCcy, { zero: true });
+            if (!isSplitPart(amount, splitCcy)) {
+              throw new I18nError('error.split.zeroPart', {}, 'Each part of a split needs an amount');
+            }
+          }
+          // Either plain sizes, or signed as the whole is. Anything else says that some of it
+          // went the other way, which a split can't hold: that is a refund, on its own.
+          if (splits.some((sp) => sp.amount < 0) && !(whole < 0 && splits.every((sp) => sp.amount < 0))) {
+            throw new I18nError('error.split.signMismatch', {}, 'The parts of a split go the same way as the whole');
+          }
           const splitTotal = splits.reduce((acc, sp) => acc + Math.abs(sp.amount), 0);
           const [ledger] = await exec(
             'SELECT l.base_currency FROM ledgers l JOIN entries e ON e.ledger_id = l.id WHERE e.id = ?',

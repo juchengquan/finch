@@ -2418,7 +2418,9 @@
       "minTwo": "Splits require at least two rows",
       "multiAccount": "A purchase paid from several accounts takes a single category",
       "noAccount": "A transaction needs an account",
-      "sumMismatch": "Split amounts must sum to the transaction total"
+      "sumMismatch": "Split amounts must sum to the transaction total",
+      "zeroPart": "Each part of a split needs an amount",
+      "signMismatch": "All parts of a split must go the same way as the transaction"
     },
     "scheduled": {
       "installmentDone": "\"{name}\" has finished its {total}-payment plan",

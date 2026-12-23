@@ -34,3 +34,13 @@ test('a single row or a blank category cannot save', () => {
     { amount: '500', categoryId: 'shop' },
   ], 1000, 'JPY').canSave).toBe(false);
 });
+
+test('a part that comes to nothing once stored cannot save, whatever the rest adds up to', () => {
+  const state = (amounts: string[], total: number, currency: string) =>
+    splitEditorState(amounts.map((amount) => ({ amount, categoryId: 'food' })), total, currency);
+  expect(state(['30', '0.004'], 30, 'USD')).toMatchObject({ sumOff: false, invalidRow: true, canSave: false });
+  expect(state(['1000', '0.4'], 1000, 'JPY')).toMatchObject({ sumOff: false, invalidRow: true, canSave: false });
+  expect(state(['29.99', '0.01'], 30, 'USD').canSave).toBe(true);
+  // Three decimals of a dinar.
+  expect(state(['0.999', '0.001'], 1, 'KWD').canSave).toBe(true);
+});
