@@ -21,14 +21,17 @@ import type { MerchantPick } from '@/lib/transaction-edit';
 
 /** Accounts the way the Accounts page groups them. `all` lists every ledger's, this
  *  one's first, under the ledger's name. An archived account is there only when it is
- *  the one in use. */
-export function useAccountOptions(ledgerId: string, { current, all = false }: { current?: string; all?: boolean } = {}): PickerOption[] {
+ *  the one in use, or with `archived`. */
+export function useAccountOptions(
+  ledgerId: string,
+  { current, all = false, archived = false }: { current?: string; all?: boolean; archived?: boolean } = {},
+): PickerOption[] {
   const t = useTranslations('picker');
   const accounts = useFinanceStore((s) => s.accounts);
   const groups = useFinanceStore((s) => s.accountGroups);
   const ledgers = useFinanceStore((s) => s.ledgers);
   return useMemo(() => {
-    const usable = accounts.filter((a) => a.isActive !== false || a.id === current);
+    const usable = accounts.filter((a) => archived || a.isActive !== false || a.id === current);
     const option = (a: (typeof accounts)[number], group: string): PickerOption => ({
       id: a.id,
       label: a.name,
@@ -49,7 +52,7 @@ export function useAccountOptions(ledgerId: string, { current, all = false }: { 
     };
     if (!all) return inLedger(ledgerId);
     return [...ledgers].sort((a, b) => Number(b.id === ledgerId) - Number(a.id === ledgerId)).flatMap((l) => inLedger(l.id, l.name));
-  }, [accounts, groups, ledgers, ledgerId, current, all, t]);
+  }, [accounts, groups, ledgers, ledgerId, current, all, archived, t]);
 }
 
 export function AccountRow({ label, icon = Wallet, ledgerId, value, onChange, allLedgers, note, disabled }: {
@@ -98,6 +101,26 @@ export function AccountRow({ label, icon = Wallet, ledgerId, value, onChange, al
 /** What the picker calls "no category"; no category has this id. */
 const NONE = '';
 
+/** A ledger's categories as a tree, the income ones first or last. */
+export function useCategoryOptions(ledgerId: string, income: boolean): PickerOption[] {
+  const t = useTranslations('picker');
+  const categories = useFinanceStore((s) => s.categories);
+  return useMemo(() => {
+    const list = categoryOptions(categories, ledgerId, income);
+    const both = list.some((c) => c.income) && list.some((c) => !c.income);
+    // A subcategory's own type can be another than its parent's; it stays under it.
+    const headings = list.map((_, i) => t(list.slice(0, i + 1).findLast((c) => c.depth === 0)?.income ? 'category.income' : 'category.expense'));
+    return list.map((c, i) => ({
+      id: c.id,
+      label: c.name,
+      detail: c.depth > 0 ? c.path : undefined,
+      depth: c.depth,
+      leading: <CategoryGlyph icon={c.icon} color={c.color} />,
+      group: both ? headings[i] : undefined,
+    }));
+  }, [categories, ledgerId, income, t]);
+}
+
 export function CategoryPicker({ open, onOpenChange, ledgerId, income, value, onChange, allowNone }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
@@ -110,24 +133,8 @@ export function CategoryPicker({ open, onOpenChange, ledgerId, income, value, on
 }) {
   const t = useTranslations('picker');
   const tCommon = useTranslations('common');
-  const categories = useFinanceStore((s) => s.categories);
-  const options = useMemo<PickerOption[]>(() => {
-    const list = categoryOptions(categories, ledgerId, income);
-    const both = list.some((c) => c.income) && list.some((c) => !c.income);
-    // A subcategory's own type can be another than its parent's; it stays under it.
-    const headings = list.map((_, i) => t(list.slice(0, i + 1).findLast((c) => c.depth === 0)?.income ? 'category.income' : 'category.expense'));
-    return [
-      ...(allowNone ? [{ id: NONE, label: tCommon('uncategorized'), leading: <CategoryGlyph /> }] : []),
-      ...list.map((c, i) => ({
-        id: c.id,
-        label: c.name,
-        detail: c.depth > 0 ? c.path : undefined,
-        depth: c.depth,
-        leading: <CategoryGlyph icon={c.icon} color={c.color} />,
-        group: both ? headings[i] : undefined,
-      })),
-    ];
-  }, [categories, ledgerId, income, allowNone, t, tCommon]);
+  const list = useCategoryOptions(ledgerId, income);
+  const options = allowNone ? [{ id: NONE, label: tCommon('uncategorized'), leading: <CategoryGlyph /> }, ...list] : list;
   return (
     <SearchPicker
       open={open}
@@ -183,16 +190,11 @@ export function CategoryRow({ ledgerId, income, value, onChange, note, allowNone
   );
 }
 
-export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  initialQuery?: string;
-  /** The merchant that was picked, or a name to add. */
-  onPick: (pick: { id: string; name: string; verified: boolean } | { name: string }) => void;
-}) {
+/** Every merchant, the verified ones first. They are shared by all ledgers. */
+export function useMerchantOptions(): PickerOption[] {
   const t = useTranslations('merchantPicker');
   const merchants = useFinanceStore((s) => s.counterparties);
-  const options = useMemo<PickerOption[]>(
+  return useMemo(
     () => [...merchants]
       .sort((a, b) => Number(b.verified) - Number(a.verified) || a.name.localeCompare(b.name))
       .map((m) => ({
@@ -203,6 +205,18 @@ export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
       })),
     [merchants, t],
   );
+}
+
+export function MerchantPicker({ open, onOpenChange, initialQuery, onPick }: {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  initialQuery?: string;
+  /** The merchant that was picked, or a name to add. */
+  onPick: (pick: { id: string; name: string; verified: boolean } | { name: string }) => void;
+}) {
+  const t = useTranslations('merchantPicker');
+  const merchants = useFinanceStore((s) => s.counterparties);
+  const options = useMerchantOptions();
   return (
     <SearchPicker
       open={open}

@@ -4,9 +4,9 @@ import { useDeferredValue, useId, useMemo, useState, type ReactNode } from 'reac
 import Link from 'next/link';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
-import { OptionSelect } from '@/components/ui/option-select';
 import { ToggleChip } from '@/components/ui/toggle-chip';
-import { ActivityFilterPanel, NO_DRAFT, readDraft, type FilterDraft } from '@/components/activity-filter';
+import { ActivityFilterPanel, draftOf, NO_DRAFT, readDraft, type FilterChoices, type FilterDraft } from '@/components/activity-filter';
+import { PickingBar, useBulkActions } from '@/components/bulk-actions';
 import { EmptyState } from '@/components/empty-state';
 import { Bookmark, Check, CircleCheck, Dots, Filter, X } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
@@ -17,7 +17,9 @@ import { TRANSACTION_TABLE_CELL, TransactionRow, TransactionTableRow, type RowSe
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
+import {
+  DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { HeaderButton } from '@/components/ui/header-button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
@@ -28,8 +30,13 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
 import { useMediaQuery } from '@/components/use-media-query';
+import { useSearchNames } from '@/components/use-search-names';
+import { useStored } from '@/components/use-stored';
 import { useToday } from '@/components/use-today';
-import { actionIds, activityFeed, activityRows, filterActivity, filterCount, needsReview, type ActivityFeed, type ActivityRow } from '@/lib/activity';
+import {
+  ACTIVITY_SORTS, activityFeed, activityRows, filterActivity, filterCount, needsReview,
+  type ActivityFeed, type ActivityRow, type ActivitySort, type FilterDict,
+} from '@/lib/activity';
 import { monthHeading } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
@@ -58,20 +65,35 @@ function Activity() {
   const { activeId } = useLedger();
   const today = useToday();
   const transactions = useFinanceStore((s) => s.transactions);
-  const allTags = useFinanceStore((s) => s.tags);
-  const allCategories = useFinanceStore((s) => s.categories);
+  const tags = useFinanceStore((s) => s.tags);
+  const categories = useFinanceStore((s) => s.categories);
+  const accounts = useFinanceStore((s) => s.accounts);
+  const merchants = useFinanceStore((s) => s.counterparties);
+  const names = useSearchNames();
   const markAllReviewed = useFinanceStore((s) => s.markAllReviewed);
-  const tags = useMemo(() => allTags.filter((tag) => tag.ledgerId === activeId), [allTags, activeId]);
+  const choices = useMemo<FilterChoices>(() => {
+    const own = <T extends { ledgerId: string }>(all: readonly T[]) => all.filter((x) => x.ledgerId === activeId);
+    return { accounts: own(accounts), categories: own(categories), tags: own(tags), merchants };
+  }, [accounts, categories, tags, merchants, activeId]);
+  const dict = useMemo<FilterDict>(() => ({ ...names, tree: categories, merchants }), [names, categories, merchants]);
 
   const [draft, setDraft] = useState(NO_DRAFT);
-  const change = (next: Partial<FilterDraft>) => setDraft((d) => ({ ...d, ...next }));
   const [review, setReview] = useState(false);
+  // Only posted rows are reviewed, so the queue and "Pending" switch each other off.
+  const change = (next: Partial<FilterDraft>) => {
+    setDraft((d) => ({ ...d, ...next }));
+    if (next.status === 'pending') setReview(false);
+  };
+  const toggleReview = () => {
+    if (!review && draft.status === 'pending') change({ status: 'all' });
+    setReview(!review);
+  };
   const [panelOpen, setPanelOpen] = useState(false);
   const panelId = useId();
   // The list follows a copy that may lag, so typing stays quick in a long history.
   const lagging = useDeferredValue(draft);
-  const filter = useMemo(() => ({ ...readDraft(lagging, tags), review }), [lagging, tags, review]);
-  const now = readDraft(draft, tags);
+  const filter = useMemo(() => ({ ...readDraft(lagging, choices), review }), [lagging, choices, review]);
+  const now = readDraft(draft, choices);
   const filtersOn = filterCount({ ...now, review });
   const searching = filtersOn > 0 || now.query.trim() !== '';
   const clearFilters = () => setDraft((d) => ({ ...NO_DRAFT, query: d.query }));
@@ -80,18 +102,19 @@ function Activity() {
   const actions = usePendingActions();
   const { shown } = actions;
   const all = useMemo(() => activityRows(shown(transactions), activeId), [shown, transactions, activeId]);
-  const names = useMemo(() => ({
-    categories: Object.fromEntries(allCategories.map((c) => [c.id, c.name])),
-    tags: Object.fromEntries(allTags.map((tag) => [tag.id, tag.name])),
-  }), [allCategories, allTags]);
-  const rows = useMemo(() => filterActivity(all, filter, names), [all, filter, names]);
+  const rows = useMemo(() => filterActivity(all, filter, dict), [all, filter, dict]);
   const unreviewed = useMemo(() => all.filter(needsReview).length, [all]);
 
-  // Another filter or ledger starts from the first page again.
-  const shownFor = `${activeId} ${JSON.stringify(filter)}`;
+  const [sort, setSort] = useState<ActivitySort>('newest');
+  // The device remembers it, as on iOS; the order starts over with the page.
+  const [grouping, setGrouping] = useStored('localStorage', 'finch.transactions.byMonth');
+  const byMonth = grouping !== 'off';
+
+  // Another filter, order or ledger starts from the first page again.
+  const shownFor = `${activeId} ${sort} ${byMonth} ${JSON.stringify(filter)}`;
   const [paging, setPaging] = useState({ of: shownFor, limit: PAGE });
   const limit = paging.of === shownFor ? paging.limit : PAGE;
-  const feed = useMemo(() => activityFeed(rows, limit, today), [rows, limit, today]);
+  const feed = useMemo(() => activityFeed(rows, limit, today, { sort, byMonth }), [rows, limit, today, sort, byMonth]);
 
   // Picking rows is about one ledger, and about the rows the filter shows: nothing out
   // of sight is ever changed.
@@ -103,6 +126,13 @@ function Activity() {
     on: picks.has(row.key),
     onToggle: () => pick(picks.has(row.key) ? [...picks].filter((key) => key !== row.key) : [...picks, row.key]),
   } : undefined;
+
+  const stopPicking = () => {
+    setPicking(null);
+    // The bar goes, and the focus with it.
+    document.querySelector<HTMLElement>('[data-pending-home]')?.focus({ preventScroll: true });
+  };
+  const bulk = useBulkActions(stopPicking);
 
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
@@ -139,32 +169,33 @@ function Activity() {
           <DropdownMenuTrigger asChild>
             <HeaderButton aria-label={tCommon('moreActions')}><Dots size={18} /></HeaderButton>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
+          <DropdownMenuContent align="end" className="w-52">
             <DropdownMenuItem disabled={picks !== null || rows.length === 0} onClick={() => pick([])}><Check size={14} />{t('select')}</DropdownMenuItem>
             <DropdownMenuItem disabled={!searching} onClick={() => setSaving(true)}><Bookmark size={14} />{t('saveSearch')}</DropdownMenuItem>
+            <DropdownMenuSeparator />
+            <DropdownMenuLabel className="text-muted-foreground text-xs">{t('sort.label')}</DropdownMenuLabel>
+            {ACTIVITY_SORTS.map((order) => (
+              <DropdownMenuCheckboxItem key={order} checked={sort === order} onCheckedChange={() => setSort(order)}>{t(`sort.${order}`)}</DropdownMenuCheckboxItem>
+            ))}
+            <DropdownMenuSeparator />
+            <DropdownMenuCheckboxItem checked={byMonth} onCheckedChange={(on) => setGrouping(on ? null : 'off')}>{t('groupByMonth')}</DropdownMenuCheckboxItem>
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
 
-      {panelOpen && <ActivityFilterPanel id={panelId} draft={{ ...draft, tagId: now.tagId }} onChange={change} tags={tags} />}
+      {panelOpen && <ActivityFilterPanel id={panelId} draft={{ ...now, minAmount: draft.minAmount, maxAmount: draft.maxAmount }} onChange={change} />}
 
       <Chips
         unreviewed={unreviewed}
         review={review}
-        onReview={() => setReview(!review)}
+        onReview={toggleReview}
         onApply={(search) => {
-          const next: FilterDraft = {
-            query: search.query,
-            direction: search.direction,
-            tagId: search.tagId,
-            fromDate: search.fromDate,
-            toDate: search.toDate,
-            minAmount: search.minAmount?.toString() ?? '',
-            maxAmount: search.maxAmount?.toString() ?? '',
-          };
-          const { tagId } = readDraft(next, tags);
-          setDraft({ ...next, tagId });
-          if (search.tagId && !tagId) toast.info(t('savedTagGone', { name: search.name }));
+          const next = draftOf(search);
+          // What was deleted since goes now, so that it can't come back or be saved again.
+          const { accountId, categoryId, merchantId, tagIds } = readDraft(next, choices);
+          change({ ...next, accountId, categoryId, merchantId, tagIds });
+          const gone = accountId !== next.accountId || categoryId !== next.categoryId || merchantId !== next.merchantId || tagIds.length < next.tagIds.length;
+          if (gone) toast.info(t('savedPartGone', { name: search.name }));
         }}
         onClear={filtersOn > 0 ? clearFilters : undefined}
       />
@@ -182,10 +213,11 @@ function Activity() {
         {rows.length === 0 ? (
           <Nothing review={review} searching={searching} unreviewed={unreviewed} onClear={clearAll} />
         ) : (
-          <Feed feed={feed} selectionOf={selectionOf} actions={actions} />
+          <Feed feed={feed} order={t(`sort.${sort}`)} selectionOf={selectionOf} actions={actions} />
         )}
       </div>
       {actions.prompt}
+      {bulk.prompt}
 
       {feed.remaining > 0 && (
         <Button variant="secondary" className="mt-5 h-10 w-full rounded-xl" onClick={() => setPaging({ of: shownFor, limit: limit + PAGE })}>
@@ -197,8 +229,9 @@ function Activity() {
         <PickingBar
           picked={picked}
           total={rows.length}
+          actions={bulk}
           onPickAll={() => pick(rows.map((row) => row.key))}
-          onDone={() => setPicking(null)}
+          onDone={stopPicking}
         />
       )}
 
@@ -293,6 +326,8 @@ function Nothing({ review, searching, unreviewed, onClear }: { review: boolean; 
 
 interface FeedProps {
   feed: ActivityFeed;
+  /** How the posted rows are sorted, in words, for a list without months. */
+  order: string;
   selectionOf: (row: ActivityRow) => RowSelection | undefined;
   actions: PendingActions;
 }
@@ -322,7 +357,11 @@ function PendingLink() {
   return <Link href="/pending" className="focus-ring text-primary rounded-sm text-[13px] font-medium no-underline hover:underline">{t('openPending')}</Link>;
 }
 
-function FeedList({ feed, selectionOf, actions }: FeedProps) {
+function FeedList({ feed, order, selectionOf, actions }: FeedProps) {
+  const t = useTranslations('activity');
+  const posted = (rows: ActivityRow[]) => (
+    <ListCard>{rows.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showAccount="wide" showReview />)}</ListCard>
+  );
   return (
     <>
       {usePendingSections(feed).map(({ kind, rows, title }, i) => (
@@ -334,19 +373,26 @@ function FeedList({ feed, selectionOf, actions }: FeedProps) {
       {feed.sections.map(({ month, txns, ...totals }) => (
       <section key={month}>
         <MonthHeader month={month} {...totals} net />
-        <ListCard>{txns.map((row) => <TransactionRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} showAccount="wide" showReview />)}</ListCard>
+        {posted(txns)}
       </section>
       ))}
+      {feed.list.length > 0 && (
+      <section>
+        <SectionHeader title={t('title')} figure={order} />
+        {posted(feed.list)}
+      </section>
+      )}
     </>
   );
 }
 
 const COLUMNS = ['date', 'merchant', 'category', 'account', 'status', 'amount'] as const;
 
-function FeedTable({ feed, selectionOf, actions }: FeedProps) {
+function FeedTable({ feed, order, selectionOf, actions }: FeedProps) {
   const t = useTranslations('activity');
   const locale = useLocale();
   const otherLedger = useOtherLedgerNote();
+  const posted = (rows: ActivityRow[]) => rows.map((row) => <TransactionTableRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} />);
   const band = (title: ReactNode, end: ReactNode) => (
     <tr className="bg-muted/50 border-border border-t">
       <th scope="rowgroup" colSpan={COLUMNS.length} className="text-muted-foreground px-4 py-2 text-left text-[13px] font-semibold">
@@ -385,52 +431,11 @@ function FeedTable({ feed, selectionOf, actions }: FeedProps) {
       {feed.sections.map(({ month, txns, ...totals }) => (
         <tbody key={month}>
           {band(monthHeading(month, locale), <MonthFigures {...totals} net />)}
-          {txns.map((row) => <TransactionTableRow key={row.key} tx={row.tx} legs={row.legs} selection={selectionOf(row)} />)}
+          {posted(txns)}
         </tbody>
       ))}
+      {feed.list.length > 0 && <tbody>{band(t('title'), order)}{posted(feed.list)}</tbody>}
     </table>
-  );
-}
-
-/** While rows are being picked: how many, all of them, what to do with them, and done. */
-function PickingBar({ picked, total, onPickAll, onDone }: { picked: ActivityRow[]; total: number; onPickAll: () => void; onDone: () => void }) {
-  const t = useTranslations('activity.selectMode');
-  const { activeId } = useLedger();
-  const allCategories = useFinanceStore((s) => s.categories);
-  const bulkRecategorize = useFinanceStore((s) => s.bulkRecategorize);
-  const categories = allCategories.filter((c) => c.ledgerId === activeId);
-  const recategorize = (categoryId: string) => {
-    bulkRecategorize(picked.flatMap(actionIds), categoryId);
-    toast.success(t('appliedToast', { category: categories.find((c) => c.id === categoryId)?.name ?? '', count: picked.length }));
-    onDone();
-  };
-  return (
-    <div
-      role="region"
-      aria-label={t('regionAria')}
-      // Takes the floating +'s place on a phone (see AddTransactionButton).
-      data-covers-fab
-      className="bg-card border-border fixed inset-x-4 bottom-[calc(var(--finch-mobile-tab-bar-height)+0.75rem)] z-30 flex items-center gap-2 rounded-2xl border p-2 pl-4 shadow-lg md:right-6 md:bottom-6 md:left-auto"
-    >
-      <div className="mr-auto flex shrink-0 flex-col items-start md:flex-row md:items-center md:gap-3">
-        <span className="text-[13px] font-medium whitespace-nowrap tabular-nums" role="status">{t('selectedCount', { count: picked.length })}</span>
-        {picked.length < total && (
-          <button type="button" onClick={onPickAll} className="focus-ring text-primary cursor-pointer rounded-sm text-[13px] whitespace-nowrap hover:underline">
-            {t('selectAll', { total })}
-          </button>
-        )}
-      </div>
-      <OptionSelect
-        size="sm"
-        className="w-[150px] min-w-0 shrink"
-        value=""
-        onChange={recategorize}
-        disabled={picked.length === 0}
-        options={categories.map((c) => ({ id: c.id, label: c.name }))}
-        placeholder={t('recategorizePlaceholder')}
-      />
-      <Button variant="ghost" size="icon" className="rounded-full" onClick={onDone} aria-label={t('exitAria')} title={t('exit')}><X size={16} /></Button>
-    </div>
   );
 }
 

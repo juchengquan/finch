@@ -365,9 +365,26 @@ account a transaction touches. Don't count the store's rows.
   on all of it.
 - **`filterActivity`** then **`activityFeed`** give the page: `due`, `upcoming` and the
   months. The rows are filtered as drawn. "Money in" or "Money out" leaves one side of a
-  transfer, which then counts in the totals, as on iOS.
+  transfer, and an account leaves only its own part of a row: its side of a transfer, its
+  payment of a purchase. That part then counts in the totals, as on iOS. A category
+  takes the ones under it along, and matches any part of a split; the row keeps the
+  whole amount.
+- **A new filter** goes in `ActivityFilter` and `filterActivity`, `filterCount`, `draftOf`
+  (`components/activity-filter.tsx`), `parseOne` (`lib/use-saved-searches.ts`, which must
+  still read what was saved before it) and, when it names something that can be deleted,
+  `readDraft`, which leaves out what is gone. Sections, totals, "Mark all reviewed" and
+  "Select all" follow by themselves.
+- **Order and months** are options of `activityFeed`, picked in the ⋯ menu. Pending rows
+  stay newest first. Without months there is `list` in place of `sections`, and no totals.
+  Only the grouping is remembered, on the device.
 - **What acts on many rows acts on what the filter shows**, never on more: "Mark all
   reviewed" names its entries, and a picked row that a filter hides is not counted.
+- **Picked rows** go through `useBulkActions` (`components/bulk-actions.tsx`): confirm,
+  recategorize, delete. Each is one server action, so all of it happens or nothing, and
+  each reports how many it changed. Recategorizing sends only `recategorizableIds` and
+  says why the rest stayed. Deleting a part takes the whole transfer or purchase, and a
+  half of a transfer between ledgers takes the other; the question says so
+  (`shownInPart`).
 - **Confirming and voiding**, also on an account's page, go through `usePendingActions`,
   once per page, with
   `PendingButtons`; draw its `prompt`, which asks before voiding. Give the page the rows of

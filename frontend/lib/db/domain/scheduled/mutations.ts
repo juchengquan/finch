@@ -25,10 +25,11 @@ import { withTrimmedName } from '../_shared/trimmed-name';
 import { resolveTemplateLedger } from './_helpers';
 import { isYMD, loadFloor, recordRefused, recordRun } from './auto-post-mark';
 import { getAppState, setAppState } from '../../queries/appState';
-import { handlers as transactionHandlers } from '../transactions/mutations';
+import { deleteTransactionsWhole } from '../transactions/mutations';
 import { resolveEntryRef } from '../../core/entries';
+import type { MutationOutcome } from '../../core/locked-entries';
 
-type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
+type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void | MutationOutcome>;
 
 const str = (v: unknown) => String(v);
 
@@ -152,28 +153,47 @@ async function installmentsBooked(exec: Exec, templateId: string): Promise<numbe
   return Number(r?.n ?? 0);
 }
 
+/** Delete transactions and count the scheduled occurrences they fulfilled as
+ *  skipped, so the generator doesn't post them again on the next load (it used
+ *  to: cancel deleted the pending row, the next load re-created it). Only an
+ *  occurrence dated on or before `today`; one posted early and deleted goes
+ *  back to upcoming. Same as FinchCore `Scheduled.deleteSkippingOccurrence`.
+ *  Gives back how many were there to delete. */
+async function deleteSkippingOccurrences(exec: Exec, ids: readonly string[], today: string): Promise<number> {
+  const fulfilled: Row[] = [];
+  for (const id of ids) {
+    const ref = await resolveEntryRef(exec, id);
+    if (!ref) continue;
+    fulfilled.push(...await exec(
+      `SELECT source_template_id AS t, COALESCE(occurrence_date, date) AS d
+         FROM entries WHERE id = ? AND source_template_id IS NOT NULL`,
+      [ref.entryId],
+    ));
+  }
+  const count = await deleteTransactionsWhole(exec, ids);
+  // After the last one: an occurrence is skipped once nothing is booked for it.
+  for (const o of fulfilled) {
+    if (String(o.d) <= today) await skipIfOccurrence(exec, String(o.t), String(o.d));
+  }
+  return count;
+}
+
 export const handlers = {
-  // Delete a transaction and count the scheduled occurrence it fulfilled as
-  // skipped, so the generator doesn't post it again on the next load (it used
-  // to: cancel deleted the pending row, the next load re-created it). Only an
-  // occurrence dated on or before `today`; one posted early and deleted goes
-  // back to upcoming. Same as FinchCore `Scheduled.deleteSkippingOccurrence`.
   deleteTransactionSkippingOccurrence: async (exec, args: Args['deleteTransactionSkippingOccurrence']) => {
     const today = str(args.today ?? '');
     if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) {
       throw new I18nError('error.invalidArgs', {}, 'deleteTransactionSkippingOccurrence requires today as YYYY-MM-DD');
     }
-    const ref = await resolveEntryRef(exec, str(args.id));
-    if (!ref) return;
-    const fulfilled = await exec(
-      `SELECT DISTINCT source_template_id AS t, COALESCE(occurrence_date, date) AS d
-         FROM entries WHERE id = ? AND source_template_id IS NOT NULL`,
-      [ref.entryId],
-    );
-    await transactionHandlers.deleteTransaction(exec, { id: str(args.id) });
-    for (const o of fulfilled) {
-      if (String(o.d) <= today) await skipIfOccurrence(exec, String(o.t), String(o.d));
+    await deleteSkippingOccurrences(exec, [str(args.id)], today);
+  },
+  // The rows picked on the Transactions page, in one write: the server wraps every
+  // action in a transaction, so a refusal leaves all of them.
+  deleteTransactions: async (exec, args: Args['deleteTransactions']) => {
+    const today = str(args.today ?? '');
+    if (!Array.isArray(args.ids) || !/^\d{4}-\d{2}-\d{2}$/.test(today)) {
+      throw new I18nError('error.invalidArgs', {}, 'deleteTransactions requires ids as a list and today as YYYY-MM-DD');
     }
+    return { skippedLocked: 0, count: await deleteSkippingOccurrences(exec, args.ids.map(str), today) };
   },
   createScheduled: async (exec, args: Args['createScheduled']) => {
     const name = str(args.name).trim();

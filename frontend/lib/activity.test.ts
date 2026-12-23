@@ -114,7 +114,7 @@ describe('month totals', () => {
     expect([month.moneyIn, month.moneyOut]).toEqual([0, -2]);
   });
   test('they follow the filter', () => {
-    expect(december({ tagId: 'work' })).toEqual([0, -344.3]);
+    expect(december({ tagIds: ['work'] })).toEqual([0, -344.3]);
     expect(december({ minAmount: 200, maxAmount: 300 })).toEqual([0, -244.3]);
   });
   test('money in only: the side of a transfer that arrived is on its own, and counts', () => {

@@ -8,7 +8,6 @@ import { invalidateRollover, type Touched } from '@/lib/budgets/rollover';
 import {
   addTransaction as qAddTransaction,
   updateTransaction as qUpdateTransaction,
-  deleteTransactionRow as qDeleteTransactionRow,
   confirmTransaction as qConfirmTransaction,
   confirmPendingWithMerchant as qConfirmPendingWithMerchant,
   type AddInput,
@@ -19,6 +18,7 @@ import {
   deleteAttachment,
 } from '../attachments/queries';
 import {
+  deleteEntry,
   postAdjustment,
   rebuildEntry,
   resolveEntryRef,
@@ -60,6 +60,37 @@ async function refuseInterledgerEdit(exec: Exec, id: string): Promise<void> {
 /** A budget period that closed without this transaction counts it from now on. */
 async function invalidateForEntry(exec: Exec, id: string): Promise<void> {
   await invalidateRollover(exec, [await txTouches(exec, id)]);
+}
+
+/**
+ * Delete transactions, each named by one of its rows or its entry, and give back how
+ * many were still there. A transaction goes whole, whichever leg names it. Half of a
+ * transfer between ledgers takes the other half along, or the survivor would claim
+ * money came from nowhere (#951). A member of a grouped purchase is an ordinary entry:
+ * only it goes (Decision 19), and deleteEntry clears the link when one is left
+ * (Decision 20).
+ *
+ * Balances and budget carry-overs are worked out once, after the last one.
+ */
+export async function deleteTransactionsWhole(exec: Exec, ids: readonly string[]): Promise<number> {
+  const touched: (Touched | null)[] = [];
+  const accounts = new Set<string>();
+  let count = 0;
+  for (const id of ids) {
+    const ref = await resolveEntryRef(exec, id);
+    if (!ref) continue;
+    count += 1;
+    const pair = await interledgerPair(exec, ref.entryId);
+    for (const entryId of pair.length ? pair : [ref.entryId]) {
+      touched.push(await txTouches(exec, entryId));
+      const receipts = await getAttachmentRelPathsForTransaction(exec, entryId);
+      await deleteEntry(exec, entryId, { deferRecompute: accounts });
+      deferAttachmentCleanup(exec, receipts);
+    }
+  }
+  for (const id of accounts) await recomputeAccountFromPostings(exec, id);
+  await invalidateRollover(exec, touched);
+  return count;
 }
 
 /** A real day written YYYY-MM-DD: '2026-02-30' and '9999-99-99' are not. */
@@ -267,6 +298,9 @@ export const handlers = {
     if (!ids.length) return;
 
     const touched: (Touched | null)[] = [];
+    // How many were changed, not how many were named: what is skipped below is left
+    // as it is, and the user is told so. lib/activity.ts `recategorizableIds` has the rule.
+    let count = 0;
 
     for (const id of ids) {
       const ref = await resolveEntryRef(exec, id);
@@ -326,26 +360,13 @@ export const handlers = {
       touched.push(await txTouches(exec, entryId));
       await rebuildEntry(exec, entryId, { legs }, { skipRules: true });
       touched.push(await txTouches(exec, entryId));
+      count += 1;
     }
-
     await invalidateRollover(exec, touched);
-    return;
+    return { skippedLocked: 0, count };
   },
   deleteTransaction: async (exec, args: Args['deleteTransaction']) => {
-    const id = str(args.id);
-    // A cross-ledger half is half of one thing: deleting it deletes its partner
-    // too, or the survivor would claim money came from nowhere (#951).
-    const pair = await interledgerPair(exec, id);
-    for (const target of pair.length ? pair : [id]) {
-      const before = await txTouches(exec, target);
-      const attachmentPaths = await getAttachmentRelPathsForTransaction(exec, target);
-      // A grid member is an ordinary entry: deleting it takes only that entry
-      // (Decision 19); deleteEntry clears the group link if one member is left
-      // (Decision 20).
-      await qDeleteTransactionRow(exec, target);
-      await invalidateRollover(exec, [before]);
-      deferAttachmentCleanup(exec, attachmentPaths);
-    }
+    await deleteTransactionsWhole(exec, [str(args.id)]);
     return;
   },
   removeAttachment: async (exec, args: Args['removeAttachment']) => {
@@ -379,14 +400,26 @@ export const handlers = {
   // the web rewrites it when a future row's date arrives. The day is the caller's,
   // because the server's clock can be on a different one. Without it, every pending
   // row is confirmed: the shared default, pinned by the write-parity sequence.
+  //
+  // `entryIds` confirms the pending ones among those entries and says how many: the
+  // rows picked on the Transactions page.
   confirmAllPending: async (exec, args: Args['confirmAllPending']) => {
     const ledgerId = str(args.ledgerId || 'personal');
     const dueAsOf = args.dueAsOf == null ? null : str(args.dueAsOf);
     if (dueAsOf !== null && !isCalendarDate(dueAsOf)) {
       throw new I18nError('error.invalidArgs', {}, 'confirmAllPending requires dueAsOf as a real YYYY-MM-DD date');
     }
-    const due = `ledger_id = ?${dueAsOf === null ? '' : ' AND date <= ?'}`;
-    const dueArgs = dueAsOf === null ? [ledgerId] : [ledgerId, dueAsOf];
+    // Never "no list, so everything", as in markAllReviewed.
+    if (args.entryIds !== undefined && !Array.isArray(args.entryIds)) {
+      throw new I18nError('error.invalidArgs', {}, 'confirmAllPending takes entryIds as a list');
+    }
+    const named = args.entryIds?.map(str);
+    const due = [
+      'ledger_id = ?',
+      ...(dueAsOf === null ? [] : ['date <= ?']),
+      ...(named ? ['id IN (SELECT value FROM json_each(?))'] : []),
+    ].join(' AND ');
+    const dueArgs = [ledgerId, ...(dueAsOf === null ? [] : [dueAsOf]), ...(named ? [JSON.stringify(named)] : [])];
     // The due rows, and the other halves of the transfers between ledgers among
     // them (#1044), whatever date those carry: a half is due when the row being
     // confirmed is.
@@ -408,7 +441,9 @@ export const handlers = {
     const touched: (Touched | null)[] = [];
     for (const r of confirmed) touched.push(await txTouches(exec, String(r.id)));
     await invalidateRollover(exec, touched);
-    return;
+    if (!named) return;
+    const asked = new Set(named);
+    return { skippedLocked: 0, count: confirmed.filter((r) => asked.has(String(r.id))).length };
   },
   setTransactionTags: async (exec, args: Args['setTransactionTags']) => {
     const txId = str(args.id);
