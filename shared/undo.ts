@@ -1,5 +1,5 @@
 // Undo after deleting transactions: what the server and the browser both have to know.
-// How it works is in db-architecture.md, "Undo after a delete".
+// How it works is in backend/db-architecture.md, "Undo after a delete".
 
 /** Response header on /api/mutate, set when a delete can be undone. Its value is the
  *  token `undoDelete` takes. The rows themselves never leave the server. */

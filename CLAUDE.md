@@ -11,17 +11,17 @@ Domain model: `plans/database_design_en.md`.
 
 One domain, two apps, two repositories since 2026-12-20:
 
-- **Web app — `frontend/`** (this repo) — Next.js 16 / React 19 / TypeScript
+- **Web app — `frontend/`, `backend/` and `shared/`** (this repo) — Next.js 16 / React 19 / TypeScript
   (App Router), file-backed SQLite as source of truth. The desk companion:
   big-screen strengths (bulk editing, imports, reports, admin). Documented below
-  (+ `frontend/AGENTS.md`, `frontend/README.md`).
+  (+ `frontend/AGENTS.md`, `backend/AGENTS.md`, `frontend/README.md`).
 - **Native app — [juchengquan/finch-ios](https://github.com/juchengquan/finch-ios)** —
   SwiftUI/UIKit app (iOS · iPadOS · macOS · watchOS · Widget · Share) over the
   `FinchCore` Swift engine. Its own guide is that repository's `CLAUDE.md`.
 
 Both apps work on **one ledger**: a `.finch` backup from either must open in the
 other. What they share lives here in `contract/` (the DDL, upgrade steps, versions,
-era corpus) and in `frontend/lib/db/` (schema + engine). Never change the database
+era corpus) and in `backend/db/` (schema + engine). Never change the database
 shape outside the contract process (`plans/2026-12-14-web-resumes-contract-first.md`,
 tracked in #861). Until the web supports them, rows only iOS creates (interledger
 transfers, grouped split purchases) are read-only on the web.
@@ -33,31 +33,35 @@ pointer README now.
 
 ---
 
-Everything below covers the **web app (`frontend/`)**; all commands run from `frontend/`.
-Server API: 17 `route.ts` files under `app/api/`, described in `shared/api/index.ts` with the
+Everything below covers the **web app**; all commands run from `frontend/`, and a path that
+doesn't start with `backend/`, `shared/` or `contract/` is in `frontend/`. The three folders are
+one bun workspace: packages are installed once, in `node_modules/` at the repository root.
+Server API: 17 `route.ts` files under `backend/api/`, served by Next.js through the files of the
+same name in `app/api/`, which only pass the handlers on; described in `shared/api/index.ts` with the
 API's version (`shared/api/version.ts` says when it goes up) — `/api/mutate` (write), `/api/state` (read),
 `/api/accounts`, `/api/attachments`, `/api/backups`, `/api/db-info`, `/api/export`,
 `/api/import`, `/api/restore-backup`. The client store hydrates from `/api/state` and
 patches locally after every `/api/mutate`.
 
-## Commands (from `frontend/`; Bun — `bun.lock`)
+## Commands (from `frontend/`; Bun — `bun.lock` at the root)
 
 ```bash
 bun install
 bun dev                  # dev server at http://localhost:3000
 bun run build            # production build
-bun run lint             # eslint (flat config, eslint.config.mjs)
-bun run typecheck        # tsc --noEmit
-bun run test             # unit tests (bun test runner, in lib/ and shared/)
+bun run lint             # eslint over all three folders (eslint.config.mjs at the root)
+bun run typecheck        # tsc --noEmit, in all three
+bun run test             # unit tests (bun test runner), in lib/, shared/ and backend/
 ```
 
-Single test file: `bun test shared/select.test.ts`. CI mirrors these in
+Single test file: `bun test lib/insights.test.ts`, or `cd backend && bun test db/pack.test.ts`:
+run it from the folder it is in. CI mirrors these in
 `.github/workflows/ci.yml`.
 
 ## Critical: Next.js 16 ≠ your training data
 
 Next.js 16 has breaking changes. Before writing routing/server code, read the relevant
-guide in `frontend/node_modules/next/dist/docs/` and heed deprecations (also in
+guide in `node_modules/next/dist/docs/` (at the repository root) and heed deprecations (also in
 `frontend/AGENTS.md`).
 
 ## Architecture
@@ -81,27 +85,29 @@ breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); on 
 `SectionHeader`, `ScreenHeader`, `PageBody`): see "Rows, cards and headers" in
 `frontend/ui-architecture.md`.
 
-**Two sides, one shared folder:** the server (`app/api/`, `lib/db/` and what they use in `lib/`)
-and the screens (pages, `components/`, `lib/store/` and what they use) import nothing from each
-other, types included. What both use is in `shared/`, always imported as `@/shared/…`: the rules
+**Two sides, one shared folder:** the server (`backend/`: `api/`, `db/`, `rates/`, `report/`)
+and the screens (`frontend/`) import nothing from each other, types included. Only `app/api/` and
+`proxy.ts`, through which Next.js serves the API, and scripts and tests import `@/backend/…`; a
+test of both sides is in `lib/both-sides/`. What both use is in `shared/`, always imported as `@/shared/…`: the rules
 (rounding, currencies, splits, repeat dates, selectors) and, in `shared/types/`, the shapes of
 rows, inputs and answers. `shared/` imports only itself: no Next.js, React or database driver.
+`backend/` imports only packages its own `package.json` has.
 `lib/boundary.test.ts` holds this (#1066).
 
 **Data & state — three layers:**
 1. **Static reference data** — `lib/data.ts` exports `MOCK` and `LEDGER` from
-   `data/*.json`, plus formatters. Read-only seed: only a fallback before the store
+   `shared/data/*.json`, plus formatters. Read-only seed: only a fallback before the store
    loads. Id → name lookups are `useLookups()` (`components/use-lookups.ts`), which
    read the store.
 2. **Live state** — `lib/store/`: 14 per-domain zustand slices
    (`lib/store/<domain>/{state,actions}.ts`, wired in `lib/store/index.ts`), seeded from
-   `data/*.json` and hydrated on load from the server (`components/store-hydration.tsx`). Read via
+   `shared/data/*.json` and hydrated on load from the server (`components/store-hydration.tsx`). Read via
    `useFinanceStore(...)`. Every mutation calls `syncMutation(...)` → POST `/api/mutate`;
    the server returns fresh projected state that replaces the slice. The store is a
    working model, **not** the source of truth.
-3. **The SQLite DB** — `lib/db/*`, file-backed, authoritative
+3. **The SQLite DB** — `backend/db/*`, file-backed, authoritative
    (`FINCH_DB_DIR`/`FINCH_DB_FILE`, default `./.data/finch.sqlite3`). Cross-runtime
-   driver (`lib/db/core/driver.ts`): `better-sqlite3` under Node, `bun:sqlite` under Bun,
+   driver (`backend/db/core/driver.ts`): `better-sqlite3` under Node, `bun:sqlite` under Bun,
    same `Exec` shape. **WAL mode** (`synchronous=NORMAL`); no in-memory snapshot dance —
    **the file IS the live DB**. Export = `VACUUM INTO` tmp; import = close → swap file →
    reopen.
@@ -148,11 +154,12 @@ finch commit it came from); finch-ios's `scripts/check-sync.py` recomputes it an
 fails on any local edit there. So change the format here first, never in finch-ios.
 
 `git log --oneline -- contract/` gives that half's history. Sparse-checkout still
-works if you want one area only (`git sparse-checkout set frontend contract plans`).
+works if you want one area only (`git sparse-checkout set frontend backend shared contract plans`).
 
 ## Conventions
 
-- Import alias `@/*` → `frontend/` root; TypeScript `strict` on.
+- Import aliases `@/backend/*` → `backend/`, `@/shared/*` → `shared/`, and in `frontend/`
+  any other `@/*` → `frontend/`; TypeScript `strict` on.
 - Customizing a shadcn component in `components/ui/*` is fine when it's the only
   consumer.
 
@@ -163,11 +170,12 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 
 - **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
 - **Check:** `cd frontend && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
-  `bun run test` covers `lib/` and `shared/` (`bun test lib` alone misses `shared/`) and runs
+  `bun run test` covers `lib/`, `shared/` and `backend/` (`bun test lib` alone misses the last two) and runs
   the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite under Node over `better-sqlite3` (what production runs). For anything under
   `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.
   Native changes are checked in finch-ios (`cd <finch-ios> && swift test`, or its `scripts/ci-local.sh`).
 - **Quick check:** web: `cd frontend && bun run typecheck && bun test <changed test files>`
+  (those in `backend/` or `shared/`: `bun test` from that folder)
 - **Worktree setup:** `cd frontend && PATH=/opt/homebrew/bin:$PATH bun install --frozen-lockfile`
   (better-sqlite3 needs node on PATH)
 - **Protected paths:** `~/_repository/finch`: the owner's own working tree, edited concurrently;
@@ -176,7 +184,7 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
   - `contract/fixtures/parity` and `contract/fixtures/roundtrip`
     via `cd frontend && bun scripts/export-fixtures.ts` (then sync them to finch-ios)
   - `contract/generated/Schema+Generated.swift` and
-    `frontend/lib/db/core/contract.generated.ts` via `bun contract/tools/generate.ts` (from
+    `backend/db/core/contract.generated.ts` via `bun contract/tools/generate.ts` (from
     `contract/`; never hand-edited, `--check` fails on drift)
   - the era fixtures under `contract/fixtures/eras/` via `cd <finch-ios> && swift run contract-eras`
     (its tool moved with the app), then `cd frontend && bun scripts/write-contract-fixtures.ts`
@@ -184,20 +192,20 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
   - the Xcode projects and `Localizable.xcstrings` are finch-ios's now (`xcodegen`,
     `bun run scripts/build-xcstrings.ts` there)
 - **Must change together:**
-  - `frontend/lib/db` and finch-ios's FinchCore, plus the parity fixtures (and the era fixtures when
+  - `backend/db` and finch-ios's FinchCore, plus the parity fixtures (and the era fixtures when
     either app's frozen migrations change) — the native half lands in finch-ios, then
     `bun contract/tools/sync-ios.ts` carries the shared files over
   - `contract/` (schema, steps) and both generated copies, plus the era fixtures'
     `manifest.json` whenever a step is added or changed
   - `contract/schema.sql` (and its generated copies) and the web's fresh-ledger DDL:
-    `frontend/lib/db/core/schema.ts` exports `SCHEMA = CONTRACT_SCHEMA_DDL`, and
-    `frontend/lib/db/core/contract-ddl-guard.test.ts` holds the two byte-for-byte — there is
-    no allowlist of differences. `frontend/lib/db/core/entries-schema.ts` is frozen history
+    `backend/db/core/schema.ts` exports `SCHEMA = CONTRACT_SCHEMA_DDL`, and
+    `backend/db/core/contract-ddl-guard.test.ts` holds the two byte-for-byte — there is
+    no allowlist of differences. `backend/db/core/entries-schema.ts` is frozen history
     (replayed only by the frozen `MIGRATIONS` list and its own tests): never edit it; a
     shape change goes through `contract/` as a new step
-- **Heavy areas:** `contract/`, `frontend/lib/db/core/schema.ts`,
-  `frontend/lib/db/core/entries-schema.ts` (frozen history — do not edit), backup import/export
-  (`frontend/lib/db/core/pack.ts`, `frontend/lib/db/core/server.ts`; the Swift half,
+- **Heavy areas:** `contract/`, `backend/db/core/schema.ts`,
+  `backend/db/core/entries-schema.ts` (frozen history — do not edit), backup import/export
+  (`backend/db/core/pack.ts`, `backend/db/core/server.ts`; the Swift half,
   `Pack.swift` and `FinchStore+ImportExport.swift`, is in finch-ios)
 - **Hard rules:**
   > Never boot, shut down, erase or drive a simulator you did not create for this build. Name

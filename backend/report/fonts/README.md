@@ -1,6 +1,6 @@
 # Noto Sans SC (variable)
 
-The PDF report's text font, read at runtime by `lib/report/font.ts` and
+The PDF report's text font, read at runtime by `backend/report/font.ts` and
 subset per document with fontkit.
 
 - Upstream: <https://github.com/notofonts/noto-cjk> (Google Fonts mirror:

@@ -104,7 +104,7 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages
 | `app/*` | `lib/store/*` | ✓ (pages read state, call actions) |
 | pages, `components/*`, `lib/store/*` | `shared/*` | ✓ (the rules and types the server uses too) |
 | pages, `components/*`, `lib/store/*` | the server | only `callApi` and what else `lib/api-client.ts` has (`lib/api-routes.test.ts`) |
-| pages, `components/*`, `lib/store/*` | `lib/db/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
+| pages, `components/*`, `lib/store/*` | `backend/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
 
 ## Icon pattern (PR 1)
 
@@ -296,7 +296,7 @@ if (result.ok) undoToast({ message: t('deleted'), count: ids.length, undo: resul
   under the pointer, up to a minute. ⌥T moves the focus to the toasts, Tab to the button.
 - Any other change in the tab takes it away (`lib/store/undo-offer.ts`). A change from another
   tab doesn't: pressing Undo then says that it is too late. The server decides
-  (`db-architecture.md`, "Undo after a delete").
+  (`backend/db-architecture.md`, "Undo after a delete").
 - For a moment after it goes, a tap on its place does nothing: the hand was on its way to Undo.
 - Only transactions: nothing else that is deleted can be undone.
 
@@ -396,7 +396,7 @@ any of them out in a component.
   unless it is before `missedFloor`: the last date settled, or for an auto-post item the
   day finch began to cover it. Then it is `lapsed`: shown, still to be posted from its
   day, but owed by nobody and not counted. No load books it: the generator starts after
-  the day it last ran (`lib/db/domain/scheduled/auto-post-mark.ts`), so it also runs
+  the day it last ran (`backend/db/domain/scheduled/auto-post-mark.ts`), so it also runs
   after a save that needs it (`needsRunAfter`). A date it had no exchange rate for is in
   the item's `refused`, and named above the list and on the item's page until it is
   posted or skipped. `scheduledGroups` makes the list.
@@ -416,7 +416,7 @@ any of them out in a component.
   date (`sourceTemplateId`, `occurrenceDate`), whatever date the entry gets, so counts, plan
   and overdue marks move as with Post. `expectOpen` has the server refuse a date that was
   posted or skipped meanwhile, by the same check as Post
-  (`lib/db/domain/_shared/open-occurrence.ts`). Income split over several accounts can only
+  (`backend/db/domain/_shared/open-occurrence.ts`). Income split over several accounts can only
   be posted as it is: the add form books to one account (`postsFromForm`).
 - **Auto-post** is on for a new item, as on iOS, so saving one due today books it at once.
   It can do nothing for an amount that varies or for split income: the form shows the
@@ -535,7 +535,7 @@ the rows the list would show, so it follows the search and every filter by itsel
   `lib/data.ts`, never from a table of symbols. Which ones are switched on, and switching
   one on, is `useTrackedCurrencies`: while nobody has chosen it is those in use, and
   writing a list worked out any other way switches currencies off on iOS.
-- **Automatic rates:** the server fetches them (`lib/rates/`, `README.md`). `RatesOnOpen`
+- **Automatic rates:** the server fetches them (`backend/rates/`, `README.md`). `RatesOnOpen`
   asks it when finch is opened; `useRateUpdates` has the switch, the last update, what
   is held back and "Refresh now". Not in the finance store: none of it is in the ledger.
 - **A category's icon and colour** are null when it has none of its own.
