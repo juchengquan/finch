@@ -1958,15 +1958,16 @@
     },
     "addRate": "Add rate",
     "rateError": "Enter a rate greater than 0",
-    "setToast": "{currency} → USD set",
-    "setDescription": "{rate} on {date}",
+    "currencyError": "Pick a currency",
+    "setToast": "{currency} rate saved",
     "dialog": {
-      "title": "Add exchange rate",
-      "description": "How many USD equals one unit of the foreign currency (USD-pivoted). Used by display conversion and locked into new transactions at insert time.",
+      "title": "Add a rate",
       "currency": "Currency",
       "date": "Date",
-      "rateLabel": "Rate (1 {currency} = ? USD)",
-      "source": "Source"
+      "rate": "Rate",
+      "turn": "Turn it round",
+      "noBaseRate": "{base} has no rate yet, so this one is against {hub}.",
+      "replaces": "This day has a rate already. Saving replaces it."
     },
     "intro": "Currencies that are on come first when you pick one. Rates aren't fetched on the web yet: add them yourself. Open a currency for its past rates.",
     "hub": "every rate is against it",
@@ -1975,7 +1976,12 @@
     "noRates": "No rates yet",
     "noSource": "Source not recorded",
     "deleteAria": "Delete the {currency} rate for {date}",
-    "dateError": "Enter a date"
+    "dateError": "Enter a date",
+    "replaceConfirm": {
+      "title": "Replace the {currency} rate for {date}?",
+      "description": "That day has one already: {rate}.",
+      "confirm": "Replace"
+    }
   },
   "themeToggle": {
     "aria": "Toggle theme"
@@ -2168,7 +2174,7 @@
       "dateFormat": "Date must be YYYY-MM-DD",
       "rateGt0": "Rate must be greater than 0",
       "usdHub": "USD is the hub currency and is not stored",
-      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate on the FX page."
+      "noRate": "No exchange rate for {from} → {to} yet. Add a {currency} rate in Settings › Currencies & rates."
     },
     "ledger": {
       "baseISO": "base must be a 3-letter ISO code",

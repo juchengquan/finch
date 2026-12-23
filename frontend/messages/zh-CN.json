@@ -1958,15 +1958,16 @@
     },
     "addRate": "添加汇率",
     "rateError": "请输入大于 0 的汇率",
-    "setToast": "{currency} → USD 已设置",
-    "setDescription": "{date} 的 {rate}",
+    "currencyError": "请选择货币",
+    "setToast": "{currency} 汇率已保存",
     "dialog": {
       "title": "添加汇率",
-      "description": "1 单位外币等于多少美元(以 USD 为枢纽)。用于显示折算并在新交易插入时锁定。",
       "currency": "货币",
       "date": "日期",
-      "rateLabel": "汇率(1 {currency} = ? USD)",
-      "source": "来源"
+      "rate": "汇率",
+      "turn": "切换方向",
+      "noBaseRate": "{base} 暂无汇率，因此以 {hub} 计算。",
+      "replaces": "当天已有汇率，保存后将被替换。"
     },
     "intro": "已开启的货币在选择货币时排在前面。网页版尚不会自动获取汇率，请自行添加。打开一种货币可查看历史汇率。",
     "hub": "所有汇率均以其为基准",
@@ -1975,7 +1976,12 @@
     "noRates": "暂无汇率",
     "noSource": "未记录来源",
     "deleteAria": "删除 {date} 的 {currency} 汇率",
-    "dateError": "请输入日期"
+    "dateError": "请输入日期",
+    "replaceConfirm": {
+      "title": "替换 {date} 的 {currency} 汇率?",
+      "description": "当天已有汇率:{rate}。",
+      "confirm": "替换"
+    }
   },
   "themeToggle": {
     "aria": "切换主题"
@@ -2168,7 +2174,7 @@
       "dateFormat": "日期必须为 YYYY-MM-DD 格式",
       "rateGt0": "汇率必须大于 0",
       "usdHub": "USD 是中转货币,不会被存储",
-      "noRate": "还没有 {from} → {to} 的汇率。请在汇率页面添加 {currency} 的汇率。"
+      "noRate": "还没有 {from} → {to} 的汇率。请在「设置 › 货币与汇率」中添加 {currency} 的汇率。"
     },
     "ledger": {
       "baseISO": "base 必须为 3 字母 ISO 代码",

@@ -78,7 +78,7 @@ function Currencies() {
           </ListCard>
         ))}
       </div>
-      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} currencies={listings.filter((c) => c.code !== HUB_CURRENCY).map((c) => c.code)} />
+      <AddRateDialog open={addOpen} onOpenChange={setAddOpen} />
     </ListPage>
   );
 }
