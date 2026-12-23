@@ -117,3 +117,13 @@ export interface RulePatch {
    *  whose actions were all guards/no-ops on the entry. Omitted when empty. */
   ruleActions?: RuleContribution[];
 }
+
+/** What `updateRule` may change. */
+export interface RulePatchInput {
+  name?: string | null;
+  priority?: number;
+  condition?: Condition;
+  actions?: Action[];
+  isActive?: boolean;
+  runOnEdit?: boolean;
+}

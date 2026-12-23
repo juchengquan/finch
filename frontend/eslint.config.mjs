@@ -24,7 +24,7 @@ const eslintConfig = defineConfig([
   {
     // Files INSIDE lib/db/domain/<x>/ (excluding _shared, _app):
     //   - May import from same-domain (any layer).
-    //   - May import from _shared/, _app/, _args.ts, core/.
+    //   - May import from _shared/, _app/, core/.
     //   - May NOT import from sibling domain/<y>/<non-standard-file> —
     //     i.e. any file that is not one of the 4 standard layers
     //     (types/errors/mutations/queries). The 3 known cross-domain

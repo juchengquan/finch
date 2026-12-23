@@ -1,8 +1,8 @@
-import { NextResponse } from 'next/server';
 import { queueBackup } from '@/lib/db/backup-queue';
 import { withWrite } from '@/lib/db/core/server';
 import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/lib/db/mutate';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, bodyOf, type ApiAnswer, type SentBody } from '@/lib/api-route';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
@@ -10,8 +10,6 @@ import { UNDO_HEADER } from '@/shared/undo';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
-
-type Body = { action: string; args?: Record<string, unknown>; origin?: unknown };
 
 // One write endpoint. Each action runs SQL against the authoritative server DB
 // (the DB's triggers maintain balances/summaries); the new full state is
@@ -24,36 +22,39 @@ type Body = { action: string; args?: Record<string, unknown>; origin?: unknown }
 // The SKIPPED_LOCKED_HEADER response header is kept for wire compatibility but
 // is never set now: nothing is skipped (#953). The body stays the state, the
 // same shape as every other write.
-export async function POST(req: Request) {
-  let body: Body;
+export async function POST(req: Request): Promise<ApiAnswer<'POST /api/mutate'>> {
+  let body: SentBody<'POST /api/mutate'>;
   try {
-    body = (await req.json()) as Body;
+    body = await bodyOf<'POST /api/mutate'>(req);
   } catch {
     return errorMessage('Invalid JSON', 400);
   }
-  if (typeof body?.action !== 'string' || !body.action) return errorMessage('Missing action', 400);
+  const action = body?.action;
+  if (!body || typeof action !== 'string' || !action) return errorMessage('Missing action', 400);
   // Absent means the user asked. Only 'ambient' is accepted besides, and only
   // for an action the app runs on its own (AMBIENT_CAPABLE): a user's change is
   // always counted for the overwrite warning (design §7.2).
   if ('origin' in body && body.origin !== 'ambient') return errorMessage('Invalid origin', 400);
   const origin = body.origin === 'ambient' ? 'ambient' : 'user';
-  if (origin === 'ambient' && !isAmbientCapable(body.action)) {
-    return errorMessage(`"${body.action}" can't be marked ambient`, 400);
+  if (origin === 'ambient' && !isAmbientCapable(action)) {
+    return errorMessage(`"${action}" can't be marked ambient`, 400);
   }
+  // Each action checks its own args.
+  const args = (body.args ?? {}) as Record<string, unknown>;
   try {
     let outcome: MutationOutcome = { skippedLocked: 0 };
     const state = await withWrite(async (exec) => {
-      outcome = await applyMutation(exec, body.action, body.args ?? {}, { origin });
+      outcome = await applyMutation(exec, action, args, { origin });
     });
     queueBackup({ opening: origin === 'ambient' });
-    const res = NextResponse.json(state);
-    if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));
-    if (outcome.count !== undefined) res.headers.set(MUTATION_COUNT_HEADER, String(outcome.count));
-    if (outcome.entryId !== undefined) res.headers.set(MUTATION_ENTRY_ID_HEADER, outcome.entryId);
-    if (outcome.undo !== undefined) res.headers.set(UNDO_HEADER, outcome.undo);
-    return res;
+    return answer<'POST /api/mutate'>(state, {
+      [SKIPPED_LOCKED_HEADER]: outcome.skippedLocked > 0 ? String(outcome.skippedLocked) : undefined,
+      [MUTATION_COUNT_HEADER]: outcome.count === undefined ? undefined : String(outcome.count),
+      [MUTATION_ENTRY_ID_HEADER]: outcome.entryId,
+      [UNDO_HEADER]: outcome.undo,
+    });
   } catch (err) {
-    console.error(`POST /api/mutate (${body.action}) failed`, err);
+    console.error(`POST /api/mutate (${action}) failed`, err);
     return errorResponse(err);
   }
 }

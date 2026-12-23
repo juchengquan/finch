@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { autoBackup, backupFailedAt, listBackups } from '@/lib/db/core/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
+import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
 
 // GET  /api/backups  — list existing on-disk backups (path + name + size +
 //                      createdAt), newest first, and when the last try failed,
@@ -13,29 +13,24 @@ import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function GET() {
+export async function GET(): Promise<ApiAnswer<'GET /api/backups'>> {
   try {
     const backups = await listBackups();
-    return NextResponse.json({ backups, failedAt: backupFailedAt() });
+    return answer<'GET /api/backups'>({ backups, failedAt: backupFailedAt() });
   } catch (err) {
     console.error('GET /api/backups failed', err);
     return errorMessage('Could not list backups', 500);
   }
 }
 
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<ApiAnswer<'POST /api/backups'>> {
   try {
-    let force = false;
-    try {
-      const body = (await req.json().catch(() => ({}))) as { force?: boolean };
-      force = !!body.force;
-    } catch {
-      // empty body — treat as throttled call
-    }
+    // No body: a throttled call.
+    const force = !!(await bodyOf<'POST /api/backups'>(req).catch(() => null))?.force;
     // User-pressed "Backup now" forces a snapshot regardless of throttle or
     // "off" setting; a routine call respects both.
     const result = await autoBackup(force ? { force: true } : undefined);
-    return NextResponse.json(result);
+    return answer<'POST /api/backups'>(result);
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;

@@ -1,5 +1,6 @@
 import { exportDbBytes, exportPackBytes } from '@/lib/db/core/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
+import { fileAnswer, queryOf, type ApiAnswer } from '@/lib/api-route';
 
 // Streams a stamped copy of the authoritative server DB. Two formats:
 //   - default                        -> bare .sqlite3 file (back-compat)
@@ -23,7 +24,7 @@ function truthy(v: string | null): boolean {
   return s === '1' || s === 'true' || s === 'yes' || s === 'on';
 }
 
-export async function GET(req: Request) {
+export async function GET(req: Request): Promise<ApiAnswer<'GET /api/export'>> {
   try {
     return await exportResponse(req);
   } catch (err) {
@@ -35,26 +36,21 @@ export async function GET(req: Request) {
   }
 }
 
-async function exportResponse(req: Request): Promise<Response> {
-  const url = new URL(req.url);
-  const withAttachments = truthy(url.searchParams.get('withAttachments'));
+async function exportResponse(req: Request): Promise<ApiAnswer<'GET /api/export'>> {
+  const withAttachments = truthy(queryOf<'GET /api/export'>(req).get('withAttachments'));
 
   if (withAttachments) {
     const { bytes, filename } = await exportPackBytes();
-    return new Response(bytes as BodyInit, {
-      headers: {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="${filename}"`,
-        'Cache-Control': 'private, max-age=0, must-revalidate',
-      },
+    return fileAnswer<'GET /api/export'>(bytes as BodyInit, {
+      'Content-Type': 'application/zip',
+      'Content-Disposition': `attachment; filename="${filename}"`,
+      'Cache-Control': 'private, max-age=0, must-revalidate',
     });
   }
 
   const { bytes, filename } = await exportDbBytes();
-  return new Response(bytes as BodyInit, {
-    headers: {
-      'Content-Type': 'application/x-sqlite3',
-      'Content-Disposition': `attachment; filename="${filename}"`,
-    },
+  return fileAnswer<'GET /api/export'>(bytes as BodyInit, {
+    'Content-Type': 'application/x-sqlite3',
+    'Content-Disposition': `attachment; filename="${filename}"`,
   });
 }

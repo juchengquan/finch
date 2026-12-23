@@ -8,7 +8,7 @@ import { listBudgets } from '@/lib/db/queries/budgets';
 import { seededAndAudited } from './core/test-utils';
 import type { Exec } from './core/repo';
 import { I18nError } from '@/shared/i18n-error';
-import type { ActionName } from './domain/_args';
+import type { ActionName } from '@/shared/api/actions';
 
 // `seededAndAudited` is the default — its afterEach hook runs auditLedger
 // and throws on drift. Use `seededDb` directly only when a test intentionally
@@ -580,7 +580,7 @@ test('removeAttachment deletes the row + unlinks the file (best-effort)', async 
 // Dispatcher smoke tests. The per-action cases live in their per-domain
 // mutations.test.ts files; these cover the dispatcher's own contract: an
 // unknown action throws I18nError, and every name in the ActionName union
-// resolves to a handler (the Args map smoke test in lib/db/domain/_args.test.ts
+// resolves to a handler (the Args map smoke test in shared/api/actions.test.ts
 // does this at tsc level; this is the runtime-level version).
 // ---------------------------------------------------------------------------
 
@@ -627,7 +627,7 @@ test('applyMutation throws I18nError for unknown action', async () => {
 
 test('applyMutation dispatches all 79 actions (smoke)', async () => {
   // Pin the action-name list. The Args map smoke test
-  // (lib/db/domain/_args.test.ts) already does this at tsc level; this is the
+  // (shared/api/actions.test.ts) already does this at tsc level; this is the
   // runtime-level version — every name must resolve to a handler so a missing
   // case surfaces as 'Unknown action' I18nError in CI.
   const actions: ActionName[] = [

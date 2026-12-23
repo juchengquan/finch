@@ -127,10 +127,10 @@ export function FormSheet({ open, onLeave, title, variant = 'dialog', size = 'ta
           className={cn(
             'bg-background state-open:animate-in state-closed:animate-out fixed z-50 flex flex-col overflow-y-auto overscroll-contain outline-none duration-200',
             MOBILE_INSTANT_CLOSE,
-            'max-md:inset-0 max-md:state-open:slide-in-from-bottom max-md:state-closed:slide-out-to-bottom',
+            'max-md:inset-x-0 max-md:top-[var(--finch-notice-height,0px)] max-md:bottom-0 max-md:state-open:slide-in-from-bottom max-md:state-closed:slide-out-to-bottom',
             panel
-              ? 'md:border-border md:state-open:slide-in-from-right md:state-closed:slide-out-to-right md:inset-y-0 md:right-0 md:w-[27rem] md:border-l md:shadow-2xl'
-              : 'md:state-open:fade-in-0 md:state-open:zoom-in-95 md:state-closed:fade-out-0 md:state-closed:zoom-out-95 md:top-1/2 md:left-1/2 md:max-h-[90dvh] md:w-full md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:shadow-lg',
+              ? 'md:border-border md:state-open:slide-in-from-right md:state-closed:slide-out-to-right md:top-[var(--finch-notice-height,0px)] md:right-0 md:bottom-0 md:w-[27rem] md:border-l md:shadow-2xl'
+              : 'md:state-open:fade-in-0 md:state-open:zoom-in-95 md:state-closed:fade-out-0 md:state-closed:zoom-out-95 md:top-[calc(50%+var(--finch-notice-height,0px)/2)] md:left-1/2 md:max-h-[calc(90dvh-var(--finch-notice-height,0px))] md:w-full md:max-w-md md:-translate-x-1/2 md:-translate-y-1/2 md:rounded-2xl md:border md:shadow-lg',
             !panel && size === 'tall' && 'md:h-[45rem]',
           )}
         >

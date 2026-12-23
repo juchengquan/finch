@@ -14,6 +14,7 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import en from '@/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
+import { useOutdated } from '@/lib/outdated';
 import type { Tx } from '@/shared/types/transactions';
 
 mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({ useIsoLayoutEffect: React.useLayoutEffect }));
@@ -136,6 +137,7 @@ export function setupDom() {
     if (savedState) store.setState(savedState, true);
     // Kept outside that store, and as long: what one file's fetch said is not the next one's.
     useRateUpdates.setState(useRateUpdates.getInitialState(), true);
+    useOutdated.setState(useOutdated.getInitialState(), true);
     savedState = null;
     calls.length = 0;
     refusal = null;

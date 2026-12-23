@@ -2,10 +2,10 @@
 
 import { useMemo, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { toast } from 'sonner';
 import { AddRateDialog } from '@/components/exchange-rate-dialogs';
 import { ListPage } from '@/components/list-page';
 import { RateControls } from '@/components/rate-controls';
+import { failureToast } from '@/components/failure-toast';
 import { useErrorText } from '@/components/use-error-text';
 import { useHydrated } from '@/components/use-hydrated';
 import { refreshRatesNow, useRateUpdates } from '@/components/use-rate-updates';
@@ -47,7 +47,7 @@ function Currencies() {
   // One that is on but has no rate is fetched right away, as on iOS.
   const turn = (code: string, on: boolean, hasRate: boolean) => {
     setTracked(on ? [...tracked, code] : tracked.filter((c) => c !== code));
-    if (on && !hasRate && canFetch) refreshRatesNow().catch((err) => toast.error(errorText(err)));
+    if (on && !hasRate && canFetch) refreshRatesNow().catch((err) => failureToast(err, errorText(err)));
   };
 
   const q = query.trim().toLowerCase();

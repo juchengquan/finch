@@ -1,5 +1,5 @@
 import type { Exec } from '../../core/repo';
-import type { ActionName, Args } from '../_args';
+import type { ActionName, Args } from '@/shared/api/actions';
 import { I18nError } from '@/shared/i18n-error';
 import {
   ensureInterledgerCategory,

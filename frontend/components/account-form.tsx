@@ -22,7 +22,8 @@ import { trySync } from '@/lib/store/hydrate';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
-import type { AccountPatch, AccountRow, NewAccount } from '@/shared/types/accounts';
+import type { Args } from '@/shared/api/actions';
+import type { AccountPatch, AccountRow } from '@/shared/types/accounts';
 
 /** The descriptive fields as they are typed; '' is "not set". */
 const detailsOf = (account?: AccountRow) => ({
@@ -114,7 +115,8 @@ function AccountForm({ account, leave, onDone, onWork }: {
   const [revealed, setRevealed] = useState(false);
   const [id] = useState(() => (editing ? account!.id : newId('acct', { long: false })));
   // What a try without an answer sent: ✓ sends exactly that again until an answer comes.
-  const sent = useRef<Record<string, unknown> | null>(null);
+  const sent = useRef<Args['createAccount'] | null>(null);
+  const sentEdit = useRef<Args['updateAccount'] | null>(null);
   const locked = unsure;
 
   const groupOptions = [...groups.map((g) => ({ id: g.id, label: g.name })), { id: '', label: t('noGroup') }];
@@ -147,22 +149,22 @@ function AccountForm({ account, leave, onDone, onWork }: {
     setSaving(true);
 
     if (editing) {
-      if (!sent.current) {
-        const patch: Record<string, unknown> = { ...changed };
+      if (!sentEdit.current) {
+        const patch: AccountPatch = { ...changed };
         if (n !== account!.name) patch.name = n;
         if (type !== account!.type) patch.type = type;
         if ((groupId || null) !== (account!.groupId ?? null)) patch.groupId = groupId || null;
         if (Object.keys(patch).length === 0) { setSaving(false); return onDone(); }
-        sent.current = { id: account!.id, patch };
+        sentEdit.current = { id: account!.id, patch };
       }
-      const res = await trySync('updateAccount', sent.current);
+      const res = await trySync('updateAccount', sentEdit.current);
       setSaving(false);
-      const patch = (sent.current.patch ?? {}) as Record<string, unknown>;
+      const { patch } = sentEdit.current;
       const now = useFinanceStore.getState().accounts.find((a) => a.id === account!.id);
       const done = res.ok || (!!now && Object.entries(patch).every(([k, v]) => (now as unknown as Record<string, unknown>)[k] === v));
       if (!done) {
         setUnsure(!!res.unknown);
-        if (!res.unknown) sent.current = null;
+        if (!res.unknown) sentEdit.current = null;
         return setError(res.ok ? null : res.unknown ? t('noAnswer') : errorText(res.error));
       }
       toast.success(t('updatedToast'), { description: n });
@@ -170,12 +172,11 @@ function AccountForm({ account, leave, onDone, onWork }: {
     }
 
     if (!sent.current) {
-      const input: NewAccount = {
+      sent.current = {
         id, ledgerId: activeId, name: n, type, currency, groupId: groupId || null,
         openingBalance: openVal, openingDate: opening ? openingDate || localToday() : undefined, color: null,
         ...changed,
       };
-      sent.current = { ...input };
     }
     const res = await trySync('createAccount', sent.current);
     setSaving(false);

@@ -27,6 +27,6 @@ export const MOBILE_SCREEN_HEADER_HEIGHT_PX = 60;
  *  screen, set by `ScreenHeader`; unset once it has scrolled away. */
 export const MOBILE_TITLE_HEIGHT_VAR = '--finch-mobile-title-height';
 
-/** CSS variable on <html>: the height of the banner along the top while finch can't
- *  open the ledger (StoreHydration); unset without one. */
+/** CSS variable on <html>: the height of the banner along the top (NoticeBanner), while
+ *  finch can't open the ledger or was updated under this page; unset without one. */
 export const NOTICE_HEIGHT_VAR = '--finch-notice-height';

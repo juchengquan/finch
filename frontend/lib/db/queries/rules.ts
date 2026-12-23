@@ -4,7 +4,7 @@
 
 import type { Exec } from '../core/repo';
 import type { Rule, NewRule, Condition, Action } from '@/shared/types/rules';
-import type { RulePatchInput } from '@/lib/db/domain/rules/types';
+import type { RulePatchInput } from '@/shared/types/rules';
 
 function parseCondition(raw: unknown): Condition {
   try {

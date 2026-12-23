@@ -178,7 +178,7 @@ test('Toaster mounts on mobile with a top-centre narrow toast below the header +
   // Owner decision Q33 (option A): pushed below the fixed ScreenHeader and
   // the notch/Dynamic Island safe area, keeping the narrow width.
   const rawStyle = toaster!.getAttribute('style') ?? '';
-  expect(rawStyle).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(--finch-mobile-title-height, 0px) + 0.75rem)`);
+  expect(rawStyle).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(--finch-mobile-title-height, 0px) + var(--finch-notice-height, 0px) + 0.75rem)`);
   expect(rawStyle).toContain('env(safe-area-inset-top)');
   expect(rawStyle).toContain('--finch-mobile-toast-top: calc(');
 });
@@ -223,5 +223,5 @@ test('Toaster switches to mobile geometry when the viewport crosses 768px', asyn
   expect(toaster!.getAttribute('data-y-position')).toBe('top');
   expect(toaster!.style.bottom).toBe('');
   expect(toaster!.getAttribute('style')).toContain('min(20rem, calc(100vw - 2rem))');
-  expect(toaster!.getAttribute('style')).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(--finch-mobile-title-height, 0px) + 0.75rem)`);
+  expect(toaster!.getAttribute('style')).toContain(`calc(${MOBILE_SCREEN_HEADER_HEIGHT_PX}px + env(safe-area-inset-top) + var(--finch-mobile-title-height, 0px) + var(--finch-notice-height, 0px) + 0.75rem)`);
 });

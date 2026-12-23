@@ -66,7 +66,8 @@ export function AdjustBalanceForm({ start, leave, onDone, onWork }: {
     if (!result.ok) {
       setUnsure(!!result.unknown);
       if (!result.unknown) sent.current = null;
-      return setError(result.unknown ? tAdd('noAnswer') : tAdd('failed', { reason: errorText(result.error) }));
+      const reason = errorText(result.error);
+      return setError(result.unknown ? tAdd('noAnswer') : reason && tAdd('failed', { reason }));
     }
     toast.success(t('adjustedToast'), { description: `${name} → ${native(request.targetBalance, currency)}` });
     onDone();

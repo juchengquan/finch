@@ -3,9 +3,11 @@
 import { useState, type ReactNode } from 'react';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
-import { isOverwriteWarning, type ImportResult, type OverwriteOptions } from '@/components/sqlite-backup-provider';
+import { failureToast } from '@/components/failure-toast';
+import { isOverwriteWarning, type OverwriteOptions } from '@/components/sqlite-backup-provider';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import type { ErrorWithI18n } from '@/shared/i18n-error';
+import type { ImportResult } from '@/shared/types/backups';
 
 /** What to tell the user when something about the ledger file failed. A refusal from
  *  the server (a backup finch can't import, a ledger it won't open) carries a message
@@ -58,7 +60,7 @@ export function useReplaceLedger(): { busy: boolean; replace: (r: Replacement) =
         return;
       }
       setWarning(null);
-      toast.error(reasonOf(err, replacement.failure));
+      failureToast(err, reasonOf(err, replacement.failure));
     } finally {
       setBusy(false);
     }

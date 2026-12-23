@@ -36,6 +36,7 @@ import { makeStagingDir, precheckManifest, validateStagedFile, STAGED_DB } from 
 import type { Exec } from './repo';
 import type { ProjectedState } from '@/shared/types/state';
 import type { DbAudit } from '@/shared/types/audit';
+import type { BackupEntry, ImportResult, LedgerNotice } from '@/shared/types/backups';
 import { I18nError } from '@/shared/i18n-error';
 import { today } from '../domain/_shared/clock';
 import { ledgerMark, readBackupNote, writeBackupNote } from './backup-note';
@@ -113,11 +114,6 @@ interface ProcessDb {
   notice?: LedgerNotice | null;
 }
 
-/** Q12 (a) when `problems` is 0, else (b). */
-export interface LedgerNotice {
-  kind: 'olderVersionChecked';
-  problems: number;
-}
 const PROCESS_DB = Symbol.for('finch.db.process');
 const proc: ProcessDb = ((globalThis as Record<symbol, unknown>)[PROCESS_DB] ??= {
   db: null,
@@ -423,14 +419,6 @@ function assertUnderCap(bytes: Uint8Array): void {
   }
 }
 
-export interface ImportResult {
-  ok: true;
-  metadata: import('@/lib/db/domain/_app/metadata.types').DbMetadata;
-  /** The snapshot of the ledger it replaced: a backup, or a `.kept.` copy
-   *  when that ledger was one this build had refused. */
-  backupPath: string;
-}
-
 export interface ImportOptions {
   /** The user has seen the overwrite warning and confirmed (design §7.4, §7.5).
    *  Without it, an import that would lose changes is answered with an
@@ -720,15 +708,6 @@ function fsSafeTimestamp(d: Date = new Date()): string {
   // ISO 8601 with colons / dots swapped for filesystem-friendly chars; ends
   // in 'Z' so backups sort chronologically by filename.
   return d.toISOString().replace(/[:.]/g, '-').replace(/-(\d{3})Z$/, 'Z');
-}
-
-export interface BackupEntry {
-  path: string;
-  name: string;
-  size: number;
-  createdAt: string;
-  /** A `.kept.` copy: listed and restorable, deleted only by hand. */
-  kept: boolean;
 }
 
 /** List existing backup files in the data dir, newest first. Includes both

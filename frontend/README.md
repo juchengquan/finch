@@ -54,6 +54,7 @@ lib/
 ├── api-client.ts     # Client ↔ server state sync (fetch / mutate)
 └── db/               # SQLite layer — schema, seed, queries, mutations, state projection
 shared/               # What the server and the screens both use; imports only itself
+├── api/              # The API described: routes, actions and their args, its version
 ├── select.ts         # Pure selectors over transactions (balance, spend, forecast)
 └── types/            # The shapes of rows, inputs and answers
 ```
@@ -140,8 +141,14 @@ There is no login, so `bun run start` listens on `127.0.0.1` only: this machine,
 
 What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`lib/api-guard.ts`), in dev and production:
 
-- **Writes need the `x-finch-request: 1` header.** The app's own fetches add it (`apiFetch` in `lib/api-client.ts`). Another site can't add a custom header without a CORS preflight, which the server never approves. Scripts that POST to the API (curl, etc.) must send it.
+- **Writes need the `x-finch-request: 1` header.** The app's own fetches add it (`callApi` in `lib/api-client.ts`). Another site can't add a custom header without a CORS preflight, which the server never approves. Scripts that POST to the API (curl, etc.) must send it.
 - **The `Host` must be one an outsider can't point at your machine** (DNS rebinding): an IP address, `localhost`, a single-label machine name, `*.local`, or `*.ts.net`. Reaching the app through any other name answers `403 Host not allowed` until you add it: `FINCH_ALLOWED_HOSTS=finch.example.com,.home.arpa` (a leading dot allows subdomains).
+
+### A page that is older than the server
+
+A page can stay open for days, on a phone's home screen above all, while finch is updated under it. So every request names the version of the API it was built for (`x-finch-api`) and every answer names the server's. A write that names another version is refused with `409 error.apiVersion` before its body is read, and the page says that finch was updated, with a button to reload it. Reads go on. A request that names no version is taken as it is: a script needs to send only `x-finch-request`.
+
+`shared/api/version.ts` holds the version and says when it goes up: when an older page could save something wrong, not for every new field.
 
 ### Changing the path prefix
 

@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream';
-import { NextResponse } from 'next/server';
 import { deleteBackup, openBackup } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, fileAnswer, type ApiAnswer, type ApiContext } from '@/lib/api-route';
 import { contentDisposition } from '@/lib/attachments/mime';
 import { I18nError } from '@/shared/i18n-error';
 
@@ -17,9 +17,7 @@ import { I18nError } from '@/shared/i18n-error';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-type Context = { params: Promise<{ name: string }> };
-
-export async function GET(_req: Request, { params }: Context) {
+export async function GET(_req: Request, { params }: ApiContext<'GET /api/backups/[name]'>): Promise<ApiAnswer<'GET /api/backups/[name]'>> {
   try {
     const { file, name, size } = await openBackup((await params).name);
     // Streamed: a backup holds every receipt. The stream closes the file.
@@ -27,13 +25,11 @@ export async function GET(_req: Request, { params }: Context) {
     const body = Readable.toWeb(file.createReadStream()) as unknown as ReadableStream<Uint8Array>;
     // Without ".bak" a backup is a plain .finch file, which can be imported here and on iOS.
     const filename = name.replace(/\.bak$/, '');
-    return new Response(body, {
-      headers: {
-        'Content-Type': 'application/octet-stream',
-        'Content-Length': String(size),
-        'Content-Disposition': contentDisposition(filename, filename, 'attachment'),
-        'Cache-Control': 'private, no-store',
-      },
+    return fileAnswer<'GET /api/backups/[name]'>(body, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': String(size),
+      'Content-Disposition': contentDisposition(filename, filename, 'attachment'),
+      'Cache-Control': 'private, no-store',
     });
   } catch (err) {
     if (err instanceof I18nError) return errorResponse(err, 404);
@@ -42,10 +38,10 @@ export async function GET(_req: Request, { params }: Context) {
   }
 }
 
-export async function DELETE(_req: Request, { params }: Context) {
+export async function DELETE(_req: Request, { params }: ApiContext<'DELETE /api/backups/[name]'>): Promise<ApiAnswer<'DELETE /api/backups/[name]'>> {
   try {
     await deleteBackup((await params).name);
-    return NextResponse.json({ ok: true });
+    return answer<'DELETE /api/backups/[name]'>({ ok: true });
   } catch (err) {
     if (err instanceof I18nError) return errorResponse(err, 404);
     console.error('DELETE /api/backups/[name] failed', err);

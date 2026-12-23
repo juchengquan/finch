@@ -1,5 +1,5 @@
 import type { Exec } from '../../core/repo';
-import type { ActionName, Args } from '../_args';
+import type { ActionName, Args } from '@/shared/api/actions';
 import { I18nError } from '@/shared/i18n-error';
 import { newId } from '@/shared/ids';
 import { applyRuleLegs } from '../../core/entries';
@@ -15,8 +15,7 @@ import {
   markRuleApplied,
   rowToRule,
 } from './queries';
-import type { RulePatchInput } from './types';
-import type { Action, Condition, NewRule } from '@/shared/types/rules';
+import type { Action, Condition, NewRule, RulePatchInput } from '@/shared/types/rules';
 
 type Handler<A extends ActionName> = (exec: Exec, args: Args[A]) => Promise<void>;
 

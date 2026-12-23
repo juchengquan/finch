@@ -7,7 +7,7 @@
 
 import type { Exec } from '../../core/repo';
 import type { MutationOutcome } from '../../core/locked-entries';
-import type { Args } from '../_args';
+import type { Args } from '@/shared/api/actions';
 import { interledgerPair, resolveEntryRef } from '../../core/entries';
 import { getTransaction } from '../transactions/queries';
 import { deleteAttachment, getAttachmentFile } from '../attachments/queries';

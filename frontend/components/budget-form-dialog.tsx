@@ -19,6 +19,7 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { periodLabel, nextPeriod, periodOf, type Frequency } from '@/shared/budgets/period';
 import { budgetEditPatch, budgetEnd } from '@/lib/budgets/form-patch';
+import type { Args } from '@/shared/api/actions';
 import { localToday } from '@/shared/local-today';
 import { newId } from '@/lib/store/_shared/ids';
 import { trySync } from '@/lib/store/hydrate';
@@ -102,8 +103,8 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
   }));
   const [id] = useState(() => (editing ? budget!.id : newId('bgt', { long: false })));
   // What a try without an answer sent: ✓ sends exactly that again until an answer comes.
-  const sent = useRef<Record<string, unknown> | null>(null);
-  const sentCycle = useRef<Record<string, unknown> | null>(null);
+  const sent = useRef<Args['createBudget'] | null>(null);
+  const sentCycle = useRef<Args['updateBudgetCycle'] | null>(null);
   const locked = unsure;
   const hidden = privacy && !revealed;
 

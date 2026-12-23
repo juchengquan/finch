@@ -14,7 +14,7 @@
 // the ledger's change_count, which the overwrite warning reads.
 
 import type { Exec } from './core/repo';
-import type { Args, ActionName } from './domain/_args';
+import type { Args, ActionName } from '@/shared/api/actions';
 import { I18nError } from '@/shared/i18n-error';
 import { KEEPS_UNDO } from '@/shared/undo';
 import { countingUserChange } from './core/timeline';

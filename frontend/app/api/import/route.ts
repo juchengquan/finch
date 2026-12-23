@@ -1,7 +1,7 @@
-import { NextResponse } from 'next/server';
 import { importDbBytes, importPackBytes } from '@/lib/db/core/server';
 import { detectFileKind } from '@/lib/db/core/pack';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, formOf, type ApiAnswer, type SentForm } from '@/lib/api-route';
 import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Accepts a multipart upload with field name "file" — either:
@@ -20,11 +20,11 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<ApiAnswer<'POST /api/import'>> {
   try {
-    let form: FormData;
+    let form: SentForm<'POST /api/import'>;
     try {
-      form = await req.formData();
+      form = await formOf<'POST /api/import'>(req);
     } catch {
       // A malformed multipart body is bad input, not a server fault.
       throw new InputRefusal('Invalid multipart form data');
@@ -50,7 +50,7 @@ export async function POST(req: Request) {
     } else {
       return errorMessage('Unrecognised file — expected a Finch .sqlite3 backup or a .finch pack', 400);
     }
-    return NextResponse.json(result);
+    return answer<'POST /api/import'>(result);
   } catch (err) {
     // A known refusal (an I18nError, or a plain InputRefusal like a malformed
     // pack) is returned verbatim: an I18nError keeps its own status (409 for

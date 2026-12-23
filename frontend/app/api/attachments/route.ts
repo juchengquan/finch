@@ -1,4 +1,3 @@
-import { NextResponse } from 'next/server';
 import { randomUUID, createHash } from 'node:crypto';
 import { writeFile, mkdir, rename, unlink } from 'node:fs/promises';
 import path from 'node:path';
@@ -15,6 +14,7 @@ import {
 import { resolveAttachmentPath } from '@/lib/db/core/paths';
 import { detectFile, processBytes } from '@/lib/attachments/process';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, formOf, type ApiAnswer, type SentForm } from '@/lib/api-route';
 import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Multipart upload route for receipt photos / PDFs. RECEIPT_PHOTOS_PLAN §5.1.
@@ -23,7 +23,6 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 //   - `file`          (binary)
 //   - `id`            (text, optional: the receipt's id, chosen by the caller, so
 //                      that sending it again answers for the first try)
-// Response: { state: ProjectedState } on success; { error } on failure.
 // Returns 200 with the fresh projected state (same shape as /api/mutate) so
 // the client can adopt the new attachments slice without a second request.
 
@@ -56,11 +55,11 @@ async function isAttached(exec: Exec, id: string, transactionId: string): Promis
   return true;
 }
 
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<ApiAnswer<'POST /api/attachments'>> {
   try {
-    let form: FormData;
+    let form: SentForm<'POST /api/attachments'>;
     try {
-      form = await req.formData();
+      form = await formOf<'POST /api/attachments'>(req);
     } catch {
       // A malformed multipart body is bad input, not a server fault.
       throw new InputRefusal('Invalid multipart form data');
@@ -96,7 +95,7 @@ export async function POST(req: Request) {
         if (!(await isAttached(exec, givenId, transactionId))) return null;
         return projectState(exec);
       });
-      if (earlier) return NextResponse.json(earlier);
+      if (earlier) return answer<'POST /api/attachments'>(earlier);
     }
 
     // Validation ladder #2: magic-byte sniff. Defends against renamed
@@ -189,7 +188,7 @@ export async function POST(req: Request) {
     }
 
     queueBackup();
-    return NextResponse.json(state);
+    return answer<'POST /api/attachments'>(state);
   } catch (err) {
     if (err instanceof HttpError) {
       return errorMessage(err.message, err.status);

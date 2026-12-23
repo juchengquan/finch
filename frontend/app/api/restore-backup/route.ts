@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { restoreBackup } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, bodyOf, type ApiAnswer } from '@/lib/api-route';
 import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 
 // Swap the live DB with the contents of one of the on-disk backups listed by
@@ -11,15 +11,15 @@ import { isKnownRefusal, InputRefusal } from '@/lib/db/core/refusal';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST(req: Request) {
+export async function POST(req: Request): Promise<ApiAnswer<'POST /api/restore-backup'>> {
   try {
-    let body: { name?: string; confirmOverwrite?: unknown };
+    let body: { name?: unknown; confirmOverwrite?: unknown };
     try {
-      const parsed: unknown = await req.json();
-      if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
+      const parsed = await bodyOf<'POST /api/restore-backup'>(req);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
         throw new Error('not an object');
       }
-      body = parsed as typeof body;
+      body = parsed;
     } catch {
       // A malformed JSON body is bad input, not a server fault.
       throw new InputRefusal('Invalid JSON body');
@@ -27,8 +27,8 @@ export async function POST(req: Request) {
     if (!body.name) {
       return errorMessage('Missing "name"', 400);
     }
-    const result = await restoreBackup(body.name, { confirmOverwrite: body.confirmOverwrite === true });
-    return NextResponse.json(result);
+    const result = await restoreBackup(body.name as string, { confirmOverwrite: body.confirmOverwrite === true });
+    return answer<'POST /api/restore-backup'>(result);
   } catch (err) {
     if (isKnownRefusal(err)) return errorResponse(err, 400);
     console.error('POST /api/restore-backup failed', err);

@@ -1,4 +1,4 @@
-import { NextResponse } from 'next/server';
+import { answer, type ApiAnswer } from '@/lib/api-route';
 import { takeLedgerNotice } from '@/lib/db/core/server';
 
 // The notice to show once after finch recovered a ledger an older version of
@@ -8,6 +8,6 @@ import { takeLedgerNotice } from '@/lib/db/core/server';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
-  return NextResponse.json({ notice: await takeLedgerNotice() });
+export async function POST(): Promise<ApiAnswer<'POST /api/ledger-notice'>> {
+  return answer<'POST /api/ledger-notice'>({ notice: await takeLedgerNotice() });
 }

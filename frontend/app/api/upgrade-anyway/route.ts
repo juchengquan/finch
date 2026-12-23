@@ -1,6 +1,6 @@
-import { NextResponse } from 'next/server';
 import { upgradeAnyway } from '@/lib/db/core/server';
 import { errorMessage, errorResponse } from '@/lib/api-error';
+import { answer, type ApiAnswer } from '@/lib/api-route';
 import { isKnownRefusal } from '@/lib/db/core/refusal';
 
 // "Upgrade anyway" on a ledger finch is holding because an older version of
@@ -11,9 +11,9 @@ import { isKnownRefusal } from '@/lib/db/core/refusal';
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 
-export async function POST() {
+export async function POST(): Promise<ApiAnswer<'POST /api/upgrade-anyway'>> {
   try {
-    return NextResponse.json(await upgradeAnyway());
+    return answer<'POST /api/upgrade-anyway'>(await upgradeAnyway());
   } catch (err) {
     if (isKnownRefusal(err)) return errorResponse(err, 400);
     console.error('POST /api/upgrade-anyway failed', err);

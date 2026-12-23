@@ -27,7 +27,7 @@ export interface NewHolding {
   shares: number;
   costBasis: number;
   /** Defaults to the account's currency when omitted. */
-  currency?: string;
+  currency?: string | null;
   /** Optional initial price; pair with lastPriceDate when provided. */
   lastPrice?: number | null;
   lastPriceDate?: string | null;

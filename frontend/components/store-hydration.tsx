@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
@@ -13,9 +13,11 @@ import {
 import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
-import { NOTICE_HEIGHT_VAR } from '@/components/shell-metrics';
+import { failureToast } from '@/components/failure-toast';
+import { NoticeBanner } from '@/components/notice-banner';
 import { useErrorText } from '@/components/use-error-text';
 import { markHydrated } from '@/components/use-hydrated';
+import { useOutdated } from '@/lib/outdated';
 import type { ErrorWithI18n } from '@/shared/i18n-error';
 
 // The store starts from seed data so server and first-client render match.
@@ -59,6 +61,7 @@ export function StoreHydration() {
     null,
   );
   const [upgrading, setUpgrading] = useState(false);
+  const outdated = useOutdated((s) => s.outdated);
   // The effect's reload, for the Upgrade anyway button.
   const syncRef = useRef<(force?: boolean) => void>(() => {});
   // Read through a ref so the effect below runs once, not on every locale change.
@@ -181,7 +184,7 @@ export function StoreHydration() {
       const tr = tRef.current;
       const { status } = (error ?? {}) as { status?: number };
       const refused = status !== undefined && status < 500;
-      toast.error(tr(refused ? 'error.syncFailed' : 'error.maybeSaved'), {
+      failureToast(error, tr(refused ? 'error.syncFailed' : 'error.maybeSaved'), {
         description: status === undefined ? tr('error.checkFirst') : errorTextRef.current(error),
       });
       if (!cancelled) void sync(true);
@@ -214,7 +217,7 @@ export function StoreHydration() {
             setUpgrading(true);
             upgradeAnyway()
               .then(() => syncRef.current(true))
-              .catch((err: unknown) => toast.error(errorText(err)))
+              .catch((err: unknown) => failureToast(err, errorText(err)))
               .finally(() => setUpgrading(false));
           }}
           className="bg-primary text-primary-foreground rounded-md px-3 py-1.5 text-xs font-medium disabled:opacity-50"
@@ -235,33 +238,11 @@ export function StoreHydration() {
       </div>
     </div>
   );
-  if (onLedgerFilePage) return <NoticeBanner>{body}</NoticeBanner>;
+  // One banner at a time: a page from before an update of finch has to be loaded again first.
+  if (onLedgerFilePage) return outdated ? null : <NoticeBanner>{body}</NoticeBanner>;
   return (
     <div role="alert" className="bg-background/95 fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="border-border bg-card max-w-md rounded-xl border p-5 shadow-sm">{body}</div>
-    </div>
-  );
-}
-
-/** Along the top of the window. It says how tall it is, and the shell and a phone's
- *  page header start below it: the first controls of a page are what it is there for. */
-function NoticeBanner({ children }: { children: ReactNode }) {
-  const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = ref.current!;
-    const rootStyle = document.documentElement.style;
-    const publish = () => rootStyle.setProperty(NOTICE_HEIGHT_VAR, `${el.offsetHeight}px`);
-    publish();
-    const observer = new ResizeObserver(publish);
-    observer.observe(el);
-    return () => {
-      observer.disconnect();
-      rootStyle.removeProperty(NOTICE_HEIGHT_VAR);
-    };
-  }, []);
-  return (
-    <div ref={ref} role="alert" className="border-warning bg-card fixed inset-x-0 top-0 z-50 border-b px-5 py-3 shadow-sm">
-      {children}
     </div>
   );
 }

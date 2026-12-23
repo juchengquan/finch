@@ -10,7 +10,8 @@
 
 import { endStaleSessions } from '@/lib/reconcile-session';
 import type { AccountRow } from '@/shared/types/accounts';
-import type { MutateOptions } from '@/lib/mutate-body';
+import type { Sending } from '@/lib/mutate-body';
+import type { ActionName } from '@/shared/api/actions';
 import { localToday } from '@/shared/local-today';
 import { useFinanceStore } from './index';
 import { needsRunAfter } from './scheduled/run-after-save';
@@ -68,7 +69,7 @@ export async function mutationsSettled(limitMs = 5000): Promise<void> {
   clearTimeout(timer);
 }
 
-function onItsWay(sent: Promise<SyncResult>, action: string, args?: Record<string, unknown>): Promise<SyncResult> {
+function onItsWay(sent: Promise<SyncResult>, action: ActionName, args?: object): Promise<SyncResult> {
   inFlight.add(sent);
   void sent.finally(() => inFlight.delete(sent));
   void sent.then(({ ok }) => {
@@ -82,14 +83,14 @@ function onItsWay(sent: Promise<SyncResult>, action: string, args?: Record<strin
   return sent;
 }
 
-export function syncMutation(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
+export function syncMutation<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(send(action, args, opts), action, args);
+  return onItsWay(send(action, ...sending), action, sending[0]);
 }
 
-function send(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
+function send<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   return import('@/lib/api-client')
-    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, args, opts))
+    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, ...sending))
     .then(({ state, count, entryId, undo }) => {
       applyServerState(state);
       return { ok: true as const, count, entryId, undo };
@@ -107,15 +108,15 @@ function send(action: string, args?: Record<string, unknown>, opts?: MutateOptio
  *  failure itself, so there is no toast. After a failure the server's state is read
  *  again before this resolves, because the write may have gone through and only its
  *  answer got lost; the caller can look for it in the store. */
-export function trySync(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
+export function trySync<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(sendQuietly(action, args, opts), action, args);
+  return onItsWay(sendQuietly(action, ...sending), action, sending[0]);
 }
 
-async function sendQuietly(action: string, args?: Record<string, unknown>, opts?: MutateOptions): Promise<SyncResult> {
+async function sendQuietly<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   const { fetchState, mutateWithOutcome } = await import('@/lib/api-client');
   try {
-    const { state, count, entryId, undo } = await mutateWithOutcome(action, args, opts);
+    const { state, count, entryId, undo } = await mutateWithOutcome(action, ...sending);
     applyServerState(state);
     return { ok: true, count, entryId, undo };
   } catch (error) {

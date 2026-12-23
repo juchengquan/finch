@@ -141,6 +141,7 @@ function OpenTransaction({
 
   useFormWork(onWork, dirty, busy, failure?.kind === 'edit' && failure.unknown);
 
+  const failureReason = failure?.kind === 'edit' ? errorText(failure.error) : null;
   const actions = txnDetailActions(tx);
   const transfer = isTransfer(tx);
   const between = tx.kind === 'interledger';
@@ -319,10 +320,10 @@ function OpenTransaction({
         saving={busy}
       />
       <div className={FORM_BODY} aria-busy={busy} inert={busy}>
-        {failure?.kind === 'edit' && (
+        {failure?.kind === 'edit' && (failure.unknown || failureReason) && (
           <FormAlert>
             {/* Without an answer it isn't known. What is still unsaved is what differs. */}
-            {failure.unknown ? t('failure.noAnswer') : t('failure.edit', { reason: errorText(failure.error) })}
+            {failure.unknown ? t('failure.noAnswer') : t('failure.edit', { reason: failureReason! })}
           </FormAlert>
         )}
         {failure?.kind === 'receipts' && (

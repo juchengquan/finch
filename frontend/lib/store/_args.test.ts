@@ -1,6 +1,6 @@
 // frontend/lib/store/_args.test.ts — smoke test that pins the set of
 // action names exposed by the store. Mirrors the backend's
-// lib/db/domain/_args.test.ts (PR 2 of the backend refactor). Any
+// shared/api/actions.test.ts (PR 2 of the backend refactor). Any
 // future change that adds or removes an action must update this
 // test (and the action map in lib/store/_args.ts if applicable).
 

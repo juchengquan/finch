@@ -2,11 +2,11 @@
 
 import { useEffect } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
-import { toast } from 'sonner';
 import { Clock, Coins, Sync } from '@/components/icons';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { Button } from '@/components/ui/button';
 import { Switch } from '@/components/ui/switch';
+import { failureToast } from '@/components/failure-toast';
 import { useErrorText } from '@/components/use-error-text';
 import { loadRateStatus, refreshRatesNow, setAutoRates, useRateUpdates } from '@/components/use-rate-updates';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
@@ -62,7 +62,7 @@ export function RateControls() {
             checked={allowed && status.auto}
             disabled={!allowed}
             aria-label={t('label')}
-            onCheckedChange={(on) => void setAutoRates(on).catch((err) => toast.error(errorText(err)))}
+            onCheckedChange={(on) => void setAutoRates(on).catch((err) => failureToast(err, errorText(err)))}
           />
         )}
       </SettingsRow>
@@ -80,7 +80,7 @@ export function RateControls() {
           variant="outline"
           size="sm"
           disabled={!allowed || running > 0}
-          onClick={() => void refreshRatesNow().catch((err) => toast.error(errorText(err)))}
+          onClick={() => void refreshRatesNow().catch((err) => failureToast(err, errorText(err)))}
         >
           {running > 0 ? t('refreshing') : t('refreshButton')}
         </Button>
