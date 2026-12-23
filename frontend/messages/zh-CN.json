@@ -743,7 +743,20 @@
       "selectedCount": "已选 {count}",
       "selectAll": "全选 {total}",
       "recategorizePlaceholder": "改类别…",
-      "regionAria": "批量改类别",
+      "regionAria": "已选交易",
+      "confirm": "确认 {count} 笔",
+      "confirmedToast": "已确认 {count} 笔交易",
+      "confirmedElsewhere": "「{ledgers}」中的对应记录也已一并确认。",
+      "keptCategory": "{count} 笔保持不变:转账、调整、拆分交易以及由多个账户支付的消费不能在这里改类别。",
+      "noneRecategorized": "没有类别被更改",
+      "deletedToast": "已删除 {count} 笔交易",
+      "deleteDialog": {
+        "title": "删除 {count} 笔交易?",
+        "description": "交易及其票据将被永久删除。此操作不可撤销。",
+        "betweenLedgers": "其中 {count} 笔是跨账本转账,「{ledgers}」中的另一半也会一并删除。",
+        "inPart": "其中 {count} 笔因筛选只显示了一部分,整笔转账或消费都会被删除。",
+        "oneCard": "其中 {count} 笔只是一笔消费中的一张卡,其他卡的记录会保留。"
+      },
       "appliedToast": "已将 {count} 笔交易的类别改为 {category}"
     },
     "reviewCount": "{count} 笔待复核",
@@ -756,7 +769,18 @@
       "minAmount": "最小金额",
       "maxAmount": "最大金额",
       "direction": "收入或支出",
-      "tags": "标签"
+      "status": "待处理或已入账",
+      "statuses": {
+        "all": "全部",
+        "pending": "待处理",
+        "posted": "已入账"
+      },
+      "any": "不限",
+      "tagsMatch": "匹配",
+      "tagsMatches": {
+        "any": "任一标签",
+        "all": "所有标签"
+      }
     },
     "empty": {
       "title": "暂无交易",
@@ -786,7 +810,15 @@
     "select": "选择交易",
     "saveSearch": "保存此搜索",
     "needsReview": "{count, plural, =0 {待复核} other {待复核 · #}}",
-    "savedTagGone": "「{name}」中的标签已删除,因此不再按它筛选。",
+    "savedPartGone": "「{name}」的部分筛选条件已被删除,因此不再按它筛选。",
+    "sort": {
+      "label": "排序",
+      "newest": "最新在前",
+      "oldest": "最早在前",
+      "largest": "金额从大到小",
+      "smallest": "金额从小到大"
+    },
+    "groupByMonth": "按月分组",
     "reviewDialog": {
       "title": "将 {count} 笔交易标为已复核?",
       "description": "它们会从待复核中移除。打开某一笔可以取消标记。"

@@ -210,7 +210,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   },
 
   /** `count` in the answer is how many entries were changed: the server leaves the
-   *  ones that can't take a single category (`recategorizes`, lib/activity.ts). */
+   *  ones that can't take a single category (`recategorizableIds`, lib/activity.ts). */
   bulkRecategorize: (ids: string[], categoryId: string | null): Promise<SyncResult> => {
     if (!ids.length) return Promise.resolve({ ok: true, count: 0 });
     const idSet = new Set(ids);

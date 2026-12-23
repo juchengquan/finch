@@ -743,7 +743,20 @@
       "selectedCount": "{count} selected",
       "selectAll": "Select all {total}",
       "recategorizePlaceholder": "Recategorize…",
-      "regionAria": "Bulk recategorize",
+      "regionAria": "Selected transactions",
+      "confirm": "Confirm {count}",
+      "confirmedToast": "{count, plural, one {Confirmed # transaction} other {Confirmed # transactions}}",
+      "confirmedElsewhere": "What goes with them in {ledgers} is confirmed too.",
+      "keptCategory": "{count, plural, one {# was} other {# were}} left as before: transfers, adjustments, splits and purchases paid from several accounts can't be changed here.",
+      "noneRecategorized": "No category was changed",
+      "deletedToast": "{count, plural, one {Deleted # transaction} other {Deleted # transactions}}",
+      "deleteDialog": {
+        "title": "{count, plural, one {Delete # transaction?} other {Delete # transactions?}}",
+        "description": "{count, plural, one {It is} other {They are}} permanently removed, with any receipts. This can't be undone.",
+        "betweenLedgers": "{count, plural, one {# is a transfer between ledgers: its other half, in {ledgers}, is deleted too.} other {# are transfers between ledgers: their other halves, in {ledgers}, are deleted too.}}",
+        "inPart": "{count, plural, one {# is only partly shown because of the filter: the whole transfer or purchase is deleted.} other {# are only partly shown because of the filter: each whole transfer or purchase is deleted.}}",
+        "oneCard": "{count, plural, one {# is one card of a bigger purchase: the other cards stay.} other {# are single cards of a bigger purchase: its other cards stay.}}"
+      },
       "appliedToast": "Set category to {category} on {count, plural, one {# transaction} other {# transactions}}"
     },
     "reviewCount": "{count, plural, one {# transaction to review} other {# transactions to review}}",
@@ -756,7 +769,18 @@
       "minAmount": "Min amount",
       "maxAmount": "Max amount",
       "direction": "Money in or out",
-      "tags": "Tags"
+      "status": "Pending or posted",
+      "statuses": {
+        "all": "All",
+        "pending": "Pending",
+        "posted": "Posted"
+      },
+      "any": "Any",
+      "tagsMatch": "Match",
+      "tagsMatches": {
+        "any": "Any tag",
+        "all": "All tags"
+      }
     },
     "empty": {
       "title": "No transactions",
@@ -786,7 +810,15 @@
     "select": "Select transactions",
     "saveSearch": "Save this search",
     "needsReview": "{count, plural, =0 {Needs review} other {Needs review · #}}",
-    "savedTagGone": "The tag in “{name}” was deleted, so it is left out.",
+    "savedPartGone": "Something “{name}” filters by was deleted, so it is left out.",
+    "sort": {
+      "label": "Sort",
+      "newest": "Newest first",
+      "oldest": "Oldest first",
+      "largest": "Largest first",
+      "smallest": "Smallest first"
+    },
+    "groupByMonth": "Group by month",
     "reviewDialog": {
       "title": "Mark {count} transactions reviewed?",
       "description": "They leave the review queue. You can unmark one by opening it."

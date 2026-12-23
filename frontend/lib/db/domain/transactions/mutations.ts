@@ -299,7 +299,7 @@ export const handlers = {
 
     const touched: (Touched | null)[] = [];
     // How many were changed, not how many were named: what is skipped below is left
-    // as it is, and the user is told so. lib/activity.ts `recategorizes` has the rule.
+    // as it is, and the user is told so. lib/activity.ts `recategorizableIds` has the rule.
     let count = 0;
 
     for (const id of ids) {
