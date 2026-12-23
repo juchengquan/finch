@@ -206,7 +206,13 @@ function thisMac(): Machine {
         // Only a finch: its folder is called frontend and holds next.config.ts.
         const dir = run('/usr/sbin/lsof', '-a', '-p', String(pid), '-d', 'cwd', '-Fn').out.split('\n').find((l) => l.startsWith('n'))?.slice(1) ?? '';
         if (basename(dir) !== 'frontend' || !existsSync(join(dir, 'next.config.ts'))) continue;
-        const env = /(?:^|\s)FINCH_DB_DIR=([^\s]+)(?:\s|$)/.exec(run('/bin/ps', 'eww', '-p', String(pid), '-o', 'command=').out)?.[1];
+        // The server (`next-server`) keeps the environment it was started with on the process
+        // above it: `bun run start`.
+        let env: string | undefined;
+        for (let p = pid, depth = 0; p > 1 && !env && depth < 10; depth++) {
+          env = /(?:^|\s)FINCH_DB_DIR=(\S+)/.exec(run('/bin/ps', 'eww', '-p', String(p)).out)?.[1];
+          p = Number(run('/bin/ps', '-o', 'ppid=', '-p', String(p)).out.trim()) || 0;
+        }
         found.push({ pid, port: Number(n[1]), data: env ? resolve(env) : join(dir, '.data') });
       }
       return found;
