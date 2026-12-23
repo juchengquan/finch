@@ -51,7 +51,7 @@ describe('installing', () => {
   let builds: Record<string, Answer>;
   let clock: number;
   let disabled: boolean;
-  let otherFinch: { pid: number; port: number; data: string }[];
+  let otherFinch: { pid: number; port: number; data: string | null }[];
   /** The ledgers that had two servers at once. */
   let shared: string[];
   /** The agent's server answers without holding the ledger open. */
@@ -134,6 +134,18 @@ describe('installing', () => {
   test('when the one before doesn’t answer either, it says so', async () => {
     builds = { [next]: { kind: 'none' }, [old]: { kind: 'silent' } };
     await expect(update()).rejects.toThrow('DOESN\'T ANSWER EITHER');
+  });
+
+  test('a finch that cannot be told which ledger it uses is refused, never skipped', async () => {
+    [file, running] = [null, null];
+    // Its folder could be anything; without knowing it, count it as using this ledger.
+    otherFinch = [{ pid: 57, port: 3094, data: null }];
+    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 57) is running and cannot be told which ledger it uses: stop it first');
+    // One known to serve it and one unknown: both named, the unknown still says why.
+    otherFinch = [{ pid: 58, port: 3095, data: ledgers }, { pid: 57, port: 3094, data: null }];
+    await expect(update(['--data', ledgers])).rejects.toThrow('another finch (process 58, 57) is running and cannot be told which ledger it uses: stop it first');
+    expect([file, running]).toEqual([null, null]);
+    otherFinch = [];
   });
 
   test('a failed first install leaves no agent file behind', async () => {

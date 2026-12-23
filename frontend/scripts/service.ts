@@ -150,8 +150,8 @@ export async function install(m: Machine, tree: string, args: string[], env: Rec
   const all = await m.servers(service.port);
   const same = all.filter((s) => s.data === null || (real(join(s.data, LEDGER)) === real(ledger) && existsSync(join(s.data, LEDGER))));
   if (same.length > 0) {
-    const known = same.every((s) => s.data === null);
-    return failed(`another finch (process ${same.map((s) => s.pid).join(', ')}) ${known ? 'is running and cannot be told which ledger it uses' : 'serves this ledger'}: stop it first`);
+    const cannotTell = same.some((s) => s.data === null);
+    return failed(`another finch (process ${same.map((s) => s.pid).join(', ')}) ${cannotTell ? 'is running and cannot be told which ledger it uses' : 'serves this ledger'}: stop it first`);
   }
   if (!(await start(renderPlist(service, m.home), service))) {
     const said = last as Answer;
