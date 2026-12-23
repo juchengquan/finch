@@ -3,7 +3,10 @@
 
 import type { Exec } from '../core/repo';
 import { recomputeAccountFromPostings, postOpening, deleteEntry, resolveEntryRef } from '../core/entries';
+import { conditionNamesAccount } from '@/lib/account-unused';
 import { I18nError } from '@/lib/i18n-error';
+import { listBudgets } from './budgets';
+import { listRules } from './rules';
 import { ACCOUNT_ERROR_CODES } from '@/lib/db/domain/accounts/errors';
 import type { AccountRow, AccountPatch, NewAccount } from '@/lib/db/domain/accounts/types';
 // convertToBase removed — opening_balance derivation now uses postOpening (entries layer)
@@ -40,7 +43,8 @@ const SELECT_ACCOUNTS = `
             a.last_reconciled_balance AS lastReconciledBalance,
             a.archived_at AS archivedAt,
             a.notes, a.institution, a.account_last4 AS accountLast4,
-            a.statement_day AS statementDay, a.due_day AS dueDay, a.credit_limit AS creditLimit
+            a.statement_day AS statementDay, a.due_day AS dueDay, a.credit_limit AS creditLimit,
+            a.is_active = 0 AND EXISTS (SELECT 1 FROM holdings h WHERE h.account_id = a.id) AS archivedHoldings
        FROM accounts a
        LEFT JOIN account_groups g ON a.group_id = g.id
        LEFT JOIN postings op ON op.entry_id = 'open-' || a.id AND op.account_id = a.id`;
@@ -72,6 +76,7 @@ const accountRow = (r: Record<string, unknown>): AccountRow => ({
   statementDay: number(r.statementDay),
   dueDay: number(r.dueDay),
   creditLimit: number(r.creditLimit),
+  ...(Number(r.archivedHoldings) ? { archivedHoldings: true as const } : {}),
 });
 
 /** List accounts; pass a ledgerId to scope, or omit for all ledgers.
@@ -197,7 +202,9 @@ export async function unarchiveAccount(exec: Exec, id: string): Promise<void> {
 /** Hard delete: the account and its opening entry, nothing else. Any other posting (a
  *  transaction, posted or pending) refuses it, so the caller can archive instead. So do
  *  positions, which the schema would silently delete with the account, and scheduled
- *  items, by their foreign key (see `deleteAccount` in the mutations). */
+ *  items, by their foreign key (see `deleteAccount` in the mutations), and a budget or a
+ *  rule that names it, which would go on naming an account that is gone. The page offers
+ *  it by the same rules (lib/account-unused.ts). */
 export async function deleteAccount(exec: Exec, id: string): Promise<void> {
   const [{ held }] = (await exec('SELECT COUNT(*) AS held FROM holdings WHERE account_id = ?', [id])) as { held: number }[];
   if (Number(held) > 0) {
@@ -220,8 +227,15 @@ export async function deleteAccount(exec: Exec, id: string): Promise<void> {
         'Account has transactions — archive it instead',
       );
     }
-    // Only the opening entry exists — delete it first.
-    await deleteEntry(exec, openEntryId);
   }
+  const budget = (await listBudgets(exec)).find((b) => b.accountIds?.includes(id));
+  if (budget) {
+    throw new I18nError(ACCOUNT_ERROR_CODES.inBudget, { name: budget.name }, `The budget "${budget.name}" is on this account — take it off there, or archive the account instead`);
+  }
+  if ((await listRules(exec)).some((r) => conditionNamesAccount(r.condition, id))) {
+    throw new I18nError(ACCOUNT_ERROR_CODES.inRule, {}, 'A rule names this account — change the rule, or archive the account instead');
+  }
+  // The opening entry is all there is — delete it first.
+  if (totalCount > 0) await deleteEntry(exec, `open-${id}`);
   await exec('DELETE FROM accounts WHERE id = ?', [id]);
 }

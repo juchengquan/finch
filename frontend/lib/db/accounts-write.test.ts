@@ -85,12 +85,21 @@ describe('deleting an account', () => {
     await create({ type: 'investment' });
     await act('createHolding', { id: 'h', accountId: 'new', symbol: 'VTI', shares: 2, costBasis: 100 });
     await refused('error.account.hasHoldings');
-    // An archived account's holdings aren't sent to the page, so only the server knows.
     await act('archiveAccount', { id: 'new' });
-    expect(await refusal('deleteAccount', { id: 'new' })).toBe('error.account.hasHoldings');
-    expect(await sql('SELECT id FROM holdings WHERE account_id = ?', ['new'])).toEqual([{ id: 'h' }]);
+    await refused('error.account.hasHoldings');
     await act('deleteHolding', { id: 'h' });
+    expect(accountUnused(await state(), 'new')).toBe(true);
     expect(await refusal('deleteAccount', { id: 'new' })).toBe('done');
+  });
+
+  test('only an archived account with holdings is marked as having them', async () => {
+    await create({ type: 'investment' });
+    await act('createHolding', { id: 'h', accountId: 'new', symbol: 'VTI', shares: 2, costBasis: 100 });
+    await act('archiveAccount', { id: 'chk' });
+    const marked = async () => (await state()).accounts.filter((a) => 'archivedHoldings' in a).map((a) => a.id);
+    expect(await marked()).toEqual([]);
+    await act('archiveAccount', { id: 'new' });
+    expect(await marked()).toEqual(['new']);
   });
 
   test('is refused while a scheduled item uses it: as its account, where a transfer comes from, or for a share', async () => {
@@ -108,20 +117,25 @@ describe('deleting an account', () => {
     expect(await refusal('deleteAccount', { id: 'new' })).toBe('done');
   });
 
-  test('a budget or a rule on it keeps the page from offering it', async () => {
-    await create();
-    const used = async () => !accountUnused(await state(), 'new');
+  test('is refused while a budget or a rule names it, wherever in the rule', async () => {
+    await create({ openingBalance: 250 });
     await act('createBudget', { id: 'b', ledgerId: 'personal', name: 'B', amount: 5, accountIds: ['chk', 'new'] });
-    expect(await used()).toBe(true);
+    await refused('error.account.inBudget');
     await act('removeBudget', { id: 'b' });
-    expect(await used()).toBe(false);
     const leaf = { field: 'account_id', op: 'is', value: 'new' };
     for (const condition of [leaf, { any: [{ field: 'amount', op: 'gt', value: 1 }, { not: { all: [leaf] } }] }, { field: 'account_id', op: 'in', value: ['chk', 'new'] }]) {
       await act('createRule', { id: 'r', ledgerId: 'personal', condition, actions: [{ type: 'mark_reviewed' }] });
-      expect(await used()).toBe(true);
+      await refused('error.account.inRule');
       await act('deleteRule', { id: 'r' });
     }
-    expect(await used()).toBe(false);
+    // One on other accounts, or that can't be read, doesn't hold it.
+    await act('createBudget', { id: 'b2', ledgerId: 'personal', name: 'B2', amount: 5, accountIds: ['chk'] });
+    await act('createRule', { id: 'r2', ledgerId: 'personal', condition: { field: 'merchant', op: 'is', value: 'new' }, actions: [{ type: 'mark_reviewed' }] });
+    for (const broken of ['{"all":', 'null']) {
+      await sql("UPDATE rules SET condition = ? WHERE id = 'r2'", [broken]);
+      expect(accountUnused(await state(), 'new')).toBe(true);
+    }
+    expect(await refusal('deleteAccount', { id: 'new' })).toBe('done');
   });
 });
 
