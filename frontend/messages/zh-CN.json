@@ -1460,6 +1460,7 @@
   "pendingRow": {
     "merchantLabel": "商户:",
     "pickMerchant": "选择商户:",
+    "didYouMean": "你是指:",
     "saveAs": "保存为:",
     "saveAsPlaceholder": "商户名称",
     "saveAsAria": "新商户名称",

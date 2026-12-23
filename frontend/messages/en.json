@@ -1460,6 +1460,7 @@
   "pendingRow": {
     "merchantLabel": "Merchant:",
     "pickMerchant": "Pick a merchant:",
+    "didYouMean": "Did you mean:",
     "saveAs": "Save as:",
     "saveAsPlaceholder": "Merchant name",
     "saveAsAria": "New merchant name",

@@ -284,3 +284,12 @@ test('a refusal says nothing was confirmed or voided', async () => {
   expect(dom.calls).toHaveLength(2);
   expect(JSON.stringify(toast.getHistory())).not.toMatch(/(Confirmed|Voided) (refused|kept)/);
 });
+
+test('a merchant one typo away is offered, not chosen: confirming keeps the name', async () => {
+  const el = await draw([pending({ merchant: 'STARBUKCS' })], { counterparties: [shop('cp-1', 'Starbucks', false)] });
+  expect(withText(el, 'Starbucks').getAttribute('aria-pressed')).toBe('false');
+  expect(named(el, `${words.confirm.create}: STARBUKCS`).disabled).toBe(false);
+  await dom.click(withText(el, 'Starbucks'));
+  await dom.click(named(el, `${words.confirm.default}: STARBUKCS`));
+  expect(dom.calls).toEqual([{ action: 'confirmPendingWithMerchant', args: { id: 't1', counterpartyId: 'cp-1', newCounterpartyName: null } }] as never);
+});

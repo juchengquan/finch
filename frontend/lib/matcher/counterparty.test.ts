@@ -168,11 +168,32 @@ test('legal suffixes on catalog name are stripped before scoring', () => {
   expect(m.kind).toBe('verified');
 });
 
-test('typo: "STARBUKCS" → "Starbucks" via Levenshtein-2', () => {
-  const catalog: CatalogEntry[] = [{ id: 'cp-s', name: 'Starbucks', verified: true }];
-  const m = matchCounterparty('STARBUKCS', catalog);
-  expect(m.kind).toBe('verified');
-  if (m.kind === 'verified') expect(m.candidate.reason).toBe('typo');
+const guessed = (raw: string, ...names: string[]) => {
+  const m = matchCounterparty(raw, names.map((name, i) => ({ id: `cp-${i}`, name, verified: true })));
+  return m.kind === 'none' ? (m.guesses ?? []).map((g) => g.name) : m.kind;
+};
+
+test('a typo is a guess to offer, never the match', () => {
+  const m = matchCounterparty('STARBUKCS', [{ id: 'cp-s', name: 'Starbucks', verified: true }]);
+  expect(m).toMatchObject({ kind: 'none', suggestedName: 'Starbukcs', guesses: [{ id: 'cp-s', reason: 'typo' }] });
+  expect(guessed('STARBUKCS', 'Starbucks', 'Starbucs')).toEqual(['Starbucks', 'Starbucs']);
+});
+
+test('a word under six letters may have one letter wrong, a longer one two', () => {
+  expect(guessed('Apartment Rent', 'West Elm')).toEqual([]);
+  expect(guessed('Phone Bill', 'Home Depot')).toEqual([]);
+  expect(guessed('GRAV FOOD', 'Grab')).toEqual(['Grab']);
+  // The shorter of the two words counts.
+  expect(guessed('APPLET', 'Aple')).toEqual([]);
+  expect(guessed('NETFLXI', 'Netflix')).toEqual(['Netflix']);
+});
+
+test('a merchant that is really there goes before one that is a typo away', () => {
+  const m = matchCounterparty('STARBUCKS', [
+    { id: 'typo', name: 'Starbuck', verified: true },
+    { id: 'real', name: 'Starbucks Suntec', verified: true },
+  ]);
+  expect(m.kind === 'ambiguous' && m.candidates.map((c) => c.id)).toEqual(['real', 'typo']);
 });
 
 test('anchor absence cannot be rescued by other tokens: "Don Don Donki" raw does not match "Starbucks"', () => {
