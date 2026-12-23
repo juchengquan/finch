@@ -1263,10 +1263,15 @@ export async function rebuildEntry(
 }
 
 /** Delete the whole entry (postings cascade; the sealed DELETE guard passes
- *  because the parent row goes first), then recompute the touched accounts.
+ *  because the parent row goes first), then recompute the touched accounts, or
+ *  collect them in `opts.deferRecompute` for a caller that deletes many.
  *  In PR B this is the one delete path — deleting any leg's Tx.id removes the
  *  entire entry, killing the orphan-transfer-leg bug class (F1). */
-export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touchedAccountIds: string[] }> {
+export async function deleteEntry(
+  exec: Exec,
+  entryId: string,
+  opts: { deferRecompute?: Set<string> } = {},
+): Promise<{ touchedAccountIds: string[] }> {
   const rows = await exec(
     'SELECT DISTINCT account_id AS a FROM postings WHERE entry_id = ? AND account_id IS NOT NULL',
     [entryId],
@@ -1280,7 +1285,8 @@ export async function deleteEntry(exec: Exec, entryId: string): Promise<{ touche
   await exec('DELETE FROM entries WHERE id = ?', [entryId]);
   await clearGroupIfAlone(exec, groupId);
   const ids = rows.map((r) => String(r.a)).sort();
-  for (const id of ids) await recomputeAccountFromPostings(exec, id);
+  if (opts.deferRecompute) for (const id of ids) opts.deferRecompute.add(id);
+  else for (const id of ids) await recomputeAccountFromPostings(exec, id);
   return { touchedAccountIds: ids };
 }
 

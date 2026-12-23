@@ -39,7 +39,7 @@ export interface SyncFailedDetail {
 }
 
 /** What a sync resolved to. `count` is present only for actions that report
- *  one (the copies); `entryId` only for an add that created an entry. A
+ *  one (the copies, the bulk actions); `entryId` only for an add that created an entry. A
  *  failure is `ok: false` after the store has been told to reload and the user
  *  has been warned. Callers that just fire a mutation can ignore the promise. */
 export type SyncResult =

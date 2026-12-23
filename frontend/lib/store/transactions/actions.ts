@@ -209,13 +209,15 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     syncMutation('adjustAccountBalance', { accountId, targetBalance, note });
   },
 
-  bulkRecategorize: (ids: string[], categoryId: string | null): void => {
-    if (!ids.length) return;
+  /** `count` in the answer is how many entries were changed: the server leaves the
+   *  ones that can't take a single category (`recategorizes`, lib/activity.ts). */
+  bulkRecategorize: (ids: string[], categoryId: string | null): Promise<SyncResult> => {
+    if (!ids.length) return Promise.resolve({ ok: true, count: 0 });
     const idSet = new Set(ids);
     set((s) => ({
       transactions: s.transactions.map((t) => (idSet.has(t.id) ? { ...t, category: categoryId } : t)),
     }));
-    syncMutation('bulkRecategorize', { ids, categoryId });
+    return syncMutation('bulkRecategorize', { ids, categoryId });
   },
 
   setCleared: (transactionId: string, cleared: boolean): void => {
@@ -276,6 +278,12 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     set((s) => ({ transactions: s.transactions.filter((t) => t.id !== id) }));
     syncMutation('deleteTransaction', { id });
   },
+
+  /** Several at once, all or nothing; `count` in the answer is how many were still
+   *  there. Not optimistic: the rows go when they are gone. Occurrences are skipped as
+   *  in `cancelPending`. */
+  deleteTransactions: (ids: string[]): Promise<SyncResult> =>
+    syncMutation('deleteTransactions', { ids, today: localToday() }),
 
   // Pending items are transactions with status='pending'. Confirming flips the
   // status (flowing into reports/balances); cancelling voids the transaction.
@@ -357,5 +365,16 @@ export const transactionActions = (set: SetState, get: GetState) => ({
       return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
     });
     return syncMutation('confirmAllPending', dueAsOf ? { ledgerId, dueAsOf } : { ledgerId });
+  },
+
+  /** Confirm the pending ones among these entries, in one write; `count` in the answer
+   *  is how many of them it confirmed. */
+  confirmEntries: (ledgerId: string, entryIds: string[]): Promise<SyncResult> => {
+    const named = new Set(entryIds);
+    set((s) => {
+      const confirms = confirmedWith(s.transactions, (t) => (t.ledgerId ?? 'personal') === ledgerId && named.has(t.entryId ?? t.id));
+      return { transactions: s.transactions.map((t) => (confirms(t) ? { ...t, pending: false } : t)) };
+    });
+    return syncMutation('confirmAllPending', { ledgerId, entryIds });
   },
 });

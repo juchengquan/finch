@@ -73,9 +73,10 @@ export type Args = {
   };
 
   // --- counterparties (7) ---
-  /** `dueAsOf` (YYYY-MM-DD) limits it to rows dated on or before that day;
-   *  without it every pending row is confirmed, as on iOS. */
-  confirmAllPending: { ledgerId?: string; dueAsOf?: string };
+  /** `dueAsOf` (YYYY-MM-DD) limits it to rows dated on or before that day, and
+   *  `entryIds` to those entries; without them every pending row is confirmed, as
+   *  on iOS. */
+  confirmAllPending: { ledgerId?: string; dueAsOf?: string; entryIds?: string[] };
   createCounterparty: NewCounterparty;
   updateCounterparty: { id: string; patch: CounterpartyPatch };
   deleteCounterparty: { id: string };
@@ -208,6 +209,8 @@ export type Args = {
   unskipScheduledOccurrence: { templateId: string; date: string };
   generateDueScheduled: { today?: string; time?: string };
   deleteTransactionSkippingOccurrence: { id: string; today: string };
+  /** The same for several: all of them or, when one is refused, none. */
+  deleteTransactions: { ids: string[]; today: string };
 
   // --- transfers (3) ---
   createTransfer: {
