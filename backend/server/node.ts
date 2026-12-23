@@ -40,14 +40,18 @@ async function readCapped(req: IncomingMessage, cap: number): Promise<Buffer> {
   return Buffer.concat(chunks);
 }
 
-/** Send the answer: a file's body is streamed, a JSON one compressed as Next does,
+/** What Next compresses: text, JSON, XML and JavaScript, not a file such as a
+ *  receipt, a backup or a PDF. */
+const COMPRESSIBLE = /^(text\/|application\/(json|xml|javascript)\b)|[+/](json|xml)\b/;
+
+/** Send the answer: a file's body is streamed, a text one compressed as Next does,
  *  and HEAD gets the headers only. */
 export async function send(res: ServerResponse, answer: Response, method: string, acceptEncoding = ''): Promise<void> {
   const headers = new Headers(answer.headers);
-  const isJson = headers.get('content-type')?.startsWith('application/json') ?? false;
-  const gzip = isJson && answer.body !== null && !headers.has('content-encoding') && /\bgzip\b/.test(acceptEncoding)
+  const compressible = COMPRESSIBLE.test(headers.get('content-type') ?? '');
+  const gzip = compressible && answer.body !== null && !headers.has('content-encoding') && /\bgzip\b/.test(acceptEncoding)
     && method !== 'HEAD' && answer.status !== 204 && answer.status !== 304;
-  if (isJson && !headers.has('content-encoding')) headers.append('vary', 'accept-encoding');
+  if (compressible && !headers.has('content-encoding')) headers.append('vary', 'accept-encoding');
   if (gzip) {
     const packed = gzipSync(Buffer.from(await answer.arrayBuffer()));
     headers.set('content-encoding', 'gzip');

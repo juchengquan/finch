@@ -550,8 +550,9 @@ async function importStagedLocked(
   await swapInStaged(stagedDb, stagedAttachments);
   // Another ledger, with its own setting: its first opening sees to its backup.
   clearBackupTimer();
-  // The live connection is closed (or never opened); the next getServerDb()
-  // probes and opens the new file.
+  // Opened again now, rather than by the next request: a program that holds the
+  // ledger alone has it back at once (a failure is left to that request, as before).
+  await getServerDb().catch(() => {});
   return { ok: true, metadata, backupPath };
 }
 
