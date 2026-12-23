@@ -1,15 +1,16 @@
 // The server and the screens are two programs in the making (#1066). What both use is in
-// shared/, and neither reaches into the other. This reads the imports of every source file,
-// type-only ones too: a type taken from the other side ties the two together as much as code.
+// shared/, and neither reaches into the other. This reads the imports of the source files in
+// app/, components/, lib/, shared/ and beside them, type-only ones too: a type taken from the other side ties the two together as much as code.
 //
 // Which side a file is on isn't listed anywhere, it follows from what uses it:
-// - the server is what app/api, lib/db and proxy.ts reach,
+// - the server is what app/api, lib/db and the files beside the folders (proxy.ts) reach,
 // - the screens are what the pages, components/ and lib/store reach,
 // - a file both reach belongs in shared/.
-// next.config.ts and scripts/ are on neither side.
+// The *.config files and scripts/ are on neither side.
 //
 // Test files (*.test, *.fixtures) may import anything, both sides at once is often their
-// point. Those in shared/ are the exception: they move out with it, so they import only
+// point. So nothing else may import one: what it reaches isn't looked at. Those in shared/ are
+// the exception: they move out with it, so they import only
 // shared/, bun:test and Node. JSON (data/, messages/) is no code and stays where it is.
 
 import { describe, expect, test } from 'bun:test';
@@ -22,7 +23,7 @@ type Sources = Map<string, string>;
 
 const isTest = (f: string) => /\.(test|fixtures)\.tsx?$/.test(f);
 const inShared = (f: string) => f.startsWith('shared/');
-const isServer = (f: string) => f.startsWith('app/api/') || f.startsWith('lib/db/') || f === 'proxy.ts';
+const isServer = (f: string) => f.startsWith('app/api/') || f.startsWith('lib/db/') || !f.includes('/');
 const isScreens = (f: string) =>
   (f.startsWith('app/') && !f.startsWith('app/api/')) || f.startsWith('components/') || f.startsWith('lib/store/');
 
@@ -33,28 +34,31 @@ function readSources(): Sources {
       if (/\.[cm]?[jt]sx?$/.test(f)) out.set(posix.join(top, f), readFileSync(join(ROOT, top, f), 'utf8'));
     }
   }
-  out.set('proxy.ts', readFileSync(join(ROOT, 'proxy.ts'), 'utf8'));
+  for (const f of readdirSync(ROOT)) {
+    if (/\.[cm]?[jt]sx?$/.test(f) && !/\.config\.|\.d\.ts$/.test(f)) out.set(f, readFileSync(join(ROOT, f), 'utf8'));
+  }
   return out;
 }
 
 /** What a file names in an import of any form: `import`, `import type`, `export … from`,
- *  `import()`, `require()`, `import('…').T`. Null stands for one that can't be read, as its
+ *  `import()`, `require()`, `require.resolve()`, `import('…').T`. Null stands for one that can't be read, as its
  *  name is computed. */
 function importsOf(file: string, source: string): (string | null)[] {
   const out: (string | null)[] = [];
   const name = (n: ts.Node | undefined) => out.push(n && ts.isStringLiteralLike(n) ? n.text : null);
+  const tree = ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, /x$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
   const visit = (n: ts.Node) => {
     if (ts.isImportDeclaration(n)) name(n.moduleSpecifier);
     else if (ts.isExportDeclaration(n) && n.moduleSpecifier) name(n.moduleSpecifier);
     else if (ts.isExternalModuleReference(n)) name(n.expression);
     else if (ts.isImportTypeNode(n)) name(ts.isLiteralTypeNode(n.argument) ? n.argument.literal : undefined);
     else if (ts.isCallExpression(n)
-      && (n.expression.kind === ts.SyntaxKind.ImportKeyword || (ts.isIdentifier(n.expression) && n.expression.text === 'require'))) {
+      && (n.expression.kind === ts.SyntaxKind.ImportKeyword || /^require(\.resolve)?$/.test(n.expression.getText(tree)))) {
       name(n.arguments[0]);
     }
     ts.forEachChild(n, visit);
   };
-  visit(ts.createSourceFile(file, source, ts.ScriptTarget.Latest, false, /x$/.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.TS));
+  visit(tree);
   return out;
 }
 
@@ -83,6 +87,10 @@ function boundaryProblems(sources: Sources): string[] {
     const to: string[] = [];
     for (const spec of cachedImports(file, source)) {
       const target = spec === null ? undefined : resolve(sources, file, spec);
+      if (target && isTest(target) && !isTest(file)) {
+        problems.push(`${file} imports ${spec}: only tests import a test file`);
+        continue;
+      }
       if (inShared(file) && !(target && inShared(target))) {
         if (!(isTest(file) && spec && /^(bun:test$|node:)/.test(spec))) problems.push(`${file} imports ${spec}: shared/ imports only shared/`);
       } else if (target === undefined) {
@@ -134,6 +142,7 @@ describe('a planted import is found', () => {
   const server = 'the server imports no page, component or store';
   const screens = 'the screens import nothing of the server';
   const shared = 'shared/ imports only shared/';
+  const tests = 'only tests import a test file';
 
   test.each([
     // [where, what, why it is refused]
@@ -163,6 +172,11 @@ describe('a planted import is found', () => {
     ['shared/round.ts', `const m = () => import('bun:sqlite');`, shared],
     ['shared/round.ts', `import { readFileSync } from 'node:fs';`, shared],
     ['shared/round.test.ts', `import { fmtNative } from '@/lib/data';`, shared],
+
+    ['components/account-form.tsx', `export { ledgerServer } from '@/lib/ledger-server.fixtures';`, tests],
+    ['lib/db/state.ts', `import type { Dump } from './ledger-file.fixtures';`, tests],
+    ['shared/select.ts', `import { makeTx } from '@/shared/select.fixtures';`, tests],
+    ['components/account-form.tsx', `const at = require.resolve('@/lib/db/mutate');`, screens],
 
     ['components/account-form.tsx', `import { errorResponse } from '@/lib/api-error';`, 'it belongs in shared/'],
     ['lib/db/state.ts', `import type { MutateOptions } from '@/lib/mutate-body';`, 'it belongs in shared/'],

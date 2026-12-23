@@ -4,7 +4,7 @@
 // args shape. The dispatcher in lib/db/mutate.ts (PR 4) and the route handler
 // in app/api/mutate/route.ts both consume this type.
 //
-// Sourced from each domain's types.ts + the mutation cases in
+// Sourced from shared/types, each domain's types.ts and the mutation cases in
 // lib/db/mutations.ts. The mapping is a one-to-one mirror of those cases; any
 // drift surfaces as a tsc error when the dispatcher is added in PR 4.
 
