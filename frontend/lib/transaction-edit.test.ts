@@ -8,7 +8,7 @@ import type { Tx } from '@/lib/store';
 import { makeTx } from './dom.fixtures';
 import { txSnapshot } from './transaction-snapshot';
 import {
-  EMPTY_DRAFT, buildEdit, change, changeAccount, changeKind, changeRefundOf, cleanAmount, conflicts,
+  EMPTY_DRAFT, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, conflicts,
   convertAmountAtDate, convertOnAccountChange, isDirty, keepMine, problems,
   settle, shown, takeTheirs, type TxDraft,
 } from './transaction-edit';
@@ -126,6 +126,33 @@ describe('money rules (#1014)', () => {
   test('what an amount field takes', () => {
     expect(cleanAmount('1,234.50 USD')).toBe('1234.50');
     expect(cleanAmount('1.2.3')).toBe('1.23');
+  });
+});
+
+describe('another currency', () => {
+  test('the figure stays and only its currency changes; back again there is nothing to save', () => {
+    const t = on({ amount: -30, nativeAmount: -30 });
+    const euro = changeCurrency(EMPTY_DRAFT, t.live, 'EUR');
+    expect(shown(euro, t.live)).toMatchObject({ amountText: '30.00', currency: 'EUR' });
+    expect(t.save(euro)?.patch).toEqual({ amount: -30, currency: 'EUR' });
+    expect(t.dirty(changeCurrency(euro, t.live, 'USD'))).toBe(false);
+  });
+
+  test('a currency a person picked stays when the account changes; one that wasn’t picked follows it', () => {
+    const t = on({ amount: -30, nativeAmount: -30 });
+    const picked = changeCurrency(EMPTY_DRAFT, t.live, 'JPY');
+    expect(shown(t.account(picked, 'eur'), t.live)).toMatchObject({ account: 'eur', currency: 'JPY', amountText: '30.00' });
+    expect(t.save(t.account(picked, 'eur'))?.patch).toMatchObject({ account: 'eur', currency: 'JPY', amount: -30 });
+    expect(shown(t.account(EMPTY_DRAFT, 'eur'), t.live).currency).toBe('EUR');
+  });
+
+  test('what would be stored as nothing is no amount: half a cent, or less than half a yen', () => {
+    const t = on({ amount: -30, nativeAmount: -30 });
+    const typed = (amount: string, currency: string) => problems(changeCurrency(change(EMPTY_DRAFT, t.live, { amount }), t.live, currency), t.live);
+    expect(typed('0.4', 'JPY')).toContain('amount');
+    expect(typed('0.5', 'JPY')).not.toContain('amount');
+    expect(typed('0.004', 'EUR')).toContain('amount');
+    expect(typed('0.01', 'EUR')).not.toContain('amount');
   });
 });
 
