@@ -191,11 +191,13 @@ export async function updateBudgetCycle(
   patch: BudgetCyclePatch,
   today: string = nowIso().slice(0, 10),
 ): Promise<void> {
-  const existing = await exec('SELECT amount, end_date, end_time, is_recurring FROM budgets WHERE id = ?', [id]);
+  const existing = await exec('SELECT amount, start_time, end_date, end_time, is_recurring FROM budgets WHERE id = ?', [id]);
   if (!existing.length) throw new I18nError(BUDGET_ERROR_CODES.notFound, {}, 'Budget not found');
   const amount = patch.amount ?? Number(existing[0].amount);
-  // undefined preserves the existing end_date; explicit null clears it; a
-  // string sets it.
+  // undefined preserves the existing value; explicit null clears it; a string sets it.
+  const startTime = patch.startTime === undefined
+    ? (existing[0].start_time == null ? null : String(existing[0].start_time))
+    : patch.startTime;
   const endDate = patch.endDate === undefined
     ? (existing[0].end_date == null ? null : String(existing[0].end_date))
     : patch.endDate;
@@ -217,7 +219,7 @@ export async function updateBudgetCycle(
            pending_amount = NULL, carry_forward = 0, last_rolled_period = ?,
            updated_at = datetime('now')
      WHERE id = ?`,
-    [amount, patch.frequency, startDate, patch.startTime ?? null, endDate, endTime, lastRolled, id],
+    [amount, patch.frequency, startDate, startTime, endDate, endTime, lastRolled, id],
   );
 }
 

@@ -95,7 +95,7 @@ export interface BudgetPatch {
 export interface BudgetCyclePatch {
   frequency: string;
   startDate: string;
-  /** Time-of-day the cycle turns over, 'HH:mm'. Omitted/null = midnight. */
+  /** Time-of-day the cycle turns over, 'HH:mm'. Omitted keeps it, null is midnight. */
   startTime?: string | null;
   /** When omitted, the current `amount` carries over unchanged. */
   amount?: number;
