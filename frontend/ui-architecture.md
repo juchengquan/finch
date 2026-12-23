@@ -442,6 +442,9 @@ account a transaction touches. Don't count the store's rows.
 - **Order and months** are options of `activityFeed`, picked in the ⋯ menu. Pending rows
   stay newest first. Without months there is `list` in place of `sections`, and no totals.
   Only the grouping is remembered, on the device.
+- **Amount limits carry their currency** (`amountCurrency`): they are typed in the display
+  currency and keep it, also in a saved search. null is the ledger's base, which is what a
+  search saved before there was a currency means. A row is compared as it is printed.
 - **What acts on many rows acts on what the filter shows**, never on more: "Mark all
   reviewed" names its entries, and a picked row that a filter hides is not counted.
 - **Picked rows** go through `useBulkActions` (`components/bulk-actions.tsx`): confirm,

@@ -103,12 +103,14 @@ export interface ActivityFilter {
   /** Without sign, both included; null is open. */
   minAmount: number | null;
   maxAmount: number | null;
+  /** What the two limits are in; null is the ledger's base. */
+  amountCurrency: string | null;
   /** Only what nobody has reviewed. */
   review: boolean;
 }
 
 export const NO_FILTER: ActivityFilter = {
-  query: '', direction: 'all', status: 'all', accountId: null, categoryId: null, merchantId: null, tagIds: [], tagsMatch: 'any', fromDate: '', toDate: '', minAmount: null, maxAmount: null, review: false,
+  query: '', direction: 'all', status: 'all', accountId: null, categoryId: null, merchantId: null, tagIds: [], tagsMatch: 'any', fromDate: '', toDate: '', minAmount: null, maxAmount: null, amountCurrency: null, review: false,
 };
 
 /** How many filters are on, without the search text and the review queue: they show by
@@ -124,6 +126,9 @@ export interface FilterDict extends SearchNames {
   /** For the categories under the one picked. */
   tree?: { id: string; parentId: string | null }[];
   merchants?: readonly { id: string; name: string }[];
+  /** An amount in the ledger's base as the lists print it in another currency; null
+   *  without a rate. */
+  amountIn?: (amount: number, currency: string) => number | null;
 }
 
 /**
@@ -133,6 +138,9 @@ export interface FilterDict extends SearchNames {
  * a purchase. "Money in" or "Money out" leaves one side of a transfer. What is left is
  * then a row of its own and counts in the totals, as on iOS, so they say what moved
  * through that account.
+ *
+ * An amount is compared as it is printed, in the currency the limits are in. Without a
+ * rate to that currency they filter nothing.
  *
  * A category matches any part of a split; the row and the totals still have the whole
  * purchase. A merchant matches as on its page: linked to it, or named after it.
@@ -147,7 +155,8 @@ export function filterActivity(rows: readonly ActivityRow[], f: ActivityFilter, 
     return f.tagIds.length === 0 || (f.tagsMatch === 'all' ? f.tagIds.every(has) : f.tagIds.some(has));
   };
   const inRange = (t: Tx) => {
-    const size = Math.abs(t.amount);
+    const size = f.amountCurrency === null ? Math.abs(t.amount) : dict.amountIn?.(Math.abs(t.amount), f.amountCurrency) ?? null;
+    if (size === null) return true;
     return (f.minAmount === null || size >= f.minAmount) && (f.maxAmount === null || size <= f.maxAmount);
   };
   const goes = (t: Tx) => f.direction === 'all' || (f.direction === 'in' ? t.amount > 0 : t.amount < 0);

@@ -921,8 +921,8 @@
     "filterPanel": {
       "from": "起",
       "to": "止",
-      "minAmount": "最小金额",
-      "maxAmount": "最大金额",
+      "minAmount": "最小金额({currency})",
+      "maxAmount": "最大金额({currency})",
       "direction": "收入或支出",
       "status": "待处理或已入账",
       "statuses": {

@@ -48,6 +48,8 @@ function parseOne(v: unknown): SavedSearch | null {
     toDate: text(o.toDate),
     minAmount: num(o.minAmount),
     maxAmount: num(o.maxAmount),
+    // Before there was one, the limits were in the ledger's base.
+    amountCurrency: id(o.amountCurrency),
   };
 }
 

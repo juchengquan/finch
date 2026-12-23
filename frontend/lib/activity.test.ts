@@ -128,6 +128,15 @@ describe('filters', () => {
     expect(filtered(costco(), { minAmount: 200 })).toHaveLength(1);
     expect(filtered(costco(), { maxAmount: 200 })).toHaveLength(0);
   });
+  test('limits in another currency are compared with the amount as it is printed in it', () => {
+    const spent = tx('t', { amount: -16.97 });
+    const amountIn = (amount: number, currency: string) => (currency === 'JPY' ? Math.round(amount / 0.0064) : null);
+    const kept = (filter: Partial<ActivityFilter>) => filterActivity(rowsOf([spent]), { ...NO_FILTER, amountCurrency: 'JPY', ...filter }, { amountIn }).length;
+    // Printed as 2,652 yen, which is 16.9728 dollars.
+    expect([kept({ minAmount: 1000 }), kept({ minAmount: 2652, maxAmount: 2652 }), kept({ minAmount: 2653 }), kept({ maxAmount: 1000 })]).toEqual([1, 1, 0, 0]);
+    // No rate: nothing to compare with, so nothing is hidden.
+    expect(kept({ amountCurrency: 'KWD', minAmount: 1000 })).toBe(1);
+  });
   test('dates include both ends', () => {
     const three = ['2026-12-01', '2026-12-02', '2026-12-03'].map((date) => tx(date, { date }));
     expect(filtered(three, { fromDate: '2026-12-02', toDate: '2026-12-02' }).map((r) => r.date)).toEqual(['2026-12-02']);

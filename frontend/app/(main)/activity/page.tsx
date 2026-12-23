@@ -38,7 +38,9 @@ import {
   ACTIVITY_SORTS, activityFeed, activityRows, filterActivity, filterCount, needsReview, sortActivity,
   type ActivityFeed, type ActivityRow, type ActivitySort, type FilterDict,
 } from '@/lib/activity';
+import { convertViaRates, latestRateMap } from '@/lib/fx';
 import { rowsAt } from '@/lib/month-cash';
+import { roundToMinorUnits } from '@/lib/round';
 import { monthHeading } from '@/lib/select';
 import { useFinanceStore } from '@/lib/store';
 import { useSavedSearches, type SavedSearch } from '@/lib/use-saved-searches';
@@ -67,7 +69,7 @@ function Activity() {
   const t = useTranslations('activity');
   const tCommon = useTranslations('common');
   const tCalendar = useTranslations('transactionsCalendar');
-  const { activeId } = useLedger();
+  const { activeId, active } = useLedger();
   const today = useToday();
   const transactions = useFinanceStore((s) => s.transactions);
   const tags = useFinanceStore((s) => s.tags);
@@ -80,7 +82,20 @@ function Activity() {
     const own = <T extends { ledgerId: string }>(all: readonly T[]) => all.filter((x) => x.ledgerId === activeId);
     return { accounts: own(accounts), categories: own(categories), tags: own(tags), merchants };
   }, [accounts, categories, tags, merchants, activeId]);
-  const dict = useMemo<FilterDict>(() => ({ ...names, tree: categories, merchants }), [names, categories, merchants]);
+  const rates = useFinanceStore((s) => s.exchangeRates);
+  const { base } = active;
+  const dict = useMemo<FilterDict>(() => {
+    const latest = latestRateMap(rates);
+    return {
+      ...names,
+      tree: categories,
+      merchants,
+      amountIn: (amount, currency) => {
+        const converted = convertViaRates(amount, base, currency, latest);
+        return converted === null ? null : roundToMinorUnits(converted, currency);
+      },
+    };
+  }, [names, categories, merchants, rates, base]);
 
   const [draft, setDraft] = useState(NO_DRAFT);
   const [review, setReview] = useState(false);

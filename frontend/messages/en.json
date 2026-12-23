@@ -921,8 +921,8 @@
     "filterPanel": {
       "from": "From",
       "to": "To",
-      "minAmount": "Min amount",
-      "maxAmount": "Max amount",
+      "minAmount": "Min amount ({currency})",
+      "maxAmount": "Max amount ({currency})",
       "direction": "Money in or out",
       "status": "Pending or posted",
       "statuses": {
