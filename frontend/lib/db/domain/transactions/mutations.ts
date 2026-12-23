@@ -32,6 +32,7 @@ import { roundSum, roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { halfMinorUnit } from '@/lib/currency';
 import { nowIso } from '../_shared/clock';
 import { alreadyAdded } from '../_shared/caller-id';
+import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { ensureTags } from '../_shared/new-tags';
 import { keepPickedMerchant } from '../_shared/picked-merchant';
 import { allocateByLargestRemainder, splitSumOutOfTolerance } from '@/lib/split-allocation';
@@ -70,7 +71,10 @@ function isCalendarDate(s: string): boolean {
 }
 
 export const handlers = {
-  addTransaction: async (exec, { newTags, ...args }: Args['addTransaction']) => {
+  addTransaction: async (exec, { newTags, splits: parts, ...args }: Args['addTransaction']) => {
+    const splits = parts?.length ? parts : undefined;
+    // What a rule sees of a split is its first part, as on iOS.
+    const categoryId = splits ? splits[0].categoryId : args.categoryId ?? null;
     // Before the comparison below, which needs their ids; a refusal takes them back.
     const tagIds = [...new Set([...(args.tagIds ?? []), ...await ensureTags(exec, args.ledgerId, newTags)])];
     const said = {
@@ -78,11 +82,27 @@ export const handlers = {
         ? args.accounts
         : [{ accountId: args.accountId, amount: args.amount, currency: args.currency }],
       date: args.date, time: args.time, note: args.note, status: args.status, merchant: args.merchant,
-      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId: args.categoryId ?? null, tagIds,
+      kind: args.kind ?? (args.amount > 0 ? 'income' : 'expense'), categoryId, tagIds, splits,
+      refundOf: args.refundedTransactionId ? (await resolveEntryRef(exec, args.refundedTransactionId))?.entryId : undefined,
+      scheduled: args.sourceTemplateId ? { templateId: args.sourceTemplateId, date: args.occurrenceDate ?? args.date } : undefined,
     };
     if (await alreadyAdded(exec, args.id, said)) return { skippedLocked: 0, entryId: args.id };
+    await refuseUnlessOpen(exec, args);
+    if (splits && args.accounts?.length) {
+      throw new I18nError('error.split.multiAccount', {}, 'A purchase paid from several accounts takes a single category');
+    }
+    if (splits?.some((part) => !(Math.abs(part.amount) > 0))) {
+      throw new I18nError('error.split.sumMismatch', {}, 'Split amounts must sum to the transaction total');
+    }
     await keepPickedMerchant(exec, args.merchant, args);
-    const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, tagIds } as unknown as AddInput));
+    const id = await withDedupMessage(() => qAddTransaction(exec, { ...args, categoryId, tagIds } as unknown as AddInput));
+    // Over what a rule made of its category: the person said how it is divided. In the
+    // same write, so a split that doesn't add up takes the transaction back with it.
+    if (splits) {
+      await handlers.setTransactionSplits(exec, {
+        id, splits: splits.map((part) => ({ categoryId: part.categoryId, amount: part.amount, description: part.description ?? null })),
+      });
+    }
     // In the same write, so it doesn't depend on the client knowing the new id
     // (it doesn't: it mints its own, and a follow-up setCleared matched nothing).
     if (args.cleared === true) {
@@ -102,6 +122,10 @@ export const handlers = {
   },
   adjustAccountBalance: async (exec, args: Args['adjustAccountBalance']) => {
     const accountId = str(args.accountId);
+    // The amount isn't said: it was worked out from the balance of that moment.
+    if (await alreadyAdded(exec, args.id, { legs: [{ accountId }], date: str(args.date), time: args.time, note: args.note, kind: 'adjustment' })) {
+      return { skippedLocked: 0, entryId: args.id };
+    }
     const target = Number(args.targetBalance);
     if (!Number.isFinite(target)) throw new I18nError('error.adjust.targetRequired', {}, 'Enter a target balance');
     const [acct] = await exec('SELECT ledger_id, currency, current_balance FROM accounts WHERE id = ?', [accountId]);
@@ -109,7 +133,8 @@ export const handlers = {
     // In the account's currency, to its own precision (#926).
     const delta = roundToMinorUnits(target - Number(acct.current_balance), String(acct.currency));
     const source = args.source === 'reconcile' ? 'reconcile' : 'manual';
-    await postAdjustment(exec, {
+    const booked = await postAdjustment(exec, {
+      id: args.id,
       ledgerId: String(acct.ledger_id),
       accountId,
       delta,
@@ -118,7 +143,8 @@ export const handlers = {
       note: args.note ? str(args.note) : undefined,
       source,
     });
-    return;
+    // Only a caller that chose the id asks for it back.
+    return args.id && booked ? { skippedLocked: 0, entryId: booked.entryId } : undefined;
   },
   updateTransaction: async (exec, args: Args['updateTransaction']) => {
     const id = str(args.id);

@@ -39,6 +39,8 @@ export type Args = {
     time?: string;
     note?: string;
     source?: 'reconcile' | 'manual';
+    /** As `AddInput.id`. */
+    id?: string;
   };
   updateTransaction: { id: string; patch: TransactionPatch };
   /** One save of the transaction view: all of it, or nothing (#1038). */
@@ -222,6 +224,8 @@ export type Args = {
     status?: 'pending' | 'confirmed';
     sourceTemplateId?: string;
     occurrenceDate?: string;
+    /** As `AddInput.expectOpen`. */
+    expectOpen?: boolean;
     /** As `AddInput.id`. */
     id?: string;
   };

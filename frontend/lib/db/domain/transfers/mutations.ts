@@ -13,6 +13,7 @@ import {
 } from '../../core/entries';
 import { convertToBase } from '../../queries/rates';
 import { alreadyAdded, type AddSaid } from '../_shared/caller-id';
+import { refuseUnlessOpen } from '../_shared/open-occurrence';
 import { newId } from '../_shared/ids';
 import { roundToMinorUnits, sameStoredAmount } from '@/lib/round';
 import { updateTransfer as qUpdateTransfer } from './queries';
@@ -110,7 +111,11 @@ const saidTransfer = (args: Args['createTransfer'] | Args['createInterledgerTran
 
 export const handlers = {
   createTransfer: async (exec, args: Args['createTransfer']) => {
-    if (await alreadyAdded(exec, args.id, saidTransfer(args))) return;
+    const scheduled = args.sourceTemplateId
+      ? { templateId: str(args.sourceTemplateId), date: str(args.occurrenceDate ?? args.date) }
+      : undefined;
+    if (await alreadyAdded(exec, args.id, { ...saidTransfer(args), scheduled })) return;
+    await refuseUnlessOpen(exec, { ...args, date: str(args.date), accountId: str(args.fromAccountId) });
     const fromId = str(args.fromAccountId);
     const toId = str(args.toAccountId);
     const fromAmount = Math.abs(Number(args.fromAmount));
