@@ -6,6 +6,7 @@ import { toast } from 'sonner';
 import { OptionSelect } from '@/components/ui/option-select';
 import { Clock, Copy, Sync } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
+import { RowActions } from '@/components/row-actions';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useBackup, type BackupEntry } from '@/components/sqlite-backup-provider';
 import { formatBytes, useReasonOf, useReplaceLedger } from '@/components/use-replace-ledger';
@@ -26,7 +27,7 @@ const FREQUENCIES = [
 const RETENTIONS = [5, 10, 14, 30, 50, 100];
 
 export default function BackupsPage() {
-  const { backups, backupNow, restore, refreshBackups } = useBackup();
+  const { backups, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
   const { busy: replacing, replace, prompt } = useReplaceLedger();
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.backups');
@@ -56,10 +57,26 @@ export default function BackupsPage() {
     }
   };
 
+  const onDelete = async (b: BackupEntry) => {
+    try {
+      await deleteBackup(b.name);
+      toast.success(t('delete.success'), { description: when(b) });
+    } catch (err) {
+      toast.error(reasonOf(err, t('delete.failure')));
+    }
+  };
+  const onDownload = async (b: BackupEntry) => {
+    try {
+      await downloadBackup(b.name);
+    } catch (err) {
+      toast.error(reasonOf(err, t('download.failure')));
+    }
+  };
+
   return (
     <MobilePage header={<ScreenHeader title={tNav('backups')} back backHref="/settings" trailing={<></>} />}>
       <PageBody>
-        <SettingsSection>
+        <SettingsSection hint={t('retention.hint')}>
           <SettingsRow icon={Sync} label={t('now.label')}>
             <Button variant="outline" size="sm" disabled={busy} onClick={() => void onBackupNow()}>
               {saving ? t('now.busy') : t('now.button')}
@@ -100,6 +117,14 @@ export default function BackupsPage() {
               <Button variant="outline" size="sm" disabled={busy} aria-label={t('restore.aria', { date: when(b) })} onClick={() => setTarget(b)}>
                 {t('restore.button')}
               </Button>
+              <RowActions
+                triggerLabel={t('actionsAria', { date: when(b) })}
+                className="text-muted-foreground -mr-2 size-9 shrink-0 rounded-full"
+                onDownload={() => void onDownload(b)}
+                onDelete={() => void onDelete(b)}
+                confirmTitle={t('delete.title')}
+                confirmDescription={t(b.kept ? 'delete.keptDescription' : 'delete.description', { date: when(b) })}
+              />
             </SettingsRow>
           ))}
         </SettingsSection>

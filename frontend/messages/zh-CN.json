@@ -1942,7 +1942,8 @@
       },
       "retention": {
         "row": "保留备份数",
-        "files": "{count} 个文件"
+        "files": "{count} 个文件",
+        "hint": "超出数量时，最早的备份会被删除。标为「保留的副本」的会一直保留，直到你将其删除：它是 finch 无法打开的账本，按原样保存。"
       },
       "restore": {
         "section": "从备份恢复",
@@ -1957,7 +1958,18 @@
         "busy": "正在恢复…",
         "success": "备份已恢复",
         "failure": "恢复失败"
-      }
+      },
+      "delete": {
+        "title": "删除此备份?",
+        "description": "{date} 的备份将被永久删除。你的账本不受影响。",
+        "keptDescription": "这是 finch 在 {date} 为无法打开的账本保留的副本，可能是唯一的一份。它将被永久删除；你的账本不受影响。",
+        "success": "备份已删除",
+        "failure": "无法删除备份"
+      },
+      "download": {
+        "failure": "无法下载备份"
+      },
+      "actionsAria": "{date} 备份的操作"
     },
     "importExport": {
       "exportSection": "导出",
@@ -2046,6 +2058,7 @@
     "merge": "合并",
     "create": "创建",
     "add": "添加",
+    "download": "下载",
     "back": "返回",
     "done": "完成",
     "loading": "加载中…",
@@ -2348,6 +2361,9 @@
     "importOverwrite": {
       "changes": "你将丢失此备份之后所做的 {count} 项更改。你的账本尚未被替换，其中的内容未作任何更改。",
       "unknown": "此账本可能有此备份中没有的更改，替换后这些更改将会丢失。你的账本尚未被替换，其中的内容未作任何更改。"
+    },
+    "backup": {
+      "notFound": "该备份已不存在"
     },
     "unknownAction": "未知操作: {action}",
     "attachment": {

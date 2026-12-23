@@ -586,9 +586,7 @@ async function swapInStaged(stagedDb: string, stagedAttachments: string | null):
  *  are `.kept.` copies. */
 export function restoreBackup(name: string, opts: ImportOptions = {}): Promise<ImportResult> {
   return serialize(async () => {
-    const all = await listBackups();
-    const entry = all.find((b) => b.name === name);
-    if (!entry) throw new InputRefusal('Backup not found');
+    const entry = await findBackup(name);
     const bytes = new Uint8Array(await fs.readFile(entry.path));
     const { detectFileKind } = await import('./pack');
     const kind = detectFileKind(bytes.subarray(0, 16));
@@ -688,21 +686,28 @@ export interface BackupEntry {
 
 /** List existing backup files in the data dir, newest first. Includes both
  *  the new `.finch.bak` packs and any legacy `.sqlite3.bak` bare-DB backups
- *  still on disk. */
+ *  still on disk.
+ *
+ *  Never the live ledger file, whatever it is called: FINCH_DB_FILE can be a name
+ *  that looks like a backup's, and everything listed here can be pruned, deleted
+ *  and downloaded. It is recognised by the file itself, so a link to it isn't
+ *  listed either. */
 export async function listBackups(): Promise<BackupEntry[]> {
-  const { dir } = dbFile();
+  const { dir, full: liveFile } = dbFile();
   let entries: string[];
   try {
     entries = await fs.readdir(dir);
   } catch {
     return [];
   }
-  const backups = entries.filter(isBackupName);
+  const backups = entries.filter((name) => isBackupName(name) && name !== path.basename(liveFile));
+  const live = await fs.stat(liveFile).catch(() => null);
   const out: BackupEntry[] = [];
   for (const name of backups) {
     const full = path.join(dir, name);
     try {
       const st = await fs.stat(full);
+      if (!st.isFile() || (live && st.dev === live.dev && st.ino === live.ino)) continue;
       out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name) });
     } catch {
       // race: file vanished between readdir and stat — skip
@@ -710,6 +715,28 @@ export async function listBackups(): Promise<BackupEntry[]> {
   }
   out.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
   return out;
+}
+
+/** The listed backup with exactly this name. The one way from a name someone sent to a
+ *  file: the name is compared, never joined to a path. */
+async function findBackup(name: string): Promise<BackupEntry> {
+  const entry = (await listBackups()).find((b) => b.name === name);
+  if (!entry) throw new I18nError('error.backup.notFound', {}, 'Backup not found');
+  return entry;
+}
+
+/** Delete one backup for good; also a `.kept.` copy, which nothing else deletes. */
+export function deleteBackup(name: string): Promise<void> {
+  return serialize(async () => fs.unlink((await findBackup(name)).path));
+}
+
+/** Open one backup for reading. The caller closes `file`; from here on it is readable
+ *  to the end even if the backup is deleted meanwhile. */
+export function openBackup(name: string): Promise<{ file: fs.FileHandle; name: string; size: number }> {
+  return serialize(async () => {
+    const entry = await findBackup(name);
+    return { file: await fs.open(entry.path, 'r'), name: entry.name, size: entry.size };
+  });
 }
 
 async function pruneBackups(keep: number): Promise<void> {

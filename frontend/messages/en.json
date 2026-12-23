@@ -1942,7 +1942,8 @@
       },
       "retention": {
         "row": "Backups kept",
-        "files": "{count} files"
+        "files": "{count} files",
+        "hint": "When there are more, the oldest are deleted. One marked \"kept copy\" stays until you delete it: it is a ledger finch couldn't open, saved as it was."
       },
       "restore": {
         "section": "Restore from a backup",
@@ -1957,7 +1958,18 @@
         "busy": "Restoring…",
         "success": "Backup restored",
         "failure": "Restore failed"
-      }
+      },
+      "delete": {
+        "title": "Delete this backup?",
+        "description": "The backup of {date} is deleted for good. Your ledgers aren't touched.",
+        "keptDescription": "This is the copy finch kept, on {date}, of a ledger it couldn't open. It may be the only one. It is deleted for good; your ledgers aren't touched.",
+        "success": "Backup deleted",
+        "failure": "Could not delete the backup"
+      },
+      "download": {
+        "failure": "Could not download the backup"
+      },
+      "actionsAria": "Actions for the backup of {date}"
     },
     "importExport": {
       "exportSection": "Export",
@@ -2046,6 +2058,7 @@
     "merge": "Merge",
     "create": "Create",
     "add": "Add",
+    "download": "Download",
     "back": "Back",
     "done": "Done",
     "loading": "Loading…",
@@ -2348,6 +2361,9 @@
     "importOverwrite": {
       "changes": "You'll lose {count, plural, one {# change} other {# changes}} made since this backup. Your ledger hasn't been replaced yet. Nothing in it has been changed.",
       "unknown": "This ledger may have changes this backup doesn't have, and you'd lose them. Your ledger hasn't been replaced yet. Nothing in it has been changed."
+    },
+    "backup": {
+      "notFound": "That backup is no longer there"
     },
     "unknownAction": "Unknown action: {action}",
     "attachment": {
