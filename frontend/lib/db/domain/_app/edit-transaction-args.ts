@@ -2,7 +2,7 @@
 // isn't understood: a part that was skipped would be answered as saved, and a misspelt
 // `expect` would check nothing.
 
-import type { TransactionEdit } from '../transactions/types';
+import type { TransactionEdit } from '@/shared/types/transactions';
 import { I18nError } from '@/shared/i18n-error';
 
 type Check = (value: unknown) => boolean;

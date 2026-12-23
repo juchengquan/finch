@@ -2,14 +2,13 @@
 // read queries in lib/db/queries/* so the read screens can compute from the
 // store (which mirrors the server DB) instead of a second in-browser query DB.
 
-import type { Tx, TxSplit } from '@/shared/types/transactions';
+import type { Tx, TxSplit, ListOptions } from '@/shared/types/transactions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { AccountRow } from '@/shared/types/accounts';
-import type { ListOptions } from '@/lib/db/domain/transactions/types';
 import type { Transfer } from '@/shared/types/transfers';
 import type { BudgetRow } from '@/shared/types/budgets';
 import type { Holding } from '@/shared/types/holdings';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 import type { AccountType } from '@/shared/account-types';
 import { occurrencesUpTo } from '@/shared/recurrence';
 import { expandDescendants } from '@/lib/db/domain/categories/queries';

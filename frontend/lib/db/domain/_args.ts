@@ -8,7 +8,7 @@
 // lib/db/mutations.ts. The mapping is a one-to-one mirror of those cases; any
 // drift surfaces as a tsc error when the dispatcher is added in PR 4.
 
-import type { AddInput, TransactionEdit, TransactionPatch } from './transactions/types';
+import type { AddInput, TransactionEdit, TransactionPatch } from '@/shared/types/transactions';
 import type { AccountPatch, NewAccount } from '@/shared/types/accounts';
 import type { AccountGroupPatch, NewAccountGroup } from '@/shared/types/accountGroups';
 import type { AccountOrderChanges } from '@/shared/order';

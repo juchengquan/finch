@@ -2,15 +2,9 @@
 // it was picked for: a new name joins the merchants, a picked unverified one is
 // verified. So neither is left behind when the transaction is refused.
 import type { Exec } from '../../core/repo';
+import type { PickedMerchant } from '@/shared/types/transactions';
 import { createCounterparty, resolveCounterpartyIdByName, verifyCounterparty } from '../counterparties/queries';
 import { newId } from '@/shared/ids';
-
-export interface PickedMerchant {
-  /** Add the merchant's name to the merchants, if it isn't one yet. */
-  createMerchant?: boolean;
-  /** Mark this merchant verified: the person picked it. */
-  verifyMerchantId?: string;
-}
 
 export async function keepPickedMerchant(exec: Exec, name: string | undefined, picked: PickedMerchant): Promise<void> {
   const trimmed = name?.trim();

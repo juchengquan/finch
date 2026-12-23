@@ -6,7 +6,7 @@
 // don't own a state slice (they're two transaction rows sharing a
 // `transferGroupId`).
 
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 import type { Tx } from '@/shared/types/transactions';
 
 export const transactionsInitial = {

@@ -6,7 +6,7 @@ import type { Tx } from '@/shared/types/transactions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { BudgetRow } from '@/shared/types/budgets';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 
 const tx = (over: Partial<Tx>): Tx => ({
   id: Math.random().toString(36).slice(2),

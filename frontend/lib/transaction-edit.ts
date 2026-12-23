@@ -13,7 +13,7 @@ import { convertAtDate, rateToHubAt } from '@/shared/fx';
 import { roundToMinorUnits, sameStoredAmount } from '@/shared/round';
 import { scaleSplitLegs, splitEditorState } from '@/shared/split-allocation';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
-import type { TransactionEdit } from '@/lib/db/domain/transactions/types';
+import type { TransactionEdit } from '@/shared/types/transactions';
 import type { SnapshotKey, TxSnapshot } from '@/shared/transaction-snapshot';
 
 export type EditableKind = 'expense' | 'income' | 'refund';

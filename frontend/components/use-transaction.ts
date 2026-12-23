@@ -4,7 +4,7 @@ import { useMemo } from 'react';
 import { attachmentsForTx } from '@/shared/select';
 import { useFinanceStore } from '@/lib/store';
 import type { Tx } from '@/shared/types/transactions';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 import { txSnapshot, type TxSnapshot } from '@/shared/transaction-snapshot';
 
 export interface LiveTransaction {

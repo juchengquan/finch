@@ -14,7 +14,7 @@ import type { LedgerRow } from '@/shared/types/ledgers';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import type { Tag } from '@/shared/types/tags';
 import type { Holding } from '@/shared/types/holdings';
-import type { Attachment } from '@/lib/db/domain/attachments/types';
+import type { Attachment } from '@/shared/types/attachments';
 import type { Rule } from '@/shared/types/rules';
 import type { Tx } from '@/shared/types/transactions';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';

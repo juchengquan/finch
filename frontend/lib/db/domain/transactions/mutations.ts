@@ -10,8 +10,8 @@ import {
   updateTransaction as qUpdateTransaction,
   confirmTransaction as qConfirmTransaction,
   confirmPendingWithMerchant as qConfirmPendingWithMerchant,
-  type AddInput,
 } from './queries';
+import type { AddInput } from '@/shared/types/transactions';
 import {
   getAttachmentFile,
   deleteAttachment,

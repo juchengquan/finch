@@ -52,9 +52,8 @@ import { projectState } from '@/lib/db/state';
 import { withFixedClock } from '@/lib/db/domain/_shared/clock';
 import { withIdSource, countingIds } from '@/shared/ids';
 import type { Exec } from '@/lib/db/core/repo';
-import type { Tx } from '@/shared/types/transactions';
+import type { Tx, ListOptions } from '@/shared/types/transactions';
 import type { AccountRow } from '@/shared/types/accounts';
-import type { ListOptions } from '@/lib/db/domain/transactions/types';
 import type { BudgetRow } from '@/shared/types/budgets';
 
 // The repo root: scripts/ lives at frontend/scripts, two levels down.
