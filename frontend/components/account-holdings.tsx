@@ -9,6 +9,7 @@ import { Edit, Plus, Sync, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
+import { HideAmount } from '@/components/hidden-amount';
 import {
   Dialog,
   DialogClose,
@@ -427,10 +428,12 @@ function EditHoldingForm({
             <Label htmlFor="he-shares">{tAdd('shares')}</Label>
             <Input id="he-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
           </Field>
-          <Field className="flex flex-col gap-1.5">
-            <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
-            <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
-          </Field>
+          <HideAmount label={tAdd('costBasis')} className="col-span-2">
+            <Field className="flex flex-col gap-1.5">
+              <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
+              <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
+            </Field>
+          </HideAmount>
         </div>
       </div>
       <DialogFooter>
@@ -508,10 +511,12 @@ function PriceForm({
       </DialogHeader>
       <div className="flex flex-col gap-3">
         <div className="grid grid-cols-2 gap-3">
-          <Field className="flex flex-col gap-1.5">
-            <Label htmlFor="hp-price">{t('price')}</Label>
-            <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
-          </Field>
+          <HideAmount label={t('price')} className="col-span-2">
+            <Field className="flex flex-col gap-1.5">
+              <Label htmlFor="hp-price">{t('price')}</Label>
+              <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+            </Field>
+          </HideAmount>
           <Field className="flex flex-col gap-1.5">
             <Label htmlFor="hp-date">{t('asOf')}</Label>
             <Input id="hp-date" type="date" value={date} onChange={(e) => setDate(e.target.value)} />

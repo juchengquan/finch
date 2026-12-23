@@ -36,3 +36,18 @@ for (const [action, id] of [[t.adjustBalance, 'adjust-target'], [t.reconcile, 'r
     expect(field(id)!.value).toBe('-70.5');
   });
 }
+
+for (const [button, id, figure] of [['editAria', 'he-cost', '87.25'], ['updatePriceAria', 'hp-price', '93.5']] as const) {
+  test(`a holding (${id}): its figure is behind a press`, async () => {
+    localStorage.setItem('finch.privacy', '1');
+    dom.setStore({ holdings: [{ id: 'h1', ledgerId: 'personal', accountId: 'chk', symbol: 'VTI', name: null, shares: 3, costBasis: 87.25, currency: 'USD', lastPrice: 93.5, lastPriceDate: '2026-12-01', sortOrder: 0 }] } as never);
+    const { AccountHoldings } = await import('@/components/account-holdings');
+    const page = await dom.render(<AccountHoldings accountId="chk" ledgerId="personal" accountCurrency="USD" />);
+    const label = en.holdings[button].replace('{symbol}', 'VTI');
+    await dom.click([...page.querySelectorAll('button')].find((b) => b.getAttribute('aria-label') === label)!);
+    expect(field(id)).toBeNull();
+    expect(everything()).not.toContain(figure);
+    await dom.click(hidden()[0]);
+    expect(field(id)!.value).toBe(figure);
+  });
+}
