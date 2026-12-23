@@ -2,7 +2,11 @@ import { describe, test, expect, beforeEach, afterEach } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { autoBackup, backUpAfterChange, getServerDb, listBackups, _clearBackupTimerForTests, _resetServerDbForTests } from './core/server';
+import {
+  autoBackup, backUpAfterChange, backUpIfBehind, backupFailedAt, getServerDb, importPackBytes, listBackups,
+  restoreBackup, withWrite, _clearBackupTimerForTests, _resetServerDbForTests,
+} from './core/server';
+import { applyMutation } from './mutate';
 import { setAppState } from '@/lib/db/queries/appState';
 import { detectFileKind } from './core/pack';
 
@@ -229,5 +233,84 @@ describe('backUpAfterChange', () => {
       await fs.chmod(tmpDir, 0o700);
     }
     expect(await listBackups()).toHaveLength(0);
+  });
+});
+
+describe('automatic backups that must not be fooled', () => {
+  const HOUR = 60 * 60 * 1000;
+  const setFrequency = async (frequencyMs: number) =>
+    setAppState((await getServerDb()).exec, 'backupConfig', JSON.stringify({ frequencyMs, retention: 14 }));
+  const change = (name: string) =>
+    withWrite(async (exec) => void (await applyMutation(exec, 'createTag', { ledgerId: 'personal', name })));
+
+  test('a shorter frequency takes effect at once, not after the old wait', async () => {
+    await setFrequency(7 * 24 * HOUR);
+    await backUpAfterChange();
+    await backUpAfterChange(); // waits for a week
+    expect(await listBackups()).toHaveLength(1);
+    await setFrequency(0);
+    await backUpAfterChange();
+    expect(await listBackups()).toHaveLength(2);
+    expect(_clearBackupTimerForTests()).toBe(false);
+  });
+
+  test('a frequency too long for a timer waits instead of spinning', async () => {
+    await setFrequency(400 * 24 * HOUR);
+    await backUpAfterChange();
+    await backUpAfterChange();
+    await new Promise((r) => setTimeout(r, 300));
+    expect(await listBackups()).toHaveLength(1);
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('two backups in the same second are two files', async () => {
+    const made = [await autoBackup({ force: true }), await autoBackup({ force: true }), await autoBackup({ force: true })];
+    expect(new Set(made.map((b) => b.path)).size).toBe(3);
+    expect(await listBackups()).toHaveLength(3);
+  });
+
+  test('a failed backup is told, leaves no file, and the next one clears it', async () => {
+    await setFrequency(0);
+    await fs.chmod(tmpDir, 0o500);
+    try {
+      await backUpAfterChange();
+    } finally {
+      await fs.chmod(tmpDir, 0o700);
+    }
+    expect(backupFailedAt()).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(await listBackups()).toHaveLength(0);
+    await backUpAfterChange();
+    expect(backupFailedAt()).toBeNull();
+    expect(await listBackups()).toHaveLength(1);
+    expect((await fs.readdir(tmpDir)).filter((n) => n.includes('partial'))).toEqual([]);
+  });
+
+  test('opening finch picks up a change that waited when the server stopped, and only then', async () => {
+    await setFrequency(HOUR);
+    await change('one');
+    await backUpAfterChange();
+    await backUpIfBehind();
+    expect(_clearBackupTimerForTests()).toBe(false); // everything is in a backup
+
+    await change('two');
+    _resetServerDbForTests(); // stopped before its backup
+    await backUpIfBehind();
+    expect(_clearBackupTimerForTests()).toBe(true);
+  });
+
+  test('a backup is restored whatever its size; an upload is not', async () => {
+    const before = process.env.FINCH_IMPORT_MAX_MB;
+    process.env.FINCH_IMPORT_MAX_MB = '1';
+    try {
+      const { path: file } = await autoBackup({ force: true });
+      const big = new Uint8Array(1024 * 1024 + 1);
+      await expect(importPackBytes(big)).rejects.toThrow(/too large/i);
+      // The same size as a backup gets past the size check and fails for what it is.
+      await fs.writeFile(file, big);
+      await expect(restoreBackup(path.basename(file))).rejects.toThrow(/format/i);
+    } finally {
+      if (before === undefined) delete process.env.FINCH_IMPORT_MAX_MB;
+      else process.env.FINCH_IMPORT_MAX_MB = before;
+    }
   });
 });

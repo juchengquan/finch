@@ -2045,6 +2045,7 @@
       }
     },
     "backups": {
+      "failed": "The last backup failed on {date}. finch tries again at the next change; if this stays, check that the disk isn't full, and download a copy under Import & export.",
       "now": {
         "label": "Back up now",
         "button": "Snapshot",

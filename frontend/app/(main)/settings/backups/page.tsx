@@ -12,6 +12,7 @@ import { useBackup, type BackupEntry } from '@/components/sqlite-backup-provider
 import { formatBytes, useReasonOf, useReplaceLedger } from '@/components/use-replace-ledger';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
+import { FormAlert } from '@/components/form-sheet';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { useFinanceStore } from '@/lib/store';
 
@@ -27,7 +28,7 @@ const FREQUENCIES = [
 const RETENTIONS = [5, 10, 14, 30, 50, 100];
 
 export default function BackupsPage() {
-  const { backups, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
+  const { backups, backupFailedAt, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
   const { busy: replacing, replace, prompt } = useReplaceLedger();
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.backups');
@@ -105,6 +106,10 @@ export default function BackupsPage() {
             />
           </SettingsRow>
         </SettingsSection>
+
+        {backupFailedAt && (
+          <FormAlert>{t('failed', { date: new Date(backupFailedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}</FormAlert>
+        )}
 
         <SettingsSection title={t('restore.section')} hint={t('restore.hint')}>
           {backups.length === 0 && <p className="text-muted-foreground px-4 py-4 text-center text-sm">{t('restore.none')}</p>}

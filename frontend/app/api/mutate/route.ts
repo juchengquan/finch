@@ -45,8 +45,7 @@ export async function POST(req: Request) {
     const state = await withWrite(async (exec) => {
       outcome = await applyMutation(exec, body.action, body.args ?? {}, { origin });
     });
-    // What the app does by itself on opening isn't a change worth a backup.
-    if (origin === 'user') queueBackup();
+    queueBackup({ opening: origin === 'ambient' });
     const res = NextResponse.json(state);
     if (outcome.skippedLocked > 0) res.headers.set(SKIPPED_LOCKED_HEADER, String(outcome.skippedLocked));
     if (outcome.count !== undefined) res.headers.set(MUTATION_COUNT_HEADER, String(outcome.count));

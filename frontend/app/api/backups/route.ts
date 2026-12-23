@@ -1,9 +1,10 @@
 import { NextResponse } from 'next/server';
-import { autoBackup, listBackups } from '@/lib/db/core/server';
+import { autoBackup, backupFailedAt, listBackups } from '@/lib/db/core/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/lib/api-error';
 
 // GET  /api/backups  — list existing on-disk backups (path + name + size +
-//                      createdAt), newest first.
+//                      createdAt), newest first, and when the last try failed,
+//                      null if it didn't.
 // POST /api/backups  — trigger autoBackup() (respects throttle); returns the
 //                      path it wrote / reused. A ledger finch refused is
 //                      never backed up: 409 (its copy is kept as-is when an
@@ -15,7 +16,7 @@ export const dynamic = 'force-dynamic';
 export async function GET() {
   try {
     const backups = await listBackups();
-    return NextResponse.json({ backups });
+    return NextResponse.json({ backups, failedAt: backupFailedAt() });
   } catch (err) {
     console.error('GET /api/backups failed', err);
     return errorMessage('Could not list backups', 500);
