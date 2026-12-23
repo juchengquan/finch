@@ -45,7 +45,7 @@ import { halfMinorUnit } from '@/lib/currency';
 import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore, type Tx } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
-import { accountTypeLabel } from '@/lib/account-types';
+import { useAccountTypeName } from '@/components/use-account-type-name';
 import { accountUnused } from '@/lib/account-unused';
 import { activityRows } from '@/lib/activity';
 import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, suggestCategory, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
@@ -121,6 +121,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const router = useRouter();
   const t = useTranslations('accounts.detail');
   const tAccounts = useTranslations('accounts');
+  const typeName = useAccountTypeName();
   const tCommon = useTranslations('common');
   const tCalendar = useTranslations('transactionsCalendar');
   const { id: accountId, ledgerId, name, type, currency, balance } = account;
@@ -379,7 +380,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
 
   // What else the account is and is worth, quietly under the header.
   const facts = [
-    `${accountTypeLabel(type)} · ${currency}`,
+    `${typeName(type)} · ${currency}`,
     bank !== '' && bank,
     creditLimit !== null && use !== null && t(`limit.${use.state}`, { amount: native(use.amount, currency), limit: native(creditLimit, currency) }),
     card?.dueDay != null && today !== null && t('nextPayment', { date: words.day(nextMonthDay(card.dueDay, today)) }),

@@ -1179,6 +1179,14 @@
     "text": "No exchange rate for {currencies}, so the totals leave it out. Add a rate in Settings › Currencies & rates."
   },
   "accounts": {
+    "types": {
+      "savings": "Savings",
+      "credit_card": "Credit",
+      "investment": "Investment",
+      "cash": "Cash",
+      "fx": "FX",
+      "virtual": "Virtual"
+    },
     "title": "Accounts",
     "allAccounts": "All accounts",
     "allTransactions": "Transactions",

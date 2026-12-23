@@ -4,7 +4,8 @@ import { useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Chart, CreditCard, Grid, Landmark, Note, Wallet } from '@/components/icons';
-import { ACCOUNT_TYPE_OPTIONS } from '@/lib/account-types';
+import { PICKABLE_ACCOUNT_TYPES } from '@/lib/account-types';
+import { useAccountTypeName } from '@/components/use-account-type-name';
 import { CurrencyPicker, ChoiceRow } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
@@ -86,6 +87,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
   onWork: (work: { dirty: boolean; busy: boolean; unsure?: boolean }) => void;
 }) {
   const t = useTranslations('accounts.form');
+  const typeName = useAccountTypeName();
   const errorText = useErrorText();
   const { activeId, active } = useLedger();
   const { privacy } = useMoney();
@@ -123,7 +125,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
   const locked = unsure;
 
   const groupOptions = [...groups.map((g) => ({ id: g.id, label: g.name })), { id: '', label: t('noGroup') }];
-  const typeChoices = ACCOUNT_TYPE_OPTIONS.map((o) => ({ id: o.value, label: o.label }));
+  const typeChoices = PICKABLE_ACCOUNT_TYPES.map((id) => ({ id, label: typeName(id) }));
   const hidden = privacy && !revealed;
   const isCard = type === 'credit_card';
   const dayChoices = [{ id: '', label: t('notSet') }, ...DAYS.map((day) => ({ id: String(day), label: t('dayOfMonth', { day }) }))];

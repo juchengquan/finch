@@ -5,23 +5,9 @@
 export const ACCOUNT_TYPE_VALUES = ['savings', 'credit_card', 'investment', 'cash', 'fx', 'virtual'] as const;
 export type AccountType = (typeof ACCOUNT_TYPE_VALUES)[number];
 
-// Options offered in the account create/edit form (the common, user-pickable set).
-export const ACCOUNT_TYPE_OPTIONS: { value: AccountType; label: string }[] = [
-  { value: 'savings', label: 'Savings' },
-  { value: 'credit_card', label: 'Credit' },
-  { value: 'investment', label: 'Investment' },
-  { value: 'cash', label: 'Cash' },
-];
+/** The ones to pick from in the account form. A type's name is `accounts.types.<type>`
+ *  (`useAccountTypeName`). */
+export const PICKABLE_ACCOUNT_TYPES: readonly AccountType[] = ['savings', 'credit_card', 'investment', 'cash'];
 
-const LABELS: Record<string, string> = {
-  savings: 'Savings',
-  credit_card: 'Credit',
-  investment: 'Investment',
-  cash: 'Cash',
-  fx: 'FX',
-  virtual: 'Virtual',
-};
-
-export const accountTypeLabel = (t: string): string => LABELS[t] ?? t;
 export const isAccountType = (t: string): t is AccountType =>
   (ACCOUNT_TYPE_VALUES as readonly string[]).includes(t);

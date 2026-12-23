@@ -267,3 +267,10 @@ describe('Reorder', () => {
     expect(await left.placed('sav')).toBe('credit');
   });
 });
+
+test('in Chinese an account’s type is named in Chinese', async () => {
+  window.localStorage.setItem('finch.locale', 'zh-CN');
+  const { detail } = await open('cc');
+  expect(detail.textContent).toContain('信用卡 · USD');
+  expect(detail.textContent).not.toContain('Credit');
+});

@@ -1179,6 +1179,14 @@
     "text": "没有 {currencies} 的汇率，合计中未包含。请在「设置 › 货币与汇率」中添加汇率。"
   },
   "accounts": {
+    "types": {
+      "savings": "储蓄",
+      "credit_card": "信用卡",
+      "investment": "投资",
+      "cash": "现金",
+      "fx": "外汇",
+      "virtual": "虚拟"
+    },
     "title": "账户",
     "allAccounts": "全部账户",
     "allTransactions": "交易",
