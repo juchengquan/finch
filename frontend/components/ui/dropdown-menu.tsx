@@ -3,6 +3,7 @@
 import * as React from 'react';
 import { Menu } from '@base-ui/react/menu';
 
+import { Check } from '@/components/icons';
 import { cn } from '@/lib/utils';
 import { MOBILE_INSTANT_CLOSE } from './motion';
 
@@ -273,8 +274,8 @@ function DropdownMenuCheckboxItem({
       {...props}
     >
       <span className="pointer-events-none absolute left-2 flex size-3.5 items-center justify-center">
-        <Menu.CheckboxItemIndicator>
-          <span className="bg-foreground size-2 rounded-sm" />
+        <Menu.CheckboxItemIndicator className="flex">
+          <Check />
         </Menu.CheckboxItemIndicator>
       </span>
       {children}

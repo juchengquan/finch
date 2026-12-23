@@ -241,3 +241,22 @@ test('a tick list: the words tick the box, and one that can’t be ticked stays 
   expect(toggled).toEqual(['b']);
   expect((await dom.render(<CheckList label="Food" items={[]} checked={new Set()} onToggle={() => {}} emptyText="Nothing here" />)).textContent).toBe('Nothing here');
 });
+
+// --- A menu that shows what is on ---------------------------------------------------------------
+
+test('a menu ticks what is on, with something that has a size', async () => {
+  dom.setStore();
+  const { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } = await import('@/components/ui/dropdown-menu');
+  const el = await dom.render(
+    <DropdownMenu>
+      <DropdownMenuTrigger>sort</DropdownMenuTrigger>
+      <DropdownMenuContent>
+        <DropdownMenuCheckboxItem checked>Newest</DropdownMenuCheckboxItem>
+        <DropdownMenuCheckboxItem checked={false}>Oldest</DropdownMenuCheckboxItem>
+      </DropdownMenuContent>
+    </DropdownMenu>,
+  );
+  await dom.click(el.querySelector('button')!);
+  // An empty inline span was there before, and nobody could see it.
+  expect([...document.querySelectorAll('[role="menuitemcheckbox"]')].map((i) => [i.textContent, i.querySelectorAll('svg').length])).toEqual([['Newest', 1], ['Oldest', 0]]);
+});
