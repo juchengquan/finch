@@ -1,7 +1,7 @@
 // What the server says about automatic exchange rates. Types only: the client imports
 // them without pulling in the server's modules.
 
-import type { ProjectedState } from '@/lib/db/core/repo';
+import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 
 /** GET /api/rates. */
 export interface RateStatus {
@@ -34,9 +34,10 @@ export type RefreshResult =
       missing: string[];
     };
 
-/** POST /api/rates. `state` is there when something was written. */
+/** POST /api/rates. `rates` is every stored rate, when some were written: nothing else
+ *  changed, so the page needs nothing else. */
 export interface RefreshAnswer {
   result: RefreshResult;
   status: RateStatus;
-  state?: ProjectedState;
+  rates?: ExchangeRate[];
 }

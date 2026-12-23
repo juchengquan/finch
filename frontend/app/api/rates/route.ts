@@ -21,8 +21,8 @@ export async function GET() {
 export async function POST(req: Request) {
   const body = (await req.json().catch(() => null)) as { force?: unknown } | null;
   try {
-    const { result, state } = await refreshRates({ auto: body?.force !== true });
-    return NextResponse.json({ result, status: rateStatus(), state } satisfies RefreshAnswer);
+    const { result, rates } = await refreshRates({ auto: body?.force !== true });
+    return NextResponse.json({ result, status: rateStatus(), rates } satisfies RefreshAnswer);
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;

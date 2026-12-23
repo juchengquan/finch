@@ -93,7 +93,7 @@ describe('what is believed', () => {
     const dateOf = async (date: unknown) => (await services({ cdn: cdn({ eur: 0.8 }, date) }).collect(['EUR'])).rates[0]?.date ?? null;
     for (const good of [DAY, '2026-12-24', '2026-12-18']) expect(await dateOf(good)).toBe(good);
     for (const bad of ['2026-12-25', '2099-01-01', '1970-01-01', '2026-02-30', '23/12/2026', '', null, 20261223]) {
-      expect({ bad, date: await dateOf(bad) }).toEqual({ bad, date: null });
+      expect([bad, await dateOf(bad)] as unknown[]).toEqual([bad, null]);
     }
   });
 

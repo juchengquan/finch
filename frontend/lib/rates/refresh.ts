@@ -9,7 +9,7 @@
 // would wait.
 
 import { withDb, withWrite } from '@/lib/db/core/server';
-import type { ProjectedState } from '@/lib/db/core/repo';
+import type { ExchangeRate } from '@/lib/db/domain/_app/system.types';
 import { currenciesToFetch, planFetchedRates, storeFetchedRates } from '@/lib/db/domain/_app/fetched-rates';
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
 import { readRateSettings, writeRateSettings } from './settings-file';
@@ -44,8 +44,8 @@ export const rateStatus = (): RateStatus => ({ allowed: outsideCallsAllowed(), .
 
 export interface Refresh {
   result: RefreshResult;
-  /** The ledger afterwards, when something was written. */
-  state?: ProjectedState;
+  /** Every stored rate, when some were written. */
+  rates?: ExchangeRate[];
   /** The currencies the services were asked for. */
   asked: string[];
 }
@@ -108,24 +108,24 @@ async function refresh(auto: boolean, { now, transport }: RateDeps): Promise<Ref
   if (asked.length === 0) return { result: { kind: 'skipped' }, asked };
 
   proc.lastTry = now().getTime();
-  const { rates, missing } = await collectRates(asked, now(), transport);
-  if (rates.length === 0) {
+  const { rates: fetched, missing } = await collectRates(asked, now(), transport);
+  if (fetched.length === 0) {
     remember({ lastFailed: now().toISOString() });
     return { result: { kind: 'failed' }, asked };
   }
   // Compared with the ledger as it is now: a rate may have been typed in meanwhile.
   // Looked at first, because a write with nothing in it would still touch the ledger.
-  let plan = await withDb(({ exec }) => planFetchedRates(exec, rates));
-  let state: ProjectedState | undefined;
+  let plan = await withDb(({ exec }) => planFetchedRates(exec, fetched));
+  let rates: ExchangeRate[] | undefined;
   if (plan.write.length > 0) {
-    state = await withWrite(async (exec) => {
-      plan = await planFetchedRates(exec, rates);
+    ({ exchangeRates: rates } = await withWrite(async (exec) => {
+      plan = await planFetchedRates(exec, fetched);
       await storeFetchedRates(exec, plan.write);
-    });
+    }));
   }
   // Also when some are missing: asking again in an hour wouldn't find more.
   remember({ lastUpdated: now().toISOString(), lastFailed: null });
-  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, missing }, state, asked };
+  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, missing }, rates, asked };
 }
 
 /** The rates are stored by now, so failing to note it mustn't look like a failure. */

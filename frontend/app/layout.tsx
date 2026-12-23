@@ -5,6 +5,7 @@ import { ThemeProvider } from '@/components/theme-provider';
 import { I18nProvider } from '@/components/i18n-provider';
 import { LedgerProvider } from '@/components/ledger-provider';
 import { StoreHydration } from '@/components/store-hydration';
+import { RatesOnOpen } from '@/components/rates-on-open';
 import { SqliteBackupProvider } from '@/components/sqlite-backup-provider';
 import { TransactionDialogProvider } from '@/components/transaction-dialog';
 import { AddExpenseDialogProvider } from '@/components/add-expense-dialog';
@@ -79,6 +80,7 @@ export default function RootLayout({
             <I18nProvider>
             <LedgerProvider>
               <StoreHydration />
+              <RatesOnOpen />
               <SqliteBackupProvider>
                 <MerchantPickerDialogProvider>
                   <TransactionDialogProvider>

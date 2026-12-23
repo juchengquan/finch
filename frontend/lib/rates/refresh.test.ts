@@ -67,10 +67,10 @@ afterEach(async () => {
 describe('what is stored', () => {
   test('one row a currency, as iOS writes it, and not counted as the user’s change', async () => {
     const before = await changes();
-    const { result, state } = await open();
+    const { result, rates } = await open();
     expect(result).toEqual({ kind: 'done', written: 2, same: 0, kept: 0, missing: [] });
     expect(await stored('EUR')).toEqual({ date: DAY, currency: 'EUR', rate: 1.25, source: 'ECB' });
-    expect(state!.exchangeRates).toContainEqual({ date: DAY, currency: 'JPY', rate: 1 / 160, source: 'ECB' });
+    expect(rates).toContainEqual({ date: DAY, currency: 'JPY', rate: 1 / 160, source: 'ECB' });
     expect(await changes()).toBe(before);
   });
 
@@ -95,7 +95,7 @@ describe('what is stored', () => {
     expect((await now()).result).toMatchObject({ written: 2 });
     const again = await now();
     expect(again.result).toMatchObject({ written: 0, same: 2 });
-    expect(again.state).toBeUndefined();
+    expect(again.rates).toBeUndefined();
   });
 
   test('a currency nobody has is left alone and named', async () => {
