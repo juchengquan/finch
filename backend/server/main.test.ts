@@ -50,6 +50,10 @@ describe('the backend program', () => {
 
   test('holds the ledger alone', async () => {
     const dir = await temp();
+    const first = await start(dir);
+    expect(await first.stop()).toBe(0);
+    // Started again on a ledger that is all set up, so nothing is written at the open:
+    // the lock is taken for what comes.
     const run = await start(dir);
     const ledger = path.join(dir, 'finch.sqlite3');
     // Another connection, as the sqlite3 command would be: it opens, and can read nothing.
@@ -116,11 +120,10 @@ describe('the backend program', () => {
     ]);
     const imported = await get(run.port, '/api/import', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': `multipart/form-data; boundary=${B}` }, body });
     expect(imported.status).toBe(200);
-    // Refused, as the first lock test has it; the driver's message varies after a swap
-    // ("database is locked", or "unable to open database file" for the -shm).
-    const db = await openDb(path.join(dir, 'finch.sqlite3'), { readonly: true, busyTimeoutMs: 300 });
+    // Read-write, so the only thing that can refuse it is the lock.
+    const db = await openDb(path.join(dir, 'finch.sqlite3'), { readonly: false, busyTimeoutMs: 300 });
     try {
-      expect(() => db.prepare('SELECT count(*) FROM entries').all()).toThrow();
+      expect(() => db.prepare('SELECT count(*) FROM entries').all()).toThrow(/locked|busy/i);
     } finally {
       db.close();
     }

@@ -117,7 +117,7 @@ async function answers(side: 'next' | 'backend', c: Case): Promise<string> {
     body: c.body,
   });
   const shown: Record<string, string | null> = {};
-  for (const h of ['content-type', 'content-disposition', 'x-finch-api', 'x-finch-undo', 'x-finch-mutation-count', 'x-finch-mutation-entry-id', 'x-finch-skipped-locked', 'location']) if (res.headers.has(h)) shown[h] = normal(res.headers.get(h)!);
+  for (const h of ['content-type', 'content-encoding', 'content-disposition', 'x-finch-api', 'x-finch-undo', 'x-finch-mutation-count', 'x-finch-mutation-entry-id', 'x-finch-skipped-locked', 'location']) if (res.headers.has(h)) shown[h] = normal(res.headers.get(h)!);
   const body = c.file ? `<${res.headers.get('content-type')}, ${(await res.arrayBuffer()).byteLength} bytes>` : normal(await res.text());
   if (c.known) return `${res.status}\n${KNOWN[c.known]}`;
   return `${res.status}\n${JSON.stringify(shown)}\n${body}`;
@@ -125,6 +125,7 @@ async function answers(side: 'next' | 'backend', c: Case): Promise<string> {
 
 const cases: [string, Case][] = [
   ['a read', { path: '/api/state' }],
+  ['a read that takes gzip', { path: '/api/state', headers: { 'accept-encoding': 'gzip' } }],
   ['HEAD', { method: 'HEAD', path: '/api/state' }],
   ['OPTIONS', { method: 'OPTIONS', path: '/api/state' }],
   ['a method the route lacks', { method: 'PATCH', path: '/api/state', headers: WRITE }],

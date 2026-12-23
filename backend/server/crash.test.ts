@@ -28,7 +28,7 @@ const temp = async () => {
   dirs.push(dir);
   return dir;
 };
-const json = async (run: Run, p: string, init: RequestInit = {}): Promise<{ status: number; body: any }> => {
+const json = async (run: Run, p: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> => {
   const res = await get(run.port, p, init);
   return { status: res.status, body: res.text ? JSON.parse(res.text) : null };
 };
@@ -53,7 +53,7 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
   const dir = await temp();
   await fs.cp(ledger, dir, { recursive: true });
   const run = await startProgram({ dir, file });
-  const before = (await json(run, '/api/state')).body;
+  const before = (await json(run, '/api/state')).body as { transactions: unknown[] };
   const toImport = kind === 'import' ? await importBody() : null;
   const acked = { tags: new Set<string>(), backups: new Set<string>() };
   let stop = false;
@@ -66,7 +66,7 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
         if (res.status === 200) acked.tags.add(name);
       } else if (kind === 'backup') {
         const res = await json(run, '/api/backups', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': 'application/json' }, body: '{"force":true}' }).catch(() => ({ status: 0, body: null }));
-        if (res.status === 200 && res.body?.path) acked.backups.add(res.body.path);
+        if (res.status === 200 && (res.body as { path?: string } | null)?.path) acked.backups.add((res.body as { path: string }).path);
       } else {
         const res = await json(run, '/api/import', { method: 'POST', headers: { 'x-finch-request': '1', 'content-type': toImport!.contentType }, body: toImport!.body as unknown as BodyInit }).catch(() => ({ status: 0, body: null }));
         if (res.status === 200) acked.tags.clear();
@@ -82,14 +82,14 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
 
   const again = await startProgram({ dir, file });
   try {
-    const info = (await json(again, '/api/db-info')).body;
+    const info = (await json(again, '/api/db-info')).body as { audit: { problemCount: number } };
     expect(info.audit.problemCount).toBe(0);
-    const state = (await json(again, '/api/state')).body;
+    const state = (await json(again, '/api/state')).body as { transactions: unknown[]; tags: { name: string }[] };
     if (kind !== 'import') expect(state.transactions.length).toBe(before.transactions.length);
-    const names = new Set(state.tags.map((t: { name: string }) => t.name));
+    const names = new Set(state.tags.map((t) => t.name));
     expect([...acked.tags].filter((name) => !names.has(name))).toEqual([]);
     if (kind === 'backup') {
-      const listed = new Set((await json(again, '/api/backups')).body.backups.map((b: { path: string }) => b.path));
+      const listed = new Set(((await json(again, '/api/backups')).body as { backups: { path: string }[] }).backups.map((b) => b.path));
       expect([...acked.backups].filter((p) => !listed.has(p))).toEqual([]);
     }
   } finally {

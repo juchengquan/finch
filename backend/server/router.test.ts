@@ -136,6 +136,13 @@ describe('a request', () => {
     expect((await ask('/api/state', { headers: { 'x-finch-api': '0' } })).status).toBe(200);
   });
 
+  test('health says what the program is, and opens nothing', async () => {
+    const res = await ask('/api/health');
+    expect(await res.json()).toEqual({ app: 'finch', version: '0.1.0', apiVersion: 1, ledger: { state: 'notOpen' } });
+    // Asking must not have made a ledger.
+    expect(await fs.readdir(root)).toEqual([]);
+  });
+
   test('that a handler fails on is a 500, not a dead connection', async () => {
     const routes = [['/api/boom', { GET: () => { throw new Error('boom'); } }]] as unknown as [string, Record<string, unknown>][];
     const res = await handleRequest(at('/api/boom'), { routes });

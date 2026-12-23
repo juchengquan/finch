@@ -99,7 +99,7 @@ function refusal(file: string, spec: string | null, target: string | null | unde
   if (target === undefined) return `can't tell what that is`;
   if (inBackend(file)) {
     if (target && inFrontend(target)) return 'the server imports nothing of frontend/';
-    if (target === null && !/^(@|\.{1,2})\//.test(spec!) && !/^(node|bun):/.test(spec!) && !backendPackages.some((p) => spec === p || spec!.startsWith(`${p}/`))) {
+    if (target === null && !/^(@|\.{1,2})\//.test(spec!) && !/^(node:|bun$|bun:)/.test(spec!) && !backendPackages.some((p) => spec === p || spec!.startsWith(`${p}/`))) {
       return 'not in backend/package.json';
     }
   } else if (isWayIn(file)) {
