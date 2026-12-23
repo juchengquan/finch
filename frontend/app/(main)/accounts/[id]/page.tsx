@@ -1,13 +1,14 @@
 'use client';
 
 import { useParams, useRouter } from 'next/navigation';
-import { useEffect, useRef, useState } from 'react';
+import { useDeferredValue, useEffect, useRef, useState } from 'react';
 import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { Amount } from '@/components/ui/amount';
 import { HeaderButton } from '@/components/ui/header-button';
+import { SearchField } from '@/components/ui/search-field';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { TransactionRow } from '@/components/transaction-row';
@@ -43,7 +44,7 @@ import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore } from '@/lib/store';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountTypeLabel } from '@/lib/account-types';
-import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
+import { accountAmountOf, pendingKindOf, selectTransactions, monthFeed, runningBalances, txMatchesQuery, unrealizedFx, holdingsValueForAccount, accountShowsHoldings } from '@/lib/select';
 import type { AccountRow } from '@/lib/db/domain/accounts/types';
 import { reconcileState } from '@/lib/reconcile';
 import { AccountHoldings } from '@/components/account-holdings';
@@ -55,6 +56,7 @@ import { roundToMinorUnits } from '@/lib/round';
 import { useFollowLedger } from '@/components/use-follow-ledger';
 import { useHydrated } from '@/components/use-hydrated';
 import { useReconcileSession } from '@/components/use-reconcile-session';
+import { useSearchNames } from '@/components/use-search-names';
 import { useToday } from '@/components/use-today';
 
 /** Transactions shown at first, and added by each "Show more". */
@@ -126,8 +128,15 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const txs = selectTransactions(allTxns, { ledgerId, accountId, status: 'confirmed' });
   const today = useToday();
   const pending = selectTransactions(allTxns, { ledgerId, accountId, status: 'pending' });
+  // As on iOS a search leaves the rows that match, the months total those, and a row
+  // keeps the balance it has in the whole list. No figure of the account follows it.
+  const [query, setQuery] = useState('');
+  const search = useDeferredValue(query.trim());
+  const searchNames = useSearchNames();
+  const matching = (rows: typeof txs) => (search ? rows.filter((tx) => txMatchesQuery(tx, search, searchNames)) : rows);
+  const found = matching(txs);
   const pendingSections = (['due', 'upcoming'] as const)
-    .map((kind) => ({ kind, rows: pending.filter((tx) => pendingKindOf(tx, today) === kind) }))
+    .map((kind) => ({ kind, rows: matching(pending).filter((tx) => pendingKindOf(tx, today) === kind) }))
     .filter(({ rows }) => rows.length > 0);
   // Unrealized FX gain/loss: how far the live ledger-base valuation has drifted
   // from the locked cost basis. Always zero for accounts denominated in the
@@ -162,7 +171,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
     if (reconcileMode) reconcileRef.current?.scrollIntoView({ block: 'start' });
   }, [reconcileMode]);
   // In the account's currency, like the rows: the heading adds them up.
-  const { sections, remaining } = monthFeed(txs, accountAmountOf, reconcileMode ? undefined : limit);
+  const { sections, remaining } = monthFeed(found, accountAmountOf, reconcileMode ? undefined : limit);
   // Until the user edits them they follow the account: a statement that matches is
   // the common case, and the figure must not be one from an earlier visit.
   const statementBalance = session?.statementBalance ?? String(balance);
@@ -505,6 +514,15 @@ function AccountDetail({ account }: { account: AccountRow }) {
           <AccountHoldings accountId={accountId} ledgerId={ledgerId} accountCurrency={currency} />
         )}
 
+        {txs.length + pending.length > 0 && (
+          <SearchField
+            value={query}
+            onChange={(next) => { setQuery(next); setLimit(TXN_PAGE); }}
+            label={t('searchAria', { name })}
+            placeholder={t('searchPlaceholder')}
+          />
+        )}
+
         {/* Pending rows during reconcile: a "it posted" one-tap that confirms +
             clears together (§10.2(2)). Pending rows can't be cleared while
             pending, so this is the bridge. */}
@@ -575,7 +593,9 @@ function AccountDetail({ account }: { account: AccountRow }) {
             </ListCard>
           </section>
         ))}
-        {txs.length === 0 && <EmptyState title={t('noTransactions')} />}
+        {search !== '' && found.length === 0 && pendingSections.length === 0
+          ? <EmptyState icon="search" title={t('noMatches')} />
+          : txs.length === 0 && <EmptyState title={t('noTransactions')} />}
         {remaining > 0 && (
           <button
             type="button"

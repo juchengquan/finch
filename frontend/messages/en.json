@@ -1107,6 +1107,9 @@
         "confirmedToast": "Confirmed {merchant}",
         "voidedToast": "Voided {merchant}"
       },
+      "searchAria": "Search transactions in {name}",
+      "searchPlaceholder": "Search transactions",
+      "noMatches": "No matching transactions",
       "noTransactions": "No transactions yet",
       "showMore": "Show more ({total} left)"
     },

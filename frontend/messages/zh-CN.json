@@ -1107,6 +1107,9 @@
         "confirmedToast": "已确认 {merchant}",
         "voidedToast": "已作废 {merchant}"
       },
+      "searchAria": "搜索「{name}」的交易",
+      "searchPlaceholder": "搜索交易",
+      "noMatches": "没有匹配的交易",
       "noTransactions": "暂无交易",
       "showMore": "显示更多（还剩 {total} 条）"
     },
