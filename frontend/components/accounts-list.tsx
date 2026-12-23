@@ -106,6 +106,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [groupDialogOpen, setGroupDialogOpen] = useState(false);
+  const [groupSaving, setGroupSaving] = useState(false);
   const [groupDraft, setGroupDraft] = useState<GroupDraft>(EMPTY_GROUP_DRAFT);
   const [showArchived, setShowArchived] = useState(false);
   // The ledger being put in order. Another ledger ends it, which saves it.
@@ -143,16 +144,18 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     setGroupDialogOpen(true);
   };
 
-  const saveGroup = () => {
+  const saveGroup = async () => {
     const name = groupDraft.name.trim();
     if (!name) return;
-    if (groupDraft.id) {
-      updateAccountGroup(groupDraft.id, { name });
-      toast.success(t('groupDialog.updatedToast'));
-    } else {
-      createAccountGroup({ name, ledgerId: activeId });
-      toast.success(t('groupDialog.createdToast'), { description: name });
-    }
+    setGroupSaving(true);
+    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
+    const res = groupDraft.id
+      ? await updateAccountGroup(groupDraft.id, { name })
+      : await createAccountGroup({ name, ledgerId: activeId }).synced;
+    setGroupSaving(false);
+    if (!res.ok) return;
+    toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
     setGroupDialogOpen(false);
   };
 
@@ -209,8 +212,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
   if (!hydrated) return <MobilePage header={header}><PageSkeleton rows={5} /></MobilePage>;
 
   const handleUnarchive = (a: AccountRow) => {
-    unarchiveAccount(a.id);
-    toast.success(t('unarchive.toast', { name: a.name }));
+    void unarchiveAccount(a.id).then((res) => {
+      if (res.ok) toast.success(t('unarchive.toast', { name: a.name }));
+    });
   };
   const rowsOf = (groupId: string | null) => {
     const rows = { accounts: inGroup(ledgerAccounts, groupId), archived: inGroup(archivedAccounts, groupId) };
@@ -292,10 +296,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
                   deleteLabel={t('groupActions.delete')}
                   confirmTitle={t('deleteGroupDialog.title')}
                   confirmDescription={[g.name, rows.accounts.length > 0 && t('deleteGroupDialog.moveHint', { count: rows.accounts.length })].filter(Boolean).join(' · ')}
-                  onDelete={() => {
-                    deleteAccountGroup(g.id);
-                    toast.success(t('deleteGroupDialog.deletedToast'));
-                  }}
+                  onDelete={() => void deleteAccountGroup(g.id).then((res) => {
+                    if (res.ok) toast.success(t('deleteGroupDialog.deletedToast'));
+                  })}
                 />
               }
             >
@@ -332,7 +335,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={saveGroup} disabled={!groupDraft.name.trim()}>
+            <Button onClick={() => void saveGroup()} disabled={!groupDraft.name.trim() || groupSaving}>
               {groupDraft.id ? tCommon('save') : tCommon('create')}
             </Button>
           </DialogFooter>

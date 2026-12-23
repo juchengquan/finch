@@ -227,11 +227,13 @@ function AccountDetail({ account }: { account: AccountRow }) {
     setOpeningOpen(true);
   };
 
-  const submitOpening = () => {
+  const submitOpening = async () => {
     const amount = Number.parseFloat(openingAmount);
     if (!Number.isFinite(amount)) return void toast.error(t('openingDialog.amountError'));
     // Without an opening entry there is no date to keep: today, by the user's calendar.
-    setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday()));
+    const res = await setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday()));
+    // A refusal keeps the dialog and what was typed (the store or the update notice says why).
+    if (!res.ok) return;
     // The handler removes the entry when the amount rounds to zero in the
     // account's currency (JPY 0.4), so the toast must judge it the same way.
     const removed = roundToMinorUnits(amount, currency) === 0;
@@ -279,7 +281,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   // account's currency; mirror add-expense-form's optimistic base figure (the
   // server re-derives + locks it on sync). Spending goes under the category this
   // merchant usually has; without one, and for income, there is none.
-  const addMissing = () => {
+  const addMissing = async () => {
     const value = parseFloat(addAmount);
     if (!value || Number.isNaN(value)) return void toast.error(t('reconcileCard.amountError'));
     if (!addMerchant.trim()) return void toast.error(t('reconcileCard.merchantError'));
@@ -290,7 +292,8 @@ function AccountDetail({ account }: { account: AccountRow }) {
     const merchantId = merchants.find((c) => c.name.trim().toLowerCase() === merchant.toLowerCase())?.id;
     const usual = addExpense ? suggestCategory(allTxns, ledgerId, merchant, merchantId) : null;
     // Booked cleared in the same write: it's on the statement, that's why we're adding it.
-    addTransaction({
+    // Said and cleared only on the server's answer; a refusal keeps the fields.
+    const { synced } = addTransaction({
       merchant,
       category: usual?.categoryId ?? null,
       amount: baseAmount,
@@ -303,17 +306,18 @@ function AccountDetail({ account }: { account: AccountRow }) {
       pending: false,
       ledgerId,
     }, { cleared: true });
+    const res = await synced;
+    if (!res.ok) return;
     toast.success(t('reconcileCard.addedClearedToast'), { description: `${merchant} · ${native(Math.abs(value), currency)}` });
     updateSession({ addMerchant: '', addAmount: '', addOpen: false });
   };
 
   // "It posted" shortcut on a pending row: confirm + clear in one tap (§10.2(2)).
-  const confirmAndClear = (txId: string) => {
-    confirmPending(txId);
-    setCleared(txId, true);
-    toast.success(t('pending.confirmAndClearedToast'));
+  const confirmAndClear = async (txId: string) => {
+    const [confirmed, cleared] = await Promise.all([confirmPending(txId), setCleared(txId, true)]);
+    if (confirmed.ok && cleared.ok) toast.success(t('pending.confirmAndClearedToast'));
   };
-  const submitAdjust = () => {
+  const submitAdjust = async () => {
     const target = parseFloat(adjustTarget);
     if (!Number.isFinite(target)) return void toast.error(t('adjustDialog.targetError'));
     if (Math.abs(target - balance) < halfMinorUnit(currency)) {
@@ -323,24 +327,28 @@ function AccountDetail({ account }: { account: AccountRow }) {
     }
     // A cleared field falls back to now.
     const [date, time] = (adjustWhen || localDateTime()).split('T');
-    adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined });
+    const res = await adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined });
+    // A refusal keeps the dialog and what was typed (the store or the update notice says why).
+    if (!res.ok) return;
     toast.success(t('adjustDialog.adjustedToast'), { description: `${name} → ${native(target, currency)}` });
     setAdjustOpen(false);
   };
 
-  const doArchive = () => {
+  const doArchive = async () => {
     // An open reconcile session ends with the server's answer, so a failed archive
     // keeps it (endStaleSessions).
-    archiveAccount(accountId);
-    toast.success(t('archiveDialog.archivedToast'), { description: name });
+    const res = await archiveAccount(accountId);
     setConfirmArchive(false);
+    if (!res.ok) return;
+    toast.success(t('archiveDialog.archivedToast'), { description: name });
     // Not a page to come Back to.
     router.replace('/accounts');
   };
 
   const doUnarchive = () => {
-    unarchiveAccount(accountId);
-    toast.success(tAccounts('unarchive.toast', { name }));
+    void unarchiveAccount(accountId).then((res) => {
+      if (res.ok) toast.success(tAccounts('unarchive.toast', { name }));
+    });
   };
 
   const doDelete = async () => {
@@ -794,7 +802,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitOpening}>{tCommon('save')}</Button>
+            <Button onClick={() => void submitOpening()}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

@@ -63,8 +63,10 @@ export function MerchantPickerDialogProvider({ children }: { children: React.Rea
           if (!('id' in m)) return answer({ kind: 'new', name: m.name });
           // Picking an unverified row verifies it: the user just committed to it.
           if (!m.verified) {
-            verifyCounterparty(m.id);
-            toast.success(t('verifiedToast', { name: m.name }));
+            // Said only once the server has done it; a refusal is the store's to tell.
+            void verifyCounterparty(m.id).then((res) => {
+              if (res.ok) toast.success(t('verifiedToast', { name: m.name }));
+            });
           }
           answer({ kind: 'existing', id: m.id, name: m.name });
         }}

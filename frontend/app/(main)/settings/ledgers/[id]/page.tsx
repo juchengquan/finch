@@ -127,8 +127,9 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
                 // Where no ledger was ever picked the default is the active one: stay
                 // on this one all the same.
                 followLedger(activeId);
-                setDefaultLedger(id);
-                toast.success(t('defaultedToast', { name }));
+                void setDefaultLedger(id).then((res) => {
+                  if (res.ok) toast.success(t('defaultedToast', { name }));
+                });
               }}
             >
               {t('makeDefaultButton')}
@@ -187,8 +188,10 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
         currentName={name}
         currentColor={ledger.color}
         currentTagline={ledger.tagline}
-        onSave={(patch) => {
-          updateLedger(id, patch);
+        onSave={async (patch) => {
+          // Said and closed only on the server's answer; a refusal keeps the dialog.
+          const res = await updateLedger(id, patch);
+          if (!res.ok) return;
           toast.success(t('editDialog.updatedToast'));
           setEditOpen(false);
         }}
@@ -202,9 +205,11 @@ function LedgerSettings({ ledger }: { ledger: Ledger }) {
         txnCount={txnCount}
         onConfirm={() => {
           // The page closes itself once the ledger is gone (useItemGone), and if it was
-          // the active one the default takes its place (LedgerProvider).
-          deleteLedger(id);
-          toast.success(t('deleteDialog.deletedToast', { name }));
+          // the active one the default takes its place (LedgerProvider). Said only once
+          // the server has done it.
+          void deleteLedger(id).then((res) => {
+            if (res.ok) toast.success(t('deleteDialog.deletedToast', { name }));
+          });
         }}
       />
     </>

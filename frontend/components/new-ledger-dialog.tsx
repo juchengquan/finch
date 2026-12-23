@@ -51,30 +51,32 @@ export function NewLedgerDialog({
     setBusy(false);
   };
 
-  const submit = () => {
+  const submit = async () => {
     const trimmed = name.trim();
     if (!trimmed) {
       toast.error(t('nameRequired'));
       return;
     }
     setBusy(true);
-    try {
-      const id = createLedger({
-        name: trimmed,
-        base,
-        color,
-        tagline: tagline.trim() || null,
-      });
-      // As on iOS, a ledger's base is always one of the currencies that are on.
-      activate(base);
-      onCreated?.(id);
-      toast.success(t('createdToast', { name: trimmed }), { description: createdNote });
-      reset();
-      onOpenChange(false);
-    } catch (err) {
-      toast.error(err instanceof Error ? err.message : t('createFailure'));
+    const { id, synced } = createLedger({
+      name: trimmed,
+      base,
+      color,
+      tagline: tagline.trim() || null,
+    });
+    // Wait for the server's answer: a refusal leaves the dialog open with what was typed
+    // (the store says why; an update of finch is the notice's to say).
+    const res = await synced;
+    if (!res.ok) {
       setBusy(false);
+      return;
     }
+    // As on iOS, a ledger's base is always one of the currencies that are on.
+    activate(base);
+    onCreated?.(id);
+    toast.success(t('createdToast', { name: trimmed }), { description: createdNote });
+    reset();
+    onOpenChange(false);
   };
 
   return (

@@ -7,11 +7,11 @@
 // has the same surface as the prefs actions (mutation + re-projection).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 
 export const ledgerActions = (set: SetState, get: GetState) => ({
-  createLedger: (input: { name: string; base: string; color?: string | null; tagline?: string | null }): string => {
+  createLedger: (input: { name: string; base: string; color?: string | null; tagline?: string | null }): { id: string; synced: Promise<SyncResult> } => {
     // App-side id like every other createX. Server validates non-collision.
     const id = newId('ledger');
     const base = input.base.toUpperCase();
@@ -31,31 +31,31 @@ export const ledgerActions = (set: SetState, get: GetState) => ({
         },
       ],
     }));
-    syncMutation('createLedger', {
+    const synced = syncMutation('createLedger', {
       id,
       name: input.name,
       base,
       color: input.color ?? null,
       tagline: input.tagline ?? null,
     });
-    return id;
+    return { id, synced };
   },
 
-  updateLedger: (id: string, patch: { name?: string; color?: string | null; tagline?: string | null }): void => {
+  updateLedger: (id: string, patch: { name?: string; color?: string | null; tagline?: string | null }): Promise<SyncResult> => {
     set((s) => ({
       ledgers: s.ledgers.map((l) => (l.id === id ? { ...l, ...patch } : l)),
     }));
-    syncMutation('updateLedger', { id, patch });
+    return syncMutation('updateLedger', { id, patch });
   },
 
-  setDefaultLedger: (id: string): void => {
+  setDefaultLedger: (id: string): Promise<SyncResult> => {
     set((s) => ({
       ledgers: s.ledgers.map((l) => ({ ...l, isDefault: l.id === id ? 1 : 0 })),
     }));
-    syncMutation('setDefaultLedger', { id });
+    return syncMutation('setDefaultLedger', { id });
   },
 
-  deleteLedger: (id: string): void => {
+  deleteLedger: (id: string): Promise<SyncResult> => {
     // Optimistic: drop the row + every projected slice scoped to this ledger.
     // The server re-projection arrives with the cleaned-up state shortly.
     set((s) => {
@@ -87,6 +87,6 @@ export const ledgerActions = (set: SetState, get: GetState) => ({
         ),
       };
     });
-    syncMutation('deleteLedger', { id });
+    return syncMutation('deleteLedger', { id });
   },
 });

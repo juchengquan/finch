@@ -59,8 +59,9 @@ function MerchantRow({ c, onEdit, onMerge, onDelete }: { c: MerchantData; onEdit
               variant="outline"
               aria-label={t('verifyAria', { name: c.name })}
               onClick={() => {
-                verifyCounterparty(c.id);
-                toast.success(t('verifiedToast', { name: c.name }));
+                void verifyCounterparty(c.id).then((res) => {
+                  if (res.ok) toast.success(t('verifiedToast', { name: c.name }));
+                });
               }}
             >
               <Check size={12} />
@@ -118,21 +119,32 @@ function MerchantsList() {
 
   const [createOpen, setCreateOpen] = useState(false);
   const [newName, setNewName] = useState('');
-  const submitCreate = () => {
+  const [creating, setCreating] = useState(false);
+  const submitCreate = async () => {
     const name = newName.trim();
     if (!name) return void toast.error(t('createDialog.createErrorEmpty'));
-    createCounterparty({ name });
+    setCreating(true);
+    // Saved is said, cleared and closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
+    const { synced } = createCounterparty({ name });
+    const res = await synced;
+    setCreating(false);
+    if (!res.ok) return;
     toast.success(t('createDialog.createdToast'), { description: name });
     setNewName('');
     setCreateOpen(false);
   };
 
   const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
-  const submitEdit = () => {
+  const [savingEdit, setSavingEdit] = useState(false);
+  const submitEdit = async () => {
     if (!editing) return;
     const name = editing.name.trim();
     if (!name) return void toast.error(t('createDialog.createErrorEmpty'));
-    updateCounterparty(editing.id, { name });
+    setSavingEdit(true);
+    const res = await updateCounterparty(editing.id, { name });
+    setSavingEdit(false);
+    if (!res.ok) return;
     toast.success(t('editDialog.updatedToast'), { description: name });
     setEditing(null);
   };
@@ -157,7 +169,7 @@ function MerchantsList() {
               c={c}
               onEdit={() => setEditing({ id: c.id, name: c.name })}
               onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
-              onDelete={() => { deleteCounterparty(c.id); toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); }}
+              onDelete={() => void deleteCounterparty(c.id).then((res) => { if (res.ok) toast.success(t('deleteConfirm.deletedToast'), { description: c.name }); })}
             />
           ))}
         </ListCard>
@@ -183,7 +195,7 @@ function MerchantsList() {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitCreate}>{t('createDialog.create')}</Button>
+            <Button onClick={() => void submitCreate()} disabled={creating}>{t('createDialog.create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -206,7 +218,7 @@ function MerchantsList() {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitEdit}>{tCommon('save')}</Button>
+            <Button onClick={() => void submitEdit()} disabled={savingEdit}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -227,9 +239,9 @@ function MerchantsList() {
           targetOptions={(sourceIds) =>
             mergeItems.filter((item) => !sourceIds.includes(item.id))
           }
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeCounterparty(sourceIds[0], targetId);
-            else mergeCounterparties(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeCounterparty(sourceIds[0], targetId) : mergeCounterparties(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

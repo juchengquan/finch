@@ -324,6 +324,7 @@ function Categories() {
   // The edited category as it was when the dialog opened: only what differs is saved.
   const [opened, setOpened] = useState<CatDraft>(EMPTY_DRAFT);
   const [dialogOpen, setDialogOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
 
   const openCreateTop = () => {
     setDraft({ ...EMPTY_DRAFT, type: kind });
@@ -342,9 +343,11 @@ function Categories() {
     setDialogOpen(true);
   };
 
-  const submit = () => {
+  const submit = async () => {
     const n = draft.name.trim();
     if (!n) return void toast.error(t('dialog.nameRequired'));
+    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
     if (draft.id) {
       const patch: CategoryPatch = {};
       if (n !== opened.name) patch.name = n;
@@ -353,11 +356,15 @@ function Categories() {
       if (draft.color !== opened.color) patch.color = draft.color;
       if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
       if (Object.keys(patch).length > 0) {
-        updateCategory(draft.id, patch);
+        setSaving(true);
+        const res = await updateCategory(draft.id, patch);
+        setSaving(false);
+        if (!res.ok) return;
         toast.success(t('dialog.updatedToast'), { description: n });
       }
     } else {
-      createCategory({
+      setSaving(true);
+      const { synced } = createCategory({
         name: n,
         type: draft.type,
         icon: draft.icon ?? undefined,
@@ -365,6 +372,9 @@ function Categories() {
         parentId: draft.parentId,
         ledgerId: activeId,
       });
+      const res = await synced;
+      setSaving(false);
+      if (!res.ok) return;
       toast.success(t('dialog.createdToast'), { description: n });
       // Where it is now, inside a parent or not.
       if (draft.parentId) setExpanded((prev) => new Set([...prev, draft.parentId!, ...ancestorsOf(draft.parentId!, categories)]));
@@ -415,7 +425,7 @@ function Categories() {
               onChange={(e) => setDraft({ ...draft, name: e.target.value })}
               placeholder={t('dialog.namePlaceholder')}
               autoFocus
-              onKeyDown={(e) => e.key === 'Enter' && submit()}
+              onKeyDown={(e) => e.key === 'Enter' && !saving && void submit()}
             />
           </Field>
           {/* Parent picker. The reparentChoices list excludes any candidate
@@ -465,7 +475,7 @@ function Categories() {
           <DialogClose asChild>
             <Button variant="outline">{tCommon('cancel')}</Button>
           </DialogClose>
-          <Button onClick={submit}>{isCreate ? tCommon('create') : tCommon('save')}</Button>
+          <Button onClick={() => void submit()} disabled={saving}>{isCreate ? tCommon('create') : tCommon('save')}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -554,10 +564,9 @@ function Categories() {
                 addLabel={t('newSub')}
                 onMerge={() => setMerging({ sourceIds: [c.id], multi: false })}
                 mergeLabel={t('merge.action')}
-                onDelete={() => {
-                  deleteCategory(c.id);
-                  toast.success(deleteToast, { description: deleteDescription });
-                }}
+                onDelete={() => void deleteCategory(c.id).then((res) => {
+                  if (res.ok) toast.success(deleteToast, { description: deleteDescription });
+                })}
                 confirmTitle={t('delete.confirmTitle', { name: c.name })}
                 confirmDescription={confirmDescription}
               />
@@ -663,9 +672,9 @@ function Categories() {
               .filter((c) => !excluded.has(c.id) && c.type === kind)
               .map((c) => ({ id: c.id, label: c.name, hint: categoryPath(c, byId) }));
           }}
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeCategory(sourceIds[0], targetId);
-            else mergeCategories(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeCategory(sourceIds[0], targetId) : mergeCategories(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

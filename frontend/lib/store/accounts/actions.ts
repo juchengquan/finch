@@ -39,19 +39,19 @@ export const accountActions = (set: SetState, get: GetState) => ({
     return { id, synced };
   },
 
-  updateAccount: (id: string, patch: AccountPatch): void => {
+  updateAccount: (id: string, patch: AccountPatch): Promise<SyncResult> => {
     // Optimistically patch the projected row; syncMutation re-projects from the DB.
     set((s) => ({ accounts: s.accounts.map((a) => (a.id === id ? { ...a, ...patch } : a)) }));
-    syncMutation('updateAccount', { id, patch });
+    return syncMutation('updateAccount', { id, patch });
   },
 
   /** Rewrites the account's `open-<id>` entry. `date` omitted keeps the
    *  entry's existing date (today when it never had one). */
-  setOpeningBalance: (id: string, amount: number, date?: string): void => {
-    syncMutation('setOpeningBalance', { id, amount, ...(date ? { date } : {}) });
+  setOpeningBalance: (id: string, amount: number, date?: string): Promise<SyncResult> => {
+    return syncMutation('setOpeningBalance', { id, amount, ...(date ? { date } : {}) });
   },
 
-  archiveAccount: (id: string): void => {
+  archiveAccount: (id: string): Promise<SyncResult> => {
     // Keep the row (flagged inactive) so old transactions can still resolve
     // its name; active lists filter on isActive.
     set((s) => ({
@@ -59,11 +59,11 @@ export const accountActions = (set: SetState, get: GetState) => ({
         a.id === id ? { ...a, isActive: false, archivedAt: new Date().toISOString() } : a,
       ),
     }));
-    syncMutation('archiveAccount', { id });
+    return syncMutation('archiveAccount', { id });
   },
 
-  unarchiveAccount: (id: string): void => {
-    syncMutation('unarchiveAccount', { id });
+  unarchiveAccount: (id: string): Promise<SyncResult> => {
+    return syncMutation('unarchiveAccount', { id });
   },
 
   /** Put accounts and their groups in another order (`accountOrderChanges`). Sent so that

@@ -1,4 +1,5 @@
-// The API: everything the screens can ask the server, in one place. Types only.
+// The API: everything the screens can ask the server, in one place. Its types, and the one
+// way a path is made from a described route (`apiPath`).
 //
 // Both sides take their types from here, so one that doesn't match fails `tsc`:
 // - a route returns `Promise<ApiAnswer<'GET /api/state'>>`, reads its request with
@@ -15,10 +16,13 @@
 //   (shared/api/version.ts). A write that names another version is a 409,
 //   `error.apiVersion`, whatever its path.
 // - An error is `{ error: WireError }` (shared/i18n-error.ts): a message, and a code with
-//   params when it can be translated. 400 refuses what was asked, 404 is something that
-//   isn't there, 409 a ledger finch won't open or an import that would lose changes, 413 a
-//   file that is too large, 500 a fault, 503 a busy ledger. When the server itself is in
-//   trouble the body can be anything, so the screens don't rely on it (`responseError`).
+//   params when it can be translated. 400 refuses what was asked, 403 is a request the server
+//   won't take (proxy.ts: its Host isn't allowed, a write has no x-finch-request, or a write
+//   names another version of the API), 404 is something that isn't there, 409 a ledger finch
+//   won't open or an import that would lose changes, 413 a file that is too large, 500 a
+//   fault, 503 a busy ledger. When the server itself is in trouble the body can be anything,
+//   so the screens don't rely on it (`responseError`). A route marked `textErrors` (the
+//   receipt the browser opens by itself) answers its errors as plain text instead.
 
 import type { ActionName, Args } from '@/shared/api/actions';
 import type { WireError } from '@/shared/i18n-error';
@@ -168,3 +172,15 @@ export type ApiErrorKind<K extends ApiRoute> = Api[K] extends { textErrors: true
 
 /** The body of every error. */
 export interface ApiErrorBody { error: WireError }
+
+/** The path of a described route — what follows the method — with its brackets filled from
+ *  `params`. The one place a path is built from a route: `callApi` and `attachmentUrl`.
+ *  Throws when a bracket has no param. */
+export function apiPath(route: ApiRoute, params: Record<string, string> = {}): string {
+  const template = route.slice(route.indexOf(' ') + 1);
+  return template.replace(/\[(\w+)\]/g, (_, name: string) => {
+    const value = params[name];
+    if (value === undefined) throw new Error(`${route} needs a parameter named ${name}`);
+    return encodeURIComponent(value);
+  });
+}

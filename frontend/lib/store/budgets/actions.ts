@@ -126,15 +126,15 @@ export const budgetActions = (set: SetState, get: GetState) => ({
     return syncMutation('updateBudgetCycle', { id, patch });
   },
 
-  clearPendingAmount: (id: string): void => {
+  clearPendingAmount: (id: string): Promise<SyncResult> => {
     set((s) => ({
       budgets: s.budgets.map((b) => (b.id === id ? { ...b, pendingAmount: null } : b)),
     }));
-    syncMutation('clearPendingAmount', { id });
+    return syncMutation('clearPendingAmount', { id });
   },
 
-  removeBudget: (id: string): void => {
+  removeBudget: (id: string): Promise<SyncResult> => {
     set((s) => ({ budgets: s.budgets.filter((b) => b.id !== id) }));
-    syncMutation('removeBudget', { id });
+    return syncMutation('removeBudget', { id });
   },
 });

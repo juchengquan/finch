@@ -66,15 +66,19 @@ export default function RulesPage() {
   };
   const closeBuilder = () => setBuilderOpen(false);
 
-  const onToggle = (r: Rule) => {
-    updateRule(r.id, { isActive: !r.isActive });
+  // Saved is said and the sheet or question closed only on the server's answer; a
+  // refusal keeps it as it was (the store or the update notice says why).
+  const onToggle = async (r: Rule) => {
+    const res = await updateRule(r.id, { isActive: !r.isActive });
+    if (!res.ok) return;
     const name = r.name ?? t('row.unnamed');
     toast.success(r.isActive ? t('toasts.disabled', { name }) : t('toasts.enabled', { name }));
     setOpenRule(null);
   };
 
-  const onDelete = (r: Rule) => {
-    deleteRule(r.id);
+  const onDelete = async (r: Rule) => {
+    const res = await deleteRule(r.id);
+    if (!res.ok) return;
     toast.success(t('toasts.deleted', { name: r.name ?? t('row.unnamed') }));
     setConfirmDelete(null);
     setOpenRule(null);
@@ -90,8 +94,9 @@ export default function RulesPage() {
     return { matched, total: candidates.length };
   };
 
-  const onBackfill = (r: Rule) => {
-    backfillRule(r.id);
+  const onBackfill = async (r: Rule) => {
+    const res = await backfillRule(r.id);
+    if (!res.ok) return;
     toast.success(r.name ? t('toasts.backfilling', { name: r.name }) : t('toasts.backfillingUnnamed'), {
       description: t('toasts.backfillingDescription'),
     });

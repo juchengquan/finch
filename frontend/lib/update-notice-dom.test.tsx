@@ -5,6 +5,8 @@ import { afterEach, beforeEach, describe, expect, spyOn, test } from 'bun:test';
 import * as React from 'react';
 import { toast } from 'sonner';
 import { AccountFormDialog } from '@/components/account-form';
+import { NewLedgerDialog } from '@/components/new-ledger-dialog';
+import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
 import { useAddExpense } from '@/components/add-expense-dialog';
 import { BudgetFormDialog } from '@/components/budget-form-dialog';
 import { StoreHydration } from '@/components/store-hydration';
@@ -90,6 +92,11 @@ test('it stands outside the open form, where a screen reader still finds it, and
     await dom.click(field('Account')); // a dialog that opens later hides what is outside it
     expect(document.querySelectorAll('[role="combobox"]').length).toBeGreaterThan(0);
     expect(notice.closest('[aria-hidden="true"]') === null).toBe(true);
+    expect(notice.getAttribute('aria-hidden') === null).toBe(true);
+    expect(notice.getAttribute('data-base-ui-inert') === null).toBe(true);
+    notice.setAttribute('aria-hidden', 'true');
+    await dom.flush();
+    expect(notice.getAttribute('aria-hidden') === null).toBe(true);
     // The page and the form start below it.
     expect(document.documentElement.style.getPropertyValue('--finch-notice-height')).not.toBe('');
     expect(reload).not.toHaveBeenCalled();
@@ -99,6 +106,66 @@ test('it stands outside the open form, where a screen reader still finds it, and
   } finally {
     reload.mockRestore();
   }
+});
+
+test('a modal form keeps Tab inside it; Alt+R reloads from a field in it', async () => {
+  const { el } = await show(() => <AddButton />);
+  const reload = spyOn(window.location, 'reload').mockImplementation(() => {});
+  try {
+    await dom.click(el.querySelector('button')!);
+    await dom.type(input(en.add.fields.amount), '4.5');
+    await save();
+    const amount = input(en.add.fields.amount);
+    amount.focus();
+    await dom.key('r', amount, { altKey: true, code: 'KeyR' });
+    expect(reload).toHaveBeenCalledTimes(1);
+    await dom.key('r', amount, { ctrlKey: true, shiftKey: true, code: 'KeyR' });
+    expect(reload).toHaveBeenCalledTimes(2);
+    await dom.key('r', amount, { code: 'KeyR' }); // plain typing is not a reload
+    expect(reload).toHaveBeenCalledTimes(2);
+    expect(notices().length).toBe(1);
+  } finally {
+    reload.mockRestore();
+  }
+});
+
+function LedgerHost() {
+  const [open, setOpen] = React.useState(true);
+  return <NewLedgerDialog open={open} onOpenChange={setOpen} />;
+}
+
+test('a new ledger refused for the version: nothing made, said, closed or lost', async () => {
+  const { server } = await show(() => <LedgerHost />);
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  await dom.type(dialog().querySelector<HTMLInputElement>('#new-ledger-name')!, 'Studio');
+  await dom.click([...dialog().querySelectorAll('button')].find((b) => b.textContent === en.ledgerSwitcher.newDialog.create)!);
+  await dom.flush();
+  saidOnce();
+  expect(server.writes).toEqual(['createLedger']);
+  expect(dialog() !== null).toBe(true);
+  expect(dialog().querySelector<HTMLInputElement>('#new-ledger-name')!.value).toBe('Studio');
+  expect(useFinanceStore.getState().ledgers.some((l) => l.name === 'Studio')).toBe(false);
+});
+
+test('a rule being built is refused for the version: the draft stays and nothing says created', async () => {
+  const { server } = await show(() => (
+    <RuleBuilderDialog
+      rule={null}
+      open
+      onClose={() => {}}
+      prefill={{ name: 'Ramen rule', leaves: [{ field: 'merchant', op: 'contains', value: 'Ramen' }], actions: [{ type: 'set_category', categoryId: 'food' }] }}
+    />
+  ));
+  const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]')!;
+  const name = dialog().querySelector<HTMLInputElement>('#rule-name')!;
+  expect(name.value).toBe('Ramen rule');
+  await dom.click([...dialog().querySelectorAll('button')].find((b) => b.textContent === en.ruleBuilder.footer.createRule)!);
+  await dom.flush();
+  saidOnce();
+  expect(server.writes).toEqual(['createRule']);
+  expect(dialog() !== null).toBe(true);
+  expect(dialog().querySelector<HTMLInputElement>('#rule-name')!.value).toBe('Ramen rule');
+  expect(useFinanceStore.getState().rules.some((r) => r.name === 'Ramen rule')).toBe(false);
 });
 
 test('a change shown at once is taken back, without the message of a refused save', async () => {
@@ -193,5 +260,6 @@ test('in Chinese', () => {
     title: 'finch 已更新',
     body: '这个页面已不能保存。你输入的内容会保留到重新加载为止，需要的话请先复制。',
     reload: '重新加载',
+    shortcut: 'Alt+R',
   });
 });

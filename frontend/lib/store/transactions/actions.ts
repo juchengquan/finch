@@ -166,10 +166,10 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   /** `opts.cleared` books it already cleared (reconcile's "add missing"). It
    *  must ride on the add itself: the returned id is the client's own, and the
    *  server mints a different one, so a follow-up setCleared(id) matched nothing. */
-  addTransaction: (tx: NewTransaction, opts?: { cleared?: boolean }): string => {
+  addTransaction: (tx: NewTransaction, opts?: { cleared?: boolean }): { id: string; synced: Promise<SyncResult> } => {
     const { id, args } = insertTransaction(set, tx, opts);
-    syncMutation('addTransaction', args);
-    return id;
+    const synced = syncMutation('addTransaction', args);
+    return { id, synced };
   },
 
   /** Add a transaction and then upload its receipts, in that order: the
@@ -215,9 +215,9 @@ export const transactionActions = (set: SetState, get: GetState) => ({
   }> => uploadReceipts(get, transactionId, files),
 
   /** `date` and `time` are the user's own: left out, the server takes its UTC day. */
-  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): void => {
+  adjustAccountBalance: (accountId: string, targetBalance: number, { date, time, note }: { date: string; time?: string; note?: string }): Promise<SyncResult> => {
     // The server rewrites/inserts the delta + recomputes; adopt the re-projection.
-    syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
+    return syncMutation('adjustAccountBalance', { accountId, targetBalance, date, time, note });
   },
 
   /** The same for a form that stays open until it is saved, under an entry id of its
@@ -237,7 +237,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
     return syncMutation('bulkRecategorize', { ids, categoryId });
   },
 
-  setCleared: (transactionId: string, cleared: boolean): void => {
+  setCleared: (transactionId: string, cleared: boolean): Promise<SyncResult> => {
     // Optimistic flip. Persist the same ISO timestamp the server would set
     // so the UI's clearedBalance line stays consistent until the projection
     // round-trip overwrites it.
@@ -247,7 +247,7 @@ export const transactionActions = (set: SetState, get: GetState) => ({
         t.id === transactionId ? { ...t, clearedAt: stamp } : t,
       ),
     }));
-    syncMutation('setCleared', { id: transactionId, cleared });
+    return syncMutation('setCleared', { id: transactionId, cleared });
   },
 
   /** Of one ledger: everything posted, one account's rows, or the entries named. */

@@ -8,9 +8,10 @@ import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { answer, bodyOf, fileAnswer, formOf, queryOf, type ApiAnswer } from '@/lib/api-route';
 import { errorMessage, errorText } from '@/lib/api-error';
-import { callApi, mutate } from '@/lib/api-client';
+import { attachmentUrl, callApi, mutate } from '@/lib/api-client';
 import { trySync } from '@/lib/store/hydrate';
-import type { ApiRoute } from '@/shared/api';
+import { apiPath, type ApiRoute } from '@/shared/api';
+import { BASE_PATH } from '@/shared/base-path';
 import type { RateStatus } from '@/shared/types/rates';
 
 const ROOT = join(import.meta.dir, '..');
@@ -45,11 +46,27 @@ const DESCRIBED: Record<ApiRoute, true> = {
 };
 
 describe('the routes', () => {
+  /** Parsing of a request a route does itself, which steps around its described types: the
+   *  body helpers (`bodyOf`, `formOf`, `queryOf`) are the only way in. */
+  function direct(file: string, source: string): string[] {
+    const out: string[] = [];
+    const visit = (n: ts.Node) => {
+      if (ts.isCallExpression(n) && ts.isPropertyAccessExpression(n.expression)) {
+        const method = n.expression.name.text;
+        const on = n.expression.expression.getText();
+        if ((method === 'json' || method === 'formData') && on !== 'Response') out.push(`${file}: ${n.getText().slice(0, 60)}`);
+      }
+      if (ts.isNewExpression(n) && n.expression.getText() === 'URL') out.push(`${file}: ${n.getText().slice(0, 60)}`);
+      ts.forEachChild(n, visit);
+    };
+    visit(parse(file, source));
+    return out;
+  }
   /** What a route file exports as a handler, and what is wrong with how it does. */
   function handlers(file: string, source: string): { routes: string[]; problems: string[] } {
     const path = `/${file.replace(/^app\//, '').replace(/\/route\.tsx?$/, '')}`;
     const routes: string[] = [];
-    const problems: string[] = [];
+    const problems: string[] = direct(file, source);
     for (const node of parse(file, source).statements) {
       if (!ts.canHaveModifiers(node) || !ts.getModifiers(node)?.some((m) => m.kind === ts.SyntaxKind.ExportKeyword)) {
         if (ts.isExportDeclaration(node) || ts.isExportAssignment(node)) problems.push(`${file}: ${node.getText()}`);
@@ -84,6 +101,16 @@ describe('the routes', () => {
   ])('one that gets out of it is found: %s', (source) => {
     expect(handlers('app/api/rates/route.ts', source).problems).toHaveLength(1);
   });
+
+  test.each([
+    `const body = await req.json();`,
+    `const form = await req.formData();`,
+    `const url = new URL(req.url);`,
+  ])('a route that parses its request itself is found: %s', (code) => {
+    const source = `export async function GET(req: Request): Promise<ApiAnswer<'GET /api/rates'>> { ${code} return answer<'GET /api/rates'>({} as never); }`;
+    expect(handlers('app/api/rates/route.ts', source).problems).toHaveLength(1);
+    expect(handlers('app/api/rates/route.ts', source).problems[0]).toContain('app/api/rates/route.ts');
+  });
 });
 
 describe('the screens', () => {
@@ -117,7 +144,23 @@ describe('the screens', () => {
     expect(screens.size).toBeGreaterThan(250);
     expect(screens.has(CLIENT)).toBe(true);
     expect([...screens].filter((f) => f !== CLIENT).flatMap((f) => around(f, sources.get(f)!))).toEqual([]);
-    expect(around(CLIENT, sources.get(CLIENT)!)).toEqual([`${CLIENT}: fetch`, `${CLIENT}: /api/attachments/`]);
+    expect(around(CLIENT, sources.get(CLIENT)!)).toEqual([`${CLIENT}: fetch`]);
+  });
+
+  test('attachmentUrl is the described attachment route, its bracket filled', () => {
+    // The way a receipt's bytes are reached by <img> and a link: the route's own key,
+    // passed to apiPath, not a path written out again here.
+    const key: ApiRoute = 'GET /api/attachments/[id]';
+    expect(DESCRIBED[key]).toBe(true);
+    expect(sources.get(CLIENT)).toContain(`apiPath('${key}', { id })`);
+    expect(attachmentUrl('a b/c')).toBe(`${BASE_PATH}${apiPath(key, { id: 'a b/c' })}`);
+    expect(attachmentUrl('a b/c')).toBe(`${BASE_PATH}/api/attachments/a%20b%2Fc`);
+    expect(apiPath('GET /api/rates')).toBe('/api/rates');
+    expect(() => apiPath(key, {})).toThrow(/parameter named id/);
+  });
+
+  test('a route key always names a method and a path', () => {
+    for (const route of Object.keys(DESCRIBED) as ApiRoute[]) expect(route).toMatch(/^(GET|POST|PUT|DELETE) \/api\//);
   });
 
   test.each([

@@ -4,7 +4,7 @@
 // `callApi` takes a request as shared/api describes it. Nothing else in the screens
 // fetches (lib/api-routes.test.ts).
 
-import type { ApiBody, ApiForm, ApiHeader, ApiJson, ApiParams, ApiQuery, ApiRoute, ApiSometimes, Api } from '@/shared/api';
+import { apiPath, type ApiBody, type ApiForm, type ApiHeader, type ApiJson, type ApiParams, type ApiQuery, type ApiRoute, type ApiSometimes, type Api } from '@/shared/api';
 import type { ActionName } from '@/shared/api/actions';
 import { API_VERSION, API_VERSION_HEADER, API_VERSION_STATUS } from '@/shared/api/version';
 import type { DbInfoResponse } from '@/shared/types/audit';
@@ -48,8 +48,8 @@ interface Sent {
  *  an Error. Rejects only when no answer came. */
 export async function callApi<K extends ApiRoute>(route: K, request: Request<K>): Promise<ApiResponse<K>> {
   const { params = {}, query = {}, body, form, keepalive, cache } = request as Sent;
-  const [method, template] = route.split(' ');
-  const path = template.replace(/\[(\w+)\]/g, (_, name: string) => encodeURIComponent(params[name]));
+  const method = route.slice(0, route.indexOf(' '));
+  const path = apiPath(route, params);
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
 
   const headers = new Headers({
@@ -165,5 +165,5 @@ export async function uploadAttachment(
  *  and it doesn't need to: it only reads, and reads go on whatever they name
  *  (shared/api/version.ts). */
 export function attachmentUrl(id: string): string {
-  return `${BASE_PATH}/api/attachments/${encodeURIComponent(id)}`;
+  return `${BASE_PATH}${apiPath('GET /api/attachments/[id]', { id })}`;
 }

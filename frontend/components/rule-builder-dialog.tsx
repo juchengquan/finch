@@ -100,6 +100,7 @@ export function RuleBuilderDialog({
   const draftKey = `${rule?.id ?? ''}|${prefillKey}`;
   const [lastDraftKey, setLastDraftKey] = useState<string>(draftKey);
   const [wasOpen, setWasOpen] = useState(open);
+  const [saving, setSaving] = useState(false);
   if (open && (!wasOpen || lastDraftKey !== draftKey)) {
     setDraft(draftFromRule(rule, prefill));
     setLastDraftKey(draftKey);
@@ -124,18 +125,25 @@ export function RuleBuilderDialog({
   const condition = draft.condition;
   const preview = previewDraft(draft, transactions, activeId);
 
-  const save = () => {
+  const save = async () => {
     const error = draftError(draft, rule);
     if (error) {
       toast.error(t(`errors.${error}`));
       return;
     }
     const fields = draftToRuleFields(draft);
+    setSaving(true);
+    // Only a saved rule closes the sheet and says so; a refusal keeps the draft.
     if (rule) {
-      updateRule(rule.id, fields);
+      const res = await updateRule(rule.id, fields);
+      setSaving(false);
+      if (!res.ok) return;
       toast.success(t('toasts.updated', { name: fields.name || rule.id }));
     } else {
-      const id = createRule({ ...fields, ledgerId: activeId });
+      const { id, synced } = createRule({ ...fields, ledgerId: activeId });
+      const res = await synced;
+      setSaving(false);
+      if (!res.ok) return;
       toast.success(t('toasts.created', { name: fields.name || id }));
     }
     onClose();
@@ -280,10 +288,10 @@ export function RuleBuilderDialog({
 
         <div className="border-border bg-card shrink-0 border-t px-5 py-3">
           <div className="flex items-center justify-end gap-2">
-            <Button variant="outline" onClick={onClose}>
+            <Button variant="outline" onClick={onClose} disabled={saving}>
               {tCommon('cancel')}
             </Button>
-            <Button onClick={save}>
+            <Button onClick={() => void save()} disabled={saving}>
               <Check size={14} />
               {rule ? t('footer.saveChanges') : t('footer.createRule')}
             </Button>

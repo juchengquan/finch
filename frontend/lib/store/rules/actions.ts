@@ -3,7 +3,7 @@
 // backfillRule).
 
 import { newId } from '../_shared/ids';
-import { syncMutation } from '../hydrate';
+import { syncMutation, type SyncResult } from '../hydrate';
 import type { SetState, GetState } from '../_shared/types';
 import type { Rule, Condition, Action } from '@/shared/types/rules';
 
@@ -16,7 +16,7 @@ export const ruleActions = (set: SetState, get: GetState) => ({
     isActive?: boolean;
     runOnEdit?: boolean;
     ledgerId?: string;
-  }): string => {
+  }): { id: string; synced: Promise<SyncResult> } => {
     const id = newId('rule', { long: false });
     const ledgerId = input.ledgerId ?? 'personal';
     const optimistic: Rule = {
@@ -31,7 +31,7 @@ export const ruleActions = (set: SetState, get: GetState) => ({
       lastAppliedAt: null,
     };
     set((s) => ({ rules: [...s.rules, optimistic] }));
-    syncMutation('createRule', {
+    const synced = syncMutation('createRule', {
       id,
       ledgerId,
       name: input.name ?? null,
@@ -41,7 +41,7 @@ export const ruleActions = (set: SetState, get: GetState) => ({
       isActive: optimistic.isActive,
       runOnEdit: optimistic.runOnEdit,
     });
-    return id;
+    return { id, synced };
   },
 
   updateRule: (
@@ -54,21 +54,21 @@ export const ruleActions = (set: SetState, get: GetState) => ({
       isActive?: boolean;
       runOnEdit?: boolean;
     },
-  ): void => {
+  ): Promise<SyncResult> => {
     set((s) => ({
       rules: s.rules.map((r) => (r.id === id ? { ...r, ...patch, name: patch.name ?? r.name } : r)),
     }));
-    syncMutation('updateRule', { id, patch });
+    return syncMutation('updateRule', { id, patch });
   },
 
-  deleteRule: (id: string): void => {
+  deleteRule: (id: string): Promise<SyncResult> => {
     set((s) => ({ rules: s.rules.filter((r) => r.id !== id) }));
-    syncMutation('deleteRule', { id });
+    return syncMutation('deleteRule', { id });
   },
 
-  backfillRule: (id: string): void => {
+  backfillRule: (id: string): Promise<SyncResult> => {
     // No optimistic update — the server re-projection lands the patched
     // transactions + the rule's new last_applied_at on the round-trip.
-    syncMutation('backfillRule', { id });
+    return syncMutation('backfillRule', { id });
   },
 });

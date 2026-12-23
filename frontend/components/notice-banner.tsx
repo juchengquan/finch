@@ -9,7 +9,22 @@ import { cn } from '@/lib/utils';
  *  is there for. On a phone with a notch it also covers the room those headers leave for
  *  the notch, so that part isn't counted. */
 export function NoticeBanner({ className, children, ...props }: ComponentProps<'div'>) {
+  const root = useRef<HTMLDivElement>(null);
   const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    // Base UI marks everything outside an open modal dialog `aria-hidden` and
+    // `data-base-ui-inert`. The notice stands on <body> so it stays above dialogs, and has
+    // to stay readable there; the dialog's focus trap keeps Tab inside its form.
+    const el = root.current!;
+    const visible = () => {
+      el.removeAttribute('aria-hidden');
+      el.removeAttribute('data-base-ui-inert');
+    };
+    visible();
+    const observer = new MutationObserver(visible);
+    observer.observe(el, { attributes: true, attributeFilter: ['aria-hidden', 'data-base-ui-inert'] });
+    return () => observer.disconnect();
+  }, []);
   useEffect(() => {
     const el = ref.current!;
     const rootStyle = document.documentElement.style;
@@ -23,7 +38,7 @@ export function NoticeBanner({ className, children, ...props }: ComponentProps<'
     };
   }, []);
   return (
-    <div role="alert" className={cn('bg-card fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)] shadow-sm', className)} {...props}>
+    <div ref={root} role="alert" className={cn('bg-card fixed inset-x-0 top-0 z-50 pt-[env(safe-area-inset-top)] shadow-sm', className)} {...props}>
       <div ref={ref} className="border-warning border-b px-5 py-3">{children}</div>
     </div>
   );

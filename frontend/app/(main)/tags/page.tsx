@@ -57,10 +57,17 @@ function TagsList() {
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
   const [color, setColor] = useState(DEFAULT_TAG_HEX);
-  const submitCreate = () => {
+  const [creating, setCreating] = useState(false);
+  const submitCreate = async () => {
     const n = name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
-    createTag({ name: n, color, ledgerId: activeId });
+    setCreating(true);
+    // Saved is said, cleared and closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
+    const { synced } = createTag({ name: n, color, ledgerId: activeId });
+    const res = await synced;
+    setCreating(false);
+    if (!res.ok) return;
     toast.success(t('createDialog.createdToast'), { description: n });
     setName('');
     setColor(DEFAULT_TAG_HEX);
@@ -68,11 +75,15 @@ function TagsList() {
   };
 
   const [editing, setEditing] = useState<{ id: string; name: string; color: string } | null>(null);
-  const submitEdit = () => {
+  const [savingEdit, setSavingEdit] = useState(false);
+  const submitEdit = async () => {
     if (!editing) return;
     const n = editing.name.trim();
     if (!n) return void toast.error(t('createDialog.createErrorEmpty'));
-    updateTag(editing.id, { name: n, color: editing.color });
+    setSavingEdit(true);
+    const res = await updateTag(editing.id, { name: n, color: editing.color });
+    setSavingEdit(false);
+    if (!res.ok) return;
     toast.success(t('editDialog.updatedToast'), { description: n });
     setEditing(null);
   };
@@ -121,7 +132,7 @@ function TagsList() {
                   onEdit={() => setEditing({ id: tg.id, name: tg.name, color: tg.color ?? DEFAULT_TAG_HEX })}
                   onMerge={() => setMerging({ sourceIds: [tg.id], multi: false })}
                   mergeLabel={t('merge.action')}
-                  onDelete={() => { deleteTag(tg.id); toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); }}
+                  onDelete={() => void deleteTag(tg.id).then((res) => { if (res.ok) toast.success(t('deleteConfirm.deletedToast'), { description: tg.name }); })}
                   confirmTitle={t('deleteConfirm.title', { name: tg.name })}
                   confirmDescription={t('deleteConfirm.description')}
                 />
@@ -151,7 +162,7 @@ function TagsList() {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitCreate}>{tCommon('create')}</Button>
+            <Button onClick={() => void submitCreate()} disabled={creating}>{tCommon('create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -178,7 +189,7 @@ function TagsList() {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={submitEdit}>{tCommon('save')}</Button>
+            <Button onClick={() => void submitEdit()} disabled={savingEdit}>{tCommon('save')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>
@@ -212,9 +223,9 @@ function TagsList() {
           targetOptions={(sourceIds) =>
             mergeItems.filter((item) => !sourceIds.includes(item.id))
           }
-          onConfirm={(sourceIds, targetId) => {
-            if (sourceIds.length === 1) mergeTag(sourceIds[0], targetId);
-            else mergeTags(sourceIds, targetId);
+          onConfirm={async (sourceIds, targetId) => {
+            const res = await (sourceIds.length === 1 ? mergeTag(sourceIds[0], targetId) : mergeTags(sourceIds, targetId));
+            if (!res.ok) return;
             toast.success(t('merge.success'));
             setMerging(null);
           }}

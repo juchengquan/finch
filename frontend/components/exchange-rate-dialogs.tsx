@@ -223,9 +223,11 @@ export function DeleteRateDialog({
   const t = useTranslations('exchangeRates');
   const tCommon = useTranslations('common');
   const deleteExchangeRate = useFinanceStore((s) => s.deleteExchangeRate);
-  const confirm = () => {
+  const confirm = async () => {
     if (!rate) return;
-    deleteExchangeRate(rate.date, rate.currency);
+    // Said and closed only on the server's answer; a refusal keeps the question.
+    const res = await deleteExchangeRate(rate.date, rate.currency);
+    if (!res.ok) return;
     toast.success(t('removedToast', { currency: rate.currency }), { description: rate.date });
     onOpenChange(false);
   };

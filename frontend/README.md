@@ -146,7 +146,7 @@ What `proxy.ts` does stop is web pages using your browser to reach it: it refuse
 
 ### A page that is older than the server
 
-A page can stay open for days, on a phone's home screen above all, while finch is updated under it. So every request names the version of the API it was built for (`x-finch-api`) and every answer names the server's. A write that names another version is refused with `409 error.apiVersion` before its body is read, and the page says that finch was updated, with a button to reload it. Reads go on. A request that names no version is taken as it is: a script needs to send only `x-finch-request`.
+A page can stay open for days, on a phone's home screen above all, while finch is updated under it. So every request names the version of the API it was built for (`x-finch-api`) and every answer names the server's. A write that names another version is refused with `409 error.apiVersion` before its body is read, and the page says that finch was updated, with a button to reload it. Reads go on. A request that names no version is taken as it is: a script needs to send only `x-finch-request`. The notice's Reload can also be reached with Alt+R (or Ctrl/Cmd+Shift+R) from anywhere on the page, an open form's fields included (Tab stays inside a modal form).
 
 `shared/api/version.ts` holds the version and says when it goes up: when an older page could save something wrong, not for every new field.
 

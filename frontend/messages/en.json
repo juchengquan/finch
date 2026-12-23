@@ -2314,7 +2314,8 @@
   "updateNotice": {
     "title": "finch was updated",
     "body": "This page can't save any more. What you typed stays here until you reload, so copy what you still need first.",
-    "reload": "Reload"
+    "reload": "Reload",
+    "shortcut": "Alt+R"
   },
   "ledgerNotice": {
     "hint": "You can still export a copy of it, import a file or restore a backup. finch keeps a copy of this ledger before replacing it.",

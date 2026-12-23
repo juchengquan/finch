@@ -108,6 +108,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
   /** The kind of budget being created, or null. */
   const [creating, setCreating] = useState<BudgetType | null>(null);
   const [groupOpen, setGroupOpen] = useState(false);
+  const [groupSaving, setGroupSaving] = useState(false);
   const [groupDraft, setGroupDraft] = useState(EMPTY_GROUP_DRAFT);
   const { isOpen, setOpen } = useClosedGroups('budgets', activeId);
   const hydrated = useHydrated();
@@ -128,16 +129,18 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
     setGroupDraft({ id, name });
     setGroupOpen(true);
   };
-  const saveGroup = () => {
+  const saveGroup = async () => {
     const name = groupDraft.name.trim();
     if (!name) return void toast.error(t('groupDialog.nameRequired'));
-    if (groupDraft.id) {
-      updateBudgetGroup(groupDraft.id, { name });
-      toast.success(t('groupDialog.updatedToast'));
-    } else {
-      createBudgetGroup({ name, ledgerId: activeId });
-      toast.success(t('groupDialog.createdToast'), { description: name });
-    }
+    setGroupSaving(true);
+    // Saved is said and the dialog closed only on the server's answer; a refusal keeps
+    // the dialog and what was typed (the store or the update notice says why).
+    const res = groupDraft.id
+      ? await updateBudgetGroup(groupDraft.id, { name })
+      : await createBudgetGroup({ name, ledgerId: activeId }).synced;
+    setGroupSaving(false);
+    if (!res.ok) return;
+    toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
     setGroupOpen(false);
   };
   const addMenuItems = (
@@ -298,10 +301,9 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
                   deleteLabel={t('groupActions.delete')}
                   confirmTitle={t('deleteGroupDialog.title')}
                   confirmDescription={t('deleteGroupDialog.description')}
-                  onDelete={() => {
-                    deleteBudgetGroup(id);
-                    toast.success(t('deleteGroupDialog.deletedToast'));
-                  }}
+                  onDelete={() => void deleteBudgetGroup(id).then((res) => {
+                    if (res.ok) toast.success(t('deleteGroupDialog.deletedToast'));
+                  })}
                 />
               }
             >
@@ -325,7 +327,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
               id="bg-name"
               value={groupDraft.name}
               onChange={(e) => setGroupDraft((d) => ({ ...d, name: e.target.value }))}
-              onKeyDown={(e) => e.key === 'Enter' && saveGroup()}
+              onKeyDown={(e) => e.key === 'Enter' && !groupSaving && void saveGroup()}
               autoFocus
             />
           </Field>
@@ -333,7 +335,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
             <DialogClose asChild>
               <Button variant="outline">{tCommon('cancel')}</Button>
             </DialogClose>
-            <Button onClick={saveGroup}>{groupDraft.id ? tCommon('save') : tCommon('create')}</Button>
+            <Button onClick={() => void saveGroup()} disabled={groupSaving}>{groupDraft.id ? tCommon('save') : tCommon('create')}</Button>
           </DialogFooter>
         </DialogContent>
       </Dialog>

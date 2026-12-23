@@ -80,7 +80,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
       maxExecutions?: number | null;
       installmentTotal?: number | null;
     },
-  ): void => {
+  ): Promise<SyncResult> => {
     set((s) => ({
       scheduled: s.scheduled.map((t) => {
         if (t.id !== id) return t;
@@ -92,7 +92,7 @@ export const scheduledActions = (set: SetState, get: GetState) => ({
         return next;
       }),
     }));
-    syncMutation('updateScheduled', { id, patch });
+    return syncMutation('updateScheduled', { id, patch });
   },
 
   deleteScheduled: (id: string) => {
