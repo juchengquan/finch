@@ -23,13 +23,6 @@ const type = (input: HTMLInputElement, value: string) => act(() => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input), 'value')!.set!.call(input, value);
   input.dispatchEvent(new window.Event('input', { bubbles: true }));
 });
-/** Pick an option of a Select, which only takes a press that starts on it. */
-const pick = async (trigger: Element, name: string) => {
-  await dom.click(trigger);
-  const option = [...document.querySelectorAll('[role="option"]')].findLast((o) => o.textContent === name)!; // a closing list lingers
-  await act(() => { option.dispatchEvent(new window.PointerEvent('pointerdown', { bubbles: true, pointerType: 'mouse' })); });
-  await dom.click(option);
-};
 /** Pick a currency from the search its box opens. */
 const pickCurrency = async (el: ParentNode, box: string, query: string) => {
   await dom.click(button(el, box));
