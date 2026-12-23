@@ -95,7 +95,7 @@ describe('the routes', () => {
       ? (n.importClause?.namedBindings && ts.isNamedImports(n.importClause.namedBindings) ? n.importClause.namedBindings.elements.map((e) => e.name.text) : [])
       : []);
     if (!imported.some((name) => !OPENS_NOTHING.has(name))) return [];
-    if (/ledgerUnavailableResponse|errorResponse/.test(source)) return [];
+    if (/ledgerUnavailableResponse\s*\(|errorResponse\s*\(/.test(source)) return [];
     return [`${file}: opens the ledger (${imported.join(', ')}) but answers its refusals as a plain 500`];
   }
 
