@@ -13,6 +13,7 @@ import { NextIntlClientProvider } from 'next-intl';
 import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared-runtime';
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import en from '@/messages/en.json';
+import { useRateUpdates } from '@/components/use-rate-updates';
 import type { Tx } from '@/lib/store';
 
 mock.module('@base-ui/utils/useIsoLayoutEffect', () => ({ useIsoLayoutEffect: React.useLayoutEffect }));
@@ -133,6 +134,8 @@ export function setupDom() {
     window.sessionStorage.clear();
     document.documentElement.removeAttribute('data-sidebar');
     if (savedState) store.setState(savedState, true);
+    // Kept outside that store, and as long: what one file's fetch said is not the next one's.
+    useRateUpdates.setState(useRateUpdates.getInitialState(), true);
     savedState = null;
     calls.length = 0;
     refusal = null;

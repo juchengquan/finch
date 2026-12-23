@@ -180,7 +180,7 @@ describe('automatic rates', () => {
     const asks: string[] = [];
     const el = await page({ allowed: true, auto: true, lastUpdated: null, lastFailed: null }, (init) => {
       asks.push(`${init.method} ${init.body} after ${dom.calls.filter((c) => c.action === 'setTrackedCurrencies').length}`);
-      return Response.json({ result: { kind: 'done', written: 1, same: 0, kept: 0, missing: [] }, status: { allowed: true, auto: true, lastUpdated: null, lastFailed: null } });
+      return Response.json({ result: { kind: 'done', written: 1, same: 0, kept: 0, held: [], missing: [] }, status: { allowed: true, auto: true, lastUpdated: null, lastFailed: null } });
     });
     await dom.type(el.querySelector('input')!, 'THB');
     await dom.click(el.querySelector('[aria-label="Use THB"]')!);
