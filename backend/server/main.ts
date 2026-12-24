@@ -17,7 +17,9 @@ import { refuseUnreadable, send, toRequest, TooLarge } from './node';
 import { handleRequest } from './router';
 import { beginStopping, closeLedger, holdLedgerExclusively, ownShutdown } from '@/backend/db/core/server';
 import { LedgerBusyError, ShuttingDownError } from '@/backend/db/core/refusal';
+import { logFault } from '@/backend/log';
 import { setReportFontFolder } from '@/backend/report/font';
+import { setInstalledVersion } from '@/backend/version';
 import { API_VERSION, API_VERSION_HEADER } from '@/shared/api/version';
 import { toWireError } from '@/shared/i18n-error';
 import { uploadCapMb } from '@/shared/upload-cap';
@@ -75,7 +77,7 @@ async function serve(req: http.IncomingMessage, res: http.ServerResponse): Promi
       refusal(res, 413, { message: `The request is larger than ${uploadCapMb()} MB` });
       req.resume();
     } else if (!res.headersSent) {
-      console.error('backend: request failed', err);
+      logFault('backend: request failed', err);
       refusal(res, 500, { message: 'Server error' });
     } else {
       res.destroy();
@@ -86,6 +88,11 @@ async function serve(req: http.IncomingMessage, res: http.ServerResponse): Promi
 }
 
 async function main(): Promise<void> {
+  // Node would print the whole error, with what it is about, before it ends the program.
+  process.on('uncaughtException', (err) => {
+    logFault('backend: it ends, after a fault nothing caught', err);
+    process.exit(1);
+  });
   const folder = process.env.FINCH_DB_DIR;
   if (!folder) giveUp('FINCH_DB_DIR is not set: give the folder of the ledger');
   // finch makes a ledger where it finds none; here that would look as if everything was
@@ -94,6 +101,8 @@ async function main(): Promise<void> {
   const port = portFromEnv();
   // This file is in backend/dist (built) or backend/server, both beside backend/report.
   setReportFontFolder(path.join(import.meta.dirname, '../report/fonts'));
+  // An installed version has its name in a file at its root (frontend/scripts/service/).
+  setInstalledVersion(path.join(import.meta.dirname, '../../version.json'));
 
   const server = http.createServer((req, res) => void serve(req, res));
   server.on('clientError', refuseUnreadable);
@@ -133,7 +142,7 @@ async function main(): Promise<void> {
     if (err instanceof LedgerBusyError) giveUp('another program has this ledger open. Stop it first.');
     // A ledger finch refuses to open: the program stays up, so /api/health can say why,
     // and an import or restore can still replace it.
-    console.error(`backend: the ledger is not open: ${(err as Error).message}`);
+    logFault('backend: the ledger is not open', err);
   }
 }
 

@@ -2,6 +2,7 @@ import { restoreBackup } from '@/backend/db/core/server';
 import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
 import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
+import { logFault } from '@/backend/log';
 
 // Swap the live DB with the contents of one of the on-disk backups listed by
 // GET /api/backups. Runs through the same validation + autoBackup + swap as
@@ -28,7 +29,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/restore-b
     return answer<'POST /api/restore-backup'>(result);
   } catch (err) {
     if (isKnownRefusal(err)) return errorResponse(err, 400);
-    console.error('POST /api/restore-backup failed', err);
+    logFault('POST /api/restore-backup failed', err);
     return errorMessage('Restore failed', 500);
   }
 }

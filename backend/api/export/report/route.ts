@@ -4,6 +4,7 @@ import { renderTransactionsReportPdf } from '@/backend/report/transactions-repor
 import { normalizeReportLocale } from '@/backend/report/labels';
 import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { fileAnswer, queryOf, type ApiAnswer } from '@/backend/api-route';
+import { logFault } from '@/backend/log';
 
 // Human-readable PDF report: one ledger's transactions over a date range,
 // with the account and category summaries. Built from the live server DB.
@@ -58,7 +59,7 @@ export async function GET(req: Request): Promise<ApiAnswer<'GET /api/export/repo
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('GET /api/export/report failed', err);
+    logFault('GET /api/export/report failed', err);
     return errorMessage('Report export failed', 500);
   }
 }

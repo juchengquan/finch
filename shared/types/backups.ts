@@ -22,6 +22,9 @@ export interface BackupEntry {
   /** Made by hand, or saved before a ledger was replaced: never pruned, restorable,
    *  deleted only by hand. */
   kept: boolean;
+  /** Made by an update of finch before it changed anything (shared/update-copy.ts). `kept` is true
+   *  as well: only a later update deletes it, once there are three newer ones. */
+  beforeUpdate?: true;
 }
 
 /** The answer of an import and of a restore. */

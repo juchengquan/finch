@@ -3,6 +3,7 @@ import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
 import { rateStatus, refreshRates } from '@/backend/rates/refresh';
 import { writeRateSettings } from '@/backend/rates/settings-file';
 import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
+import { logFault } from '@/backend/log';
 
 // Automatic exchange rates (backend/rates/). The server asks the services, never the browser.
 //
@@ -23,7 +24,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/rates'>> 
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('POST /api/rates failed', err);
+    logFault('POST /api/rates failed', err);
     return errorMessage('Could not update the exchange rates', 500);
   }
 }
@@ -35,7 +36,7 @@ export async function PUT(req: Request): Promise<ApiAnswer<'PUT /api/rates'>> {
     writeRateSettings({ auto: body.auto });
     return answer<'PUT /api/rates'>(await rateStatus());
   } catch (err) {
-    console.error('PUT /api/rates failed', err);
+    logFault('PUT /api/rates failed', err);
     return errorMessage('Could not save the setting', 500);
   }
 }

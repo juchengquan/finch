@@ -1,6 +1,7 @@
 import { exportDbBytes, exportPackBytes } from '@/backend/db/core/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { fileAnswer, queryOf, type ApiAnswer } from '@/backend/api-route';
+import { logFault } from '@/backend/log';
 
 // Streams a stamped copy of the authoritative server DB. Two formats:
 //   - default                        -> bare .sqlite3 file (back-compat)
@@ -28,7 +29,7 @@ export async function GET(req: Request): Promise<ApiAnswer<'GET /api/export'>> {
     // Busy: 503. (A refused ledger isn't an error here: it is exported as it is.)
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('GET /api/export failed', err);
+    logFault('GET /api/export failed', err);
     return errorMessage('Export failed', 500);
   }
 }

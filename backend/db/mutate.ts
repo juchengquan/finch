@@ -78,6 +78,11 @@ export const AMBIENT_CAPABLE: readonly ActionName[] = ['generateDueScheduled'];
 
 export const isAmbientCapable = (action: string): boolean => (AMBIENT_CAPABLE as readonly string[]).includes(action);
 
+export const ACTION_NAMES = Object.keys(ALL) as ActionName[];
+
+/** Whether there is such an action. */
+export const isAction = (action: string): action is ActionName => Object.hasOwn(ALL, action);
+
 export async function applyMutation(
   exec: Exec,
   action: string,
@@ -86,7 +91,7 @@ export async function applyMutation(
 ): Promise<MutationOutcome> {
   // Own keys only: `{"action":"constructor"}` used to find Object.prototype's
   // constructor and "succeed".
-  const handler = Object.hasOwn(ALL, action) ? ALL[action as ActionName] : undefined;
+  const handler = isAction(action) ? ALL[action] : undefined;
   if (!handler) {
     throw new I18nError('error.unknownAction', { action }, `Unknown action "${action}"`);
   }

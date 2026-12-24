@@ -293,6 +293,18 @@ test('a backup asked for, and the one before an import, are never pruned nor cou
   expect(all.filter((b) => !b.kept)).toHaveLength(2);
 });
 
+test('a copy an update made is told apart: kept, and made before an update; pruning leaves it alone', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '1';
+  const names = ['finch-2026-12-25T01-02-03Z.update.kept.finch.bak', 'finch-2026-12-25T01-02-03Z-2.update.kept.finch.bak', 'finch-2026-12-25T01-02-03Z.kept.finch.bak', 'finch-2026-12-23-before.update.kept.finch.bak'];
+  for (const name of names) await fs.writeFile(path.join(tmpDir, name), Buffer.from('k'));
+  for (let i = 0; i < 3; i++) await autoBackup();
+  const all = await listBackups();
+  expect(Object.fromEntries(all.filter((b) => b.name.includes('kept') || b.name.includes('before')).map((b) => [b.name, [b.kept, b.beforeUpdate ?? null]]))).toEqual({
+    [names[0]]: [true, true], [names[1]]: [true, true], [names[2]]: [true, null], [names[3]]: [true, null],
+  });
+});
+
 test('a fresh .kept. copy doesn\'t delay the next scheduled backup', async () => {
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '60000';
   const old = path.join(tmpDir, 'finch-2025-01-01T00-00-00Z.finch.bak');

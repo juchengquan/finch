@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!--
+  One of finch's two programs as a launchd agent: started at login, restarted if it exits.
+  `bun run service:install` (scripts/service.ts) fills this in and loads it. The folder it runs
+  in is a link to the current version, so an update moves the link and leaves this as it is.
+-->
+<plist version="1.0">
+<dict>
+	<key>Label</key>
+	<string>__LABEL__</string>
+	<key>ProgramArguments</key>
+	<array>__ARGUMENTS__
+	</array>
+	<key>WorkingDirectory</key>
+	<string>__FOLDER__</string>
+	<key>EnvironmentVariables</key>
+	<dict>__SETTINGS__
+	</dict>
+	<!-- Left unset, launchd slows the server's CPU, disk and timers down. -->
+	<key>ProcessType</key>
+	<string>Interactive</string>
+	<key>RunAtLoad</key>
+	<true/>
+	<key>KeepAlive</key>
+	<true/>
+	<!-- The pause between two starts of one that ends at once. -->
+	<key>ThrottleInterval</key>
+	<integer>10</integer>
+	<!-- Time to finish a save or a backup before it is killed. -->
+	<key>ExitTimeOut</key>
+	<integer>30</integer>
+	<key>StandardOutPath</key>
+	<string>__LOG__</string>
+	<key>StandardErrorPath</key>
+	<string>__LOG__</string>
+</dict>
+</plist>

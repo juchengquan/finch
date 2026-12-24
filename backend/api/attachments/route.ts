@@ -17,6 +17,7 @@ import { detectFile, processBytes } from '@/backend/attachments/process';
 import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, formOf, type ApiAnswer, type SentForm } from '@/backend/api-route';
 import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
+import { logFault } from '@/backend/log';
 
 // Multipart upload route for receipt photos / PDFs. RECEIPT_PHOTOS_PLAN §5.1.
 // Body: multipart/form-data with parts:
@@ -196,7 +197,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/attachmen
     if (isKnownRefusal(err)) {
       return errorResponse(err, 400);
     }
-    console.error('POST /api/attachments failed', err);
+    logFault('POST /api/attachments failed', err);
     return errorMessage('Upload failed', 500);
   }
 }

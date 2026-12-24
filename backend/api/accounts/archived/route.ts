@@ -2,6 +2,7 @@ import { withDb } from '@/backend/db/core/server';
 import { listArchivedAccounts } from '@/backend/db/domain/accounts/queries';
 import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { answer, queryOf, type ApiAnswer } from '@/backend/api-route';
+import { logFault } from '@/backend/log';
 
 export async function GET(req: Request): Promise<ApiAnswer<'GET /api/accounts/archived'>> {
   try {
@@ -11,7 +12,7 @@ export async function GET(req: Request): Promise<ApiAnswer<'GET /api/accounts/ar
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('GET /api/accounts/archived failed', err);
+    logFault('GET /api/accounts/archived failed', err);
     return errorMessage('Could not list archived accounts', 500);
   }
 }

@@ -23,6 +23,7 @@ import * as upgradeAnyway from '@/backend/api/upgrade-anyway/route';
 import { allowedHostsFromEnv, checkApiRequest, isApiRequest } from '@/backend/api-guard';
 import { API_VERSION, API_VERSION_HEADER } from '@/shared/api/version';
 import { CONFIGURED_BASE_PATH } from '@/shared/base-path';
+import { logFault } from '@/backend/log';
 
 type Handler = (req: Request, ctx: { params: Promise<never> }) => Promise<Response>;
 type RouteModule = Record<string, unknown>;
@@ -142,7 +143,7 @@ export async function handleRequest(
     await answer.body?.cancel();
     return new Response(null, { status: answer.status, headers: answer.headers });
   } catch (err) {
-    console.error(`${method} ${path} failed`, err);
+    logFault(`${method} ${path} failed`, err);
     return json({ error: { message: 'Server error' } }, 500, headers);
   }
 }

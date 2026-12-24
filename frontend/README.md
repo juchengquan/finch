@@ -117,9 +117,7 @@ If an older build did open the ledger, the next current one recovers it before s
 
 Finch is two programs behind one address, `https://your-hostname.ts.net/finch`: Tailscale Serve sends `/finch/api` to the backend and everything else under `/finch` to the web app.
 
-> **Not for the installed finch yet.** `service:install` refuses until it installs both programs (#1072), and the routes below need the backend to be running. Until then the installed finch, a version from before the split, keeps its one route to port 3000.
-
-Start both, each from a production build (dev mode + basePath + Turbopack don't mix):
+Both start with the Mac once they are installed ([below](#starting-with-the-mac)). To start them by hand, each from a production build (dev mode + basePath + Turbopack don't mix):
 
 ```bash
 # The backend, on 127.0.0.1:3001
@@ -159,9 +157,34 @@ The order matters: that version can't open the ledger while the backend has it. 
 
 ### Starting with the Mac
 
-**`bun run service:install` refuses for now**, and changes nothing: it would start the web app alone, without a ledger. Installing both programs comes with #1072. A finch installed before the split keeps running; don't update its folder past the split until then, as the agent would start what is there.
+macOS only. finch's two programs are launchd agents, `local.finch-backend` (port 3001) and `local.finch` (the web app, port 3000): started at login, and started again when one ends, after a pause if it had only just begun. Run these from `frontend/` of any checkout. What is installed is the checkout's **commit**, not its other changes.
 
-`bun run service:uninstall` removes the agent; the ledger stays.
+| Command | What it does |
+|---|---|
+| `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
+| `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. **On the Mac with the live ledger only when its owner says so** |
+| `bun run service:install --back` | Undoes a `--switch`, with everything saved since |
+| `bun run service:update [backend\|web]` | Installs the checkout's commit, both halves or one. A version that doesn't pass is taken back by itself |
+| `bun run service:uninstall` | Removes both agents. The ledger and the logs stay |
+
+They never run `tailscale`: where a route has to come or go, they print the command.
+
+**Where things are**
+- `~/.local/share/finch/`: the code. `versions/` has a whole build per commit; the links `backend` and `web` say which one each half runs, and the one before is kept.
+- `~/Library/Application Support/finch/`: the ledger, its receipts and backups.
+- `~/Library/Logs/finch/`: `backend.log` and `web.log`, at most about 1 MB each, with one older copy (`.1`). They hold no names and no amounts: the backend logs through `backend/log.ts`, which leaves out an error's message.
+
+**An update**
+1. builds the version beside the one that runs,
+2. has finch write a copy of the ledger, and tries the new backend on it: its totals and its audit have to be the same,
+3. moves the link and restarts that half (a second or so), and looks whether the new version answers,
+4. goes back if it doesn't. If the new version had changed the ledger's format, the copy takes the ledger's place only when nothing was saved since. Otherwise nothing is put back, and it says so.
+
+The copies are in the Backups list, marked "before an update" (`finch-<time>.update.kept.finch.bak`). A good update deletes the older ones and keeps the last three. One that the owner was told to look at, after an update that went back, stays until it is deleted by hand. If an update is cut off, by a power cut say, the next `service:update` first looks at what runs and puts it right.
+
+**finch's own Node.** Both programs run on a Node that finch fetches from nodejs.org, not on Homebrew's: `better-sqlite3` loads only in the version it was built for, so a `brew upgrade` could stop finch. The version and its checksum are in `scripts/service/node.json`. To raise it, put the new version there with the checksum of `node-v<version>-darwin-arm64.tar.gz` from nodejs.org's `SHASUMS256.txt`, commit, and run `service:update`. A new Node comes with a new version and is tried with it; it is never changed under one that runs.
+
+**Trying the installer.** `bun run service:try` plays all of this for real in about six minutes: agents called `local.finch-test-<pid>`, ports above 3090, a temporary home, and the last version from before the split. It can't reach the installed finch, and takes everything away at the end. CI has no launchd, so run it after a change in `scripts/service/`. `FINCH_TRY_LEDGER=<finch.sqlite3>` starts it from a copy of that ledger.
 
 ### How it works
 

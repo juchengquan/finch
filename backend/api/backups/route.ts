@@ -1,6 +1,7 @@
 import { autoBackup, backupFailedAt, listBackups } from '@/backend/db/core/server';
 import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
+import { logFault } from '@/backend/log';
 
 // GET  /api/backups  — list existing on-disk backups (path + name + size +
 //                      createdAt), newest first, and when the last try failed,
@@ -15,7 +16,7 @@ export async function GET(): Promise<ApiAnswer<'GET /api/backups'>> {
     const backups = await listBackups();
     return answer<'GET /api/backups'>({ backups, failedAt: backupFailedAt() });
   } catch (err) {
-    console.error('GET /api/backups failed', err);
+    logFault('GET /api/backups failed', err);
     return errorMessage('Could not list backups', 500);
   }
 }
@@ -31,7 +32,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/backups'>
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('POST /api/backups failed', err);
+    logFault('POST /api/backups failed', err);
     return errorMessage('Backup failed', 500);
   }
 }

@@ -10,6 +10,7 @@ import { projectState, readBackupConfig } from '../state';
 import { bumpUpdated, rowCounts, stampExport, readExportVersions, type ExportVersions } from '../queries/metadata';
 import { computeChecksum } from './checksum';
 import { rollBudgetsIfDue } from '@/backend/budgets/rollover';
+import { updateCopy } from '@/shared/update-copy';
 import {
   probe,
   admit,
@@ -54,6 +55,7 @@ import {
 } from '../domain/_shared/undo-offer';
 import { UNDO_HOLD_MS } from '@/shared/undo';
 import { saveDone, stampState, type SavesDone } from './state-stamp';
+import { logFault, logNote } from '@/backend/log';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -195,7 +197,7 @@ async function open(): Promise<ServerDb> {
     await settleSwap(dir, full);
   } catch (err) {
     if (!(err instanceof AmbiguousSwapError)) throw err;
-    console.error(err.message);
+    logFault('An import was cut off and could not be settled', err);
     const found = await probe(full, 'live', { busyTimeoutMs: probeBusyTimeoutMs });
     if (found.kind === 'busy') throw new LedgerBusyError();
     throw new LedgerRefusedError('interruptedImport', found);
@@ -700,7 +702,7 @@ async function swapInStaged(stagedDb: string, stagedAttachments: string | null):
       // settling fails, the marker stays for open().
       const outcome = await settleSwap(dir, full).catch(() => null);
       if (outcome === 'finished') {
-        console.error('The import had replaced the ledger when this failed; it was finished', err);
+        logFault('The import had replaced the ledger when this failed; it was finished', err);
         return;
       }
       throw err;
@@ -788,7 +790,7 @@ function endUndoLater(offer: UndoOffer, file: string): void {
     serialize(async () => {
       const db = await proc.db?.catch(() => null);
       await expireUndo(offer, file, db?.exec ?? null);
-    }).catch((err: unknown) => console.error('Could not end an undo offer', err));
+    }).catch((err: unknown) => logFault('Could not end an undo offer', err));
   }, UNDO_HOLD_MS);
   // It must not keep the process running.
   timer.unref();
@@ -852,7 +854,7 @@ export async function listBackups(): Promise<BackupEntry[]> {
       if (live && st.dev === live.dev && st.ino === live.ino) continue;
       // A name reserved by a placement that crashed before the rename: not a backup.
       if (st.size === 0) continue;
-      out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name) });
+      out.push({ path: full, name, size: st.size, createdAt: st.mtime.toISOString(), kept: isKeptName(name), ...(updateCopy(name) && { beforeUpdate: true as const }) });
     } catch {
       // race: file vanished between readdir and stat — skip
     }
@@ -964,7 +966,7 @@ export function backUpAfterChange(): Promise<void> {
       // It must not keep the process running.
       proc.backupTimer.unref();
     } catch (err) {
-      console.error('Automatic backup failed', err);
+      logFault('Automatic backup failed', err);
     }
   });
 }
@@ -1162,7 +1164,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
       if (!abs) {
         // Defensive: skip rather than throw — the row points outside the
         // attachments root, which would have to be tampering at the DB level.
-        console.warn(`exportPackBytes: skipping bad rel_path ${att.relPath}`);
+        logNote('An export left out a receipt whose place is outside the receipts folder');
         continue;
       }
       // Skip rows whose file is missing on disk (rare crash window where the
@@ -1171,7 +1173,7 @@ async function exportPackBytesLocked(): Promise<{ bytes: Uint8Array; filename: s
       try {
         await fs.access(abs);
       } catch {
-        console.warn(`exportPackBytes: skipping missing file ${att.relPath}`);
+        logNote('An export left out a receipt whose file is missing');
         continue;
       }
       attachmentFiles.push({ id: att.id, relPath: att.relPath, absPath: abs });

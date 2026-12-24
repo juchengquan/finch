@@ -12,6 +12,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { dbDir } from '@/backend/db/core/paths';
 import { heldRate, type HeldRates } from './held';
+import { logFault } from '@/backend/log';
 
 export interface RateSettings {
   auto: boolean;
@@ -47,14 +48,14 @@ export function readRateSettings(): RateSettings {
     text = fs.readFileSync(filePath(), 'utf8');
   } catch (err) {
     if ((err as NodeJS.ErrnoException).code === 'ENOENT') return { ...off, auto: true };
-    console.error('Could not read the exchange rate settings; not fetching rates', err);
+    logFault('Could not read the exchange rate settings; not fetching rates', err);
     return off;
   }
   try {
     const v = JSON.parse(text) as Record<string, unknown>;
     return { auto: v.auto === true, lastUpdated: moment(v.lastUpdated), lastFailed: moment(v.lastFailed), held: heldRates(v.held) };
   } catch (err) {
-    console.error('The exchange rate settings are damaged; not fetching rates', err);
+    logFault('The exchange rate settings are damaged; not fetching rates', err);
     return off;
   }
 }
