@@ -1,15 +1,18 @@
 // Installing finch's two programs, updating them, and going back (scripts/service/), on a Mac that
 // is played (played-mac.fixtures.ts). After every step that changes something the power goes once.
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
+import { Database } from 'bun:sqlite';
+import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { agentOf, installed, parse, render } from '../scripts/service/agents';
-import { hasNothingMore, savedSince } from '../scripts/service/changes';
+import { savedSince } from '../scripts/service/changes';
 import { install, routeOn, ROUTE_OFF, sameFolder } from '../scripts/service/install';
 import { keepSmall } from '../scripts/service/keep-log-small.mjs';
+import { thisMac } from '../scripts/service/mac';
 import { lock, readNote, writeNote } from '../scripts/service/note';
 import { placesOf } from '../scripts/service/places';
+import { copyFiles, putInPlace } from '../scripts/service/trial';
 import { current, nodeFor } from '../scripts/service/versions';
 import { parseArgs } from '../scripts/service';
 import { NEW, NEWER, OLD, PlayedMac, PowerCut } from './played-mac.fixtures';
@@ -92,7 +95,6 @@ test('changes since a copy: counted on one timeline, and otherwise not to be tol
   const at = (count: number, instance = 'a') => ({ instance, count });
   expect([savedSince(at(5), at(5)), savedSince(at(5), at(8))]).toEqual([0, 3]);
   for (const [then, now] of [[at(5), at(5, 'b')], [at(5), at(4)], [null, at(5)], [at(5), null], [null, null]]) expect(savedSince(then, now)).toBeNull();
-  expect([hasNothingMore(at(5), at(5)), hasNothingMore(at(5), at(8)), hasNothingMore(at(6), at(5)), hasNothingMore(at(5), at(5, 'b')), hasNothingMore(null, at(5))]).toEqual([true, true, false, false, false]);
 });
 
 describe('one run at a time', () => {
@@ -117,6 +119,23 @@ describe('one run at a time', () => {
     writeFileSync(join(m.p.code, 'lock'), 'half a l');
     lock(m.mac, m.p)();
   });
+});
+
+test('when a process began is the same whoever asks: in any language and time zone', () => {
+  const mac = thisMac();
+  const was = { LC_ALL: process.env.LC_ALL, LANG: process.env.LANG, TZ: process.env.TZ };
+  const set = (env: Record<string, string | undefined>) => { for (const [k, v] of Object.entries(env)) if (v === undefined) delete process.env[k]; else process.env[k] = v; };
+  try {
+    const seen = [{ LC_ALL: 'C', TZ: 'UTC' }, { LC_ALL: 'en_SG.UTF-8', TZ: 'Asia/Singapore' }, { LC_ALL: 'de_DE.UTF-8', TZ: 'America/New_York' }, { LC_ALL: undefined, LANG: undefined, TZ: undefined }].map((env) => { set(env); return mac.born(process.pid); });
+    expect(seen[0]).toMatch(/\d\d:\d\d:\d\d \d{4}$/);
+    expect(new Set(seen).size).toBe(1);
+    // So a second run, from another shell, sees that the first is alive.
+    set({ LC_ALL: 'C', TZ: 'UTC' });
+    const release = lock(mac, m.p);
+    set({ LC_ALL: 'en_SG.UTF-8', TZ: 'Asia/Singapore' });
+    expect(() => lock(mac, m.p)).toThrow('another run is at it');
+    release();
+  } finally { set(was); }
 });
 
 describe('finch’s own Node', () => {
@@ -213,9 +232,141 @@ describe('installing', () => {
 
   test('a version that doesn’t run: nothing is left installed', async () => {
     m.ledger(m.p.data);
-    m.ways[OLD] = { dies: true };
-    expect(await refused(m.do(OLD, 'install'))).toBe(`the backend: it ends by itself right after its start (where, is at the end of ${m.p.logs}/backend.log). Nothing is installed; the ledger folder is as it was left`);
+    const files = () => m.files().filter((f) => f.startsWith(m.p.data));
+    const before = files();
+    for (const [ways, says] of [[{ dies: true }, 'it ends by itself right after its start'], [{ reads: '2020' }, "it won't open the ledger"], [{ webDies: true }, 'it ends by itself']] as const) {
+      m.ways[OLD] = ways;
+      const said = await refused(m.do(OLD, 'install'));
+      expect(said).toContain("aaaaaaaa didn't pass on a copy of the ledger: ");
+      expect(said).toContain(says);
+      expect(said).toEndWith('Nothing was changed');
+      expect([m.agents.size, existsSync(m.p.agents), files()]).toEqual([0, false, before]);
+    }
+    // And only once it is installed: its copy stays, and is named.
+    m.ways[OLD] = { dies: 'live' };
+    const said = await refused(m.do(OLD, 'install'));
+    const [name] = kept(m.p.data);
+    expect(said).toBe(`the backend: it ends by itself right after its start (where, is at the end of ${m.p.logs}/backend.log). Nothing is installed. Nothing had been saved since the copy from before, so that took the ledger's place again (${name}).`);
     expect([m.agents.size, readdirSync(m.p.agents), m.rows(m.p.data)]).toEqual([0, [], ['a', 'b', 'c']]);
+  });
+
+  test('Ctrl-C once the version was tried: no agent is written', async () => {
+    m.ledger(m.p.data);
+    m.stops = true;
+    expect(await refused(m.do(OLD, 'install'))).toBe('stopped. Nothing was changed');
+    expect([m.agents.size, existsSync(m.p.agents), m.rows(m.p.data)]).toEqual([0, false, ['a', 'b', 'c']]);
+  });
+
+  test('a new ledger that a version began and then didn’t run: said, and the next install goes on with it', async () => {
+    m.ways[NEW] = { webDies: 'live' };
+    expect(await refused(m.do(NEW, 'install', '--new'))).toContain(`A new ledger was begun in ${m.p.data}: the next install goes on with it, without --new.`);
+    await m.do(OLD, 'install');
+    expect(m.runs()).toEqual({ backend: OLD, web: OLD });
+  });
+
+  describe('a version that raises the ledger’s format, and whose web app then doesn’t run', () => {
+    beforeEach(() => { m.ledger(m.p.data); m.ways[NEW] = { reads: '2031', raises: '2031', webDies: 'live' }; });
+    const during = (how: () => void) => { let once = false; m.meanwhile = (_, what) => { if (what === 'load local.finch.plist' && !once) { once = true; how(); } }; };
+
+    test('the ledger is again what it was, an older version can be installed, and no later update deletes the copy', async () => {
+      const format = m.format(m.p.data);
+      const said = await refused(m.do(NEW, 'install'));
+      const [name] = kept(m.p.data);
+      expect(name).toMatch(/^finch-2026-12-25T\d\d-\d\d-\d\dZ\.install\.kept\.sqlite3\.bak$/);
+      expect(said).toContain(`Nothing had been saved since the copy from before, so that took the ledger's place again (${name})`);
+      expect([m.format(m.p.data), m.rows(m.p.data), m.agents.size]).toEqual([format, ['a', 'b', 'c'], 0]);
+      await m.do(OLD, 'install');
+      expect([m.runs(), m.serving().map((x) => x.state)]).toEqual([{ backend: OLD, web: OLD }, ['open']]);
+      for (const c of 'defgh') await m.do(c.repeat(40), 'update');
+      expect(kept(m.p.data)).toContain(name);
+    });
+
+    for (const [what, how, says] of [
+      ['one change saved', () => m.save('saved'), '1 change was made since'],
+      ['another ledger imported', () => m.replace(), "it can't be told whether something was saved since"],
+    ] as const) {
+      test(`${what} meanwhile: nothing is put back, and it doesn’t say that the ledger is as it was`, async () => {
+        during(how);
+        const said = await refused(m.do(NEW, 'install'));
+        expect(said).toContain(`The copy of the ledger from before was not put back: ${says}. The ledger is as this version left it, and an older one may not open it any more. The copy is ${kept(m.p.data)[0]}`);
+        expect(m.format(m.p.data)).toBe('2031');
+        if (what === 'one change saved') expect(m.rows(m.p.data)).toEqual(['a', 'b', 'c', 'saved']);
+      });
+    }
+
+    test('a program that still has the ledger open, or a copy that can’t be put back: it says so, and names the copy', async () => {
+      during(() => { m.strangers = [{ ledger: join(m.p.data, 'finch.sqlite3') }]; });
+      expect(await refused(m.do(NEW, 'install'))).toContain('was not put back: the ledger is still open (process 77)');
+      expect(m.format(m.p.data)).toBe('2031');
+      m.strangers = [];
+      m.ways[NEW] = { reads: '2032', raises: '2032', webDies: 'live' };
+      m.broken = 'replace finch.sqlite3';
+      expect(await refused(m.do(NEW, 'install'))).toContain('was not put back: replace finch.sqlite3 failed');
+      expect(m.rows(m.p.data)).toEqual(['a', 'b', 'c']);
+    });
+
+    test('the power goes at any step: the ledger has every row, and a copy from before it was changed is there', async () => {
+      let cuts = 0;
+      for (let at = 1; ; at++) {
+        const x = new PlayedMac();
+        try {
+          x.ledger(x.p.data);
+          const format = x.format(x.p.data);
+          x.ways[NEW] = m.ways[NEW];
+          x.cutAt = at;
+          await x.do(NEW, 'install').catch(() => {});
+          if (!x.dead) break;
+          cuts++;
+          expect([at, x.rows(x.p.data)]).toEqual([at, ['a', 'b', 'c']]);
+          if (x.format(x.p.data) !== format) expect([at, kept(x.p.data).length]).toEqual([at, 1]);
+          // What was cut off in the copying goes with the next install.
+          mkdirSync(x.p.agents, { recursive: true });
+          x.login();
+          await x.do(OLD, 'uninstall');
+          await x.do(OLD, 'install').catch(() => {});
+          expect([at, readdirSync(x.p.data).filter((n) => /partial|\.before/.test(n)), x.rows(x.p.data), x.wrong]).toEqual([at, [], ['a', 'b', 'c'], []]);
+        } finally { x.remove(); }
+      }
+      expect(cuts).toBeGreaterThan(15);
+    });
+  });
+
+  test('the version of one that is installed is gone: built and tried again; one that fails names the settings that go', async () => {
+    m.ledger(m.p.data);
+    await m.do(OLD, 'install');
+    writeFileSync(join(m.p.agents, 'local.finch-backend.plist'), render(agentOf(m.p, 'backend', m.p.data, { FINCH_ALLOWED_HOSTS: 'secret.example' })));
+    rmSync(join(m.p.agents, 'local.finch.plist'));
+    rmSync(join(m.p.code, 'versions'), { recursive: true });
+    expect(await refused(m.do(NEW, 'install'))).toMatch(/another program has the ledger open \(process \d+\): stop it first, with bun run service:uninstall if it is finch's own/);
+    await m.mac.unload(m.p.labels.backend);
+    m.ways[NEW] = { webDies: 'live' };
+    const said = await refused(m.do(NEW, 'install'));
+    expect(said).toContain('Its setting is gone with it: FINCH_ALLOWED_HOSTS.');
+    expect(said).not.toContain('secret.example');
+    await m.do(OLD, 'install');
+    expect([m.runs(), m.rows(m.p.data)]).toEqual([{ backend: OLD, web: OLD }, ['a', 'b', 'c']]);
+  });
+
+  test('a ledger whose last changes are only in its -wal: they are in the copy, and gone with the one it replaces', async () => {
+    const live = join(m.home, 'live'); const [dir, trial] = ['ledger', 'trial'].map((n) => join(m.home, n));
+    for (const d of [live, dir, trial]) mkdirSync(d);
+    /** A ledger as a program leaves it that was killed. */
+    const killed = (word: string) => {
+      const db = new Database(join(live, word));
+      db.run('PRAGMA journal_mode = WAL'); db.run('PRAGMA wal_autocheckpoint = 0'); db.run('CREATE TABLE t (x)'); db.run('INSERT INTO t VALUES (?)', [word]);
+      for (const end of ['', '-wal']) copyFileSync(join(live, word) + end, join(dir, `finch.sqlite3${end}`));
+      db.close();
+    };
+    const read = () => { const db = new Database(ledger); try { return db.query('SELECT x FROM t').all(); } finally { db.close(); } };
+    const ledger = join(dir, 'finch.sqlite3');
+    killed('before');
+    const name = (await copyFiles(m.mac, ledger, trial)).keep();
+    killed('after');
+    await putInPlace(m.mac, join(dir, name), ledger);
+    expect(readdirSync(dir).sort()).toEqual([name, 'finch.sqlite3']);
+    expect(read()).toEqual([{ x: 'before' }]);
+    writeFileSync(ledger, 'not a ledger');
+    expect(await refused(copyFiles(m.mac, ledger, trial))).toBe("the ledger can't be read. Nothing was changed");
   });
 
   test('an agent’s file that isn’t finch’s is left alone by every command', async () => {
@@ -228,9 +379,44 @@ describe('installing', () => {
 
   test('uninstall takes both agents away, and leaves the ledger', async () => {
     await m.withTwo();
-    expect(await m.do(NEW, 'uninstall')).toContain(m.p.data);
+    const said = await m.do(NEW, 'uninstall');
+    expect(said).toContain(m.p.data);
+    expect(said).not.toContain('setting');
     expect([m.agents.size, readdirSync(m.p.agents), m.rows(m.p.data)]).toEqual([0, [], ['a', 'b', 'c']]);
   });
+});
+
+test('uninstall says which settings go with it, by name only', async () => {
+  m.withSingle({ FINCH_ALLOWED_HOSTS: 'secret.example', FINCH_FETCH_RATES: '0' });
+  await m.do(NEW, 'install', '--switch');
+  const said = await m.do(NEW, 'uninstall');
+  expect(said).toContain('Its settings are gone with it: FINCH_ALLOWED_HOSTS, FINCH_FETCH_RATES. Give them again at the next install, as in: FINCH_ALLOWED_HOSTS=… FINCH_FETCH_RATES=… bun run service:install.');
+  expect(said).not.toContain('secret.example');
+});
+
+test('uninstall is refused while something is unfinished, and the command it names brings that to an end', async () => {
+  for (const [args, cutBefore, goOn] of [
+    [['update'], 'restart local.finch-backend', ['update']],
+    [['install', '--switch'], 'write local.finch.plist', ['install', '--switch']],
+    [['install', '--switch'], 'rename .data', ['install', '--switch']],
+    [['install', '--back'], 'remove local.finch-backend.plist', ['install', '--back']],
+  ] as const) {
+    const x = new PlayedMac();
+    try {
+      if (args[0] === 'update') await x.withTwo(); else x.withSingle();
+      if (args[1] === '--back') await x.do(NEW, 'install', '--switch');
+      x.meanwhile = (step, what) => { if (what === cutBefore) x.cutAt = step; };
+      await expect(x.do(NEW, ...args)).rejects.toThrow(PowerCut);
+      x.meanwhile = () => {};
+      x.login();
+      const agents = readdirSync(x.p.agents);
+      expect(await refused(x.do(NEW, 'uninstall'))).toContain(`was cut off. First bring it to its end: bun run service:${goOn.join(' ')}${goOn[1] === '--switch' ? ' (or --back, to undo it)' : ''}. Nothing was changed`);
+      expect(readdirSync(x.p.agents)).toEqual(agents);
+      await x.do(NEW, ...goOn).catch(() => {}); // an update that was cut halfway goes back, and says so
+      await x.do(NEW, 'uninstall');
+      expect([x.agents.size, x.wrong]).toEqual([0, []]);
+    } finally { x.remove(); }
+  }
 });
 
 describe('an update', () => {
@@ -357,6 +543,15 @@ describe('an update', () => {
       expect(said).toContain('the backend is stopped');
       expect(said).toMatch(/1 change was made since, so the copy from before the update \(finch-.*\) may not have everything/);
       expect([m.serving(), m.rows(m.p.data)]).toEqual([[], ['a', 'b', 'c', 'saved']]);
+      // The way out that it names, with a version that is put right.
+      const way = 'To install a version that is put right, from its checkout: bun run service:uninstall, then bun run service:install';
+      expect(said).toEndWith(way);
+      m.meanwhile = () => {};
+      m.ways[NEWER] = { reads: '2031', raises: '2031' };
+      expect(await refused(m.do(NEWER, 'update'))).toEndWith(way);
+      await m.do(NEWER, 'uninstall');
+      await m.do(NEWER, 'install');
+      expect([m.runs(), m.rows(m.p.data)]).toEqual([{ backend: NEWER, web: NEWER }, ['a', 'b', 'c', 'saved']]);
     });
   });
 
@@ -614,6 +809,77 @@ describe('from one program to two', () => {
     expect([m.rows(m.oldData), aside(), m.runs()]).toEqual([['a', 'b', 'c'], [], { backend: NEW, web: NEW }]);
   });
 
+  /** The power goes before the step called `what`, and comes back. */
+  const cut = async (what: string, ...args: string[]) => {
+    m.meanwhile = (step, name) => { if (name === what) m.cutAt = step; };
+    await expect(m.do(NEW, ...args)).rejects.toThrow(PowerCut);
+    m.meanwhile = () => {};
+    m.login();
+  };
+
+  test('--switch cut off, then --back, twice: the folder from before the switch is still there', async () => {
+    const original = Bun.file(join(m.oldData, 'finch.sqlite3'));
+    const bytes = await original.bytes();
+    await cut('rename .data', 'install', '--switch');
+    m.save('since');
+    await cut('rename .data', 'install', '--back');
+    expect([readNote(m.p).unfinished?.what, m.rows(m.oldData)]).toEqual(['back', ['a', 'b', 'c']]);
+    const said = await m.do(NEW, 'install', '--back');
+    expect(said).toContain('There was still a ledger folder in ~/code/finch/frontend/.data, older than the ledger now. It is kept as ~/finch-ledger-before-2026-12-25');
+    expect([m.runs(), m.rows(m.oldData)]).toEqual([{ backend: null, web: 'single' }, ['a', 'b', 'c', 'since']]);
+    const [first] = aside();
+    expect([Buffer.compare(readFileSync(join(m.home, first, 'finch.sqlite3')), bytes), m.mode(join(m.home, first))]).toEqual([0, '700']);
+  });
+
+  test('--switch cut off, and then the old folder can’t be put aside by --back: both run, and it is still unfinished', async () => {
+    await cut('rename .data', 'install', '--switch');
+    m.broken = 'rename .data';
+    expect(await refused(m.do(NEW, 'install', '--back'))).toBe('rename .data failed. The two programs run again, as before');
+    expect([m.runs(), m.rows(m.oldData), readNote(m.p).unfinished?.what]).toEqual([{ backend: NEW, web: NEW }, ['a', 'b', 'c'], 'switch']);
+    m.broken = null;
+    await m.do(NEW, 'install', '--switch');
+    expect([existsSync(m.oldData), aside(), readNote(m.p).unfinished]).toEqual([false, ['finch-ledger-before-2026-12-25'], null]);
+  });
+
+  describe('something saved in the made folder by a --switch that failed, and then in the old one', () => {
+    beforeEach(async () => {
+      m.ways[NEW] = { webDies: 'live' };
+      let [loaded, once] = [false, false];
+      m.meanwhile = (step, what) => {
+        if (what === 'load local.finch.plist' && !once) { once = true; m.save('only in the new'); }
+        else if (what === 'load local.finch.plist') loaded = true;
+        else if (loaded && what === 'write note.json') m.cutAt = step;
+      };
+      await expect(m.do(NEW, 'install', '--switch')).rejects.toThrow(PowerCut);
+      m.meanwhile = () => {};
+      m.login();
+      m.ways[NEW] = {};
+      // More changes than the made folder has, on the same timeline.
+      m.save('old 1'); m.save('old 2');
+      expect([m.runs().web, m.rows(m.p.data)]).toEqual(['single', ['a', 'b', 'c', 'only in the new']]);
+    });
+    const there = () => aside().map((n) => m.rows(join(m.home, n)));
+
+    for (const args of [['--switch'], ['--switch', '--data', 'other'], ['--back']]) {
+      test(`${args.join(' ')} keeps the made folder, and says where`, async () => {
+        const said = await m.do(NEW, 'install', ...args.map((a) => (a === 'other' ? join(m.home, 'other') : a)));
+        expect(said).toContain('The folder made for the two programs may have something saved in it that the ledger hasn\'t. It is kept as ~/finch-ledger-before-2026-12-25');
+        expect(there()).toContainEqual(['a', 'b', 'c', 'only in the new']);
+        expect(m.rows(m.serving()[0].data!)).toEqual(['a', 'b', 'c', 'old 1', 'old 2']);
+      });
+    }
+  });
+
+  test('a made folder that nothing was saved in goes, also when the old finch saved since; and one cut off while it was copied', async () => {
+    for (const at of ['write local.finch.plist', 'rename finch.partial']) {
+      await cut(at, 'install', '--switch');
+      m.save(at);
+      const said = await m.do(NEW, 'install', '--back');
+      expect(said).not.toContain('It is kept as');
+      expect([aside(), existsSync(m.p.data), existsSync(`${m.p.data}.partial`)]).toEqual([[], false, false]);
+    }
+  });
+
   describe('and back', () => {
     beforeEach(async () => { await m.do(NEW, 'install', '--switch'); });
 
@@ -630,6 +896,58 @@ describe('from one program to two', () => {
       // And there again.
       await m.do(NEWER, 'install', '--switch');
       expect([m.runs(), m.rows(m.p.data)]).toEqual([{ backend: NEWER, web: NEWER }, ['a', 'b', 'c', 'later', 'since']]);
+    });
+
+    describe('when the two programs don’t run', () => {
+      beforeEach(() => {
+        m.ways[NEW] = { dies: 'live' };
+        m.login();
+        expect(m.runs().backend).toBeNull();
+      });
+      const loaded = () => Object.values(m.p.labels).map((l) => m.agents.has(l));
+
+      for (const [what, how, says] of [
+        ['Ctrl-C', () => { m.stops = true; }, 'stopped'],
+        ['a folder that can’t be made', () => { m.broken = 'folder old'; }, 'folder old failed'],
+        ['a copy that fails', () => { m.broken = 'copy finch.sqlite3'; }, 'copy finch.sqlite3 failed'],
+        ['no port', () => { m.broken = 'port'; }, 'port failed'],
+        ['an old finch that can’t be started', () => { m.broken = 'start'; }, 'start failed'],
+        ['an old finch that can’t open the ledger', () => { m.ways.single = { reads: '2020' }; }, "the finch from before can't open this ledger any more, or doesn't run"],
+        ['a note that can’t be written', () => { m.broken = 'write note.json'; }, 'write note.json failed'],
+        ['an old folder that can’t be copied to', () => { m.broken = 'copy finch'; }, 'copy finch'],
+      ] as const) {
+        test(`${what}: both are started again, and that is said`, async () => {
+          how();
+          const said = await refused(m.do(NEW, 'install', '--back'));
+          expect(said).toContain(says);
+          expect(said).toContain('The two programs are started again, and it is as it was before this: the backend: it ends by itself');
+          expect(said).not.toContain('Nothing was changed');
+          expect([loaded(), readNote(m.p).unfinished?.what ?? null]).toEqual([[true, true], null]);
+          // Once what was wrong is put right, it goes back.
+          m.broken = null; m.stops = false; m.ways.single = {};
+          await m.do(NEW, 'install', '--back');
+          expect([m.runs(), m.rows(m.oldData)]).toEqual([{ backend: null, web: 'single' }, ['a', 'b', 'c']]);
+        });
+      }
+
+      test('they are well after the start: that is said', async () => {
+        m.meanwhile = (_, what) => { if (what === 'unload local.finch-backend') m.ways[NEW] = {}; };
+        m.stops = true;
+        expect(await refused(m.do(NEW, 'install', '--back'))).toBe('stopped. The two programs run again, as before');
+        expect(m.runs()).toEqual({ backend: NEW, web: NEW });
+      });
+
+      test('launchd doesn’t take one: said loudly, with the command; the other runs, and the command starts it', async () => {
+        m.ways[NEW] = {};
+        m.login();
+        m.refuses = ['local.finch-backend'];
+        m.broken = 'copy finch';
+        expect(await refused(m.do(NEW, 'install', '--back'))).toEndWith("AND FINCH IS STOPPED: launchd doesn't take local.finch-backend. To start it: bun run service:install");
+        expect(m.runs()).toEqual({ backend: null, web: NEW });
+        m.refuses = []; m.broken = null;
+        await m.do(NEW, 'install');
+        expect(m.runs()).toEqual({ backend: NEW, web: NEW });
+      });
     });
 
     test('refused, with nothing stopped, when the old finch can’t open the ledger any more, is gone, or its folder is there again', async () => {
@@ -717,7 +1035,7 @@ test('older copies go only from the folder of the ledger that is served, not fro
   await m.do(NEW, 'update');
   expect(kept(m.p.data).sort()).toEqual(old);
   expect(kept(served).filter((n) => old.includes(n)).sort()).toEqual(old.slice(1)); // with the new one, three
-  expect(kept(served)).toHaveLength(3);
+  expect(kept(served).filter((n) => n.includes('.update.'))).toHaveLength(3);
 });
 
 test('the note: kept between runs, and one that can’t be read stops everything', async () => {

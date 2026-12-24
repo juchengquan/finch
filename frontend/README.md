@@ -161,11 +161,11 @@ macOS only. finch's two programs are launchd agents, `local.finch-backend` (port
 
 | Command | What it does |
 |---|---|
-| `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
+| `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. One that is there is copied first, beside it (`finch-<time>.install.kept.sqlite3.bak`, which nothing deletes), and the version is tried on the copy. If it then fails all the same, the copy takes the ledger's place again, only when nothing was saved since. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
 | `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. **On the Mac with the live ledger only when its owner says so** |
 | `bun run service:install --back` | Undoes a `--switch`, with everything saved since |
 | `bun run service:update [backend\|web]` | Installs the checkout's commit, both halves or one. A version that doesn't pass is taken back by itself |
-| `bun run service:uninstall` | Removes both agents. The ledger and the logs stay |
+| `bun run service:uninstall` | Removes both agents. The ledger and the logs stay. The `FINCH_*` settings go with the agents: it names them, to be given again at the next install. Refused while something is unfinished |
 
 They never run `tailscale`: where a route has to come or go, they print the command.
 
@@ -177,14 +177,14 @@ They never run `tailscale`: where a route has to come or go, they print the comm
 **An update**
 1. builds the version beside the one that runs,
 2. has finch write a copy of the ledger, and tries the new backend on it: its totals and its audit have to be the same,
-3. moves the link and restarts that half (a second or so), and looks whether the new version answers,
+3. moves the link and restarts that half (a second or so, and longer while a save is under way: the old one is asked to stop and has 25 seconds to finish it), and looks whether the new version answers,
 4. goes back if it doesn't. If the new version had changed the ledger's format, the copy takes the ledger's place only when nothing was saved since. Otherwise nothing is put back, and it says so.
 
-The copies are in the Backups list, marked "before an update" (`finch-<time>.update.kept.finch.bak`). A good update deletes the older ones and keeps the last three. One that the owner was told to look at, after an update that went back, stays until it is deleted by hand. If an update is cut off, by a power cut say, the next `service:update` first looks at what runs and puts it right.
+The copies are in the Backups list, marked "before an update" (`finch-<time>.update.kept.finch.bak`). A good update deletes the older ones and keeps the last three. One that the owner was told to look at, after an update that went back, stays until it is deleted by hand. The last three are told by the time in the name: so one made while the clock was behind can stay as a fourth until the next update, and one made while it was ahead keeps its place until that time has passed. If an update is cut off, by a power cut say, the next `service:update` first looks at what runs and puts it right.
 
 **finch's own Node.** Both programs run on a Node that finch fetches from nodejs.org, not on Homebrew's: `better-sqlite3` loads only in the version it was built for, so a `brew upgrade` could stop finch. The version and its checksum are in `scripts/service/node.json`. To raise it, put the new version there with the checksum of `node-v<version>-darwin-arm64.tar.gz` from nodejs.org's `SHASUMS256.txt`, commit, and run `service:update`. A new Node comes with a new version and is tried with it; it is never changed under one that runs.
 
-**Trying the installer.** `bun run service:try` plays all of this for real in about six minutes: agents called `local.finch-test-<pid>`, ports above 3090, a temporary home, and the last version from before the split. It can't reach the installed finch, and takes everything away at the end. CI has no launchd, so run it after a change in `scripts/service/`. `FINCH_TRY_LEDGER=<finch.sqlite3>` starts it from a copy of that ledger.
+**Trying the installer.** `bun run service:try` plays all of this for real in about five minutes: agents called `local.finch-test-<pid>`, ports above 3090, a temporary home, and the last version from before the split. It can't reach the installed finch, and takes everything away at the end. CI has no launchd, so run it after a change in `scripts/service/`. `FINCH_TRY_LEDGER=<finch.sqlite3>` starts it from a copy of that ledger.
 
 ### How it works
 

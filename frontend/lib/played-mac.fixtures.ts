@@ -73,6 +73,12 @@ export class PlayedMac {
   meanwhile: (step: number, what: string) => void = () => {};
   /** The next copy of a ledger folder comes out damaged. */
   breaksCopy = false;
+  /** The step, by how it begins, that fails, as on a full disk. `port` and `start` as well. */
+  broken: string | null = null;
+  /** Agents that launchd doesn't take. */
+  refuses: string[] = [];
+  /** Ctrl-C was pressed: it is heard where nothing has been changed yet. */
+  stops = false;
   /** Files that can't be deleted. */
   stuck: string[] = [];
   /** Processes of others: number and when it began. */
@@ -206,7 +212,9 @@ export class PlayedMac {
     this.steps += 1;
     this.meanwhile(this.steps, what);
     if (this.steps === this.cutAt) { this.dead = true; for (const x of this.programs) x.alive = false; throw new PowerCut(what); }
+    this.fault(what);
   }
+  private fault(what: string): void { if (this.broken !== null && what.startsWith(this.broken)) throw new Error(`${what} failed`); }
   private awake(): void { if (this.dead) throw new PowerCut('no power'); }
 
   readonly mac: Mac = {
@@ -218,6 +226,7 @@ export class PlayedMac {
       if (!existsSync(file)) return false;
       const text = readFileSync(file, 'utf8');
       const { label } = parse(text);
+      if (this.refuses.includes(label)) return false;
       if (!this.agents.has(label)) this.agents.set(label, this.startAgent(text));
       return true;
     },
@@ -232,6 +241,7 @@ export class PlayedMac {
     link: (l, to) => { this.step(`link ${basename(l)}`); rmSync(l, { force: true }); symlinkSync(to, l); },
     folder: (dir) => { this.step(`folder ${basename(dir)}`); mkdirSync(dir, { recursive: true }); chmodSync(dir, 0o700); },
     rename: (from, to) => { this.step(`rename ${basename(from)}`); if (existsSync(to)) throw new Error(`${to} is there already`); renameSync(from, to); },
+    replace: (from, to) => { this.step(`replace ${basename(to)}`); renameSync(from, to); },
     copy: (from, to) => { this.step(`copy ${basename(from)}`); cpSync(from, to, { recursive: true }); if (this.breaksCopy) { writeFileSync(join(to, 'finch.sqlite3'), 'damaged'); this.breaksCopy = false; } },
     remove: (path) => { if (!existsSync(path)) { this.awake(); return; } this.step(`remove ${basename(path)}`); rmSync(path, { recursive: true, force: true }); },
     removeFile: (file) => { this.step(`delete ${basename(file)}`); if (this.stuck.includes(basename(file))) throw Object.assign(new Error('no'), { code: 'EPERM' }); unlinkSync(file); },
@@ -244,11 +254,12 @@ export class PlayedMac {
     ask: async (url, opts) => { this.awake(); return this.answer(url, opts); },
     start: (argv, { cwd, env }) => {
       this.awake();
+      this.fault('start');
       const kind = cwd === this.tree ? 'single' : basename(cwd) === 'backend' ? 'backend' : 'web';
       const x = this.begin(kind, { root: kind === 'single' ? this.tree : dirname(cwd), port: kind === 'backend' ? Number(env.FINCH_PORT) : Number(argv.at(-1)), data: env.FINCH_DB_DIR ?? null, live: false });
       return { ended: () => (x.alive ? null : 1), said: () => '', stop: async () => { x.alive = false; } };
     },
-    freePort: async () => { this.awake(); return 20000 + this.nextPid; },
+    freePort: async () => { this.awake(); this.fault('port'); return 20000 + this.nextPid; },
     taken: async (port) => { this.awake(); return this.strangers.some((s) => s.port === port) || this.programs.some((x) => x.alive && x.port === port); },
     holders: (file) => { this.awake(); return [...this.programs.filter((x) => x.alive && x.state === 'open' && join(x.data!, 'finch.sqlite3') === file).map((x) => x.pid), ...this.strangers.filter((s) => s.ledger === file).map(() => 77)]; },
     free: () => this.freeBytes,
@@ -266,7 +277,7 @@ export class PlayedMac {
   async do(commit: string, ...args: string[]): Promise<string> {
     this.said = [];
     this.clock += 1000;
-    await command(args, { mac: this.mac, build: this.build, commit, home: this.home, env: {}, say: (l) => this.said.push(l), mayStop: () => {}, begin: () => {} });
+    await command(args, { mac: this.mac, build: this.build, commit, home: this.home, env: {}, say: (l) => this.said.push(l), mayStop: () => {}, begin: () => { if (this.stops) throw new Error('stopped. Nothing was changed'); } });
     this.awake(); // a cut that was taken for some other failure is still one
     return this.said.join('\n');
   }
@@ -287,6 +298,8 @@ export class PlayedMac {
   async withTwo(commit = OLD): Promise<this> {
     this.ledger(this.p.data);
     await this.do(commit, 'install');
+    // The copy an install makes has tests of its own.
+    for (const n of readdirSync(this.p.data)) if (n.includes('.install.kept.')) rmSync(join(this.p.data, n));
     return this;
   }
   /** What each agent runs now: the commit of its version, `single`, or nothing. */

@@ -3,7 +3,7 @@
 // folder, and gone at the end whatever happens. What a cut-off run left goes at the next one.
 import { existsSync, readdirSync, statSync } from 'node:fs';
 import { dirname, join } from 'node:path';
-import { savedSince, markOf, type Mark } from './changes';
+import { intoOneFile, savedSince, markOf, type Mark } from './changes';
 import { checkBackend, checkWeb, hasEnded, startHere, takesSaves, type Totals } from './check';
 import type { Mac } from './mac';
 import type { Places } from './places';
@@ -47,6 +47,41 @@ export async function keepCopy(mac: Mac, url: string, data: string, before: 'upd
   const named = made.replace(/\.kept\.finch\.bak$/, `.${before}.kept.finch.bak`);
   mac.rename(made, named);
   return named;
+}
+
+/** The same before an install, when no finch runs that could write one: the ledger as one plain
+ *  file, which the Backups list takes as well. Made in the trial's folder `dir`; `keep` puts it
+ *  beside the ledger, under a name that no update deletes, and gives that. */
+export async function copyFiles(mac: Mac, ledger: string, dir: string): Promise<{ file: string; mark: Mark | null; keep(): string }> {
+  // Under its name only once it is whole. One that was cut off, here or in `putInPlace`, goes.
+  const partial = join(dirname(ledger), '.finch-install-copy.partial');
+  for (const left of [partial, `${ledger}.before`]) mac.remove(left);
+  const bytes = bytesIn(ledger) + bytesIn(`${ledger}-wal`);
+  needRoom(mac, dir, 3 * bytes, 'trying the ledger');
+  const file = join(dir, 'before/finch.sqlite3');
+  mac.folder(dirname(file));
+  for (const end of ['', '-wal']) if (existsSync(ledger + end)) mac.copy(ledger + end, file + end);
+  try { await intoOneFile(file); } catch { throw new Error("the ledger can't be read. Nothing was changed"); }
+  return {
+    file, mark: await markOf(mac, file, dir),
+    keep: () => {
+      needRoom(mac, dirname(ledger), 2 * bytes, 'a copy of the ledger');
+      const name = `finch-${new Date(mac.now()).toISOString().replace(/[:.]/g, '-').replace(/-\d{3}Z$/, 'Z')}.install.kept.sqlite3.bak`;
+      mac.copy(file, partial);
+      mac.rename(partial, join(dirname(ledger), name));
+      return name;
+    },
+  };
+}
+
+/** Such a copy in the ledger's place; nobody may have that open. */
+export async function putInPlace(mac: Mac, copy: string, ledger: string): Promise<void> {
+  const next = `${ledger}.before`;
+  mac.remove(next);
+  mac.copy(copy, next);
+  // First, so that no -wal of the one that goes is left beside the one that comes.
+  await intoOneFile(ledger);
+  mac.replace(next, ledger);
 }
 
 /** How many of the copies that updates made stay (owner decision, 2026-12-25). */

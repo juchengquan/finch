@@ -2,6 +2,7 @@
 // that keeps a second run out.
 import { linkSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import type { Mark } from './changes';
 import { textOf, type Mac } from './mac';
 import type { Half, Places } from './places';
 
@@ -20,7 +21,8 @@ export interface Single {
  *  there at the start of a run, the one before was cut off. */
 export type Unfinished =
   | { what: 'update'; halves: Half[]; from: Partial<Record<Half, string>>; to: string; copy: string | null; totals: string | null }
-  | { what: 'switch'; data: string }
+  /** `made`: what the ledger counted when it was copied to `data`. Null until then, or when it can't be told. */
+  | { what: 'switch'; data: string; made: Mark | null }
   | { what: 'back'; data: string };
 
 export interface Note {
@@ -35,6 +37,9 @@ export interface Note {
   needed: string[];
   single: Single | null;
 }
+
+/** The command that brings what was cut off to its end. */
+export const goOn = (u: Unfinished): string => ({ update: 'bun run service:update', switch: 'bun run service:install --switch (or --back, to undo it)', back: 'bun run service:install --back' })[u.what];
 
 const EMPTY: Note = { previous: {}, unfinished: null, data: null, settings: {}, needed: [], single: null };
 const noteFile = (p: Places) => join(p.code, 'note.json');

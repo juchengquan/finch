@@ -37,7 +37,9 @@ export interface Mac {
   folder(dir: string): void;
   /** Never over something that is there. */
   rename(from: string, to: string): void;
-  /** A copy of a folder with all in it. */
+  /** Over the file that is there, in one step. */
+  replace(from: string, to: string): void;
+  /** A copy of a folder with all in it, or of a file. */
   copy(from: string, to: string): void;
   remove(path: string): void;
   /** One plain file; throws when it stays. */
@@ -54,7 +56,7 @@ export interface Mac {
   holders(file: string): number[];
   /** Bytes free where `dir` is, or will be. */
   free(dir: string): number;
-  /** When the process began, as the system says it; null when there is none. */
+  /** When the process began, in the same words whoever asks; null when there is none. */
   born(pid: number): string | null;
   sleep(ms: number): Promise<void>;
   now(): number;
@@ -111,6 +113,10 @@ export function thisMac(): Mac {
     folder: (dir) => { mkdirSync(dir, { recursive: true, mode: 0o700 }); chmodSync(dir, 0o700); },
     rename: (from, to) => {
       if (existsSync(to)) throw new Error(`${to} is there already`);
+      mac.replace(from, to);
+    },
+    replace: (from, to) => {
+      synced(from);
       renameSync(from, to);
       synced(dirname(to));
     },
@@ -155,7 +161,8 @@ export function thisMac(): Mac {
     }),
     holders: (file) => run(['/usr/sbin/lsof', '-t', '--', file]).out.split('\n').filter((l) => /^\d+$/.test(l)).map(Number),
     free: (dir) => { let at = dir; while (!existsSync(at)) at = dirname(at); const s = statfsSync(at); return s.bavail * s.bsize; },
-    born: (pid) => { const r = run(['/bin/ps', '-o', 'lstart=', '-p', String(pid)]); return r.ok ? r.out.trim() || null : null; },
+    // ps writes the time in the language and the time zone of whoever asks, and two runs can have others.
+    born: (pid) => { const r = run(['/bin/ps', '-o', 'lstart=', '-p', String(pid)], { env: { LC_ALL: 'C', TZ: 'UTC' } }); return r.ok ? r.out.trim() || null : null; },
     sleep: (ms) => Bun.sleep(ms),
     now: () => Date.now(),
   };

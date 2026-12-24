@@ -1,5 +1,5 @@
 // `bun run service:try`: the installer on this Mac for real, beside whatever finch is installed: real
-// launchd agents, real builds, a real old finch. macOS only, about four minutes, and not in CI.
+// launchd agents, real builds, a real old finch. macOS only, about five minutes, and not in CI.
 //
 // It can't reach the real one: its agents are `local.finch-test-<pid>`, its ports are above
 // 3090, its home is a temporary folder, and the installer refuses anything else for a try
@@ -14,7 +14,7 @@ import { join } from 'node:path';
 import { totalsAt } from './service/check';
 import { thisMac } from './service/mac';
 import { readNote } from './service/note';
-import { agentFile, HALVES, placesOf, type Half } from './service/places';
+import { agentFile, HALVES, linkOf, placesOf, type Half } from './service/places';
 import { current, short } from './service/versions';
 
 /** The last version from before the split that was in use: what the first change starts from. */
@@ -106,7 +106,7 @@ function commitWith(message: string, changes: Record<string, (text: string) => s
   must(['git', '-c', 'user.name=try', '-c', 'user.email=try@example.com', 'commit', '-qam', message, '--allow-empty'], clone);
   return must(['git', 'rev-parse', 'HEAD'], clone).trim();
 }
-const act = (url: string, action: string, a: object) => mac.ask(`${url}/api/mutate`, { method: 'POST', headers: { 'content-type': 'application/json', 'x-finch-request': '1' }, body: JSON.stringify({ action, args: a }) });
+const act = (url: string, action: string, a: object, ms?: number) => mac.ask(`${url}/api/mutate`, { ms, method: 'POST', headers: { 'content-type': 'application/json', 'x-finch-request': '1' }, body: JSON.stringify({ action, args: a }) });
 const up = async (url: string, seconds = 30) => { const from = Date.now(); while ((await mac.ask(url, { ms: 1000 }))?.status !== 200) { if (Date.now() - from > seconds * 1000) return null; await Bun.sleep(50); } return `${((Date.now() - from) / 1000).toFixed(1)} s`; };
 const pid = (half: Half) => mac.pid(p.labels[half]);
 const HEALTH = `${API}/api/health`;
@@ -176,7 +176,10 @@ async function story(): Promise<void> {
   }
 
   console.log('\n# Updates');
-  const good = commitWith('a good one', { 'backend/version.ts': (t) => `${t}// tried\n` });
+  // It has a save that takes until 4 seconds after an update has moved the link: under way when it is stopped.
+  const link = JSON.stringify(linkOf(p, 'backend'));
+  const slow = `    if (args.id === 'slow-tag') { const { readlinkSync } = await import('node:fs'); const was = readlinkSync(${link}); while (readlinkSync(${link}) === was) await new Promise((r) => setTimeout(r, 20)); await new Promise((r) => setTimeout(r, 4000)); }\n`;
+  const good = commitWith('a good one', { 'backend/db/domain/tags/mutations.ts': (t) => t.replace(/( {2}createTag: async .*\n)/, (line) => line + slow) });
   let stays = pid('web');
   const [one, without] = await away(() => HEALTH, () => service('update', 'backend'));
   check(one.ok && pid('web') === stays && short(current(p, 'backend')) === good.slice(0, 8), 'the backend, and the web app never stopped', without);
@@ -191,7 +194,7 @@ async function story(): Promise<void> {
   check(!faulty.ok && faulty.said.includes('runs again') && HALVES.every((h) => short(current(p, h)) === good.slice(0, 8)), 'a version with a planted fault is taken back by itself', meanwhile);
   check((await totalsAt(mac, API))?.text === before!.text && !!(await mac.ask(`${API}/api/state`))?.text.includes('try-tag'), 'with the same totals, and what was saved');
 
-  commitWith('raises the format, and its web app ends', {
+  const raises = commitWith('raises the format, and its web app ends', {
     'backend/server/main.ts': (t) => t.replace('    await holdLedgerExclusively();\n', "    await holdLedgerExclusively();\n    await (await getServerDb()).exec(\"UPDATE db_metadata SET min_reader_version = '2031-01-01T00:00:00Z', contract_version = '2031-01-01T00:00:00Z'\");\n").replace('holdLedgerExclusively, ownShutdown }', 'getServerDb, holdLedgerExclusively, ownShutdown }'),
     'frontend/next.config.ts': (t) => `${t}\nif (${inUse}) throw new Error('planted');\n`,
   });
@@ -204,7 +207,22 @@ async function story(): Promise<void> {
   const had = copies('update');
   for (const n of [1, 2]) {
     const c = commitWith(`good again ${n}`, { 'backend/version.ts': (t) => `${t}// again ${n}\n` });
-    check((await service('update', 'backend')).ok && short(current(p, 'backend')) === c.slice(0, 8), `good update ${n}`);
+    const updating = service('update', 'backend');
+    let saved: ReturnType<typeof act> | null = null;
+    const log = () => readFileSync(join(p.logs, 'backend.log'), 'utf8');
+    const from = log().length;
+    if (n === 1) {
+      const running = pid('backend');
+      // Once the copy is made: a save that is under way holds that up.
+      while (copies('update').length === had.length && pid('backend') === running) await Bun.sleep(20);
+      saved = act(API, 'createTag', { id: 'slow-tag', ledgerId: 'personal', name: 'Slow Quarry' }, 120_000);
+    }
+    check((await updating).ok && short(current(p, 'backend')) === c.slice(0, 8), `good update ${n}`);
+    if (saved) {
+      const lines = log().slice(from).trim().split('\n');
+      check((await saved)?.status === 200 && !!(await mac.ask(`${API}/api/state`))?.text.includes('slow-tag'), 'a save that was under way when the backend was stopped was answered, and is there');
+      check(lines.join().includes('backend: SIGTERM, stopping,backend: stopped,backend: http'), 'as it was asked to stop, and waited for', lines.join(' | '));
+    }
   }
   const left = copies('update');
   const listed = (JSON.parse((await mac.ask(`${API}/api/backups`))!.text) as { backups: { name: string; beforeUpdate?: boolean }[] }).backups;
@@ -239,6 +257,18 @@ async function story(): Promise<void> {
   const logs = readdirSync(p.logs).filter((n) => /^(backend|web)\.log/.test(n)).map((n) => readFileSync(join(p.logs, n), 'utf8')).join('\n');
   check(names.includes('Zebra Clinic') && logs.length > 200 && names.filter((n) => logs.includes(n)).length === 0, `none of the ledger's ${names.length} names`);
   check((await service('uninstall')).ok && !HALVES.some((h) => mac.loaded(p.labels[h]) || existsSync(agentFile(p, h))), 'uninstall takes the agents away');
+
+  console.log('\n# A first install that raises the format and then fails, and an older version after it');
+  env.FINCH_FETCH_RATES = '0';
+  must(['git', 'checkout', '-q', raises], clone);
+  const failed = await service('install', '--data', oldData);
+  const beside = readdirSync(oldData);
+  check(!failed.ok && failed.said.includes("took the ledger's place again") && beside.filter((n) => n.endsWith('.install.kept.sqlite3.bak')).length === 1 && !beside.some((n) => /-wal|-shm|\.before|partial/.test(n)), 'the ledger is put back, and its copy is beside it');
+  must(['git', 'checkout', '-q', base], clone);
+  check((await service('install', '--data', oldData)).ok, 'the older version installs');
+  const last = await totalsAt(mac, API);
+  check(last?.text === then!.text && last.audit === then!.audit, 'with the same totals and audit');
+  check((await service('uninstall')).said.includes('gone with it: FINCH_FETCH_RATES'), 'uninstall names the setting that goes');
 }
 
 let ending = false;
