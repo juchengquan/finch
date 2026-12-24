@@ -107,7 +107,7 @@ If an older build did open the ledger, the next current one recovers it before s
 
 `bun dev` starts two programs: the backend and Next.js, which passes `/api` on to it. They stop together: on Ctrl-C, and when either one ends.
 
-- The ledger is in `.data/` here, made when it isn't there. `FINCH_DB_DIR=<folder> bun dev` uses another one.
+- The ledger is in `.data/` here, made when it isn't there. `FINCH_DB_DIR=<folder> bun dev` uses another folder, which has to be there: a mistyped one is refused, not made.
 - **The backend holds its ledger alone.** While another finch has the same one open, `bun dev` says so and stops; while `bun dev` has it, nothing else can open it, the `sqlite3` command included. To work beside a finch in use, give `bun dev` a copy.
 - The backend gets port 3001, or the next free one; `FINCH_PORT` names it. Options go to `next dev`: `bun dev -p 3005`.
 - A change in `backend/` or `shared/` that the backend uses builds and starts it again. A page that asks in that moment gets an error; ask again.
@@ -187,15 +187,16 @@ A page can stay open for days, on a phone's home screen above all, while finch i
 
 ### Changing the path prefix
 
-Set `NEXT_PUBLIC_BASE_PATH` and rebuild:
+Set `NEXT_PUBLIC_BASE_PATH`, for the build and for the start:
 
 ```bash
-NEXT_PUBLIC_BASE_PATH=/myapp bun run build && bun run start
+export NEXT_PUBLIC_BASE_PATH=/myapp
+bun run build && bun run start
 tailscale serve --bg --https=443 --set-path /myapp/api http://127.0.0.1:3001/api
 tailscale serve --bg --https=443 --set-path /myapp http://127.0.0.1:3000
 ```
 
-The default is `/finch`, defined once in `shared/base-path.ts`. Only the web app has to be built again.
+The default is `/finch`, defined once in `shared/base-path.ts`. Only the web app has to be built again. Started without the variable, it answers every page with 404.
 
 ### Dev vs production
 

@@ -39,11 +39,11 @@ async function start({ backend = program, env = {}, build = 'return true;' }: { 
   const pidFile = join(root, 'ui.pid');
   const ui = `require('fs').writeFileSync(${JSON.stringify(pidFile)}, process.pid + ' ' + process.env.FINCH_PORT); process.on('SIGTERM', () => setTimeout(process.exit, 400, 0)); setInterval(() => {}, 1000);`;
   const code = `import { dev } from ${JSON.stringify(SCRIPT)};
-    await dev({ ui: ['node', '-e', ${JSON.stringify(ui)}], program: ${JSON.stringify(backend)}, build: () => { ${build} }, watched: [${JSON.stringify(join(root, 'src'))}] });`;
+    await dev({ ui: ['node', '-e', ${JSON.stringify(ui)}], program: ${JSON.stringify(backend)}, build: () => { ${build} }, watched: [${JSON.stringify(join(root, 'src'))}], data: ${JSON.stringify(join(root, 'ledger'))} });`;
   const given = await freePort();
   const proc = Bun.spawn([process.execPath, '-e', code], {
     cwd: root,
-    env: { ...process.env, NODE_ENV: 'development', FINCH_PORT: String(given), FINCH_DB_DIR: join(root, 'ledger'), FINCH_FETCH_RATES: '0', ...env },
+    env: { ...process.env, NODE_ENV: 'development', FINCH_PORT: String(given), FINCH_DB_DIR: '', FINCH_FETCH_RATES: '0', ...env },
     stdout: 'pipe', stderr: 'pipe',
   });
   running.push(proc);
@@ -69,6 +69,21 @@ test('on a fresh clone: makes the ledger’s folder, and starts the backend befo
   expect(JSON.parse((await dev.answers())!)).toMatchObject({ app: 'finch', ledger: { state: 'open' } });
   // The web app is told where to pass /api on to.
   expect(dev.port).toBe(dev.given);
+}, 30_000);
+
+test('a folder that FINCH_DB_DIR names has to be there: a mistyped one gets no ledger, and is said', async () => {
+  fresh();
+  const mistyped = join(root, 'legder');
+  const dev = await start({ env: { FINCH_DB_DIR: mistyped } });
+  expect(await dev.proc.exited).toBe(1);
+  expect(dev.said()).toContain(`there is no ledger folder at ${mistyped}`);
+  // Neither that one nor the usual one, and no web app.
+  expect(['legder', 'ledger', 'ui.pid'].filter((name) => existsSync(join(root, name)))).toEqual([]);
+  // One that is there is used.
+  Bun.spawnSync(['mkdir', mistyped]);
+  const named = await start({ env: { FINCH_DB_DIR: mistyped } });
+  expect(JSON.parse((await named.answers())!)).toMatchObject({ ledger: { state: 'open' } });
+  expect([existsSync(join(mistyped, 'finch.sqlite3')), existsSync(join(root, 'ledger'))]).toEqual([true, false]);
 }, 30_000);
 
 test('without FINCH_PORT: not a port that something has on every address', async () => {

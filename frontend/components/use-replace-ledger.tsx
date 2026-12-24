@@ -11,13 +11,15 @@ import type { ImportResult } from '@/shared/types/backups';
 
 /** What to tell the user when something about the ledger file failed. A refusal from
  *  the server (a backup finch can't import, a ledger it won't open) carries a message
- *  key; anything else shows its own text. */
-export function useReasonOf(): (err: unknown, fallback: string) => string {
+ *  key; anything else shows its own text. Without an answer a `write` (an import, a restore, a
+ *  backup made or deleted) may have been done, so it says to check first; a `read` (a
+ *  download) can just be tried again. */
+export function useReasonOf(): (err: unknown, fallback: string, what: 'read' | 'write') => string {
   const t = useTranslations();
-  return (err, fallback) => {
+  return (err, fallback, what) => {
     const coded = err as Partial<ErrorWithI18n> | undefined;
     if (coded?.code && t.has(coded.code)) return t(coded.code, coded.params);
-    if (err instanceof TypeError) return t('error.noAnswer'); // as useErrorText has it
+    if (err instanceof TypeError) return t(what === 'write' ? 'error.checkFirst' : 'error.noAnswer');
     return err instanceof Error ? err.message : fallback;
   };
 }
@@ -57,11 +59,11 @@ export function useReplaceLedger(): { busy: boolean; replace: (r: Replacement) =
     } catch (err) {
       if (!confirmOverwrite && isOverwriteWarning(err)) {
         replacement.onSettled();
-        setWarning({ message: reasonOf(err, ''), replacement });
+        setWarning({ message: reasonOf(err, '', 'write'), replacement });
         return;
       }
       setWarning(null);
-      failureToast(err, reasonOf(err, replacement.failure));
+      failureToast(err, reasonOf(err, replacement.failure, 'write'));
     } finally {
       setBusy(false);
     }

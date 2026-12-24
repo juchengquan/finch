@@ -66,9 +66,9 @@ export function useUndoToast(): (deleted: Deleted) => void {
       const result = await undoDelete(undo);
       if (result.ok) return void toast.success(t('done', { count }));
       failureToast(result.error, t('failed'), {
-        description: errorText(result.error),
-        duration: UNDO_KEYBOARD_MS,
         // No answer: it may be done. Asking again is safe, and tells.
+        description: errorText(result.error, { again: true }),
+        duration: UNDO_KEYBOARD_MS,
         ...(result.unknown && { action: { label: t('retry'), onClick: () => void putBack() }, actionButtonStyle: BUTTON }),
       });
     };

@@ -40,7 +40,7 @@ export default function ImportExportPage() {
     try {
       await get();
     } catch (err) {
-      toast.error(reasonOf(err, t('exportFailed')));
+      toast.error(reasonOf(err, t('exportFailed'), 'read'));
     }
   };
 
@@ -120,7 +120,7 @@ function PdfReportDialog({ open, onOpenChange }: { open: boolean; onOpenChange: 
       await downloadPdf({ ledgerId: active.id, from, to, locale });
       onOpenChange(false);
     } catch (err) {
-      toast.error(reasonOf(err, t('failed')));
+      toast.error(reasonOf(err, t('failed'), 'read'));
     } finally {
       setBusy(false);
     }

@@ -58,7 +58,7 @@ export default function BackupsPage() {
       const { path } = await backupNow();
       toast.success(t('now.success'), { description: path.split(/[\\/]/).pop() });
     } catch (err) {
-      failureToast(err, reasonOf(err, t('now.failure')));
+      failureToast(err, reasonOf(err, t('now.failure'), 'write'));
     } finally {
       setSaving(false);
     }
@@ -69,14 +69,14 @@ export default function BackupsPage() {
       await deleteBackup(b.name);
       toast.success(t('delete.success'), { description: when(b) });
     } catch (err) {
-      failureToast(err, reasonOf(err, t('delete.failure')));
+      failureToast(err, reasonOf(err, t('delete.failure'), 'write'));
     }
   };
   const onDownload = async (b: BackupEntry) => {
     try {
       await downloadBackup(b.name);
     } catch (err) {
-      failureToast(err, reasonOf(err, t('download.failure')));
+      failureToast(err, reasonOf(err, t('download.failure'), 'read'));
     }
   };
 

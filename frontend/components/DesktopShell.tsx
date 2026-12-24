@@ -229,7 +229,6 @@ export function DesktopTopBar({
     if (section === 'tags') return s.tags.find((tag) => tag.id === a)?.name ?? null;
     if (section === 'merchants') return s.counterparties.find((c) => c.id === a)?.name ?? null;
     if (section === 'settings' && a === 'ledgers') return s.ledgers.find((l) => l.id === b)?.name ?? null;
-    if (section === 'settings' && a === 'currencies') return b?.toUpperCase() ?? null;
     return null;
   });
   // A transfer has no name; its date says more than its id.
@@ -250,7 +249,8 @@ export function DesktopTopBar({
   // its title some other way (transfers), or when the id doesn't
   // match a row (e.g. mid-route during deletion).
   const liveCurrent = (() => {
-    if (!segments[1]) return null;
+    // Until a ledger has arrived the store holds the sample's names.
+    if (!segments[1] || !hydrated) return null;
     if (segments[0] === 'accounts') return accounts.find((a) => a.id === segments[1])?.name ?? null;
     if (segments[0] === 'budgets') return budgets.find((b) => b.id === segments[1])?.name ?? null;
     if (segments[0] === 'scheduled') return scheduled.find((t) => t.id === segments[1])?.name ?? null;
@@ -264,7 +264,7 @@ export function DesktopTopBar({
           { label: tNav('settings'), href: '/settings' },
           ...(segments[2] ? [{ label: tNav(settingsPage.id), href: settingsPage.href }] : []),
         ],
-        current: segments[2] ? itemName ?? '' : tNav(settingsPage.id),
+        current: !segments[2] ? tNav(settingsPage.id) : segments[1] === 'currencies' ? segments[2].toUpperCase() : liveCurrent ?? '',
       }
     : section && segments[1]
       ? {

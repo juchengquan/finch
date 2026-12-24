@@ -2,8 +2,8 @@
 //
 //   bun dev [options of `next dev`]
 //
-// Without settings it works on frontend/.data, and makes that folder when it isn't there; the
-// backend itself never makes one. The backend gets port 3001, or the next free one, unless
+// Without settings it works on frontend/.data, and makes that folder when it isn't there. One
+// that FINCH_DB_DIR names must be there: the backend refuses it otherwise. The backend gets port 3001, or the next free one, unless
 // FINCH_PORT names it. It is built and started again when its code changes, as the web app is
 // by Next.js. It holds its ledger alone: another finch on the same one stops this from starting.
 import { spawn, type ChildProcess } from 'node:child_process';
@@ -27,6 +27,8 @@ interface Dev {
   build: () => boolean;
   /** The folders whose changes mean another build. */
   watched: string[];
+  /** The ledger's folder when none is named: made when it isn't there. */
+  data: string;
 }
 
 function buildBackend(): boolean {
@@ -65,9 +67,9 @@ const exitOf = (child: ChildProcess) => new Promise<void>((done) => {
   else child.once('exit', () => done());
 });
 
-export async function dev({ ui, program, build, watched }: Dev): Promise<void> {
-  const data = path.resolve(process.env.FINCH_DB_DIR || path.join(import.meta.dir, '../.data'));
-  mkdirSync(data, { recursive: true });
+export async function dev({ ui, program, build, watched, data: own }: Dev): Promise<void> {
+  const data = path.resolve(process.env.FINCH_DB_DIR || own);
+  if (!process.env.FINCH_DB_DIR) mkdirSync(data, { recursive: true });
   const port = process.env.FINCH_PORT || String(await freePort());
   // Next.js reads the port in next.config.ts, to pass /api on.
   const env = { ...process.env, FINCH_DB_DIR: data, FINCH_PORT: port };
@@ -151,5 +153,6 @@ if (import.meta.main) {
     program: path.join(BACKEND, 'dist/main.js'),
     build: buildBackend,
     watched: [BACKEND, path.join(ROOT, 'shared')],
+    data: path.join(import.meta.dir, '../.data'),
   });
 }

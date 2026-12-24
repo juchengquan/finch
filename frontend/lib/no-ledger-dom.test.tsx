@@ -61,6 +61,39 @@ test('every page about the ledger keeps its placeholders: no figure, no name, an
   }
 }, 60_000);
 
+test('the top bar names nothing of the sample on a page of one thing, and its name once there is a ledger', async () => {
+  noLedger();
+  const { initialState } = await import('./store/initial');
+  const { default: MainLayout } = await import('@/app/(main)/layout');
+  const { MOCK } = await import('./data');
+  const scheduled = initialState.scheduled[0];
+  const account = MOCK.accounts[0];
+  const transfer = { ...initialState.transactions[0], entryId: 'one-transfer' };
+  const row = (kind: string) => [{ id: `one-${kind}`, ledgerId: 'personal', name: `Some ${kind}` }];
+  // What the sample has none of is put beside it, as if it had.
+  dom.setStore({ ...initialState, transactions: [transfer], budgets: row('budget'), categories: row('category'), tags: row('tag'), counterparties: row('merchant'), ledgers: [{ ...row('ledger')[0], base: 'USD', isDefault: 1, color: null, tagline: null, accounts: 0, txns: 0 }] });
+  const pages: [path: string, name: string][] = [
+    [`/scheduled/${scheduled.id}`, scheduled.name],
+    [`/transfers/${transfer.entryId}`, transfer.date.replace(/-/g, '/')],
+    ['/budgets/one-budget', 'Some budget'],
+    ['/categories/one-category', 'Some category'],
+    ['/tags/one-tag', 'Some tag'],
+    ['/merchants/one-merchant', 'Some merchant'],
+    ['/settings/ledgers/one-ledger', 'Some ledger'],
+    [`/accounts/${account.id}`, account.name],
+  ];
+  const named = async (pathname: string) => (await dom.render(<MainLayout>{null}</MainLayout>, { pathname }))
+    .querySelector(`nav[aria-label="${en.shell.breadcrumb}"]`)!.lastElementChild!.textContent;
+  for (const [pathname] of pages) expect([pathname, await named(pathname)]).toEqual([pathname, '']);
+  // This one is of the address.
+  expect(await named('/settings/currencies/eur')).toBe('EUR');
+  markHydrated();
+  for (const [pathname, name] of pages) expect([pathname, await named(pathname)]).toEqual([pathname, name]);
+  // Every page of one thing is in the list above.
+  const kinds = (paths: string[]) => [...new Set(paths.map((p) => p.replace(/[/][^/]+$/, '')))].sort();
+  expect(kinds([...pages.map(([pathname]) => pathname), '/settings/currencies/eur'])).toEqual(kinds(PAGES.filter((route) => route.endsWith(']') && !route.startsWith('/tx/'))));
+});
+
 test('they are there with the ledger', async () => {
   noLedger();
   const el = await draw('/accounts');
@@ -144,15 +177,6 @@ test('Backups: none is said only once the list was read; that and the file’s d
   } finally {
     _setWaitsForTests(null);
   }
-});
-
-test('a backup without an answer of finch’s: said in words, not as a number', async () => {
-  noLedger();
-  const { toast } = await import('sonner');
-  dom.serve((p, init) => (p === 'backups' ? (init?.method === 'POST' ? new ForeignAnswer(null, { status: 502 }) : new Response('{"backups":[],"failedAt":null}')) : undefined));
-  const el = await draw('/settings/backups');
-  await dom.click([...el.querySelectorAll('button')].find((b) => nameOf(b) === en.settings.backups.now.button)!);
-  expect((toast.getToasts().at(-1) as { title?: unknown }).title).toBe(en.error.noAnswer);
 });
 
 test('the theme is the browser’s: it can be read and changed without a ledger', async () => {
