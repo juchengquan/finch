@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import { Database } from 'bun:sqlite';
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { agentOf, installed, parse, render } from '../scripts/service/agents';
 import { savedSince } from '../scripts/service/changes';
 import { install, routeOn, ROUTE_OFF, sameFolder } from '../scripts/service/install';
@@ -132,6 +132,28 @@ test('when a process began is the same whoever asks: in any language and time zo
   } finally { set(was); }
 });
 
+test('a launchctl or a question that Ctrl-C killed as it began is asked again; a copy isn’t', async () => {
+  const asked: string[] = [];
+  let [kills, kickstart, there] = [0, 0, true];
+  const mac = thisMac((argv) => {
+    const what = argv[0] === '/bin/launchctl' ? argv[1] : basename(argv[0]);
+    asked.push(what);
+    if (what === 'bootout' && kills === 0) there = false;
+    if (what === 'kickstart' && kickstart-- > 0) kills = 1;
+    if (kills > 0) { kills--; return { ok: false, out: '', code: null }; }
+    return what === 'print' && !there ? { ok: false, out: '', code: 113 } : { ok: true, out: '\tpid = 7\n', code: 0 };
+  });
+  kills = 2;
+  expect([await mac.unload('x'), asked.splice(0)]).toEqual([true, ['bootout', 'bootout', 'bootout', 'print']]);
+  kills = 1; there = true;
+  expect([mac.pid('x'), asked.splice(0)]).toEqual([7, ['print', 'print']]);
+  kickstart = 1;
+  expect([await mac.restart('x', '/x.plist'), asked.splice(0)]).toEqual([true, ['print', 'kickstart', 'kickstart']]);
+  kills = 1;
+  expect(() => mac.copy('/a', '/b')).toThrow('copying /a failed');
+  expect(asked).toEqual(['cp']);
+});
+
 describe('two programs for real', () => {
   const service = join(import.meta.dir, '../scripts/service');
   /** A program of its own, with `m`, this Mac, at hand, in a process group of its own. */
@@ -155,8 +177,8 @@ describe('two programs for real', () => {
     const p = program(`process.on('SIGTERM', () => {}); console.log('on'); const run = (o) => m.run(['/bin/sh', '-c', 'sleep 1; echo whole'], o); const [a, b] = [run(), run({ stops: true })]; console.log(JSON.stringify([a, b]));`);
     expect(await first(p)).toBe('on');
     // SIGTERM for it: a shell's background jobs ignore SIGINT, and these tests can be one.
-    // Not at once: in its first moment a command is in the group still. Stopped there it gives no
-    // answer, and that is an error like any other.
+    // Not at once: in its first moment a command is in the group still. Killed there, a question is
+    // asked again, and anything else is an error like any other.
     await Bun.sleep(300);
     // It ends by itself once the build was stopped.
     while (p.exitCode === null) { try { process.kill(-p.pid, 'SIGTERM'); } catch { break; } await Bun.sleep(100); }

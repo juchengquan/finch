@@ -75,10 +75,19 @@ export function thisMac(runs?: Mac['run']): Mac {
     const p = Bun.spawnSync(argv, { cwd, env: env ?? process.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', detached: !stops });
     return { ok: p.exitCode === 0, out: `${p.stdout}${p.stderr}`, code: p.signalCode ? null : p.exitCode };
   });
+  /** For what may run twice: what only reads, and launchctl's stop, which gives an agent one signal
+   *  however often it is asked. In its first moment a command is in this one's process group
+   *  still, and a Ctrl-C then kills it before it did anything: a stop that was never asked for
+   *  would be waited for in vain. */
+  const again: Mac['run'] = (argv, opts) => {
+    let r = run(argv, opts);
+    for (let i = 0; i < 4 && r.code === null; i++) r = run(argv, opts);
+    return r;
+  };
   /** What a program says, or null when it ends with `no`, its way to say that there is none.
    *  Anything else is no answer, and must not be taken for one. */
   const says = (argv: string[], no: (r: { code: number | null; out: string }) => boolean, env?: Record<string, string>): string | null => {
-    const r = run(argv, { env });
+    const r = again(argv, { env });
     if (r.ok) return r.out;
     if (no(r)) return null;
     throw new Error(`${basename(argv[0])} gave no answer (${r.code ?? 'it was stopped'})`);
@@ -98,7 +107,7 @@ export function thisMac(runs?: Mac['run']): Mac {
       return false;
     },
     unload: async (label) => {
-      run(['/bin/launchctl', 'bootout', `${domain}/${label}`]);
+      again(['/bin/launchctl', 'bootout', `${domain}/${label}`]);
       // It goes on in the background, up to the agent's ExitTimeOut.
       for (const end = mac.now() + 40_000; mac.loaded(label); await mac.sleep(100)) if (mac.now() > end) return false;
       return true;
@@ -106,7 +115,7 @@ export function thisMac(runs?: Mac['run']): Mac {
     restart: async (label, file) => {
       // One that has just crashed is in launchd's pause, and a kickstart would sit that out.
       if (mac.pid(label) === null) return (await mac.unload(label)) && mac.load(file);
-      return run(['/bin/launchctl', 'kickstart', '-k', `${domain}/${label}`]).ok;
+      return again(['/bin/launchctl', 'kickstart', '-k', `${domain}/${label}`]).ok;
     },
 
     write: (file, text) => {
