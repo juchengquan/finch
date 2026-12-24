@@ -16,6 +16,7 @@ import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { describeAction, describeActions, describeCondition } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { applyRules } from '@/shared/rules/engine';
@@ -83,7 +84,7 @@ export default function RulesPage() {
     confirmBusyRef.current = 'delete';
     setConfirmBusy('delete');
     try {
-      const res = await deleteRule(r.id);
+      const res = await ownSave(() => deleteRule(r.id));
       if (!res.ok) return;
       toast.success(t('toasts.deleted', { name: r.name ?? t('row.unnamed') }));
       setConfirmDelete(null);
@@ -109,7 +110,7 @@ export default function RulesPage() {
     confirmBusyRef.current = 'backfill';
     setConfirmBusy('backfill');
     try {
-      const res = await backfillRule(r.id);
+      const res = await ownSave(() => backfillRule(r.id));
       if (!res.ok) return;
       toast.success(r.name ? t('toasts.backfilling', { name: r.name }) : t('toasts.backfillingUnnamed'), {
         description: t('toasts.backfillingDescription'),

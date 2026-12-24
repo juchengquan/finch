@@ -45,6 +45,11 @@ const READ_LIMIT_MS = 15_000;
  *  there (lib/api-client.ts). */
 const SAVE_QUIET_MS = 8000;
 
+/** After this a save without an answer is one to speak of, when its change isn't on screen
+ *  (owner decision, 2026-12-24): quick changes leave it for a moment while finch answers
+ *  normally (lib/store/hydrate.ts). */
+const SAVE_LATE_MS = 2000;
+
 /** Every 30 s while unreachable. */
 const ASK_AGAIN_MS = 30_000;
 
@@ -82,13 +87,16 @@ export let retryDelays = RETRY_DELAYS_MS;
 export let readLimitMs = READ_LIMIT_MS;
 /** The time before a read beside a save. */
 export let saveQuietMs = SAVE_QUIET_MS;
+/** The time before a missing change is spoken of. */
+export let saveLateMs = SAVE_LATE_MS;
 
 /** Test-only: the waits, short. Null puts them back. */
-export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[]; readLimitMs?: number; saveQuietMs?: number } | null): void {
+export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: number[]; readLimitMs?: number; saveQuietMs?: number; saveLateMs?: number } | null): void {
   askAgainMs = opts?.askAgainMs ?? ASK_AGAIN_MS;
   retryDelays = opts?.retryDelaysMs ?? RETRY_DELAYS_MS;
   readLimitMs = opts?.readLimitMs ?? READ_LIMIT_MS;
   saveQuietMs = opts?.saveQuietMs ?? SAVE_QUIET_MS;
+  saveLateMs = opts?.saveLateMs ?? SAVE_LATE_MS;
   useReach.setState({ away: false });
   stopAsking();
 }

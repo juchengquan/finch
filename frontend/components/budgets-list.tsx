@@ -40,6 +40,7 @@ import { budgetFigures, budgetPhase, budgetTone, endsBefore, sharedLimit, summar
 import type { BudgetRow, BudgetType } from '@/shared/types/budgets';
 import { ledgerBudgetList, moveAmongVisible } from '@/shared/order';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { cn } from '@/lib/utils';
 
 /** One budget in two lines and a bar: its name and figures, then what is left and
@@ -139,9 +140,9 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
     try {
       // Saved is said and the dialog closed only on the server's answer; a refusal keeps
       // the dialog and what was typed (the store or the update notice says why).
-      const res = groupDraft.id
-        ? await updateBudgetGroup(groupDraft.id, { name })
-        : await createBudgetGroup({ name, ledgerId: activeId }).synced;
+      const res = await ownSave(() => (groupDraft.id
+        ? updateBudgetGroup(groupDraft.id, { name })
+        : createBudgetGroup({ name, ledgerId: activeId }).synced));
       if (!res.ok) return;
       toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
       setGroupOpen(false);

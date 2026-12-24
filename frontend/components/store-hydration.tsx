@@ -8,9 +8,11 @@ import { toast } from 'sonner';
 import {
   SYNC_FAILED_EVENT,
   applyServerState,
+  changeMissing,
   savesAnswered,
   savesOnTheirWay,
   statesApplied,
+  useChangeMissing,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
@@ -58,6 +60,9 @@ const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 // arrives.
 const HYDRATION_FALLBACK_MS = 8000;
 
+/** How many times the message of a missing change was taken away: a new one is a new toast. */
+let told = 0;
+
 export function StoreHydration() {
   const t = useTranslations();
   const pathname = usePathname();
@@ -98,10 +103,10 @@ export function StoreHydration() {
 
     let noticeAsked = false;
     /** Put a state on screen, unless a later one is there already. */
-    const loaded = (state: Parameters<typeof applyServerState>[0], stamp?: string): boolean => {
+    const loaded = (...[state, stamp, saves]: Parameters<typeof applyServerState>): boolean => {
       if (cancelled) return false;
       setUnavailable(null); // for an older state too: the ledger answers
-      if (!applyServerState(state, stamp)) return false;
+      if (!applyServerState(state, stamp, saves)) return false;
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return true;
       noticeAsked = true;
@@ -137,9 +142,9 @@ export function StoreHydration() {
       inFlight = true;
       const before = statesApplied();
       try {
-        const { state, stamp } = await fetchStateStamped();
+        const { state, stamp, saves } = await fetchStateStamped();
         if (cancelled) return;
-        if (unsaved || !savesOnTheirWay()) loaded(state, stamp);
+        if (unsaved || !savesOnTheirWay()) loaded(state, stamp, saves);
         else readLater();
       } catch (err) {
         // A state was put on screen while this read was on its way: the ledger answered
@@ -180,11 +185,11 @@ export function StoreHydration() {
     void (async () => {
       let again = false;
       try {
-        const { state, stamp } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        const { state, stamp, saves } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
         // It can take long, and the page is in use by then: what is being saved stays as it is
         // shown, and the read below brings all of it.
         if (savesOnTheirWay()) again = true;
-        else loaded(state, stamp);
+        else loaded(state, stamp, saves);
       } catch (err) {
         again = true;
         // The read below says how the ledger is now (a ledger that won't open, too).
@@ -210,6 +215,20 @@ export function StoreHydration() {
     };
     const onFocus = () => void sync();
 
+    // One message for every change that is gone from the screen with its save unanswered. It
+    // stays while there is one, and is then the message of a save that failed without an
+    // answer, so that the same is never said twice.
+    let telling = false;
+    const tellMaybe = (duration?: number) =>
+      toast.error(tRef.current('error.maybeSaved'), { id: `maybe-saved-${told}`, description: tRef.current('error.checkFirst'), duration });
+    const onMissing = ({ missing }: { missing: boolean }) => {
+      if (missing === telling) return;
+      telling = missing;
+      if (missing) tellMaybe(Infinity);
+      else toast.dismiss(`maybe-saved-${told++}`);
+    };
+    const stopMissing = useChangeMissing.subscribe(onMissing);
+
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state and say so. Without an answer, or
     // after a fault of the server, the write may have gone through all the same. `force`: a read already in flight may have left before the
@@ -220,10 +239,12 @@ export function StoreHydration() {
       if (noticed(error) || handled) return;
       const tr = tRef.current;
       const { status } = (error ?? {}) as { status?: number };
-      const refused = status !== undefined && status < 500;
-      failureToast(error, tr(refused ? 'error.syncFailed' : 'error.maybeSaved'), {
-        description: status === undefined ? tr('error.checkFirst') : errorTextRef.current(error),
-      });
+      if (status === undefined) {
+        telling = changeMissing();
+        tellMaybe(telling ? Infinity : undefined);
+      } else {
+        failureToast(error, tr(status < 500 ? 'error.syncFailed' : 'error.maybeSaved'), { description: errorTextRef.current(error) });
+      }
       if (!cancelled) void sync(true, true);
     };
 
@@ -237,6 +258,8 @@ export function StoreHydration() {
       cancelled = true;
       if (fallbackId !== undefined) clearTimeout(fallbackId);
       stopAsking();
+      stopMissing();
+      onMissing({ missing: false });
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);

@@ -14,6 +14,7 @@ import { useTranslations } from 'next-intl';
 import { OptionSelect } from '@/components/ui/option-select';
 import { CheckList, type CheckListItem } from '@/components/ui/check-list';
 import { Button } from '@/components/ui/button';
+import { ownSave } from '@/lib/store/hydrate';
 import {
   Dialog,
   DialogClose,
@@ -75,7 +76,7 @@ export function MergeDialog({
     busyRef.current = true;
     setBusy(true);
     try {
-      await onConfirm(sourceIds, effectiveTarget);
+      await ownSave(() => onConfirm(sourceIds, effectiveTarget));
     } finally {
       busyRef.current = false;
       setBusy(false);

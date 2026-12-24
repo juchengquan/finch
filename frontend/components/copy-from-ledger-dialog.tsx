@@ -12,6 +12,7 @@ import { toast } from 'sonner';
 import { OptionSelect } from '@/components/ui/option-select';
 import { CheckList, type CheckListItem } from '@/components/ui/check-list';
 import { Button } from '@/components/ui/button';
+import { ownSave } from '@/lib/store/hydrate';
 import {
   Dialog,
   DialogClose,
@@ -80,10 +81,7 @@ export function CopyFromLedgerDialog({
     if (!effectiveFrom) return;
     setBusy(true);
     try {
-      const result = await onConfirm(
-        effectiveFrom,
-        selected.size ? [...selected] : undefined,
-      );
+      const result = await ownSave(() => onConfirm(effectiveFrom, selected.size ? [...selected] : undefined));
       // A failure is already announced by the store's sync-failure path.
       if (!result.ok) return;
       toast.success(

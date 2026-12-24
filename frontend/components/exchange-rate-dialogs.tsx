@@ -18,7 +18,7 @@ import { localToday } from '@/shared/local-today';
 import { MANUAL_SOURCE, quoteTerms, rateFieldText, rateQuote, usdPerUnit } from '@/shared/rate-entry';
 import { currencyName, rateHistory, rateText, readsInverted } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
-import { trySync } from '@/lib/store/hydrate';
+import { ownSave, trySync } from '@/lib/store/hydrate';
 import { cleanAmount } from '@/lib/transaction-edit';
 import { cn } from '@/lib/utils';
 
@@ -231,7 +231,7 @@ export function DeleteRateDialog({
     setDeleting(true);
     try {
       // Said and closed only on the server's answer; a refusal keeps the question.
-      const res = await deleteExchangeRate(rate.date, rate.currency);
+      const res = await ownSave(() => deleteExchangeRate(rate.date, rate.currency));
       if (!res.ok) return;
       toast.success(t('removedToast', { currency: rate.currency }), { description: rate.date });
       onOpenChange(false);

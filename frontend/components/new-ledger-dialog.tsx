@@ -17,6 +17,7 @@ import {
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 
 const DEFAULT_COLOR = '#c96442';
 
@@ -61,12 +62,12 @@ export function NewLedgerDialog({
     }
     busyRef.current = true;
     setBusy(true);
-    const { id, synced } = createLedger({
+    const { id, synced } = ownSave(() => createLedger({
       name: trimmed,
       base,
       color,
       tagline: tagline.trim() || null,
-    });
+    }));
     // Wait for the server's answer: a refusal leaves the dialog open with what was typed
     // (the store says why; an update of finch is the notice's to say).
     try {

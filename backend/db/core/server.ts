@@ -53,7 +53,7 @@ import {
   type UndoPlan,
 } from '../domain/_shared/undo-offer';
 import { UNDO_HOLD_MS } from '@/shared/undo';
-import { stampState } from './state-stamp';
+import { saveDone, stampState, type SavesDone } from './state-stamp';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -88,6 +88,8 @@ interface ServerDb {
   exec: Exec;
   driver: SqliteDriver;
   file: string;
+  /** The saves done since it was opened (shared/saves.ts). */
+  saves: SavesDone;
 }
 
 // The process's one live connection, the swap in progress, and the lock every
@@ -248,7 +250,7 @@ async function open(): Promise<ServerDb> {
   }
 
   await sweepUndo(exec, full);
-  return { exec, driver, file: full };
+  return { exec, driver, file: full, saves: new Map() };
 }
 
 /** The shared server database, opened once per process.
@@ -731,7 +733,7 @@ export async function readState(): Promise<ProjectedState> {
     const db = await getServerDb();
     await rollBudgetsIfDue(db.exec, today());
     // Numbered here, one at a time: the order of the numbers is the order of the ledger.
-    return stampState(await projectState(db.exec));
+    return stampState(await projectState(db.exec), db.saves);
   });
 }
 
@@ -746,7 +748,8 @@ export function _setAfterCommitHookForTests(fn: (() => void) | null): void {
   afterCommitHook = fn;
 }
 
-export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedState> {
+/** `save` is the id its page gave it (shared/saves.ts). */
+export function withWrite(fn: (exec: Exec) => Promise<void>, save?: string | null): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
     let undo: UndoPlan;
@@ -764,11 +767,12 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
       discardUndo(db.exec);
       throw err;
     }
+    saveDone(db.saves, save);
     const offer = await commitUndo(db.exec, db.file, undo);
     if (offer) endUndoLater(offer, db.file);
     try {
       afterCommitHook?.();
-      return stampState(await projectState(db.exec));
+      return stampState(await projectState(db.exec), db.saves);
     } finally {
       // File unlinks queued by handlers run only after COMMIT succeeded; a
       // rolled-back transaction kept its rows, so it kept its files too.

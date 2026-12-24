@@ -31,6 +31,7 @@ import type { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import type { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import type { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import type { AccountRow } from '@/shared/types/accounts';
+import type { SAVES_HEADER } from '@/shared/saves';
 import type { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import type { DbInfoResponse } from '@/shared/types/audit';
 import type { HealthResponse } from '@/shared/types/health';
@@ -81,19 +82,20 @@ interface Overwrite { confirmOverwrite?: boolean }
 export interface Api {
   // --- the ledger ---
   /** The whole ledger, as the screens hold it. */
-  'GET /api/state': { answer: ProjectedState; sometimes: typeof STATE_STAMP_HEADER };
-  /** Every change. It answers with the whole ledger as it is afterwards. */
+  'GET /api/state': { answer: ProjectedState; sometimes: typeof STATE_STAMP_HEADER | typeof SAVES_HEADER };
+  /** Every change. It answers with the whole ledger as it is afterwards. The request may
+   *  carry `x-finch-save`, an id by which states say that they include it (shared/saves.ts). */
   'POST /api/mutate': {
     body: MutateRequest;
     answer: ProjectedState;
-    sometimes: typeof MUTATION_COUNT_HEADER | typeof MUTATION_ENTRY_ID_HEADER | typeof UNDO_HEADER | typeof SKIPPED_LOCKED_HEADER | typeof STATE_STAMP_HEADER;
+    sometimes: typeof MUTATION_COUNT_HEADER | typeof MUTATION_ENTRY_ID_HEADER | typeof UNDO_HEADER | typeof SKIPPED_LOCKED_HEADER | typeof STATE_STAMP_HEADER | typeof SAVES_HEADER;
   };
   /** The archived accounts, of one ledger or of all. */
   'GET /api/accounts/archived': { query: 'ledgerId'; answer: AccountRow[] };
 
   // --- receipts ---
   /** `id` is the receipt's, chosen by the caller: sent again it isn't attached twice. */
-  'POST /api/attachments': { form: { id?: string; transactionId: string; file: File }; answer: ProjectedState; sometimes: typeof STATE_STAMP_HEADER };
+  'POST /api/attachments': { form: { id?: string; transactionId: string; file: File }; answer: ProjectedState; sometimes: typeof STATE_STAMP_HEADER | typeof SAVES_HEADER };
   /** The receipt itself, for `<img>`, `<object>` and links (`attachmentUrl`). */
   'GET /api/attachments/[id]': {
     params: { id: string };

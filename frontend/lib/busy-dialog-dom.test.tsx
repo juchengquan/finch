@@ -6,11 +6,15 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import * as React from 'react';
 import { AccountHoldings } from '@/components/account-holdings';
 import { AccountsList } from '@/components/accounts-list';
+import { useBulkActions } from '@/components/bulk-actions';
 import { BudgetsList } from '@/components/budgets-list';
+import { DeleteRateDialog } from '@/components/exchange-rate-dialogs';
 import { NewLedgerDialog } from '@/components/new-ledger-dialog';
 import { ReachNotice } from '@/components/reach-notice';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
+import type { ActivityRow } from '@/lib/activity';
 import en from '@/shared/messages/en.json';
+import { SAVE_HEADER } from '@/shared/saves';
 import { applyServerState } from '@/lib/store/hydrate';
 import { pressMenuItem, setupDom } from './dom.fixtures';
 import { _setWaitsForTests } from './reach';
@@ -46,6 +50,8 @@ const STORE = {
   counterparties: [{ id: 'm', name: 'Market', verified: true }],
 };
 
+const rule = { id: 'r', ledgerId: 'personal', name: 'Ramen', isActive: true, priority: 0, condition: { op: 'and', children: [{ field: 'merchant', op: 'contains', value: 'Ramen' }] }, actions: [{ type: 'set_category', categoryId: 'food' }], lastAppliedAt: null };
+
 const accountPage = async () => {
   const { default: Page } = await import('@/app/(main)/accounts/[id]/page');
   return dom.render(<Page />, { pathname: '/accounts/chk', params: { id: 'chk' } });
@@ -56,6 +62,20 @@ function Hosted({ draw }: { draw: (open: boolean, setOpen: (open: boolean) => vo
   return draw(open, setOpen);
 }
 const h = en.holdings;
+
+/** Every save waits for `answer`. `ids`: the id each was sent with (shared/saves.ts), or null:
+ *  a save without one is the dialog's own, and gets no message while it waits (`ownSave`). */
+function hold() {
+  let answer!: (r: Response) => void;
+  const answered = new Promise<Response>((resolve) => { answer = resolve; });
+  const ids: (string | null)[] = [];
+  dom.serve((path, init) => {
+    if (path !== 'mutate') return undefined;
+    ids.push(new Headers(init?.headers).get(SAVE_HEADER));
+    return answered.then((res) => res.clone());
+  });
+  return { answer, ids };
+}
 
 interface Case {
   /** Draw the page and open its dialog. */
@@ -86,6 +106,10 @@ const CASES: Record<string, Case> = {
         prefill={{ name: '', leaves: [{ field: 'merchant', op: 'contains', value: 'Ramen' }], actions: [{ type: 'set_category', categoryId: 'food' }] }} />
     )} />),
     field: '#rule-name', value: 'Ramen', submit: en.ruleBuilder.footer.createRule, action: 'createRule',
+  },
+  'editing a rule': {
+    open: () => dom.render(<Hosted draw={(open, setOpen) => <RuleBuilderDialog rule={rule as never} open={open} onClose={() => setOpen(false)} />} />),
+    field: '#rule-name', value: 'Noodles', submit: en.ruleBuilder.footer.saveChanges, action: 'updateRule',
   },
   'a new tag': {
     open: async () => {
@@ -140,6 +164,13 @@ const CASES: Record<string, Case> = {
       await dom.click(named(await dom.render(<Page />), en.categories.newAria));
     },
     field: '#category-name', value: 'Travel', submit: en.common.create, action: 'createCategory',
+  },
+  'editing a category': {
+    open: async () => {
+      const { default: Page } = await import('@/app/(main)/categories/page');
+      await pressMenuItem(dom, await dom.render(<Page />), 'Actions for Groceries', en.common.edit);
+    },
+    field: '#category-name', value: 'Food', submit: en.common.save, action: 'updateCategory',
   },
   'a budget group': {
     open: async () => choose(await dom.render(<BudgetsList selectedId={null} />), en.budgets.newButton, en.budgets.menu.newGroup),
@@ -201,9 +232,7 @@ test('the server is frozen: the bar says so, and the dialog and Back are held un
 });
 
 test('deleting a holding: asked once, and the question stays until the answer is there', async () => {
-  let answer!: (r: Response) => void;
-  const answered = new Promise<Response>((resolve) => { answer = resolve; });
-  dom.serve((path) => (path === 'mutate' ? answered : undefined));
+  const { answer, ids } = hold();
   dom.setStore(STORE);
   await dom.click(named(await holdings(), h.deleteAria.replace('{symbol}', 'VTI')));
   const confirm = named(dialog(), en.common.delete);
@@ -221,13 +250,12 @@ test('deleting a holding: asked once, and the question stays until the answer is
   await dom.flush();
   expect([window.history.state?.finchGuard, dom.address()]).toEqual([undefined, '/']);
   expect(dom.calls.filter((c) => c.action === 'deleteHolding').length).toBe(1);
+  expect(ids).toEqual([null]);
 });
 
 test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answer is there', async (name) => {
   const { open, field, value, fill, submit, action } = CASES[name];
-  let answer!: (r: Response) => void;
-  const answered = new Promise<Response>((resolve) => { answer = resolve; });
-  dom.serve((path) => (path === 'mutate' ? answered : undefined));
+  const { answer, ids } = hold();
   dom.setStore(STORE);
   await open();
   expect(dialogs().length).toBe(1);
@@ -235,7 +263,7 @@ test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answ
   await fill?.();
   await dom.click(named(dialog(), submit));
   const sent = () => dom.calls.filter((c) => c.action === action).length;
-  expect(sent()).toBe(1);
+  expect([sent(), ids]).toEqual([1, [null]]);
 
   const kept = (after: string) => expect([after, dialogs().length, field && dialog()?.querySelector<HTMLInputElement>(field)?.value]).toEqual([after, 1, value]);
   const close = () => dialog().querySelector<HTMLButtonElement>('button[data-slot="dialog-close"].absolute')!;
@@ -264,4 +292,56 @@ test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answ
   expect([close().disabled, sent()]).toEqual([false, 1]);
   await dom.key('Escape');
   expect(dialogs().length).toBe(0);
+});
+
+const rulesPage = async () => {
+  const { default: Page } = await import('@/app/(main)/rules/page');
+  return dom.render(<Page />);
+};
+const fromRule = async (button: string) => {
+  const el = await rulesPage();
+  await dom.click([...el.querySelectorAll('button')].find((b) => b.textContent!.startsWith('Ramen'))!);
+  await dom.click([...dialog().querySelectorAll('button')].find((b) => b.textContent === button)!);
+};
+/** The bar of picked rows, with one pending row in it. */
+function Bulk() {
+  const bulk = useBulkActions(() => {});
+  const tx = { id: 'p1', entryId: 'e1', ledgerId: 'personal', account: 'chk', merchant: 'Market', amount: -5, currency: 'USD', date: '2026-12-01', pending: true, category: 'food' };
+  const rows = [{ key: 'e1', tx, legs: [tx], date: tx.date, pending: true, total: -5 }] as unknown as ActivityRow[];
+  return <><button onClick={() => bulk.confirm(rows)}>Confirm rows</button><button onClick={() => bulk.remove(rows)}>Delete rows</button>{bulk.prompt}</>;
+}
+
+// A question that stays open until its answer is there is marked as well.
+test.each<[string, () => Promise<unknown>, string, string]>([
+  ['deleting a rate', () => dom.render(<DeleteRateDialog open onOpenChange={() => {}} rate={{ currency: 'EUR', date: '2026-12-01' }} />), en.common.delete, 'deleteExchangeRate'],
+  ['archiving an account', async () => pressMenuItem(dom, await accountPage(), 'Actions for Checking', en.accounts.detail.archive), en.accounts.detail.archiveDialog.confirm, 'archiveAccount'],
+  ['deleting an account', async () => pressMenuItem(dom, await accountPage(), 'Actions for Checking', en.accounts.detail.delete), en.common.delete, 'deleteAccount'],
+  ['deleting a rule', () => fromRule(en.common.delete), en.rules.deleteDialog.confirm, 'deleteRule'],
+  ['applying a rule to what is there', () => fromRule(en.rules.detail.applyExisting), en.rules.backfillDialog.confirm, 'backfillRule'],
+  ['resetting the ledger', async () => {
+    const { default: Page } = await import('@/app/(main)/settings/about/page');
+    await dom.click(named(await dom.render(<Page />), en.settings.about.reset.button));
+  }, en.settings.about.reset.dialog.confirm, 'reset'],
+  ['deleting the picked rows', async () => dom.click(named(await dom.render(<Bulk />), 'Delete rows')), en.common.delete, 'deleteTransactions'],
+])('%s: the question’s own save', async (_, open, submit, action) => {
+  const { answer, ids } = hold();
+  dom.setStore({ ...STORE, holdings: [], rules: [rule] });
+  await open();
+  await dom.click(named(dialog(), submit));
+  expect([dom.calls.filter((c) => c.action === action).length, ids]).toEqual([1, [null]]);
+  expect(named(dialog(), en.common.cancel).disabled).toBe(true);
+  answer(new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
+  await dom.flush();
+});
+
+// What the page itself changes has an id: when it goes from the screen unanswered, that is said.
+test('the picked rows confirmed, and a rule switched off, are the page’s', async () => {
+  const { answer, ids } = hold();
+  dom.setStore({ ...STORE, rules: [rule] });
+  await dom.click(named(await dom.render(<Bulk />), 'Confirm rows'));
+  await dom.click((await rulesPage()).querySelector('[role="switch"]')!);
+  expect(dom.calls.map((c) => c.action).filter(Boolean)).toEqual(['confirmAllPending', 'updateRule']);
+  expect(ids).toEqual([expect.stringMatching(/^[a-z0-9]{8}:\d+$/), expect.stringMatching(/^[a-z0-9]{8}:\d+$/)]);
+  answer(new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
+  await dom.flush();
 });

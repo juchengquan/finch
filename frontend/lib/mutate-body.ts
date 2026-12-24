@@ -12,6 +12,8 @@ export type MutateOptions = {
   /** The browser finishes the request also when the page goes away meanwhile. For small
    *  writes only: it refuses more than 64 KB. */
   keepalive?: boolean;
+  /** The save's id, by which a state says that it includes it (shared/saves.ts). */
+  save?: string;
 };
 
 /** What follows an action's name in `mutate`, `syncMutation` and `trySync`: its args, which

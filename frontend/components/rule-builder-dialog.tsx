@@ -20,6 +20,7 @@ import {
 import { Check, Wrap, X } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { describeCondition, describeActions } from '@/lib/rules/describe';
 import { useDescribeDict } from '@/lib/rules/use-describe-dict';
 import { cn } from '@/lib/utils';
@@ -139,11 +140,11 @@ export function RuleBuilderDialog({
     try {
       // Only a saved rule closes the sheet and says so; a refusal keeps the draft.
       if (rule) {
-        const res = await updateRule(rule.id, fields);
+        const res = await ownSave(() => updateRule(rule.id, fields));
         if (!res.ok) return;
         toast.success(t('toasts.updated', { name: fields.name || rule.id }));
       } else {
-        const { id, synced } = createRule({ ...fields, ledgerId: activeId });
+        const { id, synced } = ownSave(() => createRule({ ...fields, ledgerId: activeId }));
         const res = await synced;
         if (!res.ok) return;
         toast.success(t('toasts.created', { name: fields.name || id }));

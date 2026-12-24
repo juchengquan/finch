@@ -100,7 +100,8 @@ interface Case {
   /** Answers differently on purpose: true compares only the status (an unknown path:
    *  Next's page, the backend's JSON); a pair names both statuses, and why they differ. */
   known?: true | { why: string; next: number; backend: number };
-  /** Answers with a ledger state: both must carry its stamp, in the same form. */
+  /** Answers with a ledger state: both must carry its stamp, in the same form, and the same
+   *  list of the saves it includes. */
   stamp?: true;
 }
 
@@ -144,7 +145,9 @@ function differences(next: RawAnswer, backend: RawAnswer, c: Case): string[] {
   const fine = (v: string | undefined) => v !== undefined && STAMP.test(v);
   if (c.stamp) {
     if (!fine(stampNext) || !fine(stampBackend)) out.push(`stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
-  } else if (stampNext !== undefined || stampBackend !== undefined) {
+    // That they are equal is checked above, as for any header.
+    if (!next.headers['x-finch-saves']) out.push('saves: none on either');
+  } else if (stampNext !== undefined || stampBackend !== undefined || next.headers['x-finch-saves'] !== undefined) {
     out.push(`unexpected stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
   }
   if (!c.file && normal(next.body.toString()) !== normal(backend.body.toString())) out.push(`body: ${next.body.length} / ${backend.body.length} bytes`);
@@ -174,7 +177,9 @@ const cases: [string, Case][] = [
   ['a write that is not JSON', { method: 'POST', path: '/api/mutate', ...json('{', WRITE) }],
   ['an unknown action', { method: 'POST', path: '/api/mutate', ...json({ action: 'nope' }, WRITE) }],
   ['a write from another API version', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { name: 'x' } }, { ...WRITE, 'x-finch-api': '0' }) }],
-  ['a write', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { id: 't-fixed-1', name: 'fixed' } }, WRITE), stamp: true }],
+  ['a write', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { id: 't-fixed-1', name: 'fixed' } }, { ...WRITE, 'x-finch-save': 'pageaaaa:1' }), stamp: true }],
+  ['a write that is refused, with an id', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { name: '' } }, { ...WRITE, 'x-finch-save': 'pageaaaa:2' }) }],
+  ['a read after it', { path: '/api/state', stamp: true }],
   ['a read from another API version', { path: '/api/state', headers: { 'x-finch-api': '0' }, stamp: true }],
   ['another Host', { path: '/api/state', headers: { host: 'evil.example' } }],
   ['a tailnet Host', { path: '/api/state', headers: { host: 'x.ts.net' }, stamp: true }],

@@ -20,6 +20,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { useMoney } from '@/components/use-money';
 import {
   holdingsForAccount,
@@ -155,14 +156,14 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
         accountId={accountId}
         ledgerId={ledgerId}
         defaultCurrency={accountCurrency}
-        onCreate={(input) => createHolding(input)}
+        onCreate={(input) => ownSave(() => createHolding(input))}
       />
 
       <EditHoldingDialog
         holding={editTarget}
         onClose={() => setEditTarget(null)}
         onSave={async (id, patch) => {
-          const res = await updateHolding(id, patch);
+          const res = await ownSave(() => updateHolding(id, patch));
           if (res.ok) {
             toast.success(t('editDialog.updatedToast', { symbol: patch.symbol ?? editTarget?.symbol ?? t('editDialog.updatedFallback') }));
           }
@@ -174,7 +175,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
         holding={priceTarget}
         onClose={() => setPriceTarget(null)}
         onSave={async (id, price, date) => {
-          const res = await setHoldingPrice(id, price, date);
+          const res = await ownSave(() => setHoldingPrice(id, price, date));
           if (res.ok) toast.success(t('priceDialog.updatedToast'));
           return res;
         }}
@@ -193,7 +194,7 @@ export function AccountHoldings({ accountId, ledgerId, accountCurrency }: Props)
           deletingRef.current = true;
           setDeleting(true);
           try {
-            const res = await deleteHolding(deleteTarget.id);
+            const res = await ownSave(() => deleteHolding(deleteTarget.id));
             if (!res.ok) return;
             toast.success(t('deleteDialog.removedToast', { symbol: deleteTarget.symbol }));
             setDeleteTarget(null);
