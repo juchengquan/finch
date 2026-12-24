@@ -40,6 +40,9 @@ afterEach(async () => {
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
+/** At that hour, so that a few of them are on one day whenever this runs. */
+const tenDaysAgo = (hour: number) => { const d = new Date(Date.now() - 10 * 86400000); d.setHours(hour, 0, 0, 0); return d; };
+
 test('autoBackup writes a sibling .finch.bak pack with timestamped name + zip content', async () => {
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
   const { path: backupPath, created } = await autoBackup();
@@ -73,7 +76,7 @@ test('autoBackup retention: prunes oldest beyond FINCH_BACKUP_KEEP', async () =>
     const name = `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`;
     const p = path.join(tmpDir, name);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
+    const past = tenDaysAgo(8 + i);
     await fs.utimes(p, past, past);
   }
   await autoBackup(); // real one — should retain 3 newest (incl. itself), prune 2
@@ -272,7 +275,7 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   for (let i = 0; i < 3; i++) {
     const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
+    const past = tenDaysAgo(8 + i);
     await fs.utimes(p, past, past);
   }
   await autoBackup();
