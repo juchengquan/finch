@@ -477,21 +477,56 @@ test('a save refused by a ledger that stays busy: the read after it puts the not
   expect([alerts(), says()]).toEqual([1, [notSaved]]);
 });
 
-test('a form tells of its own refused save: nothing from here, and the notice only while the ledger is busy', async () => {
+test('a form tells of its own refused save: nothing from here, and its own read decides about the notice', async () => {
   for (const { id } of toast.getToasts()) toast.dismiss(id);
   const server = await opened();
   await server.reply('opening', having('a'));
   await server.reply('state', having('a'));
+  await add('mine'); // another save without an answer holds nothing up
   for (const [answer, notices] of [[() => having('a'), 0], [busy, 1]] as const) {
     let saved!: ReturnType<typeof trySync>;
-    await act(async () => { saved = trySync('createTag', { name: 'mine' }); await Bun.sleep(5); });
+    const other = await server.handle('save', having('a', 'mine'));
+    await act(async () => { saved = trySync('createTag', { name: 'form' }); await Bun.sleep(5); });
+    const { state } = server.asked;
     await server.reply('save', busy());
-    await server.reply('state', answer()); // the form's own read
-    expect(await saved).toMatchObject({ ok: false });
-    expect(alerts()).toBe(0);
-    await server.reply('state', answer()); // the one from here, which decides about the notice
-    expect([alerts(), says()]).toEqual([notices, []]);
+    await server.reply('state', answer());
+    // Refused before anything was written, whatever the read says.
+    expect(await saved).toMatchObject({ ok: false, unknown: false });
+    expect([alerts(), says(), server.asked.state - state]).toEqual([notices, [], 1]);
+    await other();
+    if (!notices) await add('mine');
   }
+});
+
+test('a form’s read refused by a ledger that has answered meanwhile puts no notice over the page', async () => {
+  const server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', having('a'));
+  await add('mine');
+  const other = await server.handle('save', having('a', 'mine'));
+  let saved!: ReturnType<typeof trySync>;
+  await act(async () => { saved = trySync('createTag', { name: 'form' }); await Bun.sleep(5); });
+  await server.reply('save', busy());
+  const read = await server.handle('state', busy());
+  await other(); // the ledger works
+  await read();
+  expect(await saved).toMatchObject({ ok: false, unknown: false });
+  expect([alerts(), tags()]).toEqual([0, ['a', 'mine']]);
+});
+
+test('the one-time notice doesn’t wait for a save on its way', async () => {
+  const read = await opened();
+  await add('mine');
+  await read.reply('state', having('a'));
+  expect([tags(), read.asked.notice]).toEqual([['mine'], 1]);
+  await read.reply('opening', having('a'));
+  expect(read.asked.notice).toBe(1);
+  await read.reply('save', having('a', 'mine'));
+
+  const first = await opened();
+  await add('mine');
+  await first.reply('opening', having('a'));
+  expect([tags(), first.asked.notice]).toEqual([['mine'], 1]);
 });
 
 test('the one-time notice is asked for when the first state that answers is older than the screen', async () => {

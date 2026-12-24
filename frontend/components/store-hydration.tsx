@@ -9,6 +9,7 @@ import {
   SYNC_FAILED_EVENT,
   applyServerState,
   changeMissing,
+  isLedgerUnavailable,
   savesAnswered,
   savesOnTheirWay,
   statesApplied,
@@ -46,11 +47,6 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 // recovered it, a one-time notice says so; when it holds it (new problems, an
 // upgrade waiting), the notice above also offers "Upgrade anyway", which keeps
 // a copy of the ledger first.
-
-/** The codes of the server's answers for a ledger it won't open. */
-function isLedgerUnavailable(code: string | undefined): code is string {
-  return !!code && (code.startsWith('error.ledgerRefused.') || code === 'error.ledgerBusy');
-}
 
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
@@ -102,12 +98,10 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    /** The ledger answered: put its state on screen, unless a later one is there already. The
-     *  rest is for an older state too. */
-    const loaded = (...[state, stamp, saves]: Parameters<typeof applyServerState>): void => {
+    /** The ledger answered, whether or not its state goes on screen. */
+    const answered = (): void => {
       if (cancelled) return;
       setUnavailable(null);
-      applyServerState(state, stamp, saves);
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return;
       noticeAsked = true;
@@ -144,7 +138,8 @@ export function StoreHydration() {
       try {
         const { state, stamp, saves } = await fetchStateStamped();
         if (cancelled) return;
-        if (unsaved || !savesOnTheirWay()) loaded(state, stamp, saves);
+        answered();
+        if (unsaved || !savesOnTheirWay()) applyServerState(state, stamp, saves);
         else readLater();
       } catch (err) {
         // A state was put on screen while this read was on its way: the ledger answered
@@ -186,10 +181,12 @@ export function StoreHydration() {
       let again = false;
       try {
         const { state, stamp, saves } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        if (cancelled) return;
+        answered();
         // It can take long, and the page is in use by then: what is being saved stays as it is
         // shown, and the read below brings all of it.
         if (savesOnTheirWay()) again = true;
-        else loaded(state, stamp, saves);
+        else applyServerState(state, stamp, saves);
       } catch (err) {
         again = true;
         // The read below says how the ledger is now (a ledger that won't open, too).
@@ -262,14 +259,10 @@ export function StoreHydration() {
     // couldn't be had for this save: it may answer again by now.
     const onSyncFailed = (e: Event) => {
       const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
+      if (handled) return void noticed(error); // what the form's own read found
       const { status, code } = (error ?? {}) as { status?: number; code?: string };
-      const noLedger = isLedgerUnavailable(code); // answered before anything is written, also as a 503
-      if (handled) {
-        if (noLedger) readLater(); // the form reads too, before its save is over
-        return;
-      }
       const tr = tRef.current;
-      if (noLedger || (status !== undefined && status < 500)) {
+      if (isLedgerUnavailable(code) || (status !== undefined && status < 500)) {
         failureToast(error, tr('error.syncFailed'), { description: errorTextRef.current(error) });
       } else {
         telling = changeMissing();
