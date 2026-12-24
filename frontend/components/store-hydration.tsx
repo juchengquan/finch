@@ -17,7 +17,7 @@ import {
   useChangeMissing,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
-import { changeOnItsWay, fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
+import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway, workOnItsWay } from '@/lib/api-client';
 import { askAgainMs, retryDelays, useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
@@ -104,7 +104,8 @@ export function StoreHydration() {
     // long (ReachNotice).
     // While the notice of a ledger that can't be had is up, the page looks again every 30 s,
     // whatever the last read said and also with a ledger on screen: only while it is in front
-    // (coming back there it reads at once, `onVisible`), and not beside a change on its way.
+    // (coming back there it reads at once, `onVisible`), and not beside a change on its way or a
+    // file that is being made.
     // The two are one timer, which any read takes over: there is never more than one next read.
     let askAgainId: ReturnType<typeof setTimeout> | undefined;
     let refused = false;
@@ -113,7 +114,7 @@ export function StoreHydration() {
       askAgainId = setTimeout(() => {
         if (!refused) return arrived() ? undefined : void sync();
         if (document.visibilityState !== 'visible') return;
-        if (changeOnItsWay()) nextRead(askAgainMs);
+        if (workOnItsWay()) nextRead(askAgainMs);
         else void sync();
       }, pause);
     };
@@ -187,8 +188,9 @@ export function StoreHydration() {
         answered();
       } catch (err) {
         // A state was put on screen while this read was on its way: the ledger answered
-        // something newer, so this failure is not how it is now.
-        if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return;
+        // something newer, so this failure is not how it is now. What is, a later read says
+        // when there is one.
+        if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return wanted() ? answered() : undefined;
         if (noticed(err) || !wanted()) return;
         console.error('Could not load state from server', err);
         const { status } = err as { status?: number };

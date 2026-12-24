@@ -780,6 +780,73 @@ test('a read that is refused again changes nothing on the page, and disturbs no 
   expect(asked.length).toBe(1);
 });
 
+test('while a file is being made the page doesn’t look either; while the rest of it arrives, it does', async () => {
+  for (const ends of ['well', 'broken off'] as const) {
+    const { asked } = await refusedPage(false, 30);
+    let begin!: () => void;
+    let rest!: ReadableStreamDefaultController<Uint8Array>;
+    const made = new Promise<void>((done) => { begin = done; });
+    dom.serve(async (path) => {
+      if (path === 'state') { asked.push(performance.now()); return refused(); }
+      if (!path.startsWith('export')) return undefined;
+      await made;
+      if (ends === 'broken off') throw new TypeError('Failed to fetch');
+      return new Response(new ReadableStream({ start(c) { rest = c; c.enqueue(new TextEncoder().encode('fi')); } }));
+    });
+    const file = callApi('GET /api/export', { once: true }).then((res) => res.text(), () => 'broken off');
+    await act(async () => { await Bun.sleep(5); });
+    asked.length = 0;
+    await act(async () => { await Bun.sleep(120); });
+    expect([ends, asked.length, alerts()]).toEqual([ends, 0, 1]);
+    begin();
+    await until(() => asked.length === 2);
+    expect([ends, asked.length >= 2]).toEqual([ends, true]);
+    if (ends === 'well') { rest.enqueue(new TextEncoder().encode('le')); rest.close(); }
+    expect(await file).toBe(ends === 'well' ? 'file' : 'broken off');
+  }
+});
+
+test('a save’s answer comes while the page looks, and then the look is refused: the notice goes', async () => {
+  const { asked, answer } = await refusedPage(true, 40);
+  let refuse!: () => void;
+  answer(async () => { await new Promise<void>((done) => { refuse = done; }); return refused(); }, () => tagged('works'));
+  await until(() => refuse !== undefined);
+  dom.serve((path) => (path === 'mutate' ? tagged('newer') : path === 'state' ? (asked.push(0), tagged('works')) : undefined));
+  await add('mine too');
+  expect([alerts(), tags()]).toEqual([1, ['newer']]);
+  asked.length = 0;
+  await act(async () => { refuse(); await Bun.sleep(5); });
+  // The ledger answered something newer than that refusal.
+  expect([alerts(), tags()]).toEqual([0, ['newer']]);
+  await act(async () => { await Bun.sleep(100); });
+  expect([alerts(), asked.length]).toEqual([0, 0]);
+});
+
+test('an older look that is refused after a later read was: the notice stays, and so does the looking', async () => {
+  const { asked } = await refusedPage(true, 40);
+  const reads: (() => void)[] = [];
+  let mutate: () => Response = () => tagged('newer');
+  dom.serve((path) => {
+    if (path === 'mutate') return mutate();
+    if (path !== 'state') return undefined;
+    asked.push(performance.now());
+    return new Promise<Response>((done) => { reads.push(() => done(refused())); });
+  });
+  await until(() => reads.length === 1); // the look
+  await add('mine too'); // its answer puts a newer state on screen
+  mutate = () => new Response('{"error":{"message":"no"}}', { status: 400 });
+  await add('not this'); // refused, so the page reads again
+  expect(reads.length).toBe(2);
+  await act(async () => { reads[1](); await Bun.sleep(5); });
+  expect(alerts()).toBe(1);
+  await act(async () => { reads[0](); await Bun.sleep(5); });
+  expect(alerts()).toBe(1);
+  asked.length = 0;
+  await until(() => asked.length === 1);
+  expect(asked.length).toBe(1);
+  for (const answer of reads) answer();
+});
+
 test('while the notice is up, a read that fails in another way is not the last one either', async () => {
   for (const onScreen of [false, true]) for (const [name, fails] of [['a fault', failing], ['no answer', unreachable]] as const) {
     const { asked, answer } = await refusedPage(onScreen, 40);

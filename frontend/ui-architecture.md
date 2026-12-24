@@ -241,8 +241,9 @@ function BudgetForm({ leave, onDone, onWork }) {
 - **finch answers but can't open the ledger** (a 5xx, before a first ledger): after the second
   such read in a row the same bar says that, never both (`ReachNotice`, `faults` in
   `lib/reach.ts`). A ledger it refuses has the notice of `StoreHydration`; while that is up the
-  page looks again every 30 s when it is in front, and not beside a change on its way. All the
-  reads of the ledger are one chain: a new reason to ask again uses `nextRead` there.
+  page looks again every 30 s when it is in front, and not beside a change on its way or a
+  file that is being made (`workOnItsWay`). All the reads of the ledger are one chain: a new reason to ask
+  again uses `nextRead` there.
 - **Until a ledger has arrived** the store holds the demo seed. A page draws a skeleton while
   `useHydrated()` is false, however long that is (so does the ledger switcher), shows nothing
   of the store, and disables every way to add, change or delete. A ledger begun from the
