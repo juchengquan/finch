@@ -132,6 +132,8 @@ function byHand({ older = false } = {}) {
   let numbered = 0;
   const done: string[] = [];
   const pending: Record<Asked, { next: (r: Response) => void; lost: (err: Error) => void; id: string | null }[]> = { opening: [], save: [], upload: [], state: [] };
+  /** Handled, and the answer not given yet. */
+  const untold = new Set<(r: Response) => void>();
   const asked = { opening: 0, save: 0, upload: 0, state: 0, notice: 0 };
   dom.serve((path, init) => {
     const what = path === 'state' ? 'state' : path === 'attachments' ? 'upload' : path !== 'mutate' ? null : JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? 'opening' : 'save';
@@ -151,14 +153,17 @@ function byHand({ older = false } = {}) {
     const stamped = response.ok
       ? new Response(await response.text(), { status: response.status, headers: { ...Object.fromEntries(response.headers), [STATE_STAMP_HEADER]: `${instance}:${n}`, ...saves } })
       : response;
-    return async () => { await act(async () => { next(stamped); await Bun.sleep(5); }); };
+    untold.add(next);
+    return async () => { untold.delete(next); await act(async () => { next(stamped); await Bun.sleep(5); }); };
   };
   const reply = async (what: Asked, response: Response) => { await (await handle(what, response))(); };
-  /** Answers whatever is left, refused: no save outlives the test that sent it. */
+  /** Answers whatever is left, refused: no save outlives the test that sent it. Also one that was
+   *  handled and never answered, as when the test failed in between: the files after this one
+   *  would fail with it. */
   const settleAll = async () => {
-    for (const what of ['save', 'upload', 'state', 'opening'] as const) {
-      for (const { next } of pending[what].splice(0)) await act(async () => { next(new Response(JSON.stringify({ error: { message: 'the test is over' } }), { status: 400 })); });
-    }
+    const left = [...untold, ...(['save', 'upload', 'state', 'opening'] as const).flatMap((what) => pending[what].splice(0).map(({ next }) => next))];
+    untold.clear();
+    for (const next of left) await act(async () => { next(new Response(JSON.stringify({ error: { message: 'the test is over' } }), { status: 400 })); });
     await act(async () => { await Bun.sleep(10); });
   };
   /** The connection of the next request of `what` is lost */
@@ -347,7 +352,7 @@ test('an answer that stalls halfway doesn’t stop the page from reading again',
 
 /** The person's save hangs: after `readLimitMs` the page goes on without its answer. */
 test('a save that never gets an answer doesn’t stop the page from refreshing; answered late, it changes nothing', async () => {
-  _setWaitsForTests({ readLimitMs: 60 });
+  _setWaitsForTests({ readLimitMs: 400 });
   const server = await opened();
   const opening = await server.handle('opening', having('a')); // 1
   await opening();
@@ -359,10 +364,11 @@ test('a save that never gets an answer doesn’t stop the page from refreshing; 
   const held = await server.handle('state', having('a', 'due')); // 4
   await held(); // held: the save is still within the 15 s
   expect(tags()).toEqual(['a', 'mine']);
-  // After the 15 s (here 60 ms) the read goes through: the page follows the ledger.
-  await act(async () => { await Bun.sleep(80); });
+  // After the 15 s (here 400 ms) it reads again, and that goes through: the page follows the ledger.
+  await until(() => server.asked.state === 3);
   const later = await server.handle('state', having('a', 'due', 'elsewhere')); // 5
   await later();
+  await until(() => tags().length === 3); // however long the page takes over it
   expect(tags()).toEqual(['a', 'due', 'elsewhere']);
   await act(async () => { window.dispatchEvent(new window.Event('focus')); });
   const newest = await server.handle('state', having('a', 'due', 'elsewhere', 'later')); // 6
