@@ -12,13 +12,15 @@
 // (shared/state-stamp.ts), taken one at a time with the ledger's own changes. A state older
 // than the one on screen is dropped, whatever order answers arrive in.
 
+import { create } from 'zustand';
 import { endStaleSessions } from '@/lib/reconcile-session';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import type { AccountRow } from '@/shared/types/accounts';
 import type { Sending } from '@/lib/mutate-body';
 import type { ActionName } from '@/shared/api/actions';
-import { readLimitMs } from '@/lib/reach';
+import { readLimitMs, saveLateMs } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
+import { includesSave } from '@/shared/saves';
 import { parseStateStamp, type StateStamp } from '@/shared/state-stamp';
 import { useFinanceStore } from './index';
 import { needsRunAfter } from './scheduled/run-after-save';
@@ -65,8 +67,10 @@ function put(slices: object): void {
 /** Put a fresh server state into the store, unless one at least as new is there already
  *  (`stamp`: shared/state-stamp.ts; absent from an older server, or in a test, and then it
  *  is always put). Every part that didn't change keeps its old object, so only the components
- *  reading what did change re-render. True when it was put. */
-export function applyServerState(state: object, stamp?: string | null): boolean {
+ *  reading what did change re-render. True when it was put. `saves` lists the saves the state
+ *  includes (shared/saves.ts): a change of one that is waiting and isn't there leaves the
+ *  screen now. A server that doesn't list them says nothing about that. */
+export function applyServerState(state: object, stamp?: string | null, saves?: string): boolean {
   const s = parseStateStamp(stamp);
   if (s && !ahead(s, shown)) return false;
   let slices = state as Record<string, unknown>;
@@ -81,6 +85,8 @@ export function applyServerState(state: object, stamp?: string | null): boolean 
     shown = s;
   }
   put(slices);
+  for (const sent of inFlight.values()) sent.missing = !!sent.id && !!saves && !includesSave(saves, sent.id);
+  look();
   return true;
 }
 
@@ -123,6 +129,13 @@ export type SyncResult =
 /** A mutation on its way. */
 interface Sent {
   at: number;
+  /** Its id (shared/saves.ts), when it is a change the person made on a page. A form's or a
+   *  dialog's own save has none, nor has one finch makes by itself. */
+  id?: string;
+  /** The state on screen doesn't have its change. */
+  missing?: boolean;
+  /** It has had no answer for `saveLateMs`. */
+  late?: boolean;
 }
 /** What a save answered with: its result, and the state of the ledger in that answer. */
 interface Answered {
@@ -131,6 +144,32 @@ interface Answered {
 }
 /** Mutations sent and not answered yet. */
 const inFlight = new Map<Promise<Answered>, Sent>();
+
+/** Whether a change the person made is gone from the screen, and its save unanswered for so
+ *  long that it has to be said (StoreHydration says it). */
+export const useChangeMissing = create<{ missing: boolean }>(() => ({ missing: false }));
+export const changeMissing = (): boolean => [...inFlight.values()].some(({ missing, late }) => missing && late);
+function look(): void {
+  const missing = changeMissing();
+  if (missing !== useChangeMissing.getState().missing) useChangeMissing.setState({ missing });
+}
+
+/** This page's name in the ids of its saves. */
+const page = Math.random().toString(36).slice(2, 10).padEnd(8, '0');
+let numbered = 0;
+
+let own = false;
+/** Send a save from a dialog that stays open until its answer is there: `ownSave(() =>
+ *  updateTag(…))`. The dialog tells the person itself, so a refresh meanwhile says nothing.
+ *  Every other save by `syncMutation` is spoken of when its change is gone from the screen. */
+export function ownSave<T>(send: () => T): T {
+  own = true;
+  try {
+    return send();
+  } finally {
+    own = false;
+  }
+}
 
 /** Those a read waits for, with how to wait for them. One that has had no answer for as long
  *  as a read may take is probably lost, and is never dropped, so it can't hold up the page
@@ -166,14 +205,20 @@ export async function mutationsSettled(limitMs = 5000): Promise<void> {
 }
 
 function onItsWay(
-  ask: () => Promise<Answered>,
+  ask: (sent: Sent) => Promise<Answered>,
   action: ActionName,
   args?: object,
+  id?: string,
 ): Promise<SyncResult> {
-  const sent: Sent = { at: Date.now() };
-  const running = ask();
+  const sent: Sent = { at: Date.now(), id };
+  const running = ask(sent);
   inFlight.set(running, sent);
-  void running.finally(() => inFlight.delete(running));
+  const late = id && setTimeout(() => { sent.late = true; look(); }, saveLateMs);
+  void running.finally(() => {
+    clearTimeout(late);
+    inFlight.delete(running);
+    look();
+  });
   void running.then(({ result, state }) => {
     if (result.ok) closeUndoAfter(action);
     const today = localToday();
@@ -189,18 +234,19 @@ function onItsWay(
 
 export function syncMutation<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<SyncResult> {
   if (typeof window === 'undefined') return Promise.resolve({ ok: true });
-  return onItsWay(() => send(action, ...sending), action, sending[0]);
+  return onItsWay((sent) => send(sent, action, ...sending), action, sending[0], own ? undefined : `${page}:${++numbered}`);
 }
 
-function send<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<Answered> {
+function send<A extends ActionName>(sent: Sent, action: A, ...[args, opts]: Sending<A>): Promise<Answered> {
   return import('@/lib/api-client')
-    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, ...sending))
-    .then(({ state, stamp, count, entryId, undo }) => {
-      applyServerState(state, stamp);
+    .then(({ mutateWithOutcome }) => mutateWithOutcome(action, ...([args, { ...opts, save: sent.id }] as Sending<A>)))
+    .then(({ state, stamp, saves, count, entryId, undo }) => {
+      applyServerState(state, stamp, saves);
       return { result: { ok: true as const, count, entryId, undo }, state };
     })
     .catch((err) => {
       console.error(`Sync failed (${action})`, err);
+      sent.missing = false; // what is said now is about its failure
       window.dispatchEvent(
         new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error: err } }),
       );
@@ -220,15 +266,15 @@ export function trySync<A extends ActionName>(action: A, ...sending: Sending<A>)
 async function sendQuietly<A extends ActionName>(action: A, ...sending: Sending<A>): Promise<Answered> {
   const { fetchStateStamped, mutateWithOutcome } = await import('@/lib/api-client');
   try {
-    const { state, stamp, count, entryId, undo } = await mutateWithOutcome(action, ...sending);
-    applyServerState(state, stamp);
+    const { state, stamp, saves, count, entryId, undo } = await mutateWithOutcome(action, ...sending);
+    applyServerState(state, stamp, saves);
     return { result: { ok: true, count, entryId, undo }, state };
   } catch (error) {
     // For a ledger that won't open, which has a notice of its own.
     window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
     // Once: the form waits for this to say that the save failed. StoreHydration goes on trying.
     // Ordered by its stamp like any state: an older one than the screen's changes nothing.
-    const read = await fetchStateStamped({ once: true }).then(({ state, stamp }) => { applyServerState(state, stamp); return true; }, () => false);
+    const read = await fetchStateStamped({ once: true }).then(({ state, stamp, saves }) => { applyServerState(state, stamp, saves); return true; }, () => false);
     const { status } = error as { status?: number };
     // A fault can come after the write went through; then only the ledger tells.
     return { result: { ok: false, error, unknown: status === undefined || (status >= 500 && !read) } };

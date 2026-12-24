@@ -239,6 +239,12 @@ function BudgetForm({ leave, onDone, onWork }) {
   it sends carries a number, taken one at a time with the ledger's changes, and a state older
   than the one on screen is dropped, whatever order answers arrive in. Put every state in the
   store with `applyServerState` (`lib/store/hydrate.ts`), never `setState` of ledger rows.
+- **A change that is gone from the screen with its save unanswered is said**, once the save has
+  waited 2 s: "That change may have been saved" (`useChangeMissing` in `lib/store/hydrate.ts`,
+  shown by `StoreHydration`). Every state lists the saves it includes (`shared/saves.ts`), so a
+  change that is there, only its answer late, isn't. A dialog or form that stays open for its own save
+  sends it with `ownSave(() => updateTag(…))`, or with `trySync`: it tells the person itself. A
+  save sent any other way is spoken of.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
   (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
   start with. What it starts with is not an unsaved change. The + in the shell and in ⌘K

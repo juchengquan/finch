@@ -7,10 +7,11 @@ import { afterEach, beforeEach, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import { includesSave, SAVE_HEADER, SAVES_HEADER } from '@/shared/saves';
 import { parseStateStamp, STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { _resetRatesForTests, _setLiveRateDepsForTests, rateStatus } from '@/backend/rates/refresh';
-import { _resetServerDbForTests, getServerDb, readState, withDb, withWrite } from './server';
-import { stateStampOf, stampState } from './state-stamp';
+import { _resetServerDbForTests, autoBackup, exportDbBytes, getServerDb, importDbBytes, readState, restoreBackup, withDb, withWrite } from './server';
+import { stateStampHeaders, stateStampOf, stampState } from './state-stamp';
 
 let dir: string;
 const env = { dir: process.env.FINCH_DB_DIR, rates: process.env.FINCH_FETCH_RATES };
@@ -116,4 +117,79 @@ test('a state stamped once keeps that number; answers without a state carry no s
   expect(stateStampOf({ transactions: [] })).toBeUndefined();
   const { GET: dbInfo } = await import('@/backend/api/db-info/route');
   expect((await dbInfo()).headers.get(STATE_STAMP_HEADER)).toBeNull();
+});
+
+// Which saves a state includes (shared/saves.ts).
+
+const mutate = async (save: string | null, args: object = { name: `tag-${save}` }, action = 'createTag') => {
+  const { POST } = await import('@/backend/api/mutate/route');
+  return POST(new Request('http://localhost/api/mutate', { method: 'POST', headers: save ? { [SAVE_HEADER]: save } : {}, body: JSON.stringify({ action, args }) }));
+};
+const read = async () => (await (await import('@/backend/api/state/route')).GET()).headers.get(SAVES_HEADER);
+
+test('a state lists the saves done before it, on every route that answers with one', async () => {
+  expect(await read()).toBe('none');
+  expect((await mutate('pageaaaa:1')).headers.get(SAVES_HEADER)).toBe('pageaaaa:1');
+  expect((await mutate('pagebbbb:1')).headers.get(SAVES_HEADER)).toBe('pageaaaa:1,pagebbbb:1');
+  await mutate('pageaaaa:2');
+  await mutate('pageaaaa:4');
+  expect(await read()).toBe('pagebbbb:1,pageaaaa:1-2.4');
+  // The one that comes later fills the gap.
+  await mutate('pageaaaa:3');
+  expect(await read()).toBe('pagebbbb:1,pageaaaa:1-4');
+
+  const posting = await withDb(async ({ exec }) => String((await exec('SELECT id FROM postings WHERE account_id IS NOT NULL LIMIT 1'))[0].id));
+  const { POST: attach } = await import('@/backend/api/attachments/route');
+  for (const how of ['written', 'sent again']) {
+    const form = new FormData();
+    form.append('id', 'att-abc-0123456789ab');
+    form.append('transactionId', posting);
+    form.append('file', new File([PDF], 'r.pdf', { type: 'application/pdf' }));
+    const upload = await attach(new Request('http://localhost/api/attachments', { method: 'POST', body: form }));
+    expect([how, upload.status, upload.headers.get(SAVES_HEADER)]).toEqual([how, 200, 'pagebbbb:1,pageaaaa:1-4']);
+  }
+});
+
+test('a save that was refused, or rolled back, is not listed; nor is one without an id, or with a wrong one', async () => {
+  await mutate('pageaaaa:1');
+  expect((await mutate('pageaaaa:2', {}, 'noSuchAction')).status).toBe(400);
+  await expect(withWrite(async (exec) => {
+    await exec("UPDATE app_state SET value = value");
+    throw new Error('halfway');
+  }, 'pageaaaa:3')).rejects.toThrow('halfway');
+  for (const id of [null, 'x', 'pageaaaa:0', 'pageaaaa:1-9', 'pageaaaa:4,pagebbbb:1', 'PAGEAAAA:4']) expect((await mutate(id)).status).toBe(200);
+  expect(await read()).toBe('pageaaaa:1');
+});
+
+test('after an import or a restore the ledger is another one: no save from before it is listed', async () => {
+  await getServerDb();
+  const { bytes } = await exportDbBytes();
+  await mutate('pageaaaa:1');
+  expect(await read()).toBe('pageaaaa:1');
+  await importDbBytes(bytes, { confirmOverwrite: true });
+  expect(await read()).toBe('none');
+  await mutate('pageaaaa:2');
+  expect(await read()).toBe('pageaaaa:2');
+
+  const { path: kept } = await autoBackup({ force: true });
+  await mutate('pageaaaa:3');
+  await restoreBackup(path.basename(kept), { confirmOverwrite: true });
+  expect(await read()).toBe('none');
+});
+
+test('a waiting page’s save stays listed through any number of its own saves, and of 49 other pages’', async () => {
+  const note = (id: string) => withWrite(async () => {}, id);
+  await note('waiting0:1');
+  for (let n = 3; n <= 300; n++) await note(`waiting0:${n}`);
+  for (let page = 1; page <= 49; page++) for (const n of [1, 2]) await note(`other${String(page).padStart(3, '0')}:${n}`);
+  const list = stateStampHeaders(await readState())[SAVES_HEADER];
+  expect([1, 2, 3, 150, 300, 301].map((n) => includesSave(list, `waiting0:${n}`))).toEqual([true, false, true, true, true, false]);
+  // The bound: 50 pages, and 20 runs of numbers in each, the latest of both.
+  await note('other050:1');
+  expect(includesSave(stateStampHeaders(await readState())[SAVES_HEADER], 'waiting0:300')).toBe(false);
+  for (let n = 1; n <= 41; n += 2) await note(`gaps0000:${n}`);
+  const gaps = stateStampHeaders(await readState())[SAVES_HEADER];
+  expect([1, 3, 41].map((n) => includesSave(gaps, `gaps0000:${n}`))).toEqual([false, true, true]);
+  // Even so it stays well under the 16 KB of headers Node takes.
+  expect(gaps.length).toBeLessThan(2000);
 });

@@ -54,7 +54,7 @@ async function uploadReceipts(
     } catch (error) {
       // The receipt may be there with only the answer lost.
       const { fetchStateStamped } = await import('@/lib/api-client');
-      await fetchStateStamped({ once: true }).then(({ state, stamp }) => applyServerState(state, stamp), () => {});
+      await fetchStateStamped({ once: true }).then(({ state, stamp, saves }) => applyServerState(state, stamp, saves), () => {});
       if (get().attachments.some((a) => a.id === receiptId(file))) uploaded += 1;
       else failed.push({ file, error });
     }
@@ -150,8 +150,8 @@ export async function addOnce<A extends Adding>(action: A, args: Args[A], entryI
  *  are thrown for the caller to surface. */
 async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
-  const { state, stamp } = await uploadAttachment(transactionId, file, receiptId(file));
-  applyServerState(state, stamp);
+  const { state, stamp, saves } = await uploadAttachment(transactionId, file, receiptId(file));
+  applyServerState(state, stamp, saves);
   closeUndo();
 }
 

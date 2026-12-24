@@ -11,6 +11,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 
 /** Problems listed by name; the rest are counted. */
 const SHOWN_PROBLEMS = 5;
@@ -36,7 +37,7 @@ export default function AboutPage() {
     try {
       // On failure syncMutation fires SYNC_FAILED_EVENT; StoreHydration shows the
       // error and loads the server's state again, so only toast on success.
-      if ((await reset()).ok) toast.success(t('reset.success'));
+      if ((await ownSave(reset)).ok) toast.success(t('reset.success'));
       setResetOpen(false);
     } finally {
       setBusy(false);

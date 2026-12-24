@@ -6,6 +6,7 @@ import { answer, bodyOf, type ApiAnswer, type SentBody } from '@/backend/api-rou
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
+import { SAVE_HEADER } from '@/shared/saves';
 import { UNDO_HEADER } from '@/shared/undo';
 
 // One write endpoint. Each action runs SQL against the authoritative server DB
@@ -42,7 +43,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/mutate'>>
     let outcome: MutationOutcome = { skippedLocked: 0 };
     const state = await withWrite(async (exec) => {
       outcome = await applyMutation(exec, action, args, { origin });
-    });
+    }, req.headers.get(SAVE_HEADER));
     queueBackup({ opening: origin === 'ambient' });
     return answer<'POST /api/mutate'>(state, {
       [SKIPPED_LOCKED_HEADER]: outcome.skippedLocked > 0 ? String(outcome.skippedLocked) : undefined,

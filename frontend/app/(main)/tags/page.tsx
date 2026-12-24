@@ -23,6 +23,7 @@ import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { useLedger } from '@/components/ledger-provider';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { TAG_PALETTE, DEFAULT_TAG_HEX } from '@/lib/colors';
 
 export default function TagsPage() {
@@ -68,7 +69,7 @@ function TagsList() {
     try {
       // Saved is said, cleared and closed only on the server's answer; a refusal keeps
       // the dialog and what was typed (the store or the update notice says why).
-      const { synced } = createTag({ name: n, color, ledgerId: activeId });
+      const { synced } = ownSave(() => createTag({ name: n, color, ledgerId: activeId }));
       const res = await synced;
       if (!res.ok) return;
       toast.success(t('createDialog.createdToast'), { description: n });
@@ -91,7 +92,7 @@ function TagsList() {
     savingEditRef.current = true;
     setSavingEdit(true);
     try {
-      const res = await updateTag(editing.id, { name: n, color: editing.color });
+      const res = await ownSave(() => updateTag(editing.id, { name: n, color: editing.color }));
       if (!res.ok) return;
       toast.success(t('editDialog.updatedToast'), { description: n });
       setEditing(null);

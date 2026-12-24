@@ -13,6 +13,7 @@ import {
 } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
+import { ownSave } from '@/lib/store/hydrate';
 
 // Edit dialog. The form body is mounted fresh every open via the `key` prop
 // so its useState initializers re-read props — no setState-in-effect cascade.
@@ -98,7 +99,7 @@ function EditLedgerForm({
     savingRef.current = true;
     setSaving(true);
     try {
-      await onSave(patch);
+      await ownSave(() => onSave(patch));
     } finally {
       savingRef.current = false;
       setSaving(false);

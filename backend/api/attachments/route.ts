@@ -89,9 +89,9 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/attachmen
     }
 
     if (givenId !== null) {
-      const earlier = await withDb(async ({ exec }) => {
+      const earlier = await withDb(async ({ exec, saves }) => {
         if (!(await isAttached(exec, givenId, transactionId))) return null;
-        return stampState(await projectState(exec));
+        return stampState(await projectState(exec), saves);
       });
       if (earlier) return answer<'POST /api/attachments'>(earlier);
     }

@@ -12,6 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
+import { SAVE_HEADER, SAVES_HEADER } from '@/shared/saves';
 import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { isGatewayError, readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
@@ -31,7 +32,9 @@ type Request<K extends ApiRoute> =
   & ('query' extends keyof Api[K] ? { query?: { [Q in ApiQuery<K>]?: string } } : unknown)
   & Pick<RequestInit, 'keepalive' | 'cache'>
   /** A read that isn't tried again: someone waits for what it says now. */
-  & { once?: boolean };
+  & { once?: boolean }
+  /** Of a save: its id (shared/saves.ts). */
+  & { save?: string };
 
 /** The answer: its JSON and its headers are the described ones. */
 export interface ApiResponse<K extends ApiRoute> extends Omit<Response, 'json' | 'headers'> {
@@ -47,12 +50,13 @@ interface Sent {
   keepalive?: boolean;
   cache?: RequestCache;
   once?: boolean;
+  save?: string;
 }
 
 /** Ask the server. An error is an answer too: look at `ok`, and `responseError` makes it
  *  an Error. Rejects only when no answer came. */
 export async function callApi<K extends ApiRoute>(route: K, request: Request<K>): Promise<ApiResponse<K>> {
-  const { params = {}, query = {}, body, form, keepalive, cache, once = false } = request as Sent;
+  const { params = {}, query = {}, body, form, keepalive, cache, once = false, save } = request as Sent;
   const method = route.slice(0, route.indexOf(' '));
   const path = apiPath(route, params);
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
@@ -62,6 +66,7 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
     [API_REQUEST_HEADER]: '1',
     [API_VERSION_HEADER]: String(API_VERSION),
   });
+  if (save) headers.set(SAVE_HEADER, save);
   let sent: string | FormData | undefined;
   if (body) {
     headers.set('Content-Type', 'application/json');
@@ -228,12 +233,16 @@ export async function fetchState({ once }: { once?: boolean } = {}): Promise<Pro
   return (await fetchStateStamped({ once })).state;
 }
 
-/** The state, and the stamp of the server step that read it (shared/state-stamp.ts); no stamp
- *  from an older server. Throws with the server's code: a ledger finch refused (409) carries
+/** Where a state stands: the stamp of the server step that read it (shared/state-stamp.ts), and
+ *  the saves it includes (shared/saves.ts). An older server says neither. */
+const placeOf = (res: { headers: { get(name: typeof STATE_STAMP_HEADER | typeof SAVES_HEADER): string | null } }) =>
+  ({ stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined, saves: res.headers.get(SAVES_HEADER) ?? undefined });
+
+/** The state, and where it stands (`placeOf`). Throws with the server's code: a ledger finch refused (409) carries
  *  the message StoreHydration shows. */
-export async function fetchStateStamped({ once }: { once?: boolean } = {}): Promise<{ state: ProjectedState; stamp?: string }> {
+export async function fetchStateStamped({ once }: { once?: boolean } = {}): Promise<{ state: ProjectedState; stamp?: string; saves?: string }> {
   const res = await ask('GET /api/state', { cache: 'no-store', once });
-  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
+  return { state: await res.json(), ...placeOf(res) };
 }
 
 /** The one-time notice after finch recovered a ledger an older finch had opened
@@ -260,15 +269,15 @@ export async function mutate<A extends ActionName>(action: A, ...sending: Sendin
 export async function mutateWithOutcome<A extends ActionName>(
   action: A,
   ...sending: Sending<A>
-): Promise<{ state: ProjectedState; stamp?: string; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
-  const res = await callApi('POST /api/mutate', { body: mutateBody(action, ...sending), keepalive: sending[1]?.keepalive });
+): Promise<{ state: ProjectedState; stamp?: string; saves?: string; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
+  const res = await callApi('POST /api/mutate', { body: mutateBody(action, ...sending), keepalive: sending[1]?.keepalive, save: sending[1]?.save });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
   const countRaw = res.headers.get(MUTATION_COUNT_HEADER);
   const count = countRaw == null ? undefined : Number(countRaw);
   return {
     state: await res.json(),
-    stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined,
+    ...placeOf(res),
     skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
     count: count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined,
     entryId: res.headers.get(MUTATION_ENTRY_ID_HEADER) ?? undefined,
@@ -306,10 +315,10 @@ export async function uploadAttachment(
   transactionId: string,
   file: File,
   id: string,
-): Promise<{ state: ProjectedState; stamp?: string }> {
+): Promise<{ state: ProjectedState; stamp?: string; saves?: string }> {
   const res = await callApi('POST /api/attachments', { form: { id, transactionId, file } });
   if (!res.ok) throw await responseError(res, `${res.status}`);
-  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
+  return { state: await res.json(), ...placeOf(res) };
 }
 
 /** The address of one receipt, for the browser to open by itself: a thumbnail, the

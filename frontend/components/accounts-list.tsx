@@ -30,6 +30,7 @@ import { PageSkeleton } from '@/components/ui/skeleton';
 import { useClosedGroups } from '@/components/use-closed-groups';
 import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { AccountFormDialog } from '@/components/account-form';
 import { netWorthTotals } from '@/shared/select';
 import type { AccountRow } from '@/shared/types/accounts';
@@ -154,9 +155,9 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
     try {
       // Saved is said and the dialog closed only on the server's answer; a refusal keeps
       // the dialog and what was typed (the store or the update notice says why).
-      const res = groupDraft.id
-        ? await updateAccountGroup(groupDraft.id, { name })
-        : await createAccountGroup({ name, ledgerId: activeId }).synced;
+      const res = await ownSave(() => (groupDraft.id
+        ? updateAccountGroup(groupDraft.id, { name })
+        : createAccountGroup({ name, ledgerId: activeId }).synced));
       if (!res.ok) return;
       toast.success(groupDraft.id ? t('groupDialog.updatedToast') : t('groupDialog.createdToast'), groupDraft.id ? undefined : { description: name });
       setGroupDialogOpen(false);

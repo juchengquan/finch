@@ -37,6 +37,7 @@ import { MergeDialog } from '@/components/merge-dialog';
 import { CopyFromLedgerDialog } from '@/components/copy-from-ledger-dialog';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { effectiveCategory } from '@/lib/category-style';
 import { CATEGORY_PALETTE } from '@/lib/colors';
 import { categoryPath, MAX_CATEGORY_DEPTH } from '@/shared/categories';
@@ -361,19 +362,19 @@ function Categories() {
         if (draft.color !== opened.color) patch.color = draft.color;
         if (draft.parentId !== opened.parentId) patch.parentId = draft.parentId;
         if (Object.keys(patch).length > 0) {
-          const res = await updateCategory(draft.id, patch);
+          const res = await ownSave(() => updateCategory(draft.id!, patch));
           if (!res.ok) return;
           toast.success(t('dialog.updatedToast'), { description: n });
         }
       } else {
-        const { synced } = createCategory({
+        const { synced } = ownSave(() => createCategory({
           name: n,
           type: draft.type,
           icon: draft.icon ?? undefined,
           color: draft.color ?? undefined,
           parentId: draft.parentId,
           ledgerId: activeId,
-        });
+        }));
         const res = await synced;
         if (!res.ok) return;
         toast.success(t('dialog.createdToast'), { description: n });

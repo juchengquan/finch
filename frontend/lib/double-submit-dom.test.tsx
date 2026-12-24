@@ -4,6 +4,7 @@
 import { afterEach, expect, test } from 'bun:test';
 import * as React from 'react';
 import en from '@/shared/messages/en.json';
+import { SAVE_HEADER } from '@/shared/saves';
 import { StoreHydration } from '@/components/store-hydration';
 import { useFinanceStore } from '@/lib/store';
 import { pressMenuItem, setupDom } from './dom.fixtures';
@@ -35,7 +36,12 @@ const account = (id: string, name: string, balance: number) => ({
 
 test('reconcile: Add and Enter send one transaction while its answer is on its way', async () => {
   const answer = held();
-  dom.serve((path) => (path === 'mutate' ? answer.promise : undefined));
+  const ids: (string | null)[] = [];
+  dom.serve((path, init) => {
+    if (path !== 'mutate') return undefined;
+    ids.push(new Headers(init?.headers).get(SAVE_HEADER));
+    return answer.promise;
+  });
   dom.setStore({ accounts: [account('chk', 'Checking', 100)], transactions: [] });
   const { default: Layout } = await import('@/app/(main)/accounts/layout');
   const { default: Page } = await import('@/app/(main)/accounts/[id]/page');
@@ -53,6 +59,8 @@ test('reconcile: Add and Enter send one transaction while its answer is on its w
   await dom.key('Enter', amount);
   await dom.click(add);
   expect(dom.calls.filter((c) => c.action === 'addTransaction')).toHaveLength(1);
+  // The form stays for it, so it is the form's own save: no message while it waits (`ownSave`).
+  expect(ids).toEqual([null]);
   answer.release();
   await dom.flush();
   expect(el.querySelector('input[type="number"]')).toBeNull(); // added: the form closed

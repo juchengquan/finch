@@ -45,6 +45,7 @@ import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/shared/currency';
 import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import type { Tx } from '@/shared/types/transactions';
 import { AccountFormDialog } from '@/components/account-form';
 import { accountUnused } from '@/shared/account-unused';
@@ -244,7 +245,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
     setOpeningSaving(true);
     try {
       // Without an opening entry there is no date to keep: today, by the user's calendar.
-      const res = await setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday()));
+      const res = await ownSave(() => setOpeningBalance(accountId, amount, openingDate || (account.openingBalance ? undefined : localToday())));
       // A refusal keeps the dialog and what was typed (the store or the update notice says why).
       if (!res.ok) return;
       // The handler removes the entry when the amount rounds to zero in the
@@ -314,7 +315,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       const usual = addExpense ? suggestCategory(allTxns, ledgerId, merchant, merchantId) : null;
       // Booked cleared in the same write: it's on the statement, that's why we're adding it.
       // Said and cleared only on the server's answer; a refusal keeps the fields.
-      const { synced } = addTransaction({
+      const { synced } = ownSave(() => addTransaction({
         merchant,
         category: usual?.categoryId ?? null,
         amount: baseAmount,
@@ -326,7 +327,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         note: '',
         pending: false,
         ledgerId,
-      }, { cleared: true });
+      }, { cleared: true }));
       const res = await synced;
       if (!res.ok) return;
       toast.success(t('reconcileCard.addedClearedToast'), { description: `${merchant} · ${native(Math.abs(value), currency)}` });
@@ -356,7 +357,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
     try {
       // A cleared field falls back to now.
       const [date, time] = (adjustWhen || localDateTime()).split('T');
-      const res = await adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined });
+      const res = await ownSave(() => adjustAccountBalance(accountId, target, { date, time, note: adjustNote.trim() || undefined }));
       // A refusal keeps the dialog and what was typed (the store or the update notice says why).
       if (!res.ok) return;
       toast.success(t('adjustDialog.adjustedToast'), { description: `${name} → ${native(target, currency)}` });
@@ -374,7 +375,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
     try {
       // An open reconcile session ends with the server's answer, so a failed archive
       // keeps it (endStaleSessions).
-      const res = await archiveAccount(accountId);
+      const res = await ownSave(() => archiveAccount(accountId));
       if (!res.ok) return;
       toast.success(t('archiveDialog.archivedToast'), { description: name });
       // Not a page to come Back to.
@@ -395,7 +396,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
   const doDelete = async () => {
     setDeleting(true);
     // The page closes with the account (useItemGone). A refusal is told by the store.
-    if ((await deleteAccount(accountId)).ok) toast.success(t('deleteDialog.deletedToast'), { description: name });
+    if ((await ownSave(() => deleteAccount(accountId))).ok) toast.success(t('deleteDialog.deletedToast'), { description: name });
     setDeleting(false);
     setConfirmDelete(false);
   };

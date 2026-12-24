@@ -19,6 +19,7 @@ import { MerchantGlyph } from '@/components/merchant-glyph';
 import { MergeDialog } from '@/components/merge-dialog';
 import { filedCounts } from '@/lib/filed';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import { counterpartyTxCounts } from '@/shared/select';
 import { useHydrated } from '@/components/use-hydrated';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -130,7 +131,7 @@ function MerchantsList() {
     try {
       // Saved is said, cleared and closed only on the server's answer; a refusal keeps
       // the dialog and what was typed (the store or the update notice says why).
-      const { synced } = createCounterparty({ name });
+      const { synced } = ownSave(() => createCounterparty({ name }));
       const res = await synced;
       if (!res.ok) return;
       toast.success(t('createDialog.createdToast'), { description: name });
@@ -152,7 +153,7 @@ function MerchantsList() {
     savingEditRef.current = true;
     setSavingEdit(true);
     try {
-      const res = await updateCounterparty(editing.id, { name });
+      const res = await ownSave(() => updateCounterparty(editing.id, { name }));
       if (!res.ok) return;
       toast.success(t('editDialog.updatedToast'), { description: name });
       setEditing(null);

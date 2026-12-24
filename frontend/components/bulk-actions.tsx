@@ -11,6 +11,7 @@ import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { actionIds, recategorizableIds, shownInPart, type ActivityRow } from '@/lib/activity';
 import { useFinanceStore } from '@/lib/store';
+import { ownSave } from '@/lib/store/hydrate';
 import type { Tx } from '@/shared/types/transactions';
 import type { SyncResult } from '@/lib/store/hydrate';
 import { cn } from '@/lib/utils';
@@ -122,7 +123,7 @@ export function useBulkActions(onDone: () => void): BulkActions {
   const doRemove = () => {
     if (!question) return;
     const named = question.rows.flatMap(actionIds);
-    void run(() => deleteTransactions(named), (count, undo) => {
+    void run(() => ownSave(() => deleteTransactions(named)), (count, undo) => {
       deleted.current = true;
       setAsking(false);
       const gone = changed(question.rows, named, count);
