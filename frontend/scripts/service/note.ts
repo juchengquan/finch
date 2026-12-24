@@ -35,6 +35,11 @@ export interface Note {
    *  be the same as before. No later update deletes them. */
   needed: string[];
   single: Single | null;
+  /** A finch from before the split that was uninstalled. No install goes on with its ledger by
+   *  itself: only `--switch` makes two programs of it. */
+  before: { data: string; tree: string } | null;
+  /** The copy of the ledger that an install made, until one has ended well. */
+  kept: string | null;
 }
 
 /** The command that brings what was cut off to its end. */
@@ -44,7 +49,7 @@ export const goOn = (u: Unfinished): string => ({ update: 'bun run service:updat
  *  is to say. Any other error then gets what runs and how to go on (after-error.ts). */
 export class Told extends Error {}
 
-const EMPTY: Note = { previous: {}, unfinished: null, data: null, settings: {}, needed: [], single: null };
+const EMPTY: Note = { previous: {}, unfinished: null, data: null, settings: {}, needed: [], single: null, before: null, kept: null };
 const noteFile = (p: Places) => join(p.code, 'note.json');
 
 export function readNote(p: Places): Note {

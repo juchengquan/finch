@@ -18,8 +18,8 @@ import { markOf, savedSince, type Mark } from './changes';
 import { hasEnded, singleServes, singleUrl, totalsAt, type Totals } from './check';
 import { PATH, type Mac } from './mac';
 import { goOn, readNote, Told, writeNote, type Note, type Single } from './note';
-import { agentFile, HALVES, type Places } from './places';
-import { bytesIn, copyFiles, keepCopy, needRoom, putInPlace, readsCopy, tryBackend, tryWeb, unpack, withTrial, worse } from './trial';
+import { agentFile, CALLED, HALVES, type Places } from './places';
+import { bytesIn, copyFiles, keepCopy, needRoom, partialOf, putInPlace, readsCopy, tryBackend, tryWeb, unpack, withTrial, worse } from './trial';
 import { bothFail, START_OVER, urlOf, type Job } from './update';
 import { current, obtain, pointTo, short } from './versions';
 
@@ -38,6 +38,11 @@ const loadBoth = async (mac: Mac, p: Places): Promise<string | null> => {
   let why: string | null = null;
   for (const h of HALVES) if (!mac.loaded(p.labels[h]) && !(await mac.load(agentFile(p, h)))) why ??= `launchd doesn't take ${p.labels[h]}`;
   return why;
+};
+
+/** Both, or it throws: with one still up nothing may be taken from under it, or started beside it. */
+const stopBoth = async (mac: Mac, p: Places): Promise<void> => {
+  for (const h of ['web', 'backend'] as const) if (!(await mac.unload(p.labels[h]))) throw new Error(`${CALLED[h]} doesn't stop`);
 };
 
 /** Settings, as they are said: by name, never with what is in them. */
@@ -62,28 +67,34 @@ export function sameFolder(from: string, to: string): boolean {
 }
 const sum = (file: string) => new Bun.CryptoHasher('sha256').update(readFileSync(file)).digest('hex');
 
-/** `from` as `to`, which isn't there: copied under another name, compared, and only then named. */
-function copyFolder(mac: Mac, from: string, to: string): void {
-  const partial = `${to}.partial`;
+/** `from` as `to`: copied under another name, compared, and only then named. A folder that is
+ *  there still is put aside just before that. */
+function copyFolder(job: Job, from: string, to: string): void {
+  const { mac, p, say } = job;
+  const partial = partialOf(to);
   mac.remove(partial);
   needRoom(mac, dirname(to), bytesIn(from), 'copying the ledger folder');
   if (!existsSync(dirname(to))) mac.folder(dirname(to));
-  mac.copy(from, partial);
-  mac.folder(partial); // for this user only
-  if (!sameFolder(from, partial)) throw new Error('the copy of the ledger folder is not the same as the folder');
-  mac.rename(partial, to);
+  try {
+    mac.copy(from, partial);
+    mac.folder(partial); // for this user only
+    if (!sameFolder(from, partial)) throw new Error('the copy of the ledger folder is not the same as the folder');
+    if (existsSync(to)) say(`There was still a ledger folder in ${tilde(p, to)}, older than the ledger now. It is kept as ${putAside(job, to)}`);
+    mac.rename(partial, to);
+  } catch (err) { mac.remove(partial); throw err; }
 }
 
 /** A ledger folder that nothing uses any more, out of the way, under a name that nothing has: in
  *  the home folder, as git would clean it out of the code folder or take it in. Beside
- *  where it was when it can't go there, as from another disk. Gives where it is. */
+ *  where it was when it can't go there, as from another disk. Gives where it is, to be said. */
 function putAside({ mac, p }: Job, dir: string): string {
   const d = new Date(mac.now());
   const day = [d.getFullYear(), d.getMonth() + 1, d.getDate()].map((n) => String(n).padStart(2, '0')).join('-');
   const free = (where: string) => { for (let i = 1; ; i++) { const at = join(where, `finch-ledger-before-${day}${i === 1 ? '' : `-${i}`}`); if (!existsSync(at)) return at; } };
   mac.folder(dir); // for this user only
   const [aside, near] = [free(p.home), free(dirname(dir))];
-  try { mac.rename(dir, aside); return aside; } catch { mac.rename(dir, near); return near; }
+  try { mac.rename(dir, aside); return tilde(p, aside); } catch { mac.rename(dir, near); }
+  return `${tilde(p, near)} (it can't be moved to your home folder; if this is in a repository, keep it out of git)`;
 }
 
 /** The ledger's files of `from`, which nobody has open, in the folder `to`. */
@@ -108,7 +119,7 @@ export async function askOld(mac: Mac, s: Single, copy: string): Promise<Totals>
 }
 
 /** What the note has when finch is one program: nothing to go back to, nothing to go on with. */
-const ONE: Partial<Note> = { unfinished: null, single: null, data: null, settings: {} };
+const ONE: Partial<Note> = { unfinished: null, single: null, data: null, settings: {}, before: null };
 
 /** What a single finch's port, tree and ledger must be for a start of it to be no risk. */
 const startSingle = async (mac: Mac, p: Places, s: Pick<Single, 'data' | 'port'>): Promise<Totals | string> => {
@@ -121,19 +132,21 @@ export async function install(job: Job, asked: Asked, env: Record<string, string
   const { mac, p, say } = job;
   const there = installed(p);
   if (there.kind === 'unknown') throw new Error(`${there.file} isn't one that finch wrote. Nothing was changed`);
-  const { unfinished } = readNote(p);
+  const { unfinished, kept } = readNote(p);
   if (asked.switch) return switchOver(job, there, asked.data);
   if (asked.back) return back(job, there);
   if (unfinished?.what === 'switch' || unfinished?.what === 'back') throw new Error(`the change ${unfinished.what === 'switch' ? 'to two programs' : 'back to one program'} was cut off. To go on: ${goOn(unfinished)}`);
   if (there.kind === 'single') return explain(p, there, asked.data ?? p.data, say);
+  if (kept) say(`The last install didn't come to a good end. The ledger from before it is kept as ${tilde(p, kept)}`);
   if (there.kind === 'two' && there.missing.length === 0) {
     if (asked.data && asked.data !== there.data) throw new Error(`finch is installed on the ledger in ${there.data}. Nothing was changed`);
     const why = await loadBoth(mac, p);
     const now = why !== null ? { why } : await bothFail(mac, p);
     if ('why' in now) throw new Error(`both programs are installed, but ${now.why}. ${START_OVER}`);
+    if (kept) writeNote(mac, p, { kept: null });
     const other = Object.entries(settingsIn(env)).filter(([k, v]) => (there.settings[k] ?? '') !== v).map(([k]) => k);
     if (other.length > 0) return say(`Both programs are installed and run, and not with what was given for ${named(other)}. To change that: bun run service:uninstall, then bun run service:install with it. Nothing was changed`);
-    return say('Both programs are installed and run. Updates are bun run service:update. Nothing was changed');
+    return say(`Both programs are installed and run. Updates are bun run service:update. Nothing was changed.\nThe pages need this route, once:\n\n  ${routeOn(p)}\n`);
   }
   await fresh(job, there, asked, settingsIn(env));
 }
@@ -158,12 +171,14 @@ async function fresh(job: Job, there: Installed, asked: Asked, env: Record<strin
   const { mac, p, say, commit } = job;
   const note = readNote(p);
   const had = there.kind === 'two' ? there : null;
+  const old = had ? null : note.before;
+  if (old && !asked.data && !asked.new) throw new Error(`the finch that was uninstalled here was one program, from before the split. Its ledger is in ${tilde(p, old.data)}, and only --switch makes two programs of that one and moves its ledger. For that, install it again, from ${tilde(p, old.tree)}: bun run service:install --data '${old.data}'. Then here: bun run service:install --switch. Or, to use the ledger where it is: bun run service:install --data '${old.data}'. Nothing was changed`);
   // After an uninstall the note still has them. What is asked for now wins, and an empty
   // setting takes one out.
   const data = asked.data ?? had?.data ?? note.data ?? p.data;
   const settings = Object.fromEntries(Object.entries({ ...note.settings, ...had?.settings, ...env }).filter(([, v]) => v !== ''));
   const kept = Object.keys(settings).filter((k) => !(k in env));
-  if (!had && note.data) say(`Going on from the finch that was installed before: the ledger in ${tilde(p, data)}${kept.length > 0 ? `, and its settings ${named(kept)}` : ''}`);
+  if (!had && (note.data || old)) say(`Going on from the finch that was installed before: the ledger in ${tilde(p, data)}${kept.length > 0 ? `, and its settings ${named(kept)}` : ''}`);
   const ledger = join(data, settings.FINCH_DB_FILE ?? LEDGER);
   if (!existsSync(ledger) && !asked.new) throw new Error(`there is no ledger in ${data}. Put finch.sqlite3 there, name its folder with --data, or start a new one with --new. Nothing was changed`);
   if (existsSync(ledger) && asked.new) throw new Error(`there is a ledger in ${data} already. Nothing was changed`);
@@ -193,8 +208,8 @@ async function fresh(job: Job, there: Installed, asked: Asked, env: Record<strin
   });
   job.begin();
   mac.folder(data);
-  if (!whole) for (const h of HALVES) { await mac.unload(p.labels[h]); pointTo(mac, p, h, v.id); }
-  writeNote(mac, p, { data, settings, unfinished: null });
+  if (!whole) { await stopBoth(mac, p); for (const h of HALVES) pointTo(mac, p, h, v.id); }
+  writeNote(mac, p, { data, settings, unfinished: null, before: null, kept: note.kept ?? (before && join(dirname(ledger), before.name)) });
   writeAgents(mac, p, data, settings);
   const why = await loadBoth(mac, p);
   const now = why !== null ? { why } : await bothFail(mac, p);
@@ -202,10 +217,12 @@ async function fresh(job: Job, there: Installed, asked: Asked, env: Record<strin
     if (whole) throw new Told(`the agents are written again, but ${now.why}. ${START_OVER}`);
     say(`${short(v)} doesn't pass: ${now.why}`);
     // The files this run wrote: left behind, launchd would load them at the next login.
-    for (const h of HALVES) { await mac.unload(p.labels[h]); mac.remove(agentFile(p, h)); }
+    await stopBoth(mac, p).catch((err: Error) => { throw new Error(`${now.why}, and ${err.message}`); });
+    for (const h of HALVES) mac.remove(agentFile(p, h));
     const ledgerNow = before ? await asBefore(job, ledger, before) : existsSync(ledger) ? `A new ledger was begun in ${data}: the next install goes on with it, without --new` : 'No ledger was made';
     throw new Told(`${now.why}. Nothing is installed. ${ledgerNow}`);
   }
+  writeNote(mac, p, { kept: null });
   say(`Done: both programs run ${short(v)}, with the ledger in ${tilde(p, data)}, and start with the Mac.\nThe pages need this route, once:\n\n  ${routeOn(p)}\n`);
 }
 
@@ -229,10 +246,10 @@ async function asBefore({ mac, p }: Job, ledger: string, before: { name: string;
  *  ledger of today would not do: once both were saved to, neither has all of the other. */
 async function takeAway(job: Job, dir: string, made: Mark | null): Promise<void> {
   const { mac, p, say } = job;
-  mac.remove(`${dir}.partial`);
+  mac.remove(partialOf(dir));
   if (!existsSync(dir)) return;
   if (await withTrial(mac, p, async (t) => savedSince(made, await markOf(mac, join(dir, LEDGER), t)) === 0)) return mac.remove(dir);
-  say(`The folder made for the two programs may have something saved in it that the ledger hasn't. It is kept as ${tilde(p, putAside(job, dir))}`);
+  say(`The folder made for the two programs may have something saved in it that the ledger hasn't. It is kept as ${putAside(job, dir)}`);
 }
 
 /** From one program to two. */
@@ -289,8 +306,9 @@ async function switchOver(job: Job, there: Installed, asked: string | undefined)
   // From here on finch is away, until the two programs are up.
   const undo = async (why: string): Promise<never> => {
     say(`${why}. Going back to the finch from before`);
-    await mac.unload(labels.backend);
-    await mac.unload(labels.web);
+    // Before the agents' files are there, only the old finch can run. After that, one that doesn't
+    // stop has the moved ledger open: then all is left as it is, and after-error.ts says so.
+    if (installed(p).kind !== 'single') await stopBoth(mac, p).catch((err: Error) => { throw new Error(`${why}, and ${err.message}`); });
     // The backend's first: with it gone, the old finch is the only one with a ledger.
     mac.remove(agentFile(p, 'backend'));
     mac.write(agentFile(p, 'web'), single.text);
@@ -307,7 +325,7 @@ async function switchOver(job: Job, there: Installed, asked: string | undefined)
     if (by.length > 0) throw new Error(`another program has the ledger open (process ${by.join(', ')})`);
     made = await withTrial(mac, p, (dir) => markOf(mac, ledger, dir));
     writeNote(mac, p, { unfinished: { what: 'switch', data, made } });
-    copyFolder(mac, there.data, data);
+    copyFolder(job, there.data, data);
     for (const h of HALVES) pointTo(mac, p, h, v.id);
     writeAgents(mac, p, data, there.settings);
     const why = await startMoved(job, single);
@@ -345,7 +363,7 @@ function finishSwitch(job: Job, single: Single, data: string): void {
   const { mac, p, say } = job;
   // First of all what is waited for: until then the pages can't reach finch.
   say(`Both programs run, with the same totals and audit as before. NOW THE ROUTE, or the pages can't reach them:\n\n  ${routeOn(p)}\n`);
-  const aside = existsSync(single.data) ? `is kept as ${tilde(p, putAside(job, single.data))}` : 'was put aside';
+  const aside = existsSync(single.data) ? `is kept as ${putAside(job, single.data)}` : 'was put aside';
   writeNote(mac, p, { unfinished: null });
   say(`Done. The ledger is in ${tilde(p, data)}. The old folder ${aside}: nothing uses it.\nThe way back, with everything saved until then: bun run service:install --back`);
 }
@@ -381,7 +399,7 @@ async function back(job: Job, there: Installed): Promise<void> {
       else {
         // The backend doesn't run, which can be why it is to go back: then nobody has the ledger
         // open, and its files are copied. Stopped first, as launchd starts it again and again.
-        if (!(await mac.unload(p.labels.backend))) throw new Error(`${p.labels.backend} doesn't stop`);
+        if (!(await mac.unload(p.labels.backend))) throw new Error("the backend doesn't stop");
         copyLedger(mac, from, at);
       }
       await askOld(mac, single, at).catch((err: Error) => { throw new Error(`${err.message}. Nothing was changed`); });
@@ -389,12 +407,11 @@ async function back(job: Job, there: Installed): Promise<void> {
     job.begin();
     writeNote(mac, p, { unfinished: { what: 'back', data: from } });
     say('Stopping both programs');
-    for (const h of ['web', 'backend'] as const) if (!(await mac.unload(p.labels[h]))) throw new Error(`${p.labels[h]} doesn't stop`);
+    await stopBoth(mac, p);
     // There still from a run that was cut off: a copy this made, or, after a switch that wasn't
     // finished, the folder from before the switch. That one is never deleted, and which of the
     // two it is can't be told for certain: so neither is.
-    if (existsSync(single.data)) say(`There was still a ledger folder in ${tilde(p, single.data)}, older than the ledger now. It is kept as ${tilde(p, putAside(job, single.data))}`);
-    copyFolder(mac, from, single.data);
+    copyFolder(job, from, single.data);
   } catch (err) {
     // As if it hadn't begun; and with the old folder gone from its place, a switch that wasn't
     // finished is. What was stopped is started again by after-error.ts.
@@ -412,7 +429,7 @@ async function finishBack(job: Job, single: Single, from: string, totals: Totals
   const now = await startSingle(mac, p, single);
   if (typeof now === 'string') throw new Told(`THE FINCH FROM BEFORE DOESN'T PASS: ${now}. To try again: bun run service:install --back. The ledger with everything in it is in ${single.data}, and also still in ${from}`);
   say(`The finch from before runs again${totals && totals.text === now.text ? ', with the same totals' : ''}. NOW THE ROUTE has to go, or the pages can't reach it:\n\n  ${ROUTE_OFF}\n`);
-  const aside = existsSync(from) ? tilde(p, putAside(job, from)) : null;
+  const aside = existsSync(from) ? putAside(job, from) : null;
   writeNote(mac, p, ONE);
   say(`Done. The ledger is in ${tilde(p, single.data)}, with everything saved until now.${totals && totals.text !== now.text ? ` Its totals aren't those from before: something was saved while this ran, or is missing.` : ''}${aside ? ` The two programs' folder is kept as ${aside}: nothing uses it.` : ''}`);
 }
@@ -426,11 +443,11 @@ export async function uninstall({ mac, p, say }: Job): Promise<void> {
   if (unfinished) throw new Error(`${{ update: 'an update', switch: 'the change to two programs', back: 'the way back to one program' }[unfinished.what]} was cut off. First bring it to its end: ${goOn(unfinished)}. Nothing was changed`);
   // The backend's file has them, unless it is the one that is missing.
   const { data, settings } = there.data === null ? readNote(p) : there;
-  writeNote(mac, p, { data, settings });
-  for (const h of HALVES) {
-    if (!(await mac.unload(p.labels[h]))) throw new Error(`${p.labels[h]} doesn't stop`);
-    mac.remove(agentFile(p, h));
-  }
+  const old = there.kind === 'single' ? { data: there.data, tree: there.tree } : null;
+  writeNote(mac, p, { data: old ? null : data, settings, before: old });
+  await stopBoth(mac, p);
+  for (const h of HALVES) mac.remove(agentFile(p, h));
   const names = Object.keys(settings);
+  if (old) return say(`Removed. The ledger stays in ${tilde(p, old.data)}, and the logs in ${tilde(p, p.logs)}. This was the finch from before the split: bun run service:install doesn't go on with its ledger by itself, and says what can be done`);
   say(`Removed. The ledger stays in ${tilde(p, data ?? p.data)}, and the logs in ${tilde(p, p.logs)}. The next bun run service:install goes on with that ledger${names.length > 0 ? ` and with the settings ${named(names)}` : ''}`);
 }

@@ -110,8 +110,8 @@ async function goBack({ mac, p, say }: Job, change: Change, why: string): Promis
         const again = to ? await checkInstalled(mac, p, to) : null;
         backendStays = again?.ok === true;
         if (!backendStays) {
-          await mac.unload(p.labels.backend);
-          return done(`Nothing was put back, and the backend is stopped: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${short(to)} doesn't run. The ledger is as it was left; ${what}, so the copy from before the update (${change.copy}) may not have everything. ${START_OVER}`);
+          const stopped = await mac.unload(p.labels.backend);
+          return done(`Nothing was put back, and the backend ${stopped ? 'is stopped' : "doesn't stop"}: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${short(to)} doesn't run. The ledger is as it was left; ${what}, so the copy from before the update (${change.copy}) may not have everything. ${START_OVER}`);
         }
         said.push(`Nothing was put back: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${what}. So ${short(to)} goes on, although it didn't pass, because it has everything. The copy from before the update is ${change.copy}.`);
       }

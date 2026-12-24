@@ -2,7 +2,7 @@
 // first. What is copied is the owner's real data: it is for this user only, inside finch's own
 // folder, and gone at the end whatever happens. What a cut-off run left goes at the next one.
 import { existsSync, readdirSync, statSync } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { intoOneFile, savedSince, markOf, type Mark } from './changes';
 import { checkBackend, checkWeb, hasEnded, startHere, takesSaves, type Totals } from './check';
 import type { Mac } from './mac';
@@ -22,6 +22,10 @@ export async function withTrial<T>(mac: Mac, p: Places, fn: (dir: string) => Pro
   mac.folder(dir);
   try { return await fn(dir); } finally { mac.remove(dir); }
 }
+
+/** What a file or folder is called while it is still being copied. A name that only finch uses, as
+ *  one that is there goes: whatever else is beside a ledger is somebody's. */
+export const partialOf = (path: string): string => join(dirname(path), `.finch-install-${basename(path)}.partial`);
 
 /** Bytes in a folder with all in it, or of a file. */
 export function bytesIn(path: string): number {
@@ -54,8 +58,8 @@ export async function keepCopy(mac: Mac, url: string, data: string, before: 'upd
  *  beside the ledger, under a name that no update deletes, and gives that. */
 export async function copyFiles(mac: Mac, ledger: string, dir: string): Promise<{ file: string; mark: Mark | null; keep(): string }> {
   // Under its name only once it is whole. One that was cut off, here or in `putInPlace`, goes.
-  const partial = join(dirname(ledger), '.finch-install-copy.partial');
-  for (const left of [partial, `${ledger}.before`]) mac.remove(left);
+  const partial = partialOf(ledger);
+  mac.remove(partial);
   const bytes = bytesIn(ledger) + bytesIn(`${ledger}-wal`);
   needRoom(mac, dir, 3 * bytes, 'trying the ledger');
   const file = join(dir, 'before/finch.sqlite3');
@@ -76,7 +80,7 @@ export async function copyFiles(mac: Mac, ledger: string, dir: string): Promise<
 
 /** Such a copy in the ledger's place; nobody may have that open. */
 export async function putInPlace(mac: Mac, copy: string, ledger: string): Promise<void> {
-  const next = `${ledger}.before`;
+  const next = partialOf(ledger);
   mac.remove(next);
   mac.copy(copy, next);
   // First, so that no -wal of the one that goes is left beside the one that comes.

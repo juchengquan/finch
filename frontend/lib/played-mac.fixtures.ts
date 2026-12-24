@@ -81,6 +81,8 @@ export class PlayedMac {
   refuses: string[] = [];
   /** Agents that don't stop. */
   stays: string[] = [];
+  /** The step from which on what is stopped there doesn't stop. */
+  stayAt = Infinity;
   /** A folder that is on another disk: nothing is renamed out of it, or into it. */
   otherDisk: string | null = null;
   /** The settings of whoever runs the command. */
@@ -239,7 +241,7 @@ export class PlayedMac {
       if (!this.agents.has(label)) this.agents.set(label, this.startAgent(text));
       return true;
     },
-    unload: async (l) => { this.step(`unload ${l}`); if (this.stays.includes(l)) return false; const x = this.agents.get(l); if (x) x.alive = false; this.agents.delete(l); return true; },
+    unload: async (l) => { this.step(`unload ${l}`); if (this.steps === this.stayAt) this.stays.push(l); if (this.stays.includes(l) && this.agents.has(l)) return false; const x = this.agents.get(l); if (x) x.alive = false; this.agents.delete(l); return true; },
     restart: async (l, file) => {
       this.step(`restart ${l}`);
       const x = this.agents.get(l); if (x) x.alive = false;
@@ -297,7 +299,7 @@ export class PlayedMac {
   withSingle(settings: Record<string, string> = {}): this {
     mkdirSync(join(this.tree, '.next'), { recursive: true });
     writeFileSync(join(this.tree, '.next/BUILD_ID'), 'old');
-    this.ledger(this.oldData);
+    if (!existsSync(this.oldData)) this.ledger(this.oldData);
     mkdirSync(this.p.agents, { recursive: true });
     const env = { PATH: '/bin', FINCH_DB_DIR: this.oldData, ...settings };
     writeFileSync(join(this.p.agents, 'local.finch.plist'), `<plist><dict><key>Label</key>\n<string>local.finch</string><key>ProgramArguments</key>\n<array><string>/opt/homebrew/bin/bun</string><string>run</string><string>start</string><string>-p</string><string>3000</string></array><key>WorkingDirectory</key>\n<string>${this.tree}</string><key>EnvironmentVariables</key>\n<dict>${Object.entries(env).map(([k, v]) => `<key>${k}</key><string>${v}</string>`).join('')}</dict></dict></plist>`);

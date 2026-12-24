@@ -272,11 +272,13 @@ async function story(): Promise<void> {
   const logs = readdirSync(p.logs).filter((n) => /^(backend|web)\.log/.test(n)).map((n) => readFileSync(join(p.logs, n), 'utf8')).join('\n');
   check(names.includes('Zebra Clinic') && logs.length > 200 && names.filter((n) => logs.includes(n)).length === 0, `none of the ledger's ${names.length} names`);
   const removed = await service('uninstall');
-  check(removed.ok && removed.said.includes('goes on with that ledger and with the settings FINCH_ALLOWED_HOSTS, FINCH_FETCH_RATES') && !HALVES.some((h) => mac.loaded(p.labels[h]) || existsSync(agentFile(p, h))), 'uninstall takes the agents away, and says what the next install goes on with');
+  check(removed.ok && removed.said.includes('This was the finch from before the split') && !HALVES.some((h) => mac.loaded(p.labels[h]) || existsSync(agentFile(p, h))), 'uninstall takes the agents away');
+  const plain = await service('install');
+  check(!plain.ok && plain.said.includes('only --switch makes two programs of that one') && !HALVES.some((h) => existsSync(agentFile(p, h))), 'a plain install after it makes no two programs of the old one');
 
   console.log('\n# A first install that raises the format and then fails, and an older version after it');
   must(['git', 'checkout', '-q', raises], clone);
-  const failed = await service('install');
+  const failed = await service('install', '--data', oldData);
   const beside = readdirSync(oldData);
   check(!failed.ok && failed.said.includes("took the ledger's place again") && beside.filter((n) => n.endsWith('.install.kept.sqlite3.bak')).length === 1 && !beside.some((n) => /-wal|-shm|\.before|partial/.test(n)), 'the ledger is put back, and its copy is beside it');
   must(['git', 'checkout', '-q', base], clone);
