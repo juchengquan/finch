@@ -242,7 +242,7 @@ function BudgetForm({ leave, onDone, onWork }) {
 - **A change that is gone from the screen with its save unanswered is said**, once the save has
   waited 2 s: "That change may have been saved" (`useChangeMissing` in `lib/store/hydrate.ts`,
   shown by `StoreHydration`). Every state lists the saves it includes (`shared/saves.ts`), so a
-  change that is there, only its answer late, isn't. A dialog that stays open for its own save
+  change that is there, only its answer late, isn't. A dialog or form that stays open for its own save
   sends it with `ownSave(() => updateTag(…))`, or with `trySync`: it tells the person itself. A
   save sent any other way is spoken of.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`

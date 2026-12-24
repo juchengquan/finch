@@ -13,7 +13,8 @@ import { useFinanceStore } from '@/lib/store';
 import { ownSave, savesOnTheirWay, syncMutation, trySync } from '@/lib/store/hydrate';
 import { _setWaitsForTests, useReach } from './reach';
 import { setupDom } from './dom.fixtures';
-import { ledgerServer } from './ledger-server.fixtures';
+import { ledgerServer, outdatedAnswer } from './ledger-server.fixtures';
+import { useOutdated } from './outdated';
 
 const dom = setupDom();
 const consoleError = console.error;
@@ -24,11 +25,12 @@ async function start() {
   const server = await ledgerServer(dom);
   await server.load();
   await dom.render(<StoreHydration />);
+  for (const { id } of toast.getToasts()) toast.dismiss(id);
   const [{ id }] = useFinanceStore.getState().transactions;
   const remove = async () => {
     void useFinanceStore.getState().deleteTransaction(id);
     await dom.flush();
-    const { title, description } = toast.getHistory().at(-1) as { title?: string; description?: string };
+    const { title, description } = toast.getToasts().at(-1) as { title?: string; description?: string };
     return { title, description, gone: !useFinanceStore.getState().transactions.some((x) => x.id === id) };
   };
   return { server, remove };
@@ -589,7 +591,86 @@ test('two changes wait: one message, which stays for the one still waiting, also
   await server.lose('save');
   expect(maybe()).toMatchObject([{ duration: Infinity }]);
   await server.reply('save', having('a', 'one', 'three'));
-  expect([tags(), maybe()]).toEqual([['a', 'one', 'three'], []]);
+  // Of the one that failed it is still true: it goes by itself, as it does for that one alone.
+  expect([tags(), maybe().map((x) => x.duration)]).toEqual([['a', 'one', 'three'], [undefined]]);
+});
+
+/** A fault, of the server or of a proxy: the save may have gone through. */
+const fault = () => new Response(JSON.stringify({ error: { message: 'disk is full' } }), { status: 502 });
+/** Every "may have been saved" on screen: what it says, and whether it stays. */
+const said = () => maybe().map(({ description, duration }) => [description, duration === Infinity]);
+/** Two changes, both late. */
+async function twoLate() {
+  const server = await ready();
+  await add('one');
+  await add('two');
+  await wait(100);
+  return server;
+}
+
+test('a fault while the message is up for another change: still that one message, then the fault’s own', async () => {
+  const server = await twoLate();
+  await comeBack();
+  await server.reply('state', having('a'));
+  expect([tags(), said()]).toEqual([['a'], [[en.error.checkFirst, true]]]);
+  await server.reply('save', fault());
+  expect(said()).toEqual([[en.error.checkFirst, true]]);
+  await server.reply('save', having('a', 'two'));
+  expect([tags(), said()]).toEqual([['a', 'two'], [['disk is full', false]]]);
+});
+
+test('a fault, and then the read after it takes another late change off: the same message goes on for that', async () => {
+  const server = await twoLate();
+  await server.reply('save', fault());
+  // The other is still on screen: only the fault is spoken of.
+  expect([tags(), said()]).toEqual([['a', 'one', 'two'], [['disk is full', false]]]);
+  await server.reply('state', having('a'));
+  expect([tags(), said()]).toEqual([['a'], [[en.error.checkFirst, true]]]);
+  await server.reply('save', having('a', 'two'));
+  expect([tags(), said()]).toEqual([['a', 'two'], [['disk is full', false]]]);
+});
+
+test('two faults: one message, the last one’s', async () => {
+  const server = await twoLate();
+  await server.reply('save', new Response(JSON.stringify({ error: { message: 'first' } }), { status: 500 }));
+  await server.reply('save', fault());
+  expect(said()).toEqual([['disk is full', false]]);
+});
+
+test('a fault that was read already isn’t said again when another change comes back', async () => {
+  const server = await twoLate();
+  await server.reply('save', fault());
+  for (const { id } of toast.getToasts()) toast.dismiss(id); // it went by itself
+  await server.reply('state', having('a'));
+  expect(said()).toEqual([[en.error.checkFirst, true]]);
+  await server.reply('save', having('a', 'two'));
+  expect([tags(), said()]).toEqual([['a', 'two'], []]);
+});
+
+test('drawn again while a change is missing: the message is there again', async () => {
+  const server = await ready();
+  await add('mine');
+  await wait(100);
+  await comeBack();
+  await server.reply('state', having('a'));
+  expect(maybe()).toHaveLength(1);
+  await dom.render(<></>);
+  expect(maybe()).toEqual([]);
+  await dom.render(<StoreHydration />);
+  expect(said()).toEqual([[en.error.checkFirst, true]]);
+  await server.reply('save', having('a', 'mine'));
+  expect(maybe()).toEqual([]);
+});
+
+test('finch was updated: that refusal adds nothing to the message, or to a page without one', async () => {
+  const server = await twoLate();
+  await server.reply('save', outdatedAnswer());
+  expect(toast.getToasts()).toEqual([]);
+  await server.reply('state', having('a'));
+  expect(said()).toEqual([[en.error.checkFirst, true]]);
+  await server.reply('save', outdatedAnswer());
+  expect(toast.getToasts()).toEqual([]);
+  useOutdated.setState({ outdated: false });
 });
 
 test('a dialog’s own save, a form’s, and finch’s own give no message', async () => {

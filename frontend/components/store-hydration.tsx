@@ -215,35 +215,46 @@ export function StoreHydration() {
     };
     const onFocus = () => void sync();
 
-    // One message for every change that is gone from the screen with its save unanswered. It
-    // stays while there is one, and is then the message of a save that failed without an
-    // answer, so that the same is never said twice.
+    // One message, "may have been saved", for every change that is gone from the screen with
+    // its save unanswered, and for every save that failed without saying whether it went
+    // through. It stays while there is one of the first; then it goes, or, when a save failed
+    // meanwhile, becomes the usual one about that, which goes by itself.
     let telling = false;
-    const tellMaybe = (duration?: number) =>
-      toast.error(tRef.current('error.maybeSaved'), { id: `maybe-saved-${told}`, description: tRef.current('error.checkFirst'), duration });
+    /** What the last such failure said. */
+    let failed: string | null = null;
+    const tellMaybe = () => toast.error(tRef.current('error.maybeSaved'), {
+      id: `maybe-saved-${told}`,
+      description: telling ? tRef.current('error.checkFirst') : failed,
+      duration: telling ? Infinity : undefined,
+    });
     const onMissing = ({ missing }: { missing: boolean }) => {
       if (missing === telling) return;
       telling = missing;
-      if (missing) tellMaybe(Infinity);
+      // Read by now, or swiped away: not said again.
+      if (!toast.getToasts().some(({ id }) => id === `maybe-saved-${told}`)) failed = null;
+      if (missing || failed) tellMaybe();
       else toast.dismiss(`maybe-saved-${told++}`);
     };
     const stopMissing = useChangeMissing.subscribe(onMissing);
+    onMissing(useChangeMissing.getState()); // due already, when this mounts again
 
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state and say so. Without an answer, or
-    // after a fault of the server, the write may have gone through all the same. `force`: a read already in flight may have left before the
-    // failure, but its answer is still the server's truth — fetching again
-    // costs one request and can't show anything stale.
+    // after a fault of the server, the write may have gone through all the same.
+    // `force`: a read already in flight may have left before the failure, but its
+    // answer is still the server's truth — fetching again costs one request and
+    // can't show anything stale.
     const onSyncFailed = (e: Event) => {
       const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
       if (noticed(error) || handled) return;
       const tr = tRef.current;
       const { status } = (error ?? {}) as { status?: number };
-      if (status === undefined) {
-        telling = changeMissing();
-        tellMaybe(telling ? Infinity : undefined);
+      if (status !== undefined && status < 500) {
+        failureToast(error, tr('error.syncFailed'), { description: errorTextRef.current(error) });
       } else {
-        failureToast(error, tr(status < 500 ? 'error.syncFailed' : 'error.maybeSaved'), { description: errorTextRef.current(error) });
+        telling = changeMissing();
+        failed = status === undefined ? tr('error.checkFirst') : errorTextRef.current(error);
+        tellMaybe();
       }
       if (!cancelled) void sync(true, true);
     };

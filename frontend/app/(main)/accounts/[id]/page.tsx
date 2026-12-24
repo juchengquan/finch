@@ -315,7 +315,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
       const usual = addExpense ? suggestCategory(allTxns, ledgerId, merchant, merchantId) : null;
       // Booked cleared in the same write: it's on the statement, that's why we're adding it.
       // Said and cleared only on the server's answer; a refusal keeps the fields.
-      const { synced } = addTransaction({
+      const { synced } = ownSave(() => addTransaction({
         merchant,
         category: usual?.categoryId ?? null,
         amount: baseAmount,
@@ -327,7 +327,7 @@ function AccountDetail({ account }: { account: AccountRow }) {
         note: '',
         pending: false,
         ledgerId,
-      }, { cleared: true });
+      }, { cleared: true }));
       const res = await synced;
       if (!res.ok) return;
       toast.success(t('reconcileCard.addedClearedToast'), { description: `${merchant} · ${native(Math.abs(value), currency)}` });

@@ -35,7 +35,8 @@ export type SavesDone = Map<string, Run[]>;
 
 /** The bound. Numbers that follow each other are one run, so a page's own saves, however
  *  many, push nothing off; only a refused or lost one leaves a gap. A waiting page is
- *  forgotten once 50 others have saved after it. At most some 10 KB of headers. */
+ *  forgotten once 50 others have saved after it. Full, the list is 6 KB with small numbers
+ *  and 12 KB with ones around 10,000: under the 16 KB of headers Node takes. */
 const PAGES = 50;
 const RUNS = 20;
 
