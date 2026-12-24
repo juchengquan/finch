@@ -74,6 +74,32 @@ test('a refused save keeps the form open with the reason, and a retry does not a
   expect((await server.state()).scheduled.filter((x) => x.name === 'Rent')).toHaveLength(1);
 });
 
+test('an unanswered save, then a busy ledger: what was sent stays locked, for it may be in the ledger', async () => {
+  const server = await start();
+  await dom.type(byId('sch-name'), 'Rent');
+  await dom.type(byId('sch-amount'), '1500');
+  await dom.click(field(t.account));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Chase Checking'))!);
+  const locked = () => byId('sch-amount').closest('[inert]') !== null;
+  expect(locked()).toBe(false);
+  server.breaks(() => 'lost'); // saved, but the answer is lost
+  server.offline(true);
+  await save();
+  expect([alerts(), locked()]).toEqual([en.scheduled.noAnswer, true]);
+  // The busy ledger refused this try. That says nothing about the first.
+  dom.serve(() => new Response(JSON.stringify({ error: { code: 'error.ledgerBusy', params: {}, message: 'busy' } }), { status: 503 }));
+  await save();
+  expect([alerts(), locked()]).toEqual([en.scheduled.noAnswer, true]);
+  server.breaks(null);
+  server.offline(false);
+  server.connect();
+  await save();
+  await dom.flush();
+  expect(sheetsOpen()).toBe(0);
+  expect((await server.state()).scheduled.filter((x) => x.name === 'Rent').map((x) => x.amount)).toEqual([1500]);
+});
+
 test('editing: a cleared description is saved, and split shares can be changed and saved', async () => {
   const server = await start(async (s) => {
     await s.elsewhere('createScheduled', {

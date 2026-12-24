@@ -105,10 +105,17 @@ export function applyExchangeRates(rates: ExchangeRate[], stamp?: string | null)
  *  state (dropping that change) and tells the user. */
 export const SYNC_FAILED_EVENT = 'finch:sync-failed';
 
+/** The codes of the server's answers for a ledger that can't be had: it won't open it, or it
+ *  is busy. Given before anything is written, so a save they answer wasn't done. */
+export function isLedgerUnavailable(code: string | undefined): code is string {
+  return !!code && (code.startsWith('error.ledgerRefused.') || code === 'error.ledgerBusy');
+}
+
 export interface SyncFailedDetail {
   action: string;
   error: unknown;
-  /** The caller tells the user and has read the state again (`trySync`). */
+  /** The caller tells the user, and has read the state again (`trySync`): `error` is how
+   *  that read failed, and absent when the ledger answered. */
   handled?: boolean;
 }
 
@@ -270,13 +277,16 @@ async function sendQuietly<A extends ActionName>(action: A, ...sending: Sending<
     applyServerState(state, stamp, saves);
     return { result: { ok: true, count, entryId, undo }, state };
   } catch (error) {
-    // For a ledger that won't open, which has a notice of its own.
-    window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error, handled: true } }));
+    const before = statesApplied();
+    let unread: unknown;
     // Once: the form waits for this to say that the save failed. StoreHydration goes on trying.
     // Ordered by its stamp like any state: an older one than the screen's changes nothing.
-    const read = await fetchStateStamped({ once: true }).then(({ state, stamp, saves }) => { applyServerState(state, stamp, saves); return true; }, () => false);
+    const read = await fetchStateStamped({ once: true }).then(({ state, stamp, saves }) => { applyServerState(state, stamp, saves); return true; }, (err) => { unread = err; return false; });
+    // For the notice of a ledger that can't be had. One that answered meanwhile can.
+    window.dispatchEvent(new CustomEvent<SyncFailedDetail>(SYNC_FAILED_EVENT, { detail: { action, error: statesApplied() === before ? unread : undefined, handled: true } }));
     const { status } = error as { status?: number };
-    // A fault can come after the write went through; then only the ledger tells.
+    // A fault can come after the write went through; then only the ledger tells. A busy ledger
+    // (503) refused this try, but an earlier one, unanswered, may have gone through.
     return { result: { ok: false, error, unknown: status === undefined || (status >= 500 && !read) } };
   }
 }

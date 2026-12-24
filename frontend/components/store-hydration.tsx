@@ -9,6 +9,7 @@ import {
   SYNC_FAILED_EVENT,
   applyServerState,
   changeMissing,
+  isLedgerUnavailable,
   savesAnswered,
   savesOnTheirWay,
   statesApplied,
@@ -46,11 +47,6 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 // recovered it, a one-time notice says so; when it holds it (new problems, an
 // upgrade waiting), the notice above also offers "Upgrade anyway", which keeps
 // a copy of the ledger first.
-
-/** The codes of the server's answers for a ledger it won't open. */
-function isLedgerUnavailable(code: string | undefined): code is string {
-  return !!code && (code.startsWith('error.ledgerRefused.') || code === 'error.ledgerBusy');
-}
 
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
@@ -102,13 +98,14 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    /** Put a state on screen, unless a later one is there already. */
-    const loaded = (...[state, stamp, saves]: Parameters<typeof applyServerState>): boolean => {
-      if (cancelled) return false;
-      setUnavailable(null); // for an older state too: the ledger answers
-      if (!applyServerState(state, stamp, saves)) return false;
+    const none = statesApplied();
+    /** The ledger answered, whether or not its state went on screen. */
+    const answered = (): void => {
+      if (cancelled) return;
+      // Until a first state is on screen the notice covers the seed data.
+      if (statesApplied() !== none) setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
-      if (noticeAsked) return true;
+      if (noticeAsked) return;
       noticeAsked = true;
       void fetchLedgerNotice()
         .then((notice) => {
@@ -122,7 +119,6 @@ export function StoreHydration() {
           );
         })
         .catch(() => {});
-      return true;
     };
     // True when the failure is a ledger the server won't open: then the
     // notice says so, instead of a log line.
@@ -144,8 +140,9 @@ export function StoreHydration() {
       try {
         const { state, stamp, saves } = await fetchStateStamped();
         if (cancelled) return;
-        if (unsaved || !savesOnTheirWay()) loaded(state, stamp, saves);
+        if (unsaved || !savesOnTheirWay()) applyServerState(state, stamp, saves);
         else readLater();
+        answered();
       } catch (err) {
         // A state was put on screen while this read was on its way: the ledger answered
         // something newer, so this failure is not how it is now.
@@ -186,10 +183,12 @@ export function StoreHydration() {
       let again = false;
       try {
         const { state, stamp, saves } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        if (cancelled) return;
         // It can take long, and the page is in use by then: what is being saved stays as it is
         // shown, and the read below brings all of it.
         if (savesOnTheirWay()) again = true;
-        else loaded(state, stamp, saves);
+        else applyServerState(state, stamp, saves);
+        answered();
       } catch (err) {
         again = true;
         // The read below says how the ledger is now (a ledger that won't open, too).
@@ -258,13 +257,14 @@ export function StoreHydration() {
     // after a fault of the server, the write may have gone through all the same.
     // `force`: a read already in flight may have left before the failure, but its
     // answer is still the server's truth — fetching again costs one request and
-    // can't show anything stale.
+    // can't show anything stale. It also decides about the notice of a ledger that
+    // couldn't be had for this save: it may answer again by now.
     const onSyncFailed = (e: Event) => {
       const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
-      if (noticed(error) || handled) return;
+      if (handled) return error ? void noticed(error) : answered(); // what the form's own read found
+      const { status, code } = (error ?? {}) as { status?: number; code?: string };
       const tr = tRef.current;
-      const { status } = (error ?? {}) as { status?: number };
-      if (status !== undefined && status < 500) {
+      if (isLedgerUnavailable(code) || (status !== undefined && status < 500)) {
         failureToast(error, tr('error.syncFailed'), { description: errorTextRef.current(error) });
       } else {
         telling = changeMissing();
