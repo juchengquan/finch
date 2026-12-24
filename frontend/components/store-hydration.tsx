@@ -60,7 +60,7 @@ const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 // arrives.
 const HYDRATION_FALLBACK_MS = 8000;
 
-/** How many times the message of a missing change was taken away: a new one is a new toast. */
+/** How many times the message of a missing change was closed: a new one is a new toast. */
 let told = 0;
 
 export function StoreHydration() {
@@ -222,21 +222,36 @@ export function StoreHydration() {
     let telling = false;
     /** What the last such failure said. */
     let failed: string | null = null;
-    const tellMaybe = () => toast.error(tRef.current('error.maybeSaved'), {
-      id: `maybe-saved-${told}`,
-      description: telling ? tRef.current('error.checkFirst') : failed,
-      duration: telling ? Infinity : undefined,
-    });
+    let said = 0;
+    const tellMaybe = () => {
+      const mine = told;
+      const saying = ++said;
+      // It closes by itself, or by the person's hand. The next one is a new toast then: sonner
+      // takes this one out 200 ms later, whatever it is made to say meanwhile. What it said was
+      // read, but not what it was to say next and hadn't drawn yet.
+      const closed = () => {
+        if (mine !== told) return;
+        told += 1;
+        if (saying === said) failed = null;
+        else tellMaybe();
+      };
+      toast.error(tRef.current('error.maybeSaved'), {
+        id: `maybe-saved-${mine}`,
+        description: telling ? tRef.current('error.checkFirst') : failed,
+        duration: telling ? Infinity : undefined,
+        onDismiss: closed,
+        onAutoClose: closed,
+      });
+    };
     const onMissing = ({ missing }: { missing: boolean }) => {
       if (missing === telling) return;
       telling = missing;
-      // Read by now, or swiped away: not said again.
-      if (!toast.getToasts().some(({ id }) => id === `maybe-saved-${told}`)) failed = null;
       if (missing || failed) tellMaybe();
       else toast.dismiss(`maybe-saved-${told++}`);
     };
     const stopMissing = useChangeMissing.subscribe(onMissing);
-    onMissing(useChangeMissing.getState()); // due already, when this mounts again
+    // Due already, when this mounts again; the toaster, which mounts with it, listens by then.
+    const dueId = setTimeout(() => onMissing(useChangeMissing.getState()));
 
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state and say so. Without an answer, or
@@ -270,6 +285,7 @@ export function StoreHydration() {
       if (fallbackId !== undefined) clearTimeout(fallbackId);
       stopAsking();
       stopMissing();
+      clearTimeout(dueId);
       onMissing({ missing: false });
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);

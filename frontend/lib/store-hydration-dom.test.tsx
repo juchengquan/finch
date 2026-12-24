@@ -2,15 +2,17 @@
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
 import { act, type ReactNode } from 'react';
+import { NextIntlClientProvider } from 'next-intl';
 import { toast } from 'sonner';
 import { ReachNotice } from '@/components/reach-notice';
+import { Toaster } from '@/components/ui/sonner';
 import { StoreHydration } from '@/components/store-hydration';
 import { _resetHydratedForTests, useHydrated } from '@/components/use-hydrated';
 import en from '@/shared/messages/en.json';
 import { SAVE_HEADER, SAVES_HEADER } from '@/shared/saves';
 import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { useFinanceStore } from '@/lib/store';
-import { ownSave, savesOnTheirWay, syncMutation, trySync } from '@/lib/store/hydrate';
+import { SYNC_FAILED_EVENT, applyServerState, ownSave, savesOnTheirWay, syncMutation, trySync } from '@/lib/store/hydrate';
 import { _setWaitsForTests, useReach } from './reach';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer, outdatedAnswer } from './ledger-server.fixtures';
@@ -454,11 +456,11 @@ test('the notice also goes when the read that answers is older than what a recei
 /** The messages that say so, and how long each stays. */
 const maybe = () => (toast.getToasts() as { title?: unknown; description?: unknown; duration?: number }[]).filter((x) => x.title === en.error.maybeSaved);
 const LATE = 60;
-/** The page is open and has read the ledger: `a`. */
-async function ready(how?: Parameters<typeof byHand>[0]) {
+/** The page is open and has read the ledger: `a`. With the real toaster. */
+async function ready(how?: Parameters<typeof byHand>[0], toaster?: Parameters<typeof Toaster>[0]) {
   for (const { id } of toast.getToasts()) toast.dismiss(id);
   _setWaitsForTests({ saveLateMs: 40, readLimitMs: 80 });
-  const server = await opened(null, how);
+  const server = await opened(<Toaster {...toaster} />, how);
   await server.reply('opening', having('a'));
   await server.reply('state', having('a'));
   return server;
@@ -600,8 +602,8 @@ const fault = () => new Response(JSON.stringify({ error: { message: 'disk is ful
 /** Every "may have been saved" on screen: what it says, and whether it stays. */
 const said = () => maybe().map(({ description, duration }) => [description, duration === Infinity]);
 /** Two changes, both late. */
-async function twoLate() {
-  const server = await ready();
+async function twoLate(toaster?: Parameters<typeof Toaster>[0]) {
+  const server = await ready(undefined, toaster);
   await add('one');
   await add('two');
   await wait(100);
@@ -630,6 +632,125 @@ test('a fault, and then the read after it takes another late change off: the sam
   expect([tags(), said()]).toEqual([['a', 'two'], [['disk is full', false]]]);
 });
 
+/** The messages the toaster has on screen, but for one that is closing. */
+const drawn = () => [...document.querySelectorAll('[data-sonner-toast]:not([data-removed="true"])')].map((x) => x.querySelector('[data-description]')!.textContent);
+const closeIt = () => dom.click(document.querySelector('[data-sonner-toast] [data-close-button]')!);
+/** Wait for what the toaster has to show first, however slow the machine. */
+const until = async (there: () => boolean) => { for (const end = Date.now() + 3000; !there() && Date.now() < end;) await wait(5); };
+/** The toaster takes a closing one out after 200 ms. */
+const GONE = 260;
+
+test('another change goes missing while the message of a fault is closing by its time: said, and it stays', async () => {
+  const server = await twoLate({ duration: 60 });
+  _setWaitsForTests({ saveLateMs: 40, readLimitMs: 5000 });
+  await server.reply('save', fault());
+  await until(() => drawn().length === 1);
+  await until(() => drawn().length === 0);
+  expect([drawn(), document.querySelectorAll('[data-sonner-toast]').length]).toEqual([[], 1]); // closing
+  await server.reply('state', having('a'));
+  await wait(GONE);
+  expect([tags(), drawn(), said()]).toEqual([['a'], [en.error.checkFirst], [[en.error.checkFirst, true]]]);
+  await server.reply('save', having('a', 'two'));
+  await wait(GONE);
+  expect([tags(), drawn()]).toEqual([['a', 'two'], []]);
+});
+
+test('another save fails while the message of a fault is closing by its time: that one is said too', async () => {
+  const server = await twoLate({ duration: 300 });
+  await server.reply('save', new Response(JSON.stringify({ error: { message: 'first' } }), { status: 500 }));
+  await until(() => drawn().length === 1);
+  await until(() => drawn().length === 0);
+  expect([drawn(), document.querySelectorAll('[data-sonner-toast]').length]).toEqual([[], 1]); // closing
+  await server.reply('save', fault());
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual(['disk is full']);
+  // It has its own full time: it is still there when the first has been taken out.
+  await wait(210);
+  expect([drawn(), document.querySelectorAll('[data-sonner-toast]').length]).toEqual([['disk is full'], 1]);
+});
+
+test('the same while it is closing because the person closed it', async () => {
+  const server = await twoLate({ closeButton: true });
+  _setWaitsForTests({ saveLateMs: 40, readLimitMs: 5000 });
+  await server.reply('save', fault());
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual(['disk is full']);
+  await closeIt();
+  expect(drawn()).toEqual([]);
+  await server.reply('state', having('a'));
+  await wait(GONE);
+  expect([tags(), drawn()]).toEqual([['a'], [en.error.checkFirst]]);
+});
+
+test('its time is up at the very moment another change goes missing: said all the same', async () => {
+  const server = await twoLate({ duration: 300 });
+  _setWaitsForTests({ saveLateMs: 40, readLimitMs: 5000 });
+  await server.reply('save', fault());
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual(['disk is full']);
+  await act(async () => {
+    // The page is busy while the time runs out, and the toaster draws in a task of its own.
+    for (const end = Date.now() + 320; Date.now() < end;);
+    applyServerState({ tags: [] }, undefined, 'none');
+    await Bun.sleep(GONE);
+  });
+  expect(drawn()).toEqual([en.error.checkFirst]);
+});
+
+/** A save fails with a fault of the server, in this very task. */
+const fail = (message: string) => window.dispatchEvent(new CustomEvent(SYNC_FAILED_EVENT, { detail: { action: 'createTag', error: Object.assign(new Error(message), { status: 500 }) } }));
+
+test('nothing is missing any more, and a save fails at once: one message, about that', async () => {
+  const server = await ready();
+  await add('mine');
+  await wait(100);
+  await comeBack();
+  await server.reply('state', having('a'));
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual([en.error.checkFirst]);
+  await act(async () => {
+    applyServerState({ tags: [] }); // the message goes, a moment later
+    fail('disk is full');
+    await Bun.sleep(GONE);
+  });
+  expect(drawn()).toEqual(['disk is full']);
+  // The first one's going doesn't count for the second: that is the one that changes next.
+  await act(async () => { applyServerState({ tags: [] }, undefined, 'none'); await Bun.sleep(GONE); });
+  expect(drawn()).toEqual([en.error.checkFirst]);
+});
+
+test('its time is up at the very moment another save fails: that one is said all the same', async () => {
+  const server = await twoLate({ duration: 300 });
+  await server.reply('save', new Response(JSON.stringify({ error: { message: 'first' } }), { status: 500 }));
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual(['first']);
+  await act(async () => {
+    for (const end = Date.now() + 320; Date.now() < end;);
+    fail('second');
+    await Bun.sleep(GONE);
+  });
+  expect(drawn()).toEqual(['second']);
+});
+
+test('closed by the person while a change is missing: not said again for it, but a save that fails then is', async () => {
+  const server = await ready(undefined, { closeButton: true });
+  await add('one');
+  await add('two');
+  await wait(100);
+  await comeBack();
+  await server.reply('state', having('a'));
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual([en.error.checkFirst]);
+  await closeIt();
+  await comeBack();
+  await server.reply('state', having('a', 'b'));
+  await wait(GONE);
+  expect([tags(), drawn()]).toEqual([['a', 'b'], []]);
+  await server.reply('save', fault());
+  await until(() => drawn().length === 1);
+  expect(drawn()).toEqual([en.error.checkFirst]);
+});
+
 test('two faults: one message, the last one’s', async () => {
   const server = await twoLate();
   await server.reply('save', new Response(JSON.stringify({ error: { message: 'first' } }), { status: 500 }));
@@ -638,9 +759,12 @@ test('two faults: one message, the last one’s', async () => {
 });
 
 test('a fault that was read already isn’t said again when another change comes back', async () => {
-  const server = await twoLate();
+  const server = await twoLate({ closeButton: true });
+  _setWaitsForTests({ saveLateMs: 40, readLimitMs: 5000 });
   await server.reply('save', fault());
-  for (const { id } of toast.getToasts()) toast.dismiss(id); // it went by itself
+  await until(() => drawn().length === 1);
+  await closeIt();
+  await wait(GONE);
   await server.reply('state', having('a'));
   expect(said()).toEqual([[en.error.checkFirst, true]]);
   await server.reply('save', having('a', 'two'));
@@ -656,10 +780,31 @@ test('drawn again while a change is missing: the message is there again', async 
   expect(maybe()).toHaveLength(1);
   await dom.render(<></>);
   expect(maybe()).toEqual([]);
-  await dom.render(<StoreHydration />);
-  expect(said()).toEqual([[en.error.checkFirst, true]]);
+  await dom.render(<><StoreHydration /><Toaster /></>);
+  await until(() => drawn().length === 1);
+  expect([said(), drawn()]).toEqual([[[en.error.checkFirst, true]], [en.error.checkFirst]]);
   await server.reply('save', having('a', 'mine'));
   expect(maybe()).toEqual([]);
+});
+
+test('taken away before it has looked whether something is missing: nothing is said', async () => {
+  const server = await ready();
+  await add('mine');
+  await wait(100);
+  await comeBack();
+  await server.reply('state', having('a'));
+  await dom.render(<Toaster />);
+  await wait(GONE);
+  const before = toast.getHistory().length;
+  // Here, not at the top: React DOM has to load when there is a document (dom.fixtures.tsx).
+  const [{ flushSync }, { createRoot }] = [await import('react-dom'), await import('react-dom/client')];
+  const root = createRoot(document.body.appendChild(document.createElement('div')));
+  await act(async () => {
+    flushSync(() => root.render(<NextIntlClientProvider locale="en" messages={en}><StoreHydration /></NextIntlClientProvider>));
+    root.unmount();
+    await Bun.sleep(30);
+  });
+  expect([toast.getHistory().length - before, drawn()]).toEqual([0, []]);
 });
 
 test('finch was updated: that refusal adds nothing to the message, or to a page without one', async () => {
