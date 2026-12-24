@@ -17,7 +17,7 @@ import { agentOf, installed, render, settingsIn, type Installed } from './agents
 import { markOf, savedSince, type Mark } from './changes';
 import { hasEnded, singleServes, singleUrl, totalsAt, type Totals } from './check';
 import { PATH, type Mac } from './mac';
-import { goOn, readNote, Told, writeNote, type Note, type Single } from './note';
+import { goOn, readNote, Told, writeNote, type Note, type Single, type Unfinished } from './note';
 import { agentFile, CALLED, HALVES, type Places } from './places';
 import { bytesIn, copyFiles, keepCopy, needRoom, partialOf, putInPlace, readsCopy, tryBackend, tryWeb, unpack, withTrial, worse } from './trial';
 import { bothFail, START_OVER, urlOf, type Job } from './update';
@@ -258,7 +258,7 @@ async function switchOver(job: Job, there: Installed, asked: string | undefined)
   const note = readNote(p);
   const cut = note.unfinished;
   if (cut && cut.what !== 'switch') throw new Error(`something else was cut off first (${cut.what}). Nothing was changed`);
-  if (there.kind === 'two' && cut) { say('The change was cut off. Going on with it'); job.begin(); return resumeSwitch(job, note.single!, cut.data); }
+  if (there.kind === 'two' && cut) { say('The change was cut off. Going on with it'); job.begin(); return resumeSwitch(job, note.single!, cut); }
   if (there.kind !== 'single') throw new Error(there.kind === 'two' ? 'finch is two programs already. Nothing was changed' : "there is no finch from before the split here: bun run service:install. Nothing was changed");
 
   const data = asked ?? cut?.data ?? p.data;
@@ -304,20 +304,6 @@ async function switchOver(job: Job, there: Installed, asked: string | undefined)
   let made: Mark | null = null;
   writeNote(mac, p, { unfinished: { what: 'switch', data, made }, single, data, settings: there.settings });
   // From here on finch is away, until the two programs are up.
-  const undo = async (why: string): Promise<never> => {
-    say(`${why}. Going back to the finch from before`);
-    // Before the agents' files are there, only the old finch can run. After that, one that doesn't
-    // stop has the moved ledger open: then all is left as it is, and after-error.ts says so.
-    if (installed(p).kind !== 'single') await stopBoth(mac, p).catch((err: Error) => { throw new Error(`${why}, and ${err.message}`); });
-    // The backend's first: with it gone, the old finch is the only one with a ledger.
-    mac.remove(agentFile(p, 'backend'));
-    mac.write(agentFile(p, 'web'), single.text);
-    const now = await startSingle(mac, p, single);
-    if (typeof now === 'string') throw new Error(`${why}. AND THE FINCH FROM BEFORE DOESN'T COME BACK: ${now}. Its ledger is in ${single.data}`);
-    await takeAway(job, data, made);
-    writeNote(mac, p, ONE);
-    throw new Told(`${why}. The finch from before runs again${now.text === then.totals.text ? ', with the same totals' : `. Its totals aren't those from before: something was saved meanwhile, or is missing. The copy from before is ${basename(then.copy)}`}`);
-  };
   try {
     say('Stopping the old finch');
     if (!(await mac.unload(labels.web))) throw new Error("the old finch doesn't stop");
@@ -331,18 +317,54 @@ async function switchOver(job: Job, there: Installed, asked: string | undefined)
     const why = await startMoved(job, single);
     if (why !== null) throw new Error(why);
   } catch (err) {
-    return undo((err as Error).message);
+    return undoSwitch(job, (err as Error).message, single, { data, made }, then);
   }
   finishSwitch(job, single, data);
 }
 
-/** One that was cut off after the agents' files were written. */
-async function resumeSwitch(job: Job, single: Single, data: string): Promise<void> {
-  writeAgents(job.mac, job.p, data, readNote(job.p).settings);
+/** What was moved: the folder, and what its ledger counted then. */
+type Moved = Pick<Extract<Unfinished, { what: 'switch' }>, 'data' | 'made'>;
+
+/** The finch from before again, on its own folder. `then`: what a run that wasn't cut off has from
+ *  before the change. */
+async function undoSwitch(job: Job, why: string, single: Single, { data, made }: Moved, then?: { copy: string; totals: Totals }): Promise<never> {
+  const { mac, p, say } = job;
+  say(`${why}. Going back to the finch from before`);
+  // Before the agents' files are there, only the old finch can run. After that, one that doesn't
+  // stop has the moved ledger open: then all is left as it is, and after-error.ts says so.
+  if (installed(p).kind !== 'single') await stopBoth(mac, p).catch((err: Error) => { throw new Error(`${why}, and ${err.message}`); });
+  // The backend's first: with it gone, the old finch is the only one with a ledger.
+  mac.remove(agentFile(p, 'backend'));
+  mac.write(agentFile(p, 'web'), single.text);
+  const now = await startSingle(mac, p, single);
+  if (typeof now === 'string') throw new Error(`${why}. AND THE FINCH FROM BEFORE DOESN'T COME BACK: ${now}. Its ledger is in ${single.data}`);
+  await takeAway(job, data, made);
+  writeNote(mac, p, ONE);
+  const same = !then ? ', on its own ledger. Nothing had been saved since the change'
+    : now.text === then.totals.text ? ', with the same totals'
+      : `. Its totals aren't those from before: something was saved meanwhile, or is missing. The copy from before is ${basename(then.copy)}`;
+  throw new Told(`${why}. The finch from before runs again${same}`);
+}
+
+/** One that was cut off after the agents' files were written: the owner may have used the two
+ *  programs since. So it is undone only when nothing was saved in the moved ledger. */
+async function resumeSwitch(job: Job, single: Single, moved: Moved): Promise<void> {
+  const { mac, p } = job;
+  const { data, made } = moved;
+  writeAgents(mac, p, data, readNote(p).settings);
   const why = await startMoved(job, single);
-  // Not undone: something may have been saved in the moved ledger since.
-  if (why !== null) throw new Told(`${why}, or something was saved since it was cut off. The change isn't finished. This goes back to the finch from before, with everything that was saved: bun run service:install --back. Then --switch can be run again`);
-  finishSwitch(job, single, data);
+  if (why === null) return finishSwitch(job, single, data);
+  let not = 'the old folder was put aside already';
+  let load: string | null = null;
+  if (existsSync(single.data)) {
+    // Stopped first: what is counted after that is all there is.
+    await stopBoth(mac, p).catch((err: Error) => { throw new Error(`${why}, and ${err.message}`); });
+    const since = await withTrial(mac, p, async (dir) => savedSince(made, await markOf(mac, join(data, LEDGER), dir)));
+    if (since === 0) return undoSwitch(job, why, single, moved);
+    not = since === null ? "it can't be told whether something was saved since" : `${since} change${since === 1 ? ' was' : 's were'} saved since`;
+    load = await loadBoth(mac, p);
+  }
+  throw new Told(`${why}. This wasn't undone, as ${not}${load ? `. ${load}` : ''}. The change isn't finished. This goes back to the finch from before, with everything that was saved: bun run service:install --back. Then --switch can be run again`);
 }
 
 /** Start both on the moved ledger, and compare that with the old one, totals and audit. The old
@@ -363,7 +385,7 @@ function finishSwitch(job: Job, single: Single, data: string): void {
   const { mac, p, say } = job;
   // First of all what is waited for: until then the pages can't reach finch.
   say(`Both programs run, with the same totals and audit as before. NOW THE ROUTE, or the pages can't reach them:\n\n  ${routeOn(p)}\n`);
-  const aside = existsSync(single.data) ? `is kept as ${putAside(job, single.data)}` : 'was put aside';
+  const aside = existsSync(single.data) ? `is kept as ${putAside(job, single.data)}` : 'was put aside before, as finch-ledger-before-<date> in your home folder, or beside its old place when that is on another disk';
   writeNote(mac, p, { unfinished: null });
   say(`Done. The ledger is in ${tilde(p, data)}. The old folder ${aside}: nothing uses it.\nThe way back, with everything saved until then: bun run service:install --back`);
 }

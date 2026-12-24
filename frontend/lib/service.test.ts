@@ -1219,16 +1219,73 @@ describe('from one program to two', () => {
     expect(await refused(m.do(NEW, 'install', '--switch'))).toBe('port failed. The finch from before runs again, with the same totals');
   });
 
-  test('cut off with both running, and something saved since: it isn’t taken as good, and the way it names keeps all', async () => {
-    await cut('rename .data', 'install', '--switch');
-    m.save('since');
-    const said = await refused(m.do(NEW, 'install', '--switch'));
-    expect(said).toContain("or something was saved since it was cut off. The change isn't finished.");
-    expect(said).toContain('bun run service:install --back. Then --switch can be run again');
-    expect([m.runs(), m.rows(m.oldData)]).toEqual([{ backend: NEW, web: NEW }, ['a', 'b', 'c']]);
-    await m.do(NEW, 'install', '--back');
-    expect(await m.do(NEW, 'install', '--switch')).toContain('with the same totals and audit as before');
-    expect(m.rows(m.p.data)).toEqual(['a', 'b', 'c', 'since']);
+  describe('cut off with both running, and run again, when the moved ledger doesn’t compare', () => {
+    beforeEach(() => cut('rename .data', 'install', '--switch'));
+    /** From now on it misreads the ledger; it adds up well for the run that was cut off. */
+    const misreads = () => { m.ways[NEW] = { loses: 'live' }; m.login(); };
+    const MISREAD = "it doesn't add the ledger up to the same totals";
+
+    test('nothing saved since: undone, as at the first run', async () => {
+      misreads();
+      expect(await refused(m.do(NEW, 'install', '--switch'))).toBe(`${MISREAD}. The finch from before runs again, on its own ledger. Nothing had been saved since the change`);
+      expect([m.runs(), m.rows(m.oldData), existsSync(m.p.data), aside(), readNote(m.p).unfinished, m.wrong]).toEqual([{ backend: null, web: 'single' }, ['a', 'b', 'c'], false, [], null, []]);
+      m.ways[NEW] = {};
+      expect(await m.do(NEW, 'install', '--switch')).toContain('with the same totals and audit as before');
+    });
+
+    for (const [what, change, says, rows] of [
+      ['something saved since', () => m.save('since'), '1 change was saved since', ['a', 'b', 'c', 'since']],
+      ['more than one thing', () => { m.save('since'); m.save('then'); }, '2 changes were saved since', ['a', 'b', 'c', 'since', 'then']],
+      ['another ledger imported', () => { m.save('since'); m.replace(); }, "it can't be told whether something was saved since", ['a', 'b', 'c', 'since']],
+      ['something saved as it stops', () => { misreads(); m.meanwhile = (_, step) => { if (step === 'unload local.finch-backend') { m.meanwhile = () => {}; m.save('late'); } }; }, '1 change was saved since', ['a', 'b', 'c', 'late']],
+    ] as [string, () => void, string, string[]][]) {
+      test(`${what}: both go on, it says so, and the way it names keeps all`, async () => {
+        change();
+        const said = await refused(m.do(NEW, 'install', '--switch'));
+        expect(said).toBe(`${MISREAD}. This wasn't undone, as ${says}. The change isn't finished. This goes back to the finch from before, with everything that was saved: bun run service:install --back. Then --switch can be run again`);
+        expect([m.runs(), m.rows(m.p.data), m.rows(m.oldData)]).toEqual([{ backend: NEW, web: NEW }, rows, ['a', 'b', 'c']]);
+        m.ways[NEW] = {}; m.login();
+        await m.do(NEW, 'install', '--back');
+        expect(await m.do(NEW, 'install', '--switch')).toContain('with the same totals and audit as before');
+        expect(m.rows(m.p.data)).toEqual(rows);
+      });
+    }
+
+    for (const [half, rows] of [['web', ['a', 'b', 'c']], ['backend', ['a', 'b', 'c']], ['backend', ['a', 'b', 'c', 'since']]] as const) {
+      test(`and the ${half} doesn’t stop, with ${rows.length} saved: nothing is undone under it`, async () => {
+        misreads();
+        if (rows.length > 3) m.save('since');
+        m.stays = [m.p.labels[half]];
+        expect(await refused(m.do(NEW, 'install', '--switch'))).toBe(`${MISREAD}, and the ${half === 'web' ? 'web app' : 'backend'} doesn't stop. The two programs run. But this isn't finished. To go on: bun run service:install --switch (or --back, to undo it)`);
+        expect([m.runs(), m.rows(m.p.data), m.rows(m.oldData), m.wrong]).toEqual([{ backend: NEW, web: NEW }, [...rows], ['a', 'b', 'c'], []]);
+      });
+    }
+
+    test('and launchd doesn’t take them back: that is said as well', async () => {
+      m.save('since');
+      m.meanwhile = (_, step) => { if (step === 'unload local.finch-backend') m.refuses = ['local.finch-backend']; };
+      expect(await refused(m.do(NEW, 'install', '--switch'))).toContain("1 change was saved since. launchd doesn't take local.finch-backend. The change isn't finished.");
+    });
+  });
+
+  test('cut off once the old folder was put aside: it says as what; and a version that doesn’t run then isn’t undone, as there is nothing in its place', async () => {
+    for (const ways of [{}, { dies: 'live' }] as const) {
+      const x = new PlayedMac().withSingle();
+      try {
+        let put = false;
+        x.meanwhile = (step, what) => { if (what === 'rename .data') put = true; else if (put) x.cutAt = step; };
+        await expect(x.do(NEW, 'install', '--switch')).rejects.toThrow(PowerCut);
+        x.meanwhile = () => {};
+        x.ways[NEW] = ways;
+        x.login();
+        const said = await x.do(NEW, 'install', '--switch').catch((err: Error) => err.message);
+        if (!('dies' in ways)) { expect(said).toContain('The old folder was put aside before, as finch-ledger-before-<date> in your home folder, or beside its old place'); continue; }
+        expect(said).toContain("This wasn't undone, as the old folder was put aside already. The change isn't finished.");
+        expect([existsSync(x.oldData), x.rows(x.p.data)]).toEqual([false, ['a', 'b', 'c']]);
+        await x.do(NEW, 'install', '--back');
+        expect([x.runs(), x.rows(x.oldData), x.wrong]).toEqual([{ backend: null, web: 'single' }, ['a', 'b', 'c'], []]);
+      } finally { x.remove(); }
+    }
   });
 
   test('a ledger folder on another disk, which nothing can be renamed out of: there, back, and there again', async () => {
@@ -1377,6 +1434,14 @@ const FLOWS: Flow[] = [
     ends: (x) => expect(x.runs()).toEqual({ backend: x.rows(x.p.data).includes('zz') && x.format(x.p.data) === '2031' ? NEW : OLD, web: OLD }) },
   { name: 'the change to two programs', begin: async (x) => { x.withSingle(); }, args: ['install', '--switch'], commit: NEW, ends: (x) => expect([x.runs(), existsSync(x.oldData)]).toEqual([{ backend: NEW, web: NEW }, false]) },
   { name: 'that change, for a version that doesn’t run', begin: async (x) => { x.withSingle(); x.ways[NEW] = { dies: 'live' }; }, args: ['install', '--switch'], commit: NEW, fails: /The finch from before runs again/, ends: (x) => expect([x.runs(), existsSync(x.p.data)]).toEqual([{ backend: null, web: 'single' }, false]) },
+  { name: 'that change again after a cut, for a version that misreads the ledger', begin: async (x) => {
+    x.withSingle();
+    x.meanwhile = (step, what) => { if (what === 'rename .data') x.cutAt = step; };
+    await x.do(NEW, 'install', '--switch').catch(() => {});
+    x.meanwhile = () => {};
+    x.ways[NEW] = { loses: 'live' };
+    x.login();
+  }, args: ['install', '--switch'], commit: NEW, fails: /The finch from before runs again/, ends: (x) => expect([x.runs(), existsSync(x.p.data)]).toEqual([{ backend: null, web: 'single' }, false]) },
   { name: 'the way back', begin: async (x) => { x.withSingle(); await x.do(NEW, 'install', '--switch'); x.save('since'); }, args: ['install', '--back'], commit: NEW, ends: (x) => expect([x.runs(), existsSync(x.p.data)]).toEqual([{ backend: null, web: 'single' }, false]) },
   { name: 'the way back, from two that don’t run', begin: async (x) => { x.withSingle(); await x.do(NEW, 'install', '--switch'); x.ways[NEW] = { dies: 'live' }; x.login(); }, args: ['install', '--back'], commit: NEW, ends: (x) => expect([x.runs(), existsSync(x.p.data)]).toEqual([{ backend: null, web: 'single' }, false]) },
 ];
