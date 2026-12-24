@@ -450,6 +450,61 @@ test('the notice also goes when the read that answers is older than what a recei
   expect([alerts(), tags()]).toEqual([0, ['a', 'newer']]);
 });
 
+/** What the messages on screen say. */
+const says = () => (toast.getToasts() as { title?: unknown; description?: unknown }[]).map(({ title, description }) => [title, description]);
+const notSaved = [en.error.syncFailed, en.error.ledgerBusy];
+
+test('a save refused by a busy ledger that works again: it was not saved, and no notice covers the page', async () => {
+  for (const { id } of toast.getToasts()) toast.dismiss(id);
+  const server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', having('a'));
+  await add('mine');
+  await server.reply('save', busy());
+  expect([alerts(), says(), server.asked.state]).toEqual([0, [notSaved], 2]);
+  await server.reply('state', having('a'));
+  expect([alerts(), says(), tags()]).toEqual([0, [notSaved], ['a']]);
+});
+
+test('a save refused by a ledger that stays busy: the read after it puts the notice up', async () => {
+  for (const { id } of toast.getToasts()) toast.dismiss(id);
+  const server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', having('a'));
+  await add('mine');
+  await server.reply('save', busy());
+  await server.reply('state', busy());
+  expect([alerts(), says()]).toEqual([1, [notSaved]]);
+});
+
+test('a form tells of its own refused save: nothing from here, and the notice only while the ledger is busy', async () => {
+  for (const { id } of toast.getToasts()) toast.dismiss(id);
+  const server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', having('a'));
+  for (const [answer, notices] of [[() => having('a'), 0], [busy, 1]] as const) {
+    let saved!: ReturnType<typeof trySync>;
+    await act(async () => { saved = trySync('createTag', { name: 'mine' }); await Bun.sleep(5); });
+    await server.reply('save', busy());
+    await server.reply('state', answer()); // the form's own read
+    expect(await saved).toMatchObject({ ok: false });
+    expect(alerts()).toBe(0);
+    await server.reply('state', answer()); // the one from here, which decides about the notice
+    expect([alerts(), says()]).toEqual([notices, []]);
+  }
+});
+
+test('the one-time notice is asked for when the first state that answers is older than the screen', async () => {
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await act(async () => { applyServerState({ tags: [] }, `test-${servers}:9`); });
+  expect(server.asked.notice).toBe(0);
+  await opening();
+  expect([tags(), server.asked.notice]).toEqual([[], 1]);
+  await server.reply('state', having('a'));
+  expect(server.asked.notice).toBe(1);
+});
+
 // A change that left the screen while its save has no answer (#1085). The 2 s are 40 ms here,
 // and the 15 s 80 ms.
 

@@ -102,13 +102,14 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    /** Put a state on screen, unless a later one is there already. */
-    const loaded = (...[state, stamp, saves]: Parameters<typeof applyServerState>): boolean => {
-      if (cancelled) return false;
-      setUnavailable(null); // for an older state too: the ledger answers
-      if (!applyServerState(state, stamp, saves)) return false;
+    /** The ledger answered: put its state on screen, unless a later one is there already. The
+     *  rest is for an older state too. */
+    const loaded = (...[state, stamp, saves]: Parameters<typeof applyServerState>): void => {
+      if (cancelled) return;
+      setUnavailable(null);
+      applyServerState(state, stamp, saves);
       // Once per load of the ledger: the server gives the notice once.
-      if (noticeAsked) return true;
+      if (noticeAsked) return;
       noticeAsked = true;
       void fetchLedgerNotice()
         .then((notice) => {
@@ -122,7 +123,6 @@ export function StoreHydration() {
           );
         })
         .catch(() => {});
-      return true;
     };
     // True when the failure is a ledger the server won't open: then the
     // notice says so, instead of a log line.
@@ -258,13 +258,18 @@ export function StoreHydration() {
     // after a fault of the server, the write may have gone through all the same.
     // `force`: a read already in flight may have left before the failure, but its
     // answer is still the server's truth — fetching again costs one request and
-    // can't show anything stale.
+    // can't show anything stale. It also decides about the notice of a ledger that
+    // couldn't be had for this save: it may answer again by now.
     const onSyncFailed = (e: Event) => {
       const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
-      if (noticed(error) || handled) return;
+      const { status, code } = (error ?? {}) as { status?: number; code?: string };
+      const noLedger = isLedgerUnavailable(code); // answered before anything is written, also as a 503
+      if (handled) {
+        if (noLedger) readLater(); // the form reads too, before its save is over
+        return;
+      }
       const tr = tRef.current;
-      const { status } = (error ?? {}) as { status?: number };
-      if (status !== undefined && status < 500) {
+      if (noLedger || (status !== undefined && status < 500)) {
         failureToast(error, tr('error.syncFailed'), { description: errorTextRef.current(error) });
       } else {
         telling = changeMissing();

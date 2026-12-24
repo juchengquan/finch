@@ -10,6 +10,7 @@ import { TransactionRow } from '@/components/transaction-row';
 import { ListCard } from '@/components/ui/list-card';
 import { useFinanceStore } from '@/lib/store';
 import { applyServerState } from '@/lib/store/hydrate';
+import { closeUndo } from '@/lib/store/undo-offer';
 import type { Tx } from '@/shared/types/transactions';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
@@ -52,7 +53,10 @@ async function open(match: Match, prepare?: (server: Server) => Promise<unknown>
 }
 
 const consoleError = console.error;
-afterEach(() => { console.error = consoleError; });
+afterEach(() => {
+  console.error = consoleError;
+  closeUndo(); // no toaster here to end an offer: the next file would find it
+});
 /** A refused write is logged by design. */
 const quiet = () => { console.error = () => {}; };
 
