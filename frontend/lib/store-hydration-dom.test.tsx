@@ -7,6 +7,7 @@ import { ReachNotice } from '@/components/reach-notice';
 import { StoreHydration } from '@/components/store-hydration';
 import { _resetHydratedForTests, useHydrated } from '@/components/use-hydrated';
 import en from '@/shared/messages/en.json';
+import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { useFinanceStore } from '@/lib/store';
 import { savesOnTheirWay, syncMutation } from '@/lib/store/hydrate';
 import { _setWaitsForTests, useReach } from './reach';
@@ -98,31 +99,55 @@ test('the server goes away and comes back: the page loads the ledger again by it
   }
 });
 
-/** A server whose answers the test gives, one by one: `opening` is the page's first save,
- *  `save` the person's, `state` a read. */
+let servers = 0;
+/** The last server made, to settle its leftovers. */
+let current: { settleAll: () => Promise<void> } | null = null;
+
+/** A server whose answers the test gives: it handles a request when the test says so
+ *  (giving it the next stamp), and the answer reaches the page when the test says that too.
+ *  `opening` is the page's first save, `save` the person's, `state` a read. */
 function byHand() {
-  const waiting: Record<string, ((r: Response) => void)[]> = { opening: [], save: [], state: [] };
+  const instance = `test-${++servers}`;
+  let numbered = 0;
+  const pending: Record<'opening' | 'save' | 'state', ((r: Response) => void)[]> = { opening: [], save: [], state: [] };
   const asked = { opening: 0, save: 0, state: 0, notice: 0 };
   dom.serve((path, init) => {
     const what = path === 'state' ? 'state' : path !== 'mutate' ? null : JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? 'opening' : 'save';
     if (path === 'ledger-notice') asked.notice += 1;
     if (!what) return undefined;
     asked[what] += 1;
-    return new Promise<Response>((resolve) => { waiting[what].push(resolve); });
+    return new Promise<Response>((resolve) => { pending[what].push(resolve); });
   });
-  const reply = async (what: 'opening' | 'save' | 'state', response: Response) => {
-    const next = waiting[what].shift();
+  /** Handle the next request of `what`: it gets the next number. Returns what delivers its answer. */
+  const handle = async (what: 'opening' | 'save' | 'state', response: Response) => {
+    const next = pending[what].shift();
     if (!next) throw new Error(`nothing asked: ${what}`);
-    await act(async () => { next(response); await Bun.sleep(5); });
+    const n = ++numbered;
+    const stamped = response.ok
+      ? new Response(await response.text(), { status: response.status, headers: { ...Object.fromEntries(response.headers), [STATE_STAMP_HEADER]: `${instance}:${n}` } })
+      : response;
+    return async () => { await act(async () => { next(stamped); await Bun.sleep(5); }); };
   };
-  /** The one asked last is answered first. */
-  const last = (what: 'save', response: Response) => { waiting[what].unshift(waiting[what].pop()!); return reply(what, response); };
-  return { asked, reply, last };
+  const reply = async (what: 'opening' | 'save' | 'state', response: Response) => { await (await handle(what, response))(); };
+  /** Answers whatever is left, refused: no save outlives the test that sent it. */
+  const settleAll = async () => {
+    for (const what of ['save', 'state', 'opening'] as const) {
+      for (const left of pending[what].splice(0)) await act(async () => { left(new Response(JSON.stringify({ error: { message: 'the test is over' } }), { status: 400 })); });
+    }
+    await act(async () => { await Bun.sleep(10); });
+  };
+  current = { settleAll };
+  return { asked, handle, reply };
 }
 const having = (...names: string[]) => new Response(JSON.stringify({ tags: names.map((name) => ({ id: name, ledgerId: 'personal', name, color: null })) }), { status: 200 });
 const busy = () => new Response(JSON.stringify({ error: { code: 'error.ledgerBusy', params: {}, message: 'busy' } }), { status: 503 });
 // A save left unanswered would hold up the files that run after this one.
-afterEach(() => { _setWaitsForTests(null); expect(savesOnTheirWay()).toBe(false); });
+afterEach(async () => {
+  await current?.settleAll();
+  current = null;
+  _setWaitsForTests(null);
+  expect(savesOnTheirWay()).toBe(false);
+});
 const alerts = () => document.querySelectorAll('[role="alert"]').length;
 /** Add a tag as the pages do: shown at once, then sent. */
 const add = (name: string) => act(async () => {
@@ -147,83 +172,129 @@ async function opened(beside: ReactNode = null) {
 }
 
 test('a late answer to the first save doesn’t take back what was saved since', async () => {
-  const { asked, reply } = await opened();
-  await reply('state', having('a'));
+  const { asked, handle } = await opened();
+  const opening = await handle('opening', having('a')); // 1
+  const read = await handle('state', having('a')); // 2
+  await read();
   await add('mine');
-  await reply('save', having('a', 'mine'));
-  await reply('opening', having('a'));
-  expect([tags(), asked.state]).toEqual([['a', 'mine'], 2]);
-  await reply('state', having('a', 'mine', 'due'));
+  const save = await handle('save', having('a', 'mine')); // 3
+  await save();
+  await opening(); // answered late: older than the screen
+  expect([tags(), asked.state]).toEqual([['a', 'mine'], 1]);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const newer = await handle('state', having('a', 'mine', 'due')); // 4
+  await newer();
   expect([tags(), asked.state, asked.notice]).toEqual([['a', 'mine', 'due'], 2, 1]);
 });
 
-test('nor what is still being saved, and it is read again once that is answered', async () => {
-  const { asked, reply } = await opened();
-  await reply('state', having('a'));
+test('an answer handled before a read, and answered after it, is dropped and nothing is asked', async () => {
+  const { asked, handle } = await opened();
+  const opening = await handle('opening', having('a')); // 1
+  await opening();
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const read = await handle('state', having('a')); // 2: handled before the save
   await add('mine');
-  await reply('opening', having('a'));
-  expect(tags()).toEqual(['a', 'mine']);
-  await reply('state', having('a', 'due'));
-  expect(tags()).toEqual(['a', 'mine']);
-  // Its answer is from before the first save was done.
-  await reply('save', having('a', 'mine'));
-  await reply('state', having('a', 'mine', 'due'));
-  expect([tags(), asked.state]).toEqual([['a', 'mine', 'due'], 3]);
+  const save = await handle('save', having('a', 'mine')); // 3
+  await save();
+  await read();
+  expect([tags(), asked.state]).toEqual([['a', 'mine'], 2]);
 });
 
-test('the same when nothing was read before', async () => {
-  const { reply } = await opened();
+test('nothing read before: while the save is unanswered the opening answer leaves the row as typed', async () => {
+  const server = await opened();
   await add('mine');
-  await reply('opening', having('a'));
-  expect(tags()).toEqual(['mine']);
-  await reply('save', having('a', 'mine'));
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  await act(async () => { await Bun.sleep(10); });
+  expect([tags(), server.asked.state]).toEqual([['mine'], 2]);
+  // The read goes on beside the save; once the save is answered the screen follows it.
+  const read1 = await server.handle('state', having('a')); // 2
+  const read2 = await server.handle('state', having('a')); // 3
+  const save = await server.handle('save', having('a', 'mine')); // 4
+  await save();
+  await read1();
+  await read2();
   expect(tags()).toEqual(['a', 'mine']);
-});
-
-test('the read beside it, answered after it, is asked again', async () => {
-  const { asked, reply } = await opened();
-  await reply('opening', having('newer'));
-  await reply('state', having('older'));
-  expect([tags(), asked.state]).toEqual([['newer'], 2]);
-  await reply('state', having('newest'));
-  expect([tags(), asked.notice]).toEqual([['newest'], 1]);
 });
 
 test('a ledger that was busy a moment ago puts no notice over a page that works', async () => {
   let server = await opened();
-  await server.reply('opening', having('a'));
-  await server.reply('state', busy());
+  const opening = await server.handle('opening', having('a')); // 1
+  const read = await server.handle('state', busy()); // the read asked before the opening answered
+  await opening();
+  await read(); // its busy is older than what the opening answer put on screen
   expect([alerts(), tags()]).toEqual([0, ['a']]);
-  // The other way round: it is read again, which tells how it is now.
+  // The other way round: the opening save is refused as busy, and it reads again.
   server = await opened();
-  await server.reply('state', having('a'));
-  await server.reply('opening', busy());
+  await server.reply('state', having('a')); // 1, applied
+  await server.reply('opening', busy()); // refused; the read below says how it is now
+  await act(async () => { await Bun.sleep(20); });
   expect([alerts(), server.asked.state]).toEqual([0, 2]);
   await server.reply('state', busy());
   expect(alerts()).toBe(1);
 });
 
-test('any read that a save overtakes is asked again; after a refusal it doesn’t wait for other saves', async () => {
-  const { asked, reply } = await opened();
-  await reply('state', having('a'));
-  await reply('opening', having('a'));
-  await reply('state', having('a'));
+test('an answer handled before a save and answered after it is not shown', async () => {
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  const first = await server.handle('state', having('a')); // 2
+  await first();
   await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const read = await server.handle('state', having('a')); // 3: handled before the save
   await add('mine');
-  await reply('save', having('a', 'mine'));
-  await reply('state', having('a'));
+  const save = await server.handle('save', having('a', 'mine')); // 4
+  await save();
+  await read();
   expect(tags()).toEqual(['a', 'mine']);
-  await reply('state', having('a', 'mine'));
-  const before = asked.state;
+});
+
+test('a save answered after another it was sent before, or handled after it, keeps the later state', async () => {
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  const first = await server.handle('state', having('a')); // 2
+  await first();
+  await add('first');
+  await add('second');
+  // Handled the order they were sent: the second is the later state and answers first.
+  const one = await server.handle('save', having('a', 'first')); // 3
+  const two = await server.handle('save', having('a', 'first', 'second')); // 4
+  await two();
+  await one();
+  expect(tags()).toEqual(['a', 'first', 'second']);
+
+  const second = await opened();
+  const op2 = await second.handle('opening', having('a')); // 1
+  await op2();
+  const read2 = await second.handle('state', having('a')); // 2
+  await read2();
+  await add('first');
+  await add('second');
+  // Handled the other way round: the second was sent after, handled first; the first is
+  // handled after it and answers after it, with everything.
+  const b1 = await second.handle('save', having('a', 'second')); // 3
+  const b2 = await second.handle('save', having('a', 'second', 'first')); // 4
+  await b1();
+  await b2();
+  expect(tags()).toEqual(['a', 'second', 'first']);
+});
+
+test('after a refused save, its read is not held back by one still on its way', async () => {
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  const first = await server.handle('state', having('a')); // 2
+  await first();
   await add('refused');
   await add('slow');
-  await reply('save', new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
-  await reply('state', having('a', 'mine'));
-  expect([tags(), asked.state]).toEqual([['a', 'mine'], before + 1]);
-  // Its answer can be from before that read, so it is read again.
-  await reply('save', having('a', 'mine', 'slow'));
-  await reply('state', having('a', 'mine', 'slow'));
-  expect([tags(), savesOnTheirWay()]).toEqual([['a', 'mine', 'slow'], false]);
+  const refused = await server.handle('save', new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 })); // no state
+  await refused();
+  await act(async () => { await Bun.sleep(10); });
+  // The refused change goes, with the read the failure asked for, while 'slow' waits.
+  const read = await server.handle('state', having('a')); // 3
+  await read();
+  expect(tags()).toEqual(['a']);
 });
 
 test('an answer that stalls halfway doesn’t stop the page from reading again', async () => {
@@ -246,51 +317,64 @@ test('an answer that stalls halfway doesn’t stop the page from reading again',
 });
 
 /** The person's save hangs: after `readLimitMs` the page goes on without its answer. */
-test('a save that never gets an answer doesn’t stop the page from refreshing', async () => {
+test('a save that never gets an answer doesn’t stop the page from refreshing; answered late, it changes nothing', async () => {
   _setWaitsForTests({ readLimitMs: 60 });
-  const { asked, reply } = await opened();
-  await reply('state', having('a'));
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  const first = await server.handle('state', having('a')); // 2
+  await first();
   await add('mine');
-  // At first what is on screen is kept, also over what was just read.
-  await reply('opening', having('a'));
-  await reply('state', having('a', 'due'));
+  const save = await server.handle('save', having('a', 'mine')); // 3: handled before the reads, answered later
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const held = await server.handle('state', having('a', 'due')); // 4
+  await held(); // held: the save is still within the 15 s
   expect(tags()).toEqual(['a', 'mine']);
-  // Then it is read again by itself, and the page follows the ledger.
+  // After the 15 s (here 60 ms) the read goes through: the page follows the ledger.
   await act(async () => { await Bun.sleep(80); });
-  await reply('state', having('a', 'due', 'elsewhere'));
+  const later = await server.handle('state', having('a', 'due', 'elsewhere')); // 5
+  await later();
   expect(tags()).toEqual(['a', 'due', 'elsewhere']);
   await act(async () => { window.dispatchEvent(new window.Event('focus')); });
-  await reply('state', having('a', 'due', 'elsewhere', 'later'));
+  const newest = await server.handle('state', having('a', 'due', 'elsewhere', 'later')); // 6
+  await newest();
   expect(tags()).toEqual(['a', 'due', 'elsewhere', 'later']);
-  // An answer after all can be from long ago: it is read again instead.
-  const before = asked.state;
-  await reply('save', having('a', 'mine'));
-  expect([tags(), asked.state]).toEqual([['a', 'due', 'elsewhere', 'later'], before + 1]);
-  await reply('state', having('a', 'mine', 'due', 'elsewhere', 'later'));
-  expect(tags()).toEqual(['a', 'mine', 'due', 'elsewhere', 'later']);
+  // Answered after all, but handled before those reads: older, and changes nothing.
+  await save();
+  expect(tags()).toEqual(['a', 'due', 'elsewhere', 'later']);
 });
 
-test('nor does its late answer take back a save made after it', async () => {
-  const { asked, reply, last } = await opened();
-  await reply('state', having('a'));
-  await add('first');
-  await add('second');
-  await last('save', having('a', 'first', 'second'));
-  const before = asked.state;
-  await reply('save', having('a', 'first'));
-  expect([tags(), asked.state]).toEqual([['a', 'first', 'second'], before + 1]);
-  await reply('state', having('a', 'first', 'second'));
+test('a save handled after the 15 s, and answered later, brings its change back', async () => {
+  _setWaitsForTests({ readLimitMs: 60 });
+  const server = await opened();
+  const opening = await server.handle('opening', having('a')); // 1
+  await opening();
+  const first = await server.handle('state', having('a')); // 2
+  await first();
+  await add('mine');
+  await act(async () => { await Bun.sleep(80); }); // silent past the limit
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const read = await server.handle('state', having('a', 'due')); // 3: read goes through without the save
+  await read();
+  expect(tags()).toEqual(['a', 'due']);
+  // Handled only now: its number is later than that read's, so its change comes back.
+  const save = await server.handle('save', having('a', 'mine', 'due')); // 4
+  await save();
+  expect(tags()).toEqual(['a', 'mine', 'due']);
 });
 
 test('the page leaves its skeleton also when its first save and the person’s both hang', async () => {
   _resetHydratedForTests();
   const Page = () => <p id="page">{useHydrated() ? 'shown' : 'skeleton'}</p>;
-  const { reply } = await opened(<Page />);
+  const server = await opened(<Page />);
   await add('mine');
   // Nothing at all was answered yet.
   expect(document.querySelector('#page')!.textContent).toBe('shown');
-  await reply('state', having('a'));
-  await reply('save', having('a', 'mine'));
+  const read = await server.handle('state', having('a')); // 1: held while the save is unanswered
+  await read();
+  const save = await server.handle('save', having('a', 'mine')); // 2
+  await save();
+  expect(tags()).toEqual(['a', 'mine']);
 });
 
 test('the server hangs while the page opens: reads go on beside the first save, and the bar shows', async () => {
@@ -314,4 +398,20 @@ test('the server hangs while the page opens: reads go on beside the first save, 
     spy.mockRestore();
     _setWaitsForTests(null);
   }
+});
+
+test('a ledger that is busy says so again after a good read cleared it', async () => {
+  const { reply } = await opened();
+  await reply('opening', having('a'));
+  await reply('state', having('a'));
+  const alarm = () => document.querySelectorAll('[role="alert"]').length;
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await reply('state', busy());
+  expect(alarm()).toBe(1);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await reply('state', having('a', 'b'));
+  expect(alarm()).toBe(0);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await reply('state', busy());
+  expect(alarm()).toBe(1);
 });

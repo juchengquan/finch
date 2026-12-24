@@ -157,7 +157,7 @@ describe('an ambient write', () => {
 
   test('the page load asks for it as ambient, and the client sends that', async () => {
     const src = await fs.readFile(path.join(import.meta.dir, '../../components/store-hydration.tsx'), 'utf8');
-    expect(src).toMatch(/mutate\('generateDueScheduled', \{[^}]*\}, \{ origin: 'ambient' \}\)/);
+    expect(src).toMatch(/mutateWithOutcome\('generateDueScheduled', \{[^}]*\}, \{ origin: 'ambient' \}\)/);
     const { mutateBody } = await import('@/lib/mutate-body');
     expect(mutateBody('generateDueScheduled', { today: '2026-01-01' }, { origin: 'ambient' })).toEqual({
       action: 'generateDueScheduled', args: { today: '2026-01-01' }, origin: 'ambient',

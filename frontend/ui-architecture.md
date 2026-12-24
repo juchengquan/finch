@@ -234,8 +234,11 @@ function BudgetForm({ leave, onDone, onWork }) {
   (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses,
   and one is dropped once nothing has arrived for 15 s, also halfway (a file download isn't);
   a save is never sent twice by itself, nor cut short: its dialog stays held until the answer,
-  and after 8 s a read beside it finds out whether the bar has to say something. Put what a read answers in the store with
-  `applyRead` (`lib/store/hydrate.ts`): a save's late answer then doesn't go over it.
+  and after 8 s a read beside it finds out whether the bar has to say something.
+- **Which state is the later one is the server's to say** (`shared/state-stamp.ts`): every state
+  it sends carries a number, taken one at a time with the ledger's changes, and a state older
+  than the one on screen is dropped, whatever order answers arrive in. Put every state in the
+  store with `applyServerState` (`lib/store/hydrate.ts`), never `setState` of ledger rows.
 - **Adding a transaction from somewhere**: `openAddExpense({ type, accountId, categoryId })`
   (`components/add-expense-dialog.tsx`); `AddStart` (`lib/add-start.ts`) lists all it can
   start with. What it starts with is not an unsaved change. The + in the shell and in ⌘K

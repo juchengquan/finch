@@ -7,14 +7,13 @@ import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import {
   SYNC_FAILED_EVENT,
-  READ_AGAIN_EVENT,
-  applyRead,
+  applyServerState,
   savesAnswered,
   savesOnTheirWay,
   statesApplied,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
-import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
+import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
 import { useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
@@ -98,12 +97,13 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    const loaded = (state: Parameters<typeof applyRead>[0]) => {
-      if (cancelled) return;
-      applyRead(state);
+    /** Put a state on screen, unless a later one is there already. */
+    const loaded = (state: Parameters<typeof applyServerState>[0], stamp?: string): boolean => {
+      if (cancelled) return false;
+      if (!applyServerState(state, stamp)) return false;
       setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
-      if (noticeAsked) return;
+      if (noticeAsked) return true;
       noticeAsked = true;
       void fetchLedgerNotice()
         .then((notice) => {
@@ -117,6 +117,7 @@ export function StoreHydration() {
           );
         })
         .catch(() => {});
+      return true;
     };
     // True when the failure is a ledger the server won't open: then the
     // notice says so, instead of a log line.
@@ -127,27 +128,22 @@ export function StoreHydration() {
       return true;
     };
 
-    /** Read the ledger, and put it on screen unless that would take something back: what a
-     *  save answered since (then it is read again), or what is still being saved (then again
-     *  once that is answered, or had no answer for as long as a read may take; `unsaved` says
-     *  to drop it all the same). */
+    /** Read the ledger, and put it on screen unless it is older than what is there (its stamp
+     *  says), or a save is still being written (then again once that is answered, or had no
+     *  answer for as long as a read may take; `unsaved` says to drop it all the same, for a
+     *  refused change that must leave the screen). */
     const sync = async (force = false, unsaved = false) => {
       if (inFlight && !force) return;
       inFlight = true;
-      let before = statesApplied();
+      const before = statesApplied();
       try {
-        for (;;) {
-          const state = await fetchState();
-          if (cancelled) return;
-          if (statesApplied() === before) {
-            if (unsaved || !savesOnTheirWay()) loaded(state);
-            else readLater();
-            return;
-          }
-          before = statesApplied();
-        }
+        const { state, stamp } = await fetchStateStamped();
+        if (cancelled) return;
+        if (unsaved || !savesOnTheirWay()) loaded(state, stamp);
+        else readLater();
       } catch (err) {
-        // The ledger opened for someone else meanwhile.
+        // A state was put on screen while this read was on its way: the ledger answered
+        // something newer, so this failure is not how it is now.
         if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return;
         if (!noticed(err)) console.error('Could not load state from server', err);
       } finally {
@@ -183,16 +179,16 @@ export function StoreHydration() {
     inFlight = true;
     void (async () => {
       let again = false;
-      const before = statesApplied();
       try {
-        const state = await mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
-        // It can take long, and the page is in use by then.
-        if (statesApplied() === before && !savesOnTheirWay()) loaded(state);
-        else again = true;
+        const { state, stamp } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        // It can take long, and the page is in use by then: what is being saved stays as it is
+        // shown, and the read below brings all of it.
+        if (savesOnTheirWay()) again = true;
+        else loaded(state, stamp);
       } catch (err) {
         again = true;
-        // The read below tells how the ledger is now, when another answer came since.
-        if (statesApplied() !== before || !noticed(err)) console.error('Could not generate scheduled items', err);
+        // The read below says how the ledger is now (a ledger that won't open, too).
+        if (!isLedgerUnavailable((err as Partial<ErrorWithI18n>).code)) console.error('Could not generate scheduled items', err);
       } finally {
         opening = false;
         inFlight = false;
@@ -213,7 +209,6 @@ export function StoreHydration() {
       if (document.visibilityState === 'visible') void sync();
     };
     const onFocus = () => void sync();
-    const onReadAgain = () => void sync(true);
 
     // A rejected mutation leaves the optimistic local change on screen as if
     // it had saved. Reload the server's state and say so. Without an answer, or
@@ -236,7 +231,6 @@ export function StoreHydration() {
     const stopAsking = whenReachableAgain(() => void sync());
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
-    window.addEventListener(READ_AGAIN_EVENT, onReadAgain);
     window.addEventListener(SYNC_FAILED_EVENT, onSyncFailed);
 
     return () => {
@@ -245,7 +239,6 @@ export function StoreHydration() {
       stopAsking();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
-      window.removeEventListener(READ_AGAIN_EVENT, onReadAgain);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);
     };
   }, []);

@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
-import { trySync } from '@/lib/store/hydrate';
+import { _resetStampsForTests, applyServerState, trySync } from '@/lib/store/hydrate';
 
 const g = globalThis as { window?: EventTarget };
 let sent: { action: string; args: Record<string, unknown>; origin?: string }[];
@@ -16,6 +16,7 @@ let before: ReturnType<typeof useFinanceStore.getState>;
 
 beforeEach(() => {
   setSystemTime(new Date('2026-12-22T12:00:00'));
+  _resetStampsForTests();
   realFetch = globalThis.fetch;
   before = useFinanceStore.getState();
   g.window = new EventTarget();
@@ -24,11 +25,14 @@ beforeEach(() => {
   globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (body.action) sent.push(body);
-    return body.action === refuse ? new Response('{}', { status: 400 }) : new Response('{}', { status: 200 });
+    if (body.action === refuse) return new Response('{}', { status: 400 });
+    // As the server answers: the scheduled items as saved.
+    return new Response(JSON.stringify({ scheduled: useFinanceStore.getState().scheduled }), { status: 200 });
   }) as typeof fetch;
 });
 afterEach(() => {
   setSystemTime();
+  _resetStampsForTests();
   delete g.window;
   globalThis.fetch = realFetch;
   useFinanceStore.setState(before, true);
@@ -98,3 +102,63 @@ test('unskipping today’s date books it; another date’s has nothing to wait f
   await settled();
   expect(actions()).toEqual(['unskipScheduledOccurrence', 'unskipScheduledOccurrence', 'generateDueScheduled']);
 });
+
+const item = (over: Partial<ScheduledTemplate> = {}): ScheduledTemplate => ({
+  id: 'made', ledgerId: 'personal', name: 'Rent', type: 'expense', amount: 50, frequency: 'monthly', dayOfMonth: 22,
+  accountId: 'chk', account: '', autoPost: 0, nextRun: '', lastRun: '', startDate: '2026-10-22', ...over,
+} as ScheduledTemplate);
+const stamped = (state: object, stamp: string) => new Response(JSON.stringify(state), { status: 200, headers: { 'x-finch-state': stamp } });
+const isState = (url: unknown) => String(url).endsWith('/api/state');
+
+// Two situations in which the save's answer is older than what is on screen, so the store
+// doesn't have the item: the run after it must still follow the state in its own answer.
+// The read states are synthetic: a real later state would hold the item too, but the rule
+// is that the answer, not the screen, decides.
+for (const kind of ['createScheduled', 'updateScheduled'] as const) {
+  for (const how of ['slow save, read shown meanwhile', 'another change refused, its read shown first'] as const) {
+    test(`${kind}: the run follows its own answer after ${how}`, async () => {
+      let replySave!: (r: Response) => void;
+      let replyRead!: (r: Response) => void;
+      const heldSave = new Promise<Response>((resolve) => (replySave = resolve));
+      const heldRead = new Promise<Response>((resolve) => (replyRead = resolve));
+      globalThis.fetch = (async (url: RequestInfo | URL, init?: RequestInit) => {
+        const body = typeof init?.body === 'string' ? JSON.parse(init.body) as { action?: string } : {};
+        if (body.action) {
+          sent.push(body as never);
+          if (body.action === kind) return heldSave;
+          if (body.action === 'createTag') return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
+          return new Response('{}', { status: 200 });
+        }
+        if (isState(url)) return heldRead;
+        return new Response('{}', { status: 200 });
+      }) as typeof fetch;
+      const old = item({ id: 's', dayOfMonth: 1 });
+      if (kind === 'updateScheduled') has({ id: 's', dayOfMonth: 1 });
+      let refused: Promise<unknown> | null = null;
+      if (kind === 'createScheduled') {
+        store().createScheduled(input);
+        await settled();
+      } else {
+        void store().updateScheduled('s', { dayOfMonth: 22 });
+        await settled();
+      }
+      const made = kind === 'createScheduled' ? (sent[0].args.id as string) : 's';
+      const saved = item(kind === 'createScheduled' ? { id: made } : { id: 's' });
+      if (how === 'slow save, read shown meanwhile') {
+        // A read stamped later, answering before the save: the screen is left without the item.
+        applyServerState({ scheduled: kind === 'createScheduled' ? [] : [old] }, 'srv:8');
+      } else {
+        refused = trySync('createTag', { name: 'x' });
+        await settled();
+        replyRead(stamped({ scheduled: kind === 'createScheduled' ? [] : [old] }, 'srv:8'));
+        await settled();
+      }
+      // The save's own answer is older than that read: it isn't put on screen.
+      replySave(stamped({ scheduled: [saved] }, 'srv:7'));
+      await Promise.all([store().scheduled.length ? Promise.resolve() : Promise.resolve(), refused]);
+      await settled();
+      expect(actions()).toContain('generateDueScheduled');
+      expect(sent.filter((x) => x.action === 'generateDueScheduled')).toHaveLength(1);
+    });
+  }
+}

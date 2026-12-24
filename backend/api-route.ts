@@ -2,6 +2,7 @@
 // Types around the standard Request and Response; nothing here is Next.js's.
 
 import type { ApiFailure } from '@/backend/api-error';
+import { stateStampHeaders } from '@/backend/db/core/state-stamp';
 import type { ApiBody, ApiErrorKind, ApiFile, ApiForm, ApiHeader, ApiJson, ApiParams, ApiQuery, ApiRoute, ApiSometimes } from '@/shared/api';
 
 declare const ANSWERS: unique symbol;
@@ -18,7 +19,8 @@ const given = (headers: Record<string, string | undefined>) =>
 
 /** The JSON a route answers with. A header that is undefined is left out. */
 export function answer<K extends ApiRoute>(body: ApiJson<K>, headers: { [H in ApiSometimes<K>]?: string } = {}): Answered<K> {
-  return Response.json(body, { headers: given(headers) }) as Answered<K>;
+  // A state read from the ledger goes out with its stamp (shared/state-stamp.ts).
+  return Response.json(body, { headers: { ...Object.fromEntries(given(headers)), ...stateStampHeaders(body) } }) as Answered<K>;
 }
 
 /** The file a route answers with. */

@@ -53,6 +53,7 @@ import {
   type UndoPlan,
 } from '../domain/_shared/undo-offer';
 import { UNDO_HOLD_MS } from '@/shared/undo';
+import { stampState } from './state-stamp';
 
 // The authoritative database: a single file-backed SQLite connection held by
 // the Node server for the life of the process. WAL is the durability boundary
@@ -729,7 +730,8 @@ export async function readState(): Promise<ProjectedState> {
   return serialize(async () => {
     const db = await getServerDb();
     await rollBudgetsIfDue(db.exec, today());
-    return projectState(db.exec);
+    // Numbered here, one at a time: the order of the numbers is the order of the ledger.
+    return stampState(await projectState(db.exec));
   });
 }
 
@@ -766,7 +768,7 @@ export function withWrite(fn: (exec: Exec) => Promise<void>): Promise<ProjectedS
     if (offer) endUndoLater(offer, db.file);
     try {
       afterCommitHook?.();
-      return projectState(db.exec);
+      return stampState(await projectState(db.exec));
     } finally {
       // File unlinks queued by handlers run only after COMMIT succeeded; a
       // rolled-back transaction kept its rows, so it kept its files too.

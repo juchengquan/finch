@@ -2,8 +2,9 @@
 
 import { create } from 'zustand';
 import { ask } from '@/lib/api-client';
+import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import type { RateStatus, RefreshResult } from '@/shared/types/rates';
-import { applyServerState, mutationsSettled } from '@/lib/store/hydrate';
+import { applyExchangeRates, mutationsSettled } from '@/lib/store/hydrate';
 
 // Automatic exchange rates as this tab knows them. The server does the fetching and the
 // deciding (backend/rates/refresh.ts); this asks it, and puts the new rates on the page.
@@ -21,8 +22,9 @@ interface RateUpdates {
 export const useRateUpdates = create<RateUpdates>()(() => ({ status: null, running: 0, result: null }));
 
 async function refresh(force: boolean): Promise<RefreshResult> {
-  const { result, status, rates } = await (await ask('POST /api/rates', { body: force ? { force } : {}, cache: 'no-store' })).json();
-  if (rates) applyServerState({ exchangeRates: rates });
+  const res = await ask('POST /api/rates', { body: force ? { force } : {}, cache: 'no-store' });
+  const { result, status, rates } = await res.json();
+  if (rates) applyExchangeRates(rates, res.headers.get(STATE_STAMP_HEADER));
   useRateUpdates.setState({ status });
   return result;
 }

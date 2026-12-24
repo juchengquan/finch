@@ -15,6 +15,7 @@ import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-c
 import en from '@/shared/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
 import { _forgetRequestsForTests } from './api-client';
+import { _resetStampsForTests } from './store/hydrate';
 import { useReach } from './reach';
 import { useOutdated } from '@/lib/outdated';
 import type { Tx } from '@/shared/types/transactions';
@@ -151,6 +152,7 @@ export function setupDom() {
     useRateUpdates.setState(useRateUpdates.getInitialState(), true);
     useOutdated.setState(useOutdated.getInitialState(), true);
     _forgetRequestsForTests();
+    _resetStampsForTests();
     useReach.getState().back();
     savedState = null;
     calls.length = 0;

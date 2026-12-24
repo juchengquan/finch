@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
-import { mutationsSettled, syncMutation, SYNC_FAILED_EVENT } from './hydrate';
+import { mutationsSettled, savesAnswered, savesOnTheirWay, syncMutation, SYNC_FAILED_EVENT } from './hydrate';
+import { _setWaitsForTests } from '@/lib/reach';
 import { useFinanceStore } from './index';
 
 // syncMutation only runs in a browser; give it a window to dispatch on.
@@ -127,4 +128,34 @@ test('a mutation the server never answers is waited for only so long', async () 
   expect(Date.now() - started).toBeLessThan(1000);
   await answer('setCleared');
   await stuck;
+});
+
+test('savesAnswered waits for a save within the 15 s limit, and not also for one gone silent', async () => {
+  _setWaitsForTests({ readLimitMs: 300 });
+  const held = new Map<string, () => void>();
+  globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
+    const { args } = JSON.parse(String(init!.body)) as { args: { name: string } };
+    await new Promise<void>((resolve) => held.set(args.name, resolve));
+    return new Response('{}', { status: 200 });
+  }) as unknown as typeof fetch;
+  try {
+    const silent = syncMutation('createTag', { name: 'silent' });
+    await Bun.sleep(320);
+    expect(savesOnTheirWay()).toBe(false);
+    const fresh = syncMutation('createTag', { name: 'fresh' });
+    await Bun.sleep(5);
+    expect(savesOnTheirWay()).toBe(true);
+    let done = false;
+    const waited = savesAnswered().then(() => { done = true; });
+    await Bun.sleep(20);
+    expect(done).toBe(false);
+    held.get('fresh')!();
+    await fresh;
+    await Bun.sleep(20);
+    expect(done).toBe(true); // at once, not when the limit of the fresh one is over
+    held.get('silent')!();
+    await Promise.all([silent, waited]);
+  } finally {
+    _setWaitsForTests(null);
+  }
 });

@@ -10,7 +10,7 @@
 // the whole store.
 
 import { newId } from '../_shared/ids';
-import { applyRead, applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
+import { applyServerState, mutationsSettled, syncMutation, trySync, type SyncResult } from '../hydrate';
 import { closeUndo } from '../undo-offer';
 import { localToday } from '@/shared/local-today';
 import { isDuePending } from '@/shared/select';
@@ -53,8 +53,8 @@ async function uploadReceipts(
       uploaded += 1;
     } catch (error) {
       // The receipt may be there with only the answer lost.
-      const { fetchState } = await import('@/lib/api-client');
-      await fetchState({ once: true }).then(applyRead, () => {});
+      const { fetchStateStamped } = await import('@/lib/api-client');
+      await fetchStateStamped({ once: true }).then(({ state, stamp }) => applyServerState(state, stamp), () => {});
       if (get().attachments.some((a) => a.id === receiptId(file))) uploaded += 1;
       else failed.push({ file, error });
     }
@@ -150,7 +150,8 @@ export async function addOnce<A extends Adding>(action: A, args: Args[A], entryI
  *  are thrown for the caller to surface. */
 async function uploadReceipt(transactionId: string, file: File): Promise<void> {
   const { uploadAttachment } = await import('@/lib/api-client');
-  applyServerState(await uploadAttachment(transactionId, file, receiptId(file)));
+  const { state, stamp } = await uploadAttachment(transactionId, file, receiptId(file));
+  applyServerState(state, stamp);
   closeUndo();
 }
 

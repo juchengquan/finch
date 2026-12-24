@@ -11,7 +11,7 @@ import { NewLedgerDialog } from '@/components/new-ledger-dialog';
 import { ReachNotice } from '@/components/reach-notice';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
 import en from '@/shared/messages/en.json';
-import { applyRead } from '@/lib/store/hydrate';
+import { applyServerState } from '@/lib/store/hydrate';
 import { pressMenuItem, setupDom } from './dom.fixtures';
 import { _setWaitsForTests } from './reach';
 
@@ -252,7 +252,7 @@ test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answ
   kept('Cancel');
 
   // Nor does a read of the ledger, which hasn't got it: the page goes on without a save that hangs.
-  await React.act(async () => applyRead(STORE));
+  await React.act(async () => applyServerState(STORE));
   await dom.flush();
   kept('a read');
   expect(named(dialog(), en.common.cancel).disabled).toBe(true);

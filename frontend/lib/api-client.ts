@@ -12,6 +12,7 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
+import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { isGatewayError, readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
@@ -74,11 +75,13 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const read = method === 'GET';
   const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
   const file = route in FILES;
-  // Every read of a page has the limit. A save never: the server may be doing it.
-  const ask = () => whole(send, read && !file ? readLimitMs : undefined);
+  // Every read of a page has the limit, and its body is read here so a stall halfway is one
+  // too. A save never (the server may be doing it), and a file streams to its caller, which
+  // holds it as it needs: one that breaks off fails there.
+  const ask = file ? () => send() : () => whole(send, read ? readLimitMs : undefined);
   // A file can take as long as it likes, so it tells nothing about the server; nor does a read
   // in one of its pauses.
-  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, file, once });
+  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
 }
@@ -149,9 +152,6 @@ const FILES: Record<FileRoute, true> = {
   'GET /api/backups/[name]': true,
 };
 
-/** The connection was lost after the answer had begun. */
-class BrokenOff extends TypeError {}
-
 /** An answer with all of its body: one that only begins is none. With `quietMs` it is dropped
  *  once nothing has arrived for so long, before it begins or halfway; data arriving starts
  *  that anew, so a slow answer is never cut off. No answer is a TypeError, as fetch has it. */
@@ -179,7 +179,7 @@ async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?
         parts.push(value);
       }
     } catch (cause) {
-      throw new BrokenOff('The answer broke off', { cause });
+      throw new TypeError('The answer broke off', { cause });
     }
     return new Response(new Blob(parts), { status: res.status, statusText: res.statusText, headers: res.headers });
   } finally {
@@ -188,9 +188,9 @@ async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?
 }
 
 /** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
- *  save never is, nor a file that broke off. Without one after that, this is what the last try
+ *  save never is. Without one after that, this is what the last try
  *  gave, and whether the server can be reached is noted for the bar. */
-async function reading(ask: () => Promise<Response>, { read, file, once }: { read: boolean; file: boolean; once: boolean }): Promise<Response> {
+async function reading(ask: () => Promise<Response>, { read, once }: { read: boolean; once: boolean }): Promise<Response> {
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
   const mine = era;
@@ -208,7 +208,7 @@ async function reading(ask: () => Promise<Response>, { read, file, once }: { rea
     // One made only once has no next try to take the bar away: it says nothing when the server
     // has answered something else meanwhile.
     if (read && noAnswer && !(once && answers > before)) lost();
-    if (!noAnswer || attempt >= pauses.length || (file && 'err' in got && got.err instanceof BrokenOff)) {
+    if (!noAnswer || attempt >= pauses.length) {
       if ('err' in got) throw got.err;
       return got;
     }
@@ -225,9 +225,15 @@ export async function ask<K extends ApiRoute>(route: K, request: Request<K>): Pr
 }
 
 export async function fetchState({ once }: { once?: boolean } = {}): Promise<ProjectedState> {
-  // Keeps the server's code: a ledger finch refused (409) carries the message
-  // StoreHydration shows.
-  return (await ask('GET /api/state', { cache: 'no-store', once })).json();
+  return (await fetchStateStamped({ once })).state;
+}
+
+/** The state, and the stamp of the server step that read it (shared/state-stamp.ts); no stamp
+ *  from an older server. Throws with the server's code: a ledger finch refused (409) carries
+ *  the message StoreHydration shows. */
+export async function fetchStateStamped({ once }: { once?: boolean } = {}): Promise<{ state: ProjectedState; stamp?: string }> {
+  const res = await ask('GET /api/state', { cache: 'no-store', once });
+  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
 }
 
 /** The one-time notice after finch recovered a ledger an older finch had opened
@@ -254,7 +260,7 @@ export async function mutate<A extends ActionName>(action: A, ...sending: Sendin
 export async function mutateWithOutcome<A extends ActionName>(
   action: A,
   ...sending: Sending<A>
-): Promise<{ state: ProjectedState; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
+): Promise<{ state: ProjectedState; stamp?: string; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
   const res = await callApi('POST /api/mutate', { body: mutateBody(action, ...sending), keepalive: sending[1]?.keepalive });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
@@ -262,6 +268,7 @@ export async function mutateWithOutcome<A extends ActionName>(
   const count = countRaw == null ? undefined : Number(countRaw);
   return {
     state: await res.json(),
+    stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined,
     skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
     count: count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined,
     entryId: res.headers.get(MUTATION_ENTRY_ID_HEADER) ?? undefined,
@@ -299,10 +306,10 @@ export async function uploadAttachment(
   transactionId: string,
   file: File,
   id: string,
-): Promise<ProjectedState> {
+): Promise<{ state: ProjectedState; stamp?: string }> {
   const res = await callApi('POST /api/attachments', { form: { id, transactionId, file } });
   if (!res.ok) throw await responseError(res, `${res.status}`);
-  return res.json();
+  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
 }
 
 /** The address of one receipt, for the browser to open by itself: a thumbnail, the

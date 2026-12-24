@@ -2,6 +2,7 @@ import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { answer, bodyOf, type ApiAnswer } from '@/backend/api-route';
 import { rateStatus, refreshRates } from '@/backend/rates/refresh';
 import { writeRateSettings } from '@/backend/rates/settings-file';
+import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 
 // Automatic exchange rates (backend/rates/). The server asks the services, never the browser.
 //
@@ -17,8 +18,8 @@ export async function GET(): Promise<ApiAnswer<'GET /api/rates'>> {
 export async function POST(req: Request): Promise<ApiAnswer<'POST /api/rates'>> {
   const body = await bodyOf<'POST /api/rates'>(req).catch(() => null);
   try {
-    const { result, rates } = await refreshRates({ auto: body?.force !== true });
-    return answer<'POST /api/rates'>({ result, status: await rateStatus(), rates });
+    const { result, rates, stamp } = await refreshRates({ auto: body?.force !== true });
+    return answer<'POST /api/rates'>({ result, status: await rateStatus(), rates }, stamp ? { [STATE_STAMP_HEADER]: stamp } : {});
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;

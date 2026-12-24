@@ -9,7 +9,7 @@ import en from '@/shared/messages/en.json';
 import { TransactionRow } from '@/components/transaction-row';
 import { ListCard } from '@/components/ui/list-card';
 import { useFinanceStore } from '@/lib/store';
-import { applyRead } from '@/lib/store/hydrate';
+import { applyServerState } from '@/lib/store/hydrate';
 import type { Tx } from '@/shared/types/transactions';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
@@ -226,7 +226,7 @@ test('while it saves nothing can close it or change it', async () => {
   expect(sheet().querySelector('[aria-busy="true"]')!.hasAttribute('inert')).toBe(true);
   expect(holdsTab()).toBe(true);
   // A read of the ledger as it was, which the page makes when a save hangs, changes nothing in it.
-  await React.act(async () => applyRead(was));
+  await React.act(async () => applyServerState(was));
   await dom.flush();
   expect([sheets().length, input(t.fields.note).value, sheet().querySelector('[aria-busy="true"]') !== null]).toEqual([1, 'typed', true]);
   go();
