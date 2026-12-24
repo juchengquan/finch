@@ -24,12 +24,14 @@ import {
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { useHydrated } from '@/components/use-hydrated';
 import { localToday } from '@/shared/local-today';
 
 export default function ImportExportPage() {
   const { download, downloadCsv, importFile } = useBackup();
   const { busy, replace, prompt } = useReplaceLedger();
   const reasonOf = useReasonOf();
+  const hydrated = useHydrated();
   const t = useTranslations('settings.importExport');
   const tNav = useTranslations('nav');
   const input = useRef<HTMLInputElement>(null);
@@ -55,7 +57,8 @@ export default function ImportExportPage() {
             <Button variant="outline" size="sm" onClick={() => void save(downloadCsv)}>{t('csv.button')}</Button>
           </SettingsRow>
           <SettingsRow icon={Doc} label={t('pdf.label')}>
-            <Button variant="outline" size="sm" onClick={() => setPdfOpen(true)}>{t('pdf.button')}</Button>
+            {/* The report is of the active ledger, which is the sample's until one has arrived. */}
+            <Button variant="outline" size="sm" disabled={!hydrated} onClick={() => setPdfOpen(true)}>{t('pdf.button')}</Button>
           </SettingsRow>
         </SettingsSection>
 

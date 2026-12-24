@@ -46,13 +46,13 @@ export default function BudgetDetailPage() {
   const { id } = useParams<{ id: string }>();
   const hydrated = useHydrated();
   const today = useToday();
-  const budget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
+  const budget = useFinanceStore((s) => (hydrated ? s.budgets.find((b) => b.id === id) : undefined));
   const ledgerReady = useFollowLedger(budget, '/budgets');
 
   // A budget deleted while it is open, here or on another device, closes. One that
   // was never there is a stale link, and says so.
   const [shownId, setShownId] = useState<string | null>(null);
-  if (hydrated && budget && shownId !== id) setShownId(id);
+  if (budget && shownId !== id) setShownId(id);
   const deleted = !budget && shownId === id;
   useGoOn(deleted, '/budgets');
 

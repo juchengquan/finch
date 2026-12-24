@@ -1,8 +1,9 @@
 'use client';
 
 import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
-import { callApi, fetchDbInfo, responseError } from '@/lib/api-client';
-import { useReach } from '@/lib/reach';
+import { useHydrated } from '@/components/use-hydrated';
+import { ask, callApi, fetchDbInfo, responseError } from '@/lib/api-client';
+import { retryDelays, useReach } from '@/lib/reach';
 import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
 import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
@@ -76,17 +77,31 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [backups, setBackups] = useState<BackupEntry[] | null>(null);
   const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
-  /** What wasn't answered: read again once the server can be reached. */
+  // What failed is read again: once the server can be reached, when a ledger arrives, and
+  // after a fault of the server's own (5xx: it was stopping, say) with the growing pauses of
+  // any read. A ledger that finch refuses is not asked about over and over.
   const unread = useRef(new Set<() => Promise<void>>());
+  const nextTry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const faults = useRef(0);
+  const readUnread = useCallback(() => {
+    clearTimeout(nextTry.current);
+    nextTry.current = undefined;
+    for (const again of [...unread.current]) void again();
+  }, []);
   const reading = useCallback(async (again: () => Promise<void>, read: () => Promise<void>) => {
     unread.current.delete(again);
     try {
       await read();
+      if (unread.current.size === 0) faults.current = 0;
     } catch (err) {
-      if (err instanceof TypeError) unread.current.add(again);
+      unread.current.add(again);
       console.error('Could not read about the ledger file', err);
+      const pause = retryDelays[Math.min(faults.current, retryDelays.length - 1)];
+      if (((err as { status?: number }).status ?? 0) < 500 || pause === undefined || nextTry.current !== undefined) return;
+      faults.current += 1;
+      nextTry.current = setTimeout(readUnread, pause);
     }
-  }, []);
+  }, [readUnread]);
 
   const refreshInfo = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
@@ -98,16 +113,13 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
 
   const refreshMetadata = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
-      const res = await callApi('GET /api/export/metadata', {});
-      if (res.ok) setMetadata(await res.json());
+      setMetadata(await (await ask('GET /api/export/metadata', {})).json());
     });
   }, [reading]);
 
   const refreshBackups = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
-      const res = await callApi('GET /api/backups', {});
-      if (!res.ok) return;
-      const data = await res.json();
+      const data = await (await ask('GET /api/backups', {})).json();
       setBackups(data.backups);
       setBackupFailedAt(data.failedAt);
     });
@@ -117,10 +129,15 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
     void refreshInfo();
     void refreshMetadata();
     void refreshBackups();
-    return useReach.subscribe(({ away }, before) => {
-      if (before.away && !away) for (const again of [...unread.current]) void again();
-    });
-  }, [refreshInfo, refreshMetadata, refreshBackups]);
+    const stop = useReach.subscribe(({ away }, before) => { if (before.away && !away) readUnread(); });
+    return () => {
+      stop();
+      clearTimeout(nextTry.current);
+      nextTry.current = undefined;
+    };
+  }, [refreshInfo, refreshMetadata, refreshBackups, readUnread]);
+  const hydrated = useHydrated();
+  useEffect(() => { if (hydrated) readUnread(); }, [hydrated, readUnread]);
 
   // Always pack: DB + receipts + manifest. The server route still supports
   // the bare-DB path via the `withAttachments=0` query for any external

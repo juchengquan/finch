@@ -1,12 +1,16 @@
 // While no ledger has arrived (components/use-hydrated.ts): every page keeps its placeholders,
 // says nothing about a ledger, and has no way to add to one.
 
-import { afterEach, expect, spyOn, test } from 'bun:test';
+import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import path from 'node:path';
 import { act, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { TransactionView } from '@/components/transaction-view';
 import { _resetHydratedForTests, markHydrated } from '@/components/use-hydrated';
 import en from '@/shared/messages/en.json';
-import { useReach } from './reach';
+import { MOCK } from './data';
+import { _setWaitsForTests, useReach } from './reach';
+import { useFinanceStore } from './store';
+import { initialState } from './store/initial';
 import { ForeignAnswer } from './answer.fixtures';
 import { makeTx, setupDom } from './dom.fixtures';
 
@@ -14,84 +18,155 @@ const dom = setupDom();
 const consoleError = console.error;
 afterEach(() => { console.error = consoleError; markHydrated(); });
 
-const ROOT = path.join(import.meta.dir, '../app/(main)');
+const APP = path.join(import.meta.dir, '../app');
 /** Without a page of their own: they lead to another one. */
-const REDIRECTS = ['/goals', '/reports', '/settings/account', '/settings/ledger'];
+const REDIRECTS = ['/', '/goals', '/reports', '/settings/account', '/settings/ledger'];
 /** Not about the ledger, or about its file: in use without one. */
 const WITHOUT = ['/settings', '/settings/about', '/settings/appearance', '/settings/backups', '/settings/import-export'];
-const PAGES = [...new Bun.Glob('**/page.tsx').scanSync(ROOT)]
-  .map((file) => `/${path.dirname(file)}`).filter((route) => !REDIRECTS.includes(route)).sort();
-const PARAMS: Record<string, string> = { id: 'id-of-a-link', code: 'eur' };
+/** Every page there is, by its address. Its file: `(main)` and the like aren't in the address. */
+const FILES = new Map([...new Bun.Glob('**/page.tsx').scanSync(APP)]
+  .map((file) => [`/${path.dirname(file).replace(/^[.]$/, '').split('/').filter((part) => !/^[(].*[)]$/.test(part)).join('/')}`, path.dirname(file)]));
+const PAGES = [...FILES.keys()].filter((route) => !REDIRECTS.includes(route)).sort();
 
-/** A page with every layout around it, as Next.js draws it. */
+const row = (kind: string) => ({ id: `one-${kind}`, ledgerId: 'personal', name: `Some ${kind}` });
+const sampleAccount = MOCK.accounts[0];
+/** The store as it is before a ledger has arrived. What the sample has none of there is put
+ *  beside it, as if it had. */
+const SAMPLE = {
+  ...initialState,
+  transactions: [
+    makeTx({ id: 'one-leg', entryId: 'one-transfer', kind: 'transfer', merchant: 'Some transfer', amount: -5, pending: true }),
+    makeTx({ id: 'other-leg', entryId: 'one-transfer', kind: 'transfer', merchant: 'Some transfer', amount: 5, account: 'sav' }),
+    ...initialState.transactions,
+  ],
+  accounts: [{ ...row('account'), id: sampleAccount.id, name: sampleAccount.name, currency: 'USD', type: 'savings', color: null, groupId: null, balance: 100, openingBalance: 0, openingBalanceBase: 0, isActive: true, includeInNetWorth: 1, sortOrder: 0 }],
+  budgets: [{ ...row('budget'), type: 'expense', amount: 10, categoryIds: [], accountIds: [], frequency: 'monthly', isRecurring: 1, startDate: '2026-01-01' }],
+  // Of another ledger: opening it would go there.
+  categories: [{ ...row('category'), ledgerId: 'family', parentId: null, type: 'expense', icon: 'cart', color: null }],
+  tags: [{ ...row('tag'), color: null }],
+  counterparties: [row('merchant')],
+  ledgers: [{ id: 'personal', name: 'Some ledger', base: 'USD', isDefault: 1, color: null, tagline: null, accounts: 1, txns: 2 }],
+};
+/** For the page of one thing: which one of the sample, and what it is called there. */
+const ONE: Record<string, { params: Record<string, string>; name: string }> = {
+  '/tx/[id]': { params: { id: 't01' }, name: initialState.transactions.find((tx) => tx.id === 't01')!.merchant },
+  '/transfers/[id]': { params: { id: 'one-transfer' }, name: SAMPLE.transactions[0].date.replace(/-/g, '/') },
+  '/scheduled/[id]': { params: { id: initialState.scheduled[0].id }, name: initialState.scheduled[0].name },
+  '/accounts/[id]': { params: { id: sampleAccount.id }, name: sampleAccount.name },
+  '/budgets/[id]': { params: { id: 'one-budget' }, name: 'Some budget' },
+  '/categories/[id]': { params: { id: 'one-category' }, name: 'Some category' },
+  '/tags/[id]': { params: { id: 'one-tag' }, name: 'Some tag' },
+  '/merchants/[id]': { params: { id: 'one-merchant' }, name: 'Some merchant' },
+  '/settings/ledgers/[id]': { params: { id: 'personal' }, name: 'Some ledger' },
+  '/settings/currencies/[code]': { params: { code: 'eur' }, name: 'EUR' },
+};
+const addressOf = (route: string) => route.replace(/\[(\w+)\]/g, (_, name: string) => ONE[route].params[name]);
+
+/** A page with every layout around it but the outermost, as Next.js draws it. */
 async function draw(route: string) {
-  const { default: Page } = await import(`${ROOT}${route}/page.tsx`) as { default: ComponentType };
+  const folderOf = FILES.get(route)!;
+  const { default: Page } = await import(`${APP}/${folderOf}/page.tsx`) as { default: ComponentType };
   let element: ReactElement = <Page />;
-  for (let folder = route; ; folder = path.dirname(folder)) {
-    if (await Bun.file(`${ROOT}${folder}/layout.tsx`).exists()) {
-      const { default: Layout } = await import(`${ROOT}${folder}/layout.tsx`) as { default: ComponentType<{ children: ReactNode }> };
+  for (let folder = folderOf; folder !== '.'; folder = path.dirname(folder)) {
+    if (await Bun.file(`${APP}/${folder}/layout.tsx`).exists()) {
+      const { default: Layout } = await import(`${APP}/${folder}/layout.tsx`) as { default: ComponentType<{ children: ReactNode }> };
       element = <Layout>{element}</Layout>;
     }
-    if (folder === '/') break;
   }
-  const pathname = route.replace(/\[(\w+)\]/g, (_, name: string) => PARAMS[name]);
-  const el = await dom.render(element, { pathname, params: PARAMS });
-  return el;
+  return dom.render(element, { pathname: addressOf(route), params: ONE[route]?.params ?? {} });
 }
 const nameOf = (el: Element) => el.getAttribute('aria-label') ?? el.textContent ?? '';
 const adds = (el: ParentNode) => [...el.querySelectorAll('button')].filter((b) => /\b(add|new)\b/i.test(nameOf(b)));
-const noLedger = () => {
+const noLedger = (over: Record<string, unknown> = { transactions: [makeTx({ pending: true })] }) => {
   console.error = () => {};
-  dom.setStore({ transactions: [makeTx({ pending: true })] });
+  dom.setStore(over);
   _resetHydratedForTests();
 };
+/** Whatever can be named of the sample. Not its ledger, whose name the switcher shows: a known
+ *  limit. */
+const NAMES = [...new Set([
+  ...SAMPLE.transactions.map((tx) => tx.merchant), ...initialState.scheduled.map((item) => item.name),
+  ...MOCK.accounts.map((a) => a.name), ...Object.entries(ONE).filter(([route]) => !route.startsWith('/settings/')).map(([, { name }]) => name),
+])];
+/** What can be pressed without a ledger: it changes nothing in one. The last two are how a
+ *  list is looked at; there is nothing to move in it yet. */
+const HARMLESS = new Set([
+  en.shell.search, en.shell.goBack, en.shell.closeDetail, en.shell.expandSidebar, en.shell.collapseSidebar, en.shell.accountMenu,
+  en.accounts.filter.aria, en.budgets.reorder,
+]);
+/** What Insights shows, and which cards: kept in the browser. */
+const INSIGHTS = /^(Trends|Breakdown|Customize|\d[MY]\d+ (months|year))$/;
 
-test('every page about the ledger keeps its placeholders: no figure, no name, and nothing to add with', async () => {
-  expect(PAGES.length).toBeGreaterThan(20);
-  noLedger();
+test('every page about the ledger keeps its placeholders: no figure, no name, and nothing to change it with', async () => {
+  // A page of one thing is opened on one that the sample has.
+  expect(PAGES.filter((route) => route.includes('['))).toEqual(Object.keys(ONE).sort());
+  expect(PAGES.length).toBeGreaterThan(25);
   for (const route of PAGES) {
+    noLedger(SAMPLE);
     const el = await draw(route);
-    const text = el.textContent ?? '';
+    const text = `${el.textContent} ${[...el.querySelectorAll('input, textarea')].map((field) => (field as HTMLInputElement).value).join(' ')}`;
     const waits = el.querySelectorAll('[role="status"][aria-busy]').length > 0;
     expect([route, waits || WITHOUT.includes(route)]).toEqual([route, true]);
-    expect([route, /[$€¥]\s?\d|\d[.,]\d\d\b/.exec(text)?.[0], ['Savings', 'Groceries', 'Target', PARAMS.id].filter((name) => text.includes(name))]).toEqual([route, undefined, []]);
+    expect([route, /[$€¥]\s?\d|\d[.,]\d\d\b/.exec(text)?.[0], NAMES.filter((name) => text.includes(name))]).toEqual([route, undefined, []]);
     expect([route, adds(el).filter((b) => !b.disabled).map(nameOf)]).toEqual([route, []]);
-    // The + of the shell is there, for when there is one.
-    expect(adds(el).length).toBeGreaterThan(0);
+    const pressed = [...el.querySelectorAll('button')].filter((b) => !b.disabled).map(nameOf);
+    if (!WITHOUT.includes(route)) expect([route, pressed.filter((name) => !HARMLESS.has(name) && !(route === '/insights' && INSIGHTS.test(name)))]).toEqual([route, []]);
+    // The ledger that a row of the sample is in isn't gone to.
+    expect([route, window.sessionStorage.getItem('finch.tabLedger')]).toEqual([route, null]);
   }
 }, 60_000);
 
+test('an opened transaction is the ledger’s own once it is there, with nothing left of the sample’s', async () => {
+  for (const route of ['/tx/[id]', '/transfers/[id]']) {
+    noLedger(SAMPLE);
+    const el = await draw(route);
+    expect(el.querySelectorAll('input').length).toBe(0);
+    const own = route === '/tx/[id]'
+      ? [makeTx({ id: 't01', entryId: 'mine', merchant: 'My own shop', amount: -12.5, nativeAmount: -12.5 })]
+      : [makeTx({ id: 'l1', entryId: 'one-transfer', kind: 'transfer', merchant: 'My own move', note: 'My own note', amount: -12.5, nativeAmount: -12.5 }), makeTx({ id: 'l2', entryId: 'one-transfer', kind: 'transfer', merchant: 'My own move', note: 'My own note', amount: 12.5, nativeAmount: 12.5, account: 'sav' })];
+    // The ledger is put in the store first, and then said to be there.
+    await act(async () => { useFinanceStore.setState({ transactions: own, scheduled: [], accounts: SAMPLE.accounts.map((a) => ({ ...a, id: 'chk', name: 'My account' })) as never }); });
+    expect(el.querySelectorAll('input').length).toBe(0);
+    await act(async () => markHydrated());
+    const values = [...el.querySelectorAll<HTMLInputElement>('input, textarea')].map((field) => field.value);
+    expect([route, values.includes('12.50'), [el.textContent, ...values].join(' ').includes(own[0].note || own[0].merchant)]).toEqual([route, true, true]);
+    expect([route, NAMES.filter((name) => name !== ONE[route].name && [el.textContent, ...values].join(' ').includes(name))]).toEqual([route, []]);
+  }
+  // The view by itself, as the panel has it.
+  noLedger(SAMPLE);
+  const view = await dom.render(<TransactionView id="t01" leave={() => {}} onDone={() => {}} onWork={() => {}} openTransaction={() => {}} />);
+  expect([view.querySelectorAll('input').length, view.querySelectorAll('[aria-busy]').length]).toEqual([0, 1]);
+  // One that only the sample has isn't there.
+  noLedger(SAMPLE);
+  const el = await draw('/tx/[id]');
+  await act(async () => { useFinanceStore.setState({ transactions: [], scheduled: [] }); markHydrated(); });
+  expect([el.textContent!.includes(en.txn.notFound), el.textContent!.includes(en.txn.deletedElsewhere)]).toEqual([true, false]);
+});
+
+test('without a ledger, a report of it and a reset can’t be asked for; the rest of those pages can', async () => {
+  for (const [route, off, on] of [
+    ['/settings/import-export', en.settings.importExport.pdf.button, [en.settings.importExport.db.button, en.settings.importExport.csv.button, en.settings.importExport.import.button]],
+    ['/settings/about', en.settings.about.reset.button, []],
+  ] as const) {
+    noLedger(SAMPLE);
+    const el = await draw(route);
+    const usable = (name: string) => ![...el.querySelectorAll('button')].find((b) => nameOf(b) === name)!.disabled;
+    expect([usable(off), on.map(usable)]).toEqual([false, on.map(() => true)]);
+    await act(async () => markHydrated());
+    expect(usable(off)).toBe(true);
+  }
+});
+
 test('the top bar names nothing of the sample on a page of one thing, and its name once there is a ledger', async () => {
-  noLedger();
-  const { initialState } = await import('./store/initial');
+  noLedger(SAMPLE);
   const { default: MainLayout } = await import('@/app/(main)/layout');
-  const { MOCK } = await import('./data');
-  const scheduled = initialState.scheduled[0];
-  const account = MOCK.accounts[0];
-  const transfer = { ...initialState.transactions[0], entryId: 'one-transfer' };
-  const row = (kind: string) => [{ id: `one-${kind}`, ledgerId: 'personal', name: `Some ${kind}` }];
-  // What the sample has none of is put beside it, as if it had.
-  dom.setStore({ ...initialState, transactions: [transfer], budgets: row('budget'), categories: row('category'), tags: row('tag'), counterparties: row('merchant'), ledgers: [{ ...row('ledger')[0], base: 'USD', isDefault: 1, color: null, tagline: null, accounts: 0, txns: 0 }] });
-  const pages: [path: string, name: string][] = [
-    [`/scheduled/${scheduled.id}`, scheduled.name],
-    [`/transfers/${transfer.entryId}`, transfer.date.replace(/-/g, '/')],
-    ['/budgets/one-budget', 'Some budget'],
-    ['/categories/one-category', 'Some category'],
-    ['/tags/one-tag', 'Some tag'],
-    ['/merchants/one-merchant', 'Some merchant'],
-    ['/settings/ledgers/one-ledger', 'Some ledger'],
-    [`/accounts/${account.id}`, account.name],
-  ];
-  const named = async (pathname: string) => (await dom.render(<MainLayout>{null}</MainLayout>, { pathname }))
+  const pages = Object.entries(ONE).filter(([route]) => FILES.get(route)!.startsWith('(main)')); // the others have no top bar
+  const named = async (route: string) => (await dom.render(<MainLayout>{null}</MainLayout>, { pathname: addressOf(route) }))
     .querySelector(`nav[aria-label="${en.shell.breadcrumb}"]`)!.lastElementChild!.textContent;
-  for (const [pathname] of pages) expect([pathname, await named(pathname)]).toEqual([pathname, '']);
-  // This one is of the address.
-  expect(await named('/settings/currencies/eur')).toBe('EUR');
+  // A currency's code is of the address.
+  for (const [route, { name }] of pages) expect([route, await named(route)]).toEqual([route, route.includes('[code]') ? name : '']);
   markHydrated();
-  for (const [pathname, name] of pages) expect([pathname, await named(pathname)]).toEqual([pathname, name]);
-  // Every page of one thing is in the list above.
-  const kinds = (paths: string[]) => [...new Set(paths.map((p) => p.replace(/[/][^/]+$/, '')))].sort();
-  expect(kinds([...pages.map(([pathname]) => pathname), '/settings/currencies/eur'])).toEqual(kinds(PAGES.filter((route) => route.endsWith(']') && !route.startsWith('/tx/'))));
+  for (const [route, { name }] of pages) expect([route, await named(route)]).toEqual([route, name]);
 });
 
 test('they are there with the ledger', async () => {
@@ -152,7 +227,6 @@ test('Backups without a ledger: its files can be used, what the ledger keeps is 
 
 test('Backups: none is said only once the list was read; that and the file’s details come by themselves', async () => {
   noLedger();
-  const { _setWaitsForTests } = await import('./reach');
   _setWaitsForTests({ retryDelaysMs: [] });
   let there = false;
   dom.serve((p) => {
@@ -177,6 +251,81 @@ test('Backups: none is said only once the list was read; that and the file’s d
   } finally {
     _setWaitsForTests(null);
   }
+});
+
+describe('what is read about the ledger’s file, after an error of finch’s own', () => {
+  const READS = ['backups', 'db-info', 'export/metadata'];
+  const answers: Record<string, string> = {
+    backups: '{"backups":[],"failedAt":null}',
+    'db-info': '{"path":"/somewhere/finch.sqlite3","audit":{"problemCount":0,"problems":[]}}',
+    'export/metadata': JSON.stringify({ appVersion: '9.9.9', schemaVersion: '1', updatedAt: '2026-12-20T10:00:00.000Z' }),
+  };
+  const stopping = () => new Response('{"error":{"code":"error.shuttingDown","params":{},"message":"stopping"}}', { status: 503 });
+  /** Backups and About, with those reads failing until `works()`. */
+  async function open(retryDelaysMs: number[], failure: () => Response = stopping) {
+    noLedger();
+    _setWaitsForTests({ retryDelaysMs, askAgainMs: 60_000 });
+    let there = false;
+    const asked: string[] = [];
+    dom.serve((p) => {
+      if (!READS.includes(p)) return undefined;
+      asked.push(p);
+      return there ? new Response(answers[p]) : failure();
+    });
+    const { default: BackupsPage } = await import('@/app/(main)/settings/backups/page');
+    const { default: AboutPage } = await import('@/app/(main)/settings/about/page');
+    const el = await dom.render(<><BackupsPage /><AboutPage /></>);
+    await act(async () => { await Bun.sleep(5); });
+    const shown = () => [en.settings.backups.restore.none, '/somewhere/finch.sqlite3', '9.9.9'].map((text) => el.textContent!.includes(text));
+    expect(shown()).toEqual([false, false, false]);
+    return { asked, shown, works: () => { there = true; } };
+  }
+  afterEach(() => _setWaitsForTests(null));
+
+  test('each is read again after a pause: the backend was only stopping', async () => {
+    const { shown, works } = await open([20, 40]);
+    works();
+    await act(async () => { await Bun.sleep(80); });
+    expect(shown()).toEqual([true, true, true]);
+  });
+
+  test('and when a ledger arrives, or the server can be reached again', async () => {
+    for (const again of [() => markHydrated(), () => { useReach.getState().lost(); useReach.getState().back(); }]) {
+      const { shown, works } = await open([]); // no pauses: nothing by itself
+      works();
+      await act(async () => { await Bun.sleep(30); });
+      expect(shown()).toEqual([false, false, false]);
+      await act(async () => { again(); await Bun.sleep(20); });
+      expect(shown()).toEqual([true, true, true]);
+    }
+  });
+
+  test('one that goes on failing is asked for with pauses, the last one from then on', async () => {
+    const { asked } = await open([20, 60]);
+    asked.length = 0;
+    await act(async () => { await Bun.sleep(330); });
+    const each = READS.map((read) => asked.filter((a) => a === read).length);
+    // After 20 ms and then every 60: at most 7, fewer on a slow machine.
+    for (const n of each) expect([n >= 2, n <= 7]).toEqual([true, true]);
+  });
+
+  test('a ledger that finch refuses isn’t asked about by itself, only once there is one', async () => {
+    const { asked, shown, works } = await open([10], () => new Response('{"error":{"code":"error.ledgerRefused.unreadable","params":{},"message":"x"}}', { status: 409 }));
+    asked.length = 0;
+    await act(async () => { await Bun.sleep(60); });
+    expect(asked).toEqual([]);
+    works();
+    await act(async () => { markHydrated(); await Bun.sleep(20); });
+    expect(shown()).toEqual([true, true, true]);
+  });
+
+  test('taken off the screen it asks no more', async () => {
+    const { asked } = await open([30]);
+    dom.setStore(); // takes down what was drawn
+    asked.length = 0;
+    await Bun.sleep(80);
+    expect(asked).toEqual([]);
+  });
 });
 
 test('the theme is the browser’s: it can be read and changed without a ledger', async () => {

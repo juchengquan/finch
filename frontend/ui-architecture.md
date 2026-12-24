@@ -240,8 +240,11 @@ function BudgetForm({ leave, onDone, onWork }) {
   (`lib/answer.fixtures.ts`) goes without.
 - **Until a ledger has arrived** the store holds the demo seed. A page draws a skeleton while
   `useHydrated()` is false, however long that is, shows nothing of the store, and disables
-  every way to add. What is about the ledger's file (Backups, Import & export) stays in use.
-  `lib/no-ledger-dom.test.tsx` opens every page that way, a new one too.
+  every way to add, change or delete. A ledger begun from the sample has the same ids, so an
+  item is looked up by its id only then (`useTransaction`, `useFollowLedger` and the detail
+  pages see to it). What is about the ledger's file (Backups, Import & export) stays in use.
+  `lib/no-ledger-dom.test.tsx` opens every page that way, a new one too; the page of one thing
+  needs an id there that the sample has.
 - **Which state is the later one is the server's to say** (`shared/state-stamp.ts`): every state
   it sends carries a number, taken one at a time with the ledger's changes, and a state older
   than the one on screen is dropped, whatever order answers arrive in. Put every state in the

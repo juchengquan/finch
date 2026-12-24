@@ -32,13 +32,13 @@ export default function ScheduledDetailPage() {
   const { id } = useParams<{ id: string }>();
   const hydrated = useHydrated();
   const { today } = useScheduled();
-  const template = useFinanceStore((s) => s.scheduled.find((item) => item.id === id));
+  const template = useFinanceStore((s) => (hydrated ? s.scheduled.find((item) => item.id === id) : undefined));
   const ledgerReady = useFollowLedger(template && { id, ledgerId: template.ledgerId ?? 'personal' }, '/scheduled');
 
   // An item deleted while it is open, here or on another device, closes. One that was
   // never there is a stale link, and says so.
   const [shownId, setShownId] = useState<string | null>(null);
-  if (hydrated && template && shownId !== id) setShownId(id);
+  if (template && shownId !== id) setShownId(id);
   const deleted = !template && shownId === id;
   useGoOn(deleted, '/scheduled');
 

@@ -77,7 +77,7 @@ const TXN_PAGE = 50;
 export default function AccountDetailPage() {
   const accountId = useParams<{ id: string }>().id;
   const hydrated = useHydrated();
-  const account = useFinanceStore((s) => s.accounts.find((a) => a.id === accountId));
+  const account = useFinanceStore((s) => (hydrated ? s.accounts.find((a) => a.id === accountId) : undefined));
   const ledgerReady = useFollowLedger(account, '/accounts');
   const gone = useItemGone(accountId, !!account, '/accounts');
 

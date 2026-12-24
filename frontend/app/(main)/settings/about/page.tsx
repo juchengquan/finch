@@ -95,7 +95,8 @@ export default function AboutPage() {
 
         <SettingsSection title={t('reset.section')} hint={t('reset.hint')}>
           <SettingsRow icon={Sync} label={t('reset.row')}>
-            <Button variant="outline" size="sm" onClick={() => setResetOpen(true)} className="text-destructive hover:text-destructive">
+            {/* It erases the ledger, so not one that nobody has seen. */}
+            <Button variant="outline" size="sm" disabled={!hydrated} onClick={() => setResetOpen(true)} className="text-destructive hover:text-destructive">
               {t('reset.button')}
             </Button>
           </SettingsRow>
