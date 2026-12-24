@@ -1,6 +1,9 @@
 // `bun run service:install` and `service:uninstall`: finch as a launchd agent (local.finch),
 // started at login and restarted if it exits.
 //
+// Installing is refused until #1072: since #1071 finch is two programs, and the agent below
+// starts only the web app (`command`). `install` is kept, and tested, as what #1072 builds on:
+//
 //   bun run service:install [--data <folder>] [--port <port>]
 //
 // It runs the build of the checkout it is installed from. Installing again from another checkout
@@ -235,18 +238,21 @@ function thisMac(): Machine {
   return m;
 }
 
+/** Why `service:install` does nothing for now: the agent it writes starts the web app alone. */
+export const NOT_YET = "service:install can't install this version yet: finch is now two programs, a backend and a web app, and this would start only the web app, without a ledger. Installing both comes with #1072. Nothing was changed";
+
+/** The command: what it has done, to be printed. Throws when it can't or won't. */
+export async function command(m: Machine, [action]: string[]): Promise<string> {
+  if (action === 'install') throw new Error(NOT_YET); // before anything is asked of the Mac; `install` above is for #1072
+  if (action !== 'uninstall') throw new Error('usage: bun run service:uninstall');
+  await m.unload();
+  m.remove();
+  return `removed ${LABEL}. The ledger and the logs stay.`;
+}
+
 if (import.meta.main) {
-  const [action, ...args] = process.argv.slice(2);
-  const m = thisMac();
   try {
-    if (action === 'install') {
-      const s = await install(m, resolve(import.meta.dir, '..'), args, process.env);
-      console.log(`${LABEL} runs ${s.tree} on port ${s.port}, with the ledger in ${s.data}`);
-    } else if (action === 'uninstall') {
-      await m.unload();
-      rmSync(plistPath(m.home), { force: true });
-      console.log(`removed ${LABEL}. The ledger and the logs stay.`);
-    } else throw new Error('usage: bun run service:install [--data <folder>] [--port <port>], or service:uninstall');
+    console.log(await command(thisMac(), process.argv.slice(2)));
   } catch (err) {
     console.error(`service: ${(err as Error).message}`);
     process.exit(1);

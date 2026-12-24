@@ -1,4 +1,4 @@
-// The backend's router: the same answers Next.js gives the routes, without Next.js.
+// The backend's router, without the program around it.
 
 import { afterEach, beforeEach, describe, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
@@ -54,8 +54,8 @@ describe('the routes', () => {
     ['/api/state/extra', 'one segment too many'],
     ['/api/backups/', 'an empty parameter'],
     ['/API/state', 'a capital letter'],
-    ['/api/%73tate', 'a percent-encoded segment: Next matches it as it came'],
-    ['/api/attachments/%zz', 'an address Next would not route either'],
+    ['/api/%73tate', 'a percent-encoded segment: matched as it came'],
+    ['/api/attachments/%zz', 'an escape that is none'],
   ])('%s is not one: %s', (path) => {
     expect(matchPath(path)).toBeNull();
   });

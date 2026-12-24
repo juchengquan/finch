@@ -1,4 +1,4 @@
-// The server and the screens are two programs in the making (#1066), each in a folder of its
+// The server and the screens are two programs (#1066), each in a folder of its
 // own: backend/ and frontend/. What both use is in shared/, and neither reaches into the
 // other. This reads the imports of the source files in all three, type-only ones too: a type
 // taken from the other side ties the two together as much as code.
@@ -6,8 +6,8 @@
 // - shared/ imports only shared/.
 // - backend/ imports only backend/, shared/ and the packages in its own package.json. All
 //   packages are installed in one place, so a missing entry would go unnoticed here.
-// - frontend/ imports nothing of backend/, and backend/ is imported by its two ways in only:
-//   the routes in app/api and proxy.ts, which in turn import nothing else of frontend/.
+// - frontend/ imports nothing of backend/. What comes in some other way, scripts/check-build.ts
+//   finds in the build.
 //
 // Test files (*.test, *.fixtures) in frontend/ may import anything, both sides at once is often
 // their point (lib/both-sides/). So nothing else may import one: what it reaches isn't looked
@@ -26,8 +26,6 @@ const isTest = (f: string) => /\.(test|fixtures)\.tsx?$/.test(f);
 const inShared = (f: string) => f.startsWith('shared/');
 const inBackend = (f: string) => f.startsWith('backend/');
 const inFrontend = (f: string) => f.startsWith('frontend/');
-/** What Next.js calls the server through. */
-const isWayIn = (f: string) => f.startsWith('frontend/app/api/') || f === 'frontend/proxy.ts';
 
 function readSources(): Sources {
   const out: Sources = new Map();
@@ -102,9 +100,7 @@ function refusal(file: string, spec: string | null, target: string | null | unde
     if (target === null && !/^(@|\.{1,2})\//.test(spec!) && !/^(node:|bun$|bun:)/.test(spec!) && !backendPackages.some((p) => spec === p || spec!.startsWith(`${p}/`))) {
       return 'not in backend/package.json';
     }
-  } else if (isWayIn(file)) {
-    if (target && inFrontend(target)) return 'the server imports nothing of frontend/';
-  } else if (target && (inBackend(target) || isWayIn(target))) return 'the screens import nothing of the server';
+  } else if (target && inBackend(target)) return 'the screens import nothing of the server';
   const folder = target?.split('/')[0];
   if (folder && (isBareFolder(spec!) || (!spec!.startsWith('@/') && folder !== file.split('/')[0]))) return folder === 'frontend' ? 'write @/…' : `write @/${folder}/…`;
   return undefined;
@@ -153,15 +149,14 @@ describe('a planted import is found', () => {
     ['backend/db/state.ts', `import type { MutateOptions } from '@/lib/mutate-body';`, unknown],
     ['backend/db/state.ts', `import type { NextRequest } from 'next/server';`, 'not in backend/package.json'],
     ['backend/db/state.ts', `import type { ReactNode } from 'react';`, 'not in backend/package.json'],
-    ['frontend/app/api/state/route.ts', `import { Money } from '@/components/primitives';`, server],
-    ['frontend/proxy.ts', `import { useFinanceStore } from './lib/store';`, server],
 
     ['frontend/components/account-form.tsx', `import { withDb } from '@/backend/db/core/server';`, screens],
     ['frontend/components/account-form.tsx', `import type { Exec } from '@/backend/db/core/repo';`, screens],
     ['frontend/components/account-form.tsx', `import { errorResponse } from '../../backend/api-error';`, screens],
     ['frontend/components/account-form.tsx', `const at = require.resolve('@/backend/db/mutate');`, screens],
     ['frontend/app/(main)/accounts/page.tsx', `import type { DbAudit } from '@/backend/db/core/server';`, screens],
-    ['frontend/lib/store/hydrate.ts', `export type { GET } from '@/app/api/state/route';`, screens],
+    ['frontend/lib/store/hydrate.ts', `export type { GET } from '@/backend/api/state/route';`, screens],
+    ['frontend/proxy.ts', `import { checkApiRequest } from '@/backend/api-guard';`, screens],
     ['frontend/lib/api-client.ts', `const m = () => import('@/backend/db/mutate');`, screens],
     ['frontend/lib/insights.ts', `type E = import('@/backend/db/core/repo').Exec;`, screens],
 

@@ -3,6 +3,7 @@
 
 import { afterEach, beforeAll, describe, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
+import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { openDb } from '@/backend/db/core/driver';
@@ -76,7 +77,7 @@ describe('the backend program', () => {
     const run = await start(dir);
     const answer = await raw(run.port, 'GET', '//api/state');
     expect([answer.status, answer.headers.location]).toEqual([308, '/api/state']);
-    // A redirect as Next sends it: no content type, no body but the path.
+    // A redirect: no content type, no body but the path.
     const trailing = await raw(run.port, 'GET', '/api/state/');
     expect([trailing.status, trailing.headers.location, trailing.body.toString()]).toEqual([308, '/api/state', '/api/state']);
     expect(trailing.headers['content-type']).toBeUndefined();
@@ -183,6 +184,20 @@ describe('the backend program', () => {
       expect([folder, res.exitCode, res.stderr.toString()]).toEqual([folder, 1, `backend: there is no ledger folder at ${folder}\n`]);
     }
     expect(await fs.readdir(dir)).toEqual(['a-file']);
+  }, 60_000);
+
+  test('without FINCH_PORT it takes 3001, beside the web app on 3000', async () => {
+    // Held here, or by whoever has it: either way the program says which port it wanted.
+    const dir = await temp();
+    const holder = net.createServer();
+    await new Promise<void>((done) => holder.once('error', () => done()).listen(3001, '127.0.0.1', done));
+    try {
+      const env = { PATH: process.env.PATH ?? '', FINCH_DB_DIR: dir, FINCH_FETCH_RATES: '0' };
+      const { exitCode, stderr } = Bun.spawnSync([nodeCommand(), file], { cwd: dir, env, stdout: 'pipe', stderr: 'pipe', timeout: 10_000 });
+      expect([exitCode, stderr.toString()]).toEqual([1, 'backend: port 3001 is in use\n']);
+    } finally {
+      await new Promise((done) => holder.close(done));
+    }
   }, 60_000);
 
   test('refuses a FINCH_PORT that is not a port', async () => {

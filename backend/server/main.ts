@@ -1,8 +1,8 @@
 // The backend as a program of its own (#1070): Node, better-sqlite3, the routes of
 // backend/api, and no Next.js. It serves one ledger, on this machine only, and holds
-// it alone while it runs. The web app keeps its own routes until step 4 (#1071).
+// it alone while it runs. The web app has no routes of its own (#1071).
 //
-//   FINCH_DB_DIR=<folder> [FINCH_PORT=3000] node dist/main.js
+//   FINCH_DB_DIR=<folder> [FINCH_PORT=3001] node dist/main.js
 //
 // FINCH_DB_DIR is required, and its folder must be there: otherwise finch would make an
 // empty ledger somewhere else, and look as if everything was gone. The build fixes NODE_ENV to production
@@ -45,10 +45,10 @@ function giveUp(why: string): never {
   process.exit(1);
 }
 
-/** FINCH_PORT, or 3000 when it isn't set. */
+/** FINCH_PORT, or 3001 when it isn't set. */
 function portFromEnv(): number {
   const given = process.env.FINCH_PORT;
-  if (given === undefined) return 3000;
+  if (given === undefined) return 3001;
   const port = /^\d+$/.test(given) ? Number(given) : 0;
   if (port < 1 || port > 65535) giveUp(`FINCH_PORT is not a port number: "${given}"`);
   return port;

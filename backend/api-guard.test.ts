@@ -117,6 +117,29 @@ describe('checkApiRequest — DNS rebinding', () => {
   });
 });
 
+describe('checkApiRequest — behind something that passes requests on', () => {
+  const forwarded = (host: string, by: string, allowedHosts?: string[]) =>
+    req({ method: 'GET', pathname: '/api/state', headers: { host, 'x-forwarded-host': by }, allowedHosts })?.status;
+
+  test('the name the browser asked for is judged, not only the one it was passed on under', () => {
+    // As `next dev` passes it on: a Host of its own, and the browser's beside it.
+    expect(forwarded('127.0.0.1:3001', 'attacker.example')).toBe(403);
+    expect(forwarded('127.0.0.1:3001', 'localhost:3000')).toBeUndefined();
+    expect(forwarded('127.0.0.1:3001', 'finch.example', ['finch.example'])).toBeUndefined();
+    // One after another: each of them.
+    expect(forwarded('127.0.0.1:3001', 'localhost:3000, attacker.example')).toBe(403);
+    expect(forwarded('127.0.0.1:3001', '')).toBeUndefined();
+  });
+
+  test('a page cannot name a good one itself to hide its own', () => {
+    expect(forwarded('attacker.example', 'localhost:3000')).toBe(403);
+  });
+
+  test('Tailscale Serve names the same host in both', () => {
+    expect(forwarded('mac.tail1234.ts.net:8443', 'mac.tail1234.ts.net:8443')).toBeUndefined();
+  });
+});
+
 describe('isAllowedHost', () => {
   test.each([
     'localhost:3000',

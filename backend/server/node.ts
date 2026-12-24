@@ -14,9 +14,9 @@ export class TooLarge extends Error {
   }
 }
 
-/** The Request Node's http request stands for. The body is read in full first,
- *  as Next reads every /api body for proxy.ts (it is what the routes do anyway,
- *  with `json()` or `formData()`), and refused past `cap` bytes. */
+/** The Request Node's http request stands for. The body is read in full first
+ *  (it is what the routes do anyway, with `json()` or `formData()`), and refused past `cap`
+ *  bytes. */
 export async function toRequest(req: IncomingMessage, opts: { cap: number; signal?: AbortSignal }): Promise<Request> {
   // Joined, not resolved: resolving takes the first part of `//api/state` for a host. The
   // Host isn't part of it either, as it can be anything; the guard reads it from the headers.
@@ -56,11 +56,11 @@ export function acceptsGzip(header: string): boolean {
   return (q('gzip') ?? q('*') ?? 0) > 0;
 }
 
-/** What Next compresses: text, JSON, XML and JavaScript, not a file such as a
+/** What is compressed: text, JSON, XML and JavaScript, not a file such as a
  *  receipt, a backup or a PDF. */
 const COMPRESSIBLE = /^(text\/|application\/(json|xml|javascript)\b)|[+/](json|xml)\b/;
 
-/** Send the answer: a file's body is streamed, a text one compressed as Next does,
+/** Send the answer: a file's body is streamed, a text one compressed,
  *  and HEAD gets the headers only. */
 export async function send(res: ServerResponse, answer: Response, method: string, acceptEncoding = ''): Promise<void> {
   const headers = new Headers(answer.headers);

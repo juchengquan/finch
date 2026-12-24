@@ -1,7 +1,6 @@
-// The API without Next.js (#1070): a Request in, a Response out, for every route
-// shared/api describes. Next.js still serves the same routes through the files of
-// frontend/app/api, so the two can be compared request by request
-// (frontend/lib/api-both-servers.test.ts).
+// The API: a Request in, a Response out, for every route shared/api describes. Paths,
+// methods and answers are as they were when Next.js served the routes; server/answers.test.ts
+// holds them, request by request, against the program.
 
 import * as accountsArchived from '@/backend/api/accounts/archived/route';
 import * as attachment from '@/backend/api/attachments/[id]/route';
@@ -58,7 +57,7 @@ export interface Matched {
 }
 
 /** The route `path` names, or null. Segments are matched as they came, still
- *  percent-encoded, as Next matches them; a segment in brackets takes one, decoded. */
+ *  percent-encoded, as Next matched them; a segment in brackets takes one, decoded. */
 export function matchPath(path: string, routes: readonly [string, RouteModule][] = ROUTES): Matched | null {
   const parts = path.split('/').slice(1);
   for (const [route, module] of routes) {
@@ -71,7 +70,7 @@ export function matchPath(path: string, routes: readonly [string, RouteModule][]
       try {
         params[w.slice(1, -1)] = decodeURIComponent(parts[i]);
       } catch {
-        return false; // not an address Next would route either
+        return false; // not a name anything has
       }
       return true;
     });
@@ -87,7 +86,7 @@ export function matchPath(path: string, routes: readonly [string, RouteModule][]
 const json = (body: unknown, status: number, headers: Record<string, string> = {}) =>
   Response.json(body, { status, headers });
 
-/** The path as Next cleans it before routing: one slash between segments, no trailing
+/** The path as Next cleaned it before routing: one slash between segments, no trailing
  *  one. Null when it is already clean. */
 export function uncleanPath(pathname: string): string | null {
   const clean = pathname.replace(/\/{2,}/g, '/').replace(/(.)\/$/, '$1');
@@ -95,7 +94,7 @@ export function uncleanPath(pathname: string): string | null {
 }
 
 /** Whether a request answers with the API's version header: every /api answer but a
- *  redirect, as Next has it. */
+ *  redirect. */
 const versioned = (pathname: string, basePath: string): Record<string, string> =>
   isApiRequest(pathname, basePath) ? { [API_VERSION_HEADER]: String(API_VERSION) } : {};
 
@@ -112,21 +111,21 @@ export async function handleRequest(
   const headers = versioned(pathname, basePath);
   const method = req.method.toUpperCase();
 
-  // As proxy.ts had it in front of every route: the Host, and the header of a write,
-  // with its version (backend/api-guard.ts).
+  // In front of every route: the Host, and the header of a write, with its version
+  // (backend/api-guard.ts).
   const rejected = checkApiRequest({ method, pathname, headers: req.headers, basePath, allowedHosts });
   if (rejected) return json({ error: rejected.error }, rejected.status, headers);
 
   const clean = uncleanPath(pathname);
   if (clean !== null) {
-    // As bytes: a string would add a Content-Type, which Next's redirect doesn't have.
+    // As bytes: a string would add a Content-Type, and a redirect has none.
     return new Response(new TextEncoder().encode(clean + search), {
       status: 308,
       headers: { location: clean + search, refresh: `0;url=${clean + search}` },
     });
   }
 
-  // The base path is optional here, as it was to proxy.ts: Tailscale Serve strips it.
+  // The base path is optional here: Tailscale Serve strips it.
   const base = basePath.replace(/\/+$/, '');
   const path = base && (pathname === base || pathname.startsWith(`${base}/`)) ? pathname.slice(base.length) || '/' : pathname;
   const found = matchPath(path, deps.routes);

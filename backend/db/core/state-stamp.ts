@@ -6,8 +6,8 @@
 // The saves a state includes (shared/saves.ts) go with it. They belong to the open ledger
 // (`ServerDb.saves`): one opened again, as after an import or a restore, starts with none.
 //
-// Kept on globalThis: Next.js can load this module more than once (a copy per route), and
-// all copies must share the one order.
+// Kept on globalThis: should this module be loaded more than once, all copies must share the
+// one order.
 
 import { randomUUID } from 'node:crypto';
 import { SAVES_HEADER, formatSaves, parseSave, type Run } from '@/shared/saves';

@@ -1,6 +1,6 @@
 // The backend program, built and run for the tests that need the real one: its
-// lifecycle (main.test.ts), its recovery after a kill (crash.test.ts) and the comparison
-// with Next.js (frontend/lib/api-both-servers.test.ts). Not a test file itself.
+// lifecycle (main.test.ts), its recovery after a kill (crash.test.ts), what it answers
+// (answers.test.ts) and how it is reached (mounts.test.ts). Not a test file itself.
 
 import { spawn, type Subprocess } from 'bun';
 import { existsSync } from 'node:fs';

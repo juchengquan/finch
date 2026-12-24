@@ -1,7 +1,6 @@
 // The largest request body the API takes, in MB: the routes' own caps, plus multipart
-// overhead. Next buffers every /api body for proxy.ts and cuts it off at 10 MB by
-// default, silently (next.config.ts sizes that buffer with this); the backend refuses a
-// larger one before reading it (backend/server/node.ts).
+// overhead. The backend refuses a larger one before reading it (backend/server/node.ts), and
+// in development Next.js passes on bodies up to this size (frontend/next.config.ts).
 
 const positive = (value: string | undefined, fallback: number) => {
   const n = Number(value);

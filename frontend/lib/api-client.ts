@@ -62,7 +62,7 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
 
   const headers = new Headers({
-    // proxy.ts requires it on whatever isn't a GET (backend/api-guard.ts).
+    // The backend requires it on whatever isn't a GET (backend/api-guard.ts).
     [API_REQUEST_HEADER]: '1',
     [API_VERSION_HEADER]: String(API_VERSION),
   });

@@ -108,15 +108,16 @@ jobs:
       - name: Naming check
         run: bun run check:naming
 
-      # Before the tests: one of them compares the backend's own server with the
-      # built Next app (frontend/lib/api-both-servers.test.ts), and skips without a build.
-      - name: Build
-        run: bun run build
+      # Builds the web app, and fails when a database driver or code of backend/ is in it
+      # (frontend/scripts/check-build.ts). Before the tests: one of them runs the built app
+      # beside the backend (frontend/lib/both-programs.test.ts), and skips without a build.
+      - name: Build, without the server in it
+        run: bun run check:build
 
       - name: Unit tests
         run: bun run test
 
-  # The web server runs Node with better-sqlite3; `bun test` exercises only
+  # The backend runs Node with better-sqlite3; `bun test` exercises only
   # bun:sqlite, and the driver's reader branch is taken only by better-sqlite3.
   # This cheap job runs the same driver suite on the production engine.
   # setup-node MUST stay before `bun install`: better-sqlite3's install script

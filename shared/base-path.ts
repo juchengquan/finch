@@ -1,6 +1,6 @@
 // The URL prefix the production build is served under (Tailscale Serve mounts
-// the app at /finch by default). One definition for next.config.ts, proxy.ts
-// and the client fetch helpers, so NEXT_PUBLIC_BASE_PATH changes all of them.
+// the app at /finch by default). One definition for next.config.ts, proxy.ts,
+// the backend and the client fetch helpers, so NEXT_PUBLIC_BASE_PATH changes all of them.
 // NEXT_PUBLIC_* is inlined at build time, so a change needs a rebuild.
 
 /** The configured prefix, regardless of mode. */
