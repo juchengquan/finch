@@ -103,23 +103,24 @@ let servers = 0;
 /** The last server made, to settle its leftovers. */
 let current: { settleAll: () => Promise<void> } | null = null;
 
+type Asked = 'opening' | 'save' | 'upload' | 'state';
 /** A server whose answers the test gives: it handles a request when the test says so
  *  (giving it the next stamp), and the answer reaches the page when the test says that too.
- *  `opening` is the page's first save, `save` the person's, `state` a read. */
+ *  `opening` is the page's first save, `save` the person's, `upload` a receipt, `state` a read. */
 function byHand() {
   const instance = `test-${++servers}`;
   let numbered = 0;
-  const pending: Record<'opening' | 'save' | 'state', ((r: Response) => void)[]> = { opening: [], save: [], state: [] };
-  const asked = { opening: 0, save: 0, state: 0, notice: 0 };
+  const pending: Record<Asked, ((r: Response) => void)[]> = { opening: [], save: [], upload: [], state: [] };
+  const asked = { opening: 0, save: 0, upload: 0, state: 0, notice: 0 };
   dom.serve((path, init) => {
-    const what = path === 'state' ? 'state' : path !== 'mutate' ? null : JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? 'opening' : 'save';
+    const what = path === 'state' ? 'state' : path === 'attachments' ? 'upload' : path !== 'mutate' ? null : JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? 'opening' : 'save';
     if (path === 'ledger-notice') asked.notice += 1;
     if (!what) return undefined;
     asked[what] += 1;
     return new Promise<Response>((resolve) => { pending[what].push(resolve); });
   });
   /** Handle the next request of `what`: it gets the next number. Returns what delivers its answer. */
-  const handle = async (what: 'opening' | 'save' | 'state', response: Response) => {
+  const handle = async (what: Asked, response: Response) => {
     const next = pending[what].shift();
     if (!next) throw new Error(`nothing asked: ${what}`);
     const n = ++numbered;
@@ -128,10 +129,10 @@ function byHand() {
       : response;
     return async () => { await act(async () => { next(stamped); await Bun.sleep(5); }); };
   };
-  const reply = async (what: 'opening' | 'save' | 'state', response: Response) => { await (await handle(what, response))(); };
+  const reply = async (what: Asked, response: Response) => { await (await handle(what, response))(); };
   /** Answers whatever is left, refused: no save outlives the test that sent it. */
   const settleAll = async () => {
-    for (const what of ['save', 'state', 'opening'] as const) {
+    for (const what of ['save', 'upload', 'state', 'opening'] as const) {
       for (const left of pending[what].splice(0)) await act(async () => { left(new Response(JSON.stringify({ error: { message: 'the test is over' } }), { status: 400 })); });
     }
     await act(async () => { await Bun.sleep(10); });
@@ -414,4 +415,23 @@ test('a ledger that is busy says so again after a good read cleared it', async (
   await act(async () => { window.dispatchEvent(new window.Event('focus')); });
   await reply('state', busy());
   expect(alarm()).toBe(1);
+});
+
+test('the notice also goes when the read that answers is older than what a receipt put on screen', async () => {
+  const server = await opened();
+  await server.reply('opening', having('a')); // 1
+  await server.reply('state', having('a')); // 2
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await server.reply('state', busy());
+  expect(alerts()).toBe(1);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  const read = await server.handle('state', having('a')); // 3
+  let uploaded!: Promise<unknown>;
+  await act(async () => { uploaded = useFinanceStore.getState().uploadAttachments('t', [new File(['x'], 'r.jpg', { type: 'image/jpeg' })]); await Bun.sleep(5); });
+  const upload = await server.handle('upload', having('a', 'newer')); // 4
+  await upload();
+  await uploaded;
+  expect(tags()).toEqual(['a', 'newer']);
+  await read();
+  expect([alerts(), tags()]).toEqual([0, ['a', 'newer']]);
 });

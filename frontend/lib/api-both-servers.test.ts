@@ -144,7 +144,7 @@ function differences(next: RawAnswer, backend: RawAnswer, c: Case): string[] {
   const fine = (v: string | undefined) => v !== undefined && STAMP.test(v);
   if (c.stamp) {
     if (!fine(stampNext) || !fine(stampBackend)) out.push(`stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
-  } else if ((stampNext === undefined) !== (stampBackend === undefined) || (stampNext !== undefined && (!fine(stampNext) || !fine(stampBackend)))) {
+  } else if (stampNext !== undefined || stampBackend !== undefined) {
     out.push(`unexpected stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
   }
   if (!c.file && normal(next.body.toString()) !== normal(backend.body.toString())) out.push(`body: ${next.body.length} / ${backend.body.length} bytes`);
@@ -212,7 +212,7 @@ const cases: [string, Case][] = [
   ['health', { path: '/api/health' }],
   ['a method nobody uses', { method: 'PROPFIND', path: '/api/state' }],
   ['the base path twice', { path: '/finch/finch/api/state', known: true }],
-  ['a Host that is no host name', { path: '/api/state', headers: { host: 'a b' } }],
+  ['a Host that is no host name', { path: '/api/state', headers: { host: 'a b' }, stamp: true }],
   ['a query', { path: '/api/state/?x=1' }],
   ['CSV that takes gzip', { path: '/api/export/transactions', headers: { 'accept-encoding': 'gzip, deflate, br' } }],
 ];

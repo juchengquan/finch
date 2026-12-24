@@ -100,8 +100,8 @@ export function StoreHydration() {
     /** Put a state on screen, unless a later one is there already. */
     const loaded = (state: Parameters<typeof applyServerState>[0], stamp?: string): boolean => {
       if (cancelled) return false;
+      setUnavailable(null); // for an older state too: the ledger answers
       if (!applyServerState(state, stamp)) return false;
-      setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return true;
       noticeAsked = true;

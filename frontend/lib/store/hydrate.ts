@@ -73,8 +73,8 @@ export function applyServerState(state: object, stamp?: string | null): boolean 
   if (s) {
     if ('exchangeRates' in slices && !ahead(s, shownRates)) {
       // The rates on screen came from a later step (on their own): this state's are older.
-      const { exchangeRates: _older, ...rest } = slices;
-      slices = rest;
+      slices = { ...slices };
+      delete slices.exchangeRates;
     } else if ('exchangeRates' in slices) {
       shownRates = s;
     }
