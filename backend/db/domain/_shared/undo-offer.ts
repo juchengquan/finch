@@ -24,6 +24,7 @@ import { I18nError } from '@/shared/i18n-error';
 import type { Exec } from '../../core/repo';
 import type { DeletedTransactions } from '../_app/undo-delete';
 import { unlinkAttachmentFiles } from './attachment-cleanup';
+import { logFault } from '@/backend/log';
 
 export interface UndoOffer {
   token: string;
@@ -168,7 +169,7 @@ async function dropFiles(exec: Exec, files: string[]): Promise<string[]> {
     await unlinkAttachmentFiles(files.filter((f) => !named.has(f)));
     return [];
   } catch (err) {
-    console.error('Could not remove the receipts of deleted transactions', err);
+    logFault('Could not remove the receipts of deleted transactions', err);
     return files;
   }
 }
@@ -184,7 +185,7 @@ function noteFiles(ledgerFile: string, files: string[]): void {
     fs.renameSync(`${note}.tmp`, note);
   } catch (err) {
     // At worst a file nobody needs stays on disk.
-    console.error('Could not note the receipts of deleted transactions', err);
+    logFault('Could not note the receipts of deleted transactions', err);
   }
 }
 

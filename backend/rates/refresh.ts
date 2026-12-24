@@ -16,6 +16,7 @@ import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } fro
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
 import { readRateSettings, writeRateSettings } from './settings-file';
 import type { RateStatus, RefreshResult } from '@/shared/types/rates';
+import { logFault } from '@/backend/log';
 
 /** iOS's "once a day": 20 hours, so that opening finch a little earlier than yesterday
  *  still counts as the next day, daylight saving or not. */
@@ -158,6 +159,6 @@ function remember(patch: Parameters<typeof writeRateSettings>[0]): void {
   try {
     writeRateSettings(patch);
   } catch (err) {
-    console.error('Could not note when exchange rates were fetched', err);
+    logFault('Could not note when exchange rates were fetched', err);
   }
 }

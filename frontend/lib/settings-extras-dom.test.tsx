@@ -296,8 +296,8 @@ test('the theme follows another tab, and choosing one changes it at once', async
 describe('one backup', () => {
   const t = en.settings.backups;
   const file = (name: string, kept = false) => ({ path: `/b/${name}`, name, size: 2048, createdAt: '2026-12-20T10:00:00Z', kept });
-  async function page(kept: boolean, refuse = false) {
-    let there = [file('finch 1.finch.bak', kept)];
+  async function page(kept: boolean, refuse = false, beforeUpdate = false) {
+    let there = [{ ...file('finch 1.finch.bak', kept), ...(beforeUpdate && { beforeUpdate: true }) }];
     const asked: string[] = [];
     dom.serve((path, init) => {
       if (path === 'backups') return Response.json({ backups: there });
@@ -326,6 +326,20 @@ describe('one backup', () => {
       expect(asked).toEqual(['DELETE backups/finch%201.finch.bak']);
       expect(el.textContent).toContain(t.restore.none);
     }
+  });
+
+  test('one made before an update says that, and not that it stays until it is deleted', async () => {
+    const { el, menu } = await page(true, false, true);
+    expect(el.textContent).toContain('2.0 KB · before an update');
+    expect(el.textContent).not.toContain('2.0 KB · kept copy');
+    await menu(en.common.delete);
+    expect(question().textContent).toContain('was made before an update of finch, and may be the only one of how things were then');
+    expect(question().textContent).not.toContain('until you delete it');
+    const zh = (await import('@/shared/messages/zh-CN.json')).default.settings.backups;
+    expect(zh.restore.beforeUpdate).toBe('更新前');
+    expect(zh.delete.beforeUpdateDescription).toContain('更新前');
+    expect(zh.delete.beforeUpdateDescription).not.toContain('一直保留');
+    expect(zh.retention.hint).toContain('只保留最近三份');
   });
 
   test('one that couldn’t be deleted says so', async () => {

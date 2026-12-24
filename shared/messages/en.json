@@ -2066,13 +2066,14 @@
       "retention": {
         "row": "Backups kept",
         "files": "{count} files",
-        "hint": "When there are more, the oldest automatic ones are deleted, except the last one of each of the 30 latest days that have any. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore."
+        "hint": "When there are more, the oldest automatic ones are deleted, except the last one of each of the 30 latest days that have any. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore. Of those marked \"before an update\", updates of finch keep the last three."
       },
       "restore": {
         "section": "Restore from a backup",
         "hint": "Restoring replaces your ledgers with the backup. A snapshot of how they are now is saved first.",
         "none": "No backups yet",
         "kept": "kept copy",
+        "beforeUpdate": "before an update",
         "button": "Restore…",
         "aria": "Restore the backup of {date}",
         "dialogTitle": "Restore this backup?",
@@ -2086,6 +2087,7 @@
         "title": "Delete this backup?",
         "description": "The backup of {date} is deleted for good. Your ledgers aren't touched.",
         "keptDescription": "This copy of {date} is kept until you delete it, and may be the only one of how things were then. It is deleted for good; your ledgers aren't touched.",
+        "beforeUpdateDescription": "This copy of {date} was made before an update of finch, and may be the only one of how things were then. It is deleted for good; your ledgers aren't touched.",
         "success": "Backup deleted",
         "failure": "Could not delete the backup"
       },

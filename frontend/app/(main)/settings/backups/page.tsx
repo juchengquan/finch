@@ -133,7 +133,7 @@ export default function BackupsPage() {
             <SettingsRow
               key={b.name}
               label={when(b)}
-              hint={[formatBytes(b.size), b.kept && t('restore.kept')].filter(Boolean).join(' · ')}
+              hint={[formatBytes(b.size), b.beforeUpdate ? t('restore.beforeUpdate') : b.kept && t('restore.kept')].filter(Boolean).join(' · ')}
             >
               <Button variant="outline" size="sm" disabled={busy} aria-label={t('restore.aria', { date: when(b) })} onClick={() => setTarget(b)}>
                 {t('restore.button')}
@@ -144,7 +144,7 @@ export default function BackupsPage() {
                 onDownload={() => void onDownload(b)}
                 onDelete={() => void onDelete(b)}
                 confirmTitle={t('delete.title')}
-                confirmDescription={t(b.kept ? 'delete.keptDescription' : 'delete.description', { date: when(b) })}
+                confirmDescription={t(b.beforeUpdate ? 'delete.beforeUpdateDescription' : b.kept ? 'delete.keptDescription' : 'delete.description', { date: when(b) })}
               />
             </SettingsRow>
           ))}

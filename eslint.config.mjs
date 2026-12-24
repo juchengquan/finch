@@ -86,6 +86,17 @@ const eslintConfig = defineConfig([
       }],
     },
   },
+  {
+    // The log holds no names and no amounts, and an error's message can: logFault leaves it out.
+    files: ["backend/**/*.ts"],
+    ignores: ["backend/log.ts", "backend/server/main.ts", "backend/**/*.test.ts", "backend/**/*.fixtures.ts"],
+    rules: {
+      "no-restricted-syntax": ["error", {
+        selector: "MemberExpression[object.name='console']",
+        message: "Log with logFault or logNote (backend/log.ts): an error's message can hold a name or an amount.",
+      }],
+    },
+  },
 ]);
 
 export default eslintConfig;

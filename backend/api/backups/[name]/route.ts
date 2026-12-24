@@ -4,6 +4,7 @@ import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, fileAnswer, type ApiAnswer, type ApiContext } from '@/backend/api-route';
 import { contentDisposition } from '@/backend/attachments/mime';
 import { I18nError } from '@/shared/i18n-error';
+import { logFault } from '@/backend/log';
 
 // One on-disk backup, by the name GET /api/backups gives it.
 //
@@ -30,7 +31,7 @@ export async function GET(_req: Request, { params }: ApiContext<'GET /api/backup
     });
   } catch (err) {
     if (err instanceof I18nError) return errorResponse(err, 404);
-    console.error('GET /api/backups/[name] failed', err);
+    logFault('GET /api/backups/[name] failed', err);
     return errorMessage('Could not read the backup', 500);
   }
 }
@@ -41,7 +42,7 @@ export async function DELETE(_req: Request, { params }: ApiContext<'DELETE /api/
     return answer<'DELETE /api/backups/[name]'>({ ok: true });
   } catch (err) {
     if (err instanceof I18nError) return errorResponse(err, 404);
-    console.error('DELETE /api/backups/[name] failed', err);
+    logFault('DELETE /api/backups/[name] failed', err);
     return errorMessage('Could not delete the backup', 500);
   }
 }

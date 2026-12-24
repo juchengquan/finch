@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import type { Exec } from './repo';
 import { readTimeline } from './timeline';
+import { logFault } from '@/backend/log';
 
 export interface BackupNote {
   /** `ledgerMark` of what was backed up last; null before the first. */
@@ -36,7 +37,7 @@ export function writeBackupNote(ledgerFile: string, patch: Partial<BackupNote>):
     fs.writeFileSync(`${note}.tmp`, JSON.stringify({ ...readBackupNote(ledgerFile), ...patch }));
     fs.renameSync(`${note}.tmp`, note);
   } catch (err) {
-    console.error('Could not note the last backup', err);
+    logFault('Could not note the last backup', err);
   }
 }
 

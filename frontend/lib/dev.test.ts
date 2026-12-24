@@ -43,7 +43,8 @@ async function start({ backend = program, env = {}, build = 'return true;' }: { 
   const given = await freePort();
   const proc = Bun.spawn([process.execPath, '-e', code], {
     cwd: root,
-    env: { ...process.env, NODE_ENV: 'development', FINCH_PORT: String(given), FINCH_DB_DIR: '', FINCH_FETCH_RATES: '0', ...env },
+    // Nothing listens there: a request to this machine that went through a proxy would get no answer.
+    env: { ...process.env, http_proxy: 'http://127.0.0.1:9', no_proxy: '', NO_PROXY: '', NODE_ENV: 'development', FINCH_PORT: String(given), FINCH_DB_DIR: '', FINCH_FETCH_RATES: '0', ...env },
     stdout: 'pipe', stderr: 'pipe',
   });
   running.push(proc);
@@ -55,6 +56,8 @@ async function start({ backend = program, env = {}, build = 'return true;' }: { 
   const uiPid = existsSync(pidFile) ? Number(readFileSync(pidFile, 'utf8').split(' ')[0]) : NaN;
   const port = uiPid ? Number(readFileSync(pidFile, 'utf8').split(' ')[1]) : given;
   const answers = () => fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.text(), () => null);
+  // It listens before it opens its ledger, and `bun dev` waits only for the first.
+  if (uiPid) await until(async () => !(await answers())?.includes('"notOpen"'));
   return { proc, given, port, uiPid, answers, said: () => said };
 }
 const fresh = () => { root = realpathSync(mkdtempSync(join(tmpdir(), 'finch-dev-'))); Bun.spawnSync(['mkdir', join(root, 'src')]); };

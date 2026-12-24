@@ -7,6 +7,7 @@ import { resolveAttachmentPath } from '@/backend/db/core/paths';
 import { errorText, ledgerUnavailableResponse } from '@/backend/api-error';
 import { fileAnswer, type ApiAnswer, type ApiContext } from '@/backend/api-route';
 import { contentDisposition, servedContentType } from '@/backend/attachments/mime';
+import { logFault } from '@/backend/log';
 
 // Serve route for receipt attachments. RECEIPT_PHOTOS_PLAN §5.2.
 //
@@ -86,7 +87,7 @@ export async function GET(
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('GET /api/attachments/[id] failed', err);
+    logFault('GET /api/attachments/[id] failed', err);
     return errorText('Server error', 500);
   }
 }

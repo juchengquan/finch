@@ -3,6 +3,7 @@ import { readMetadata } from '@/backend/db/domain/_app/metadata';
 import { errorMessage, ledgerUnavailableResponse } from '@/backend/api-error';
 import { answer, type ApiAnswer } from '@/backend/api-route';
 import { SCHEMA_VERSION } from '@/backend/db/core/schema';
+import { logFault } from '@/backend/log';
 
 export async function GET(): Promise<ApiAnswer<'GET /api/db-info'>> {
   try {
@@ -16,7 +17,7 @@ export async function GET(): Promise<ApiAnswer<'GET /api/db-info'>> {
   } catch (err) {
     const unavailable = ledgerUnavailableResponse(err);
     if (unavailable) return unavailable;
-    console.error('GET /api/db-info failed', err);
+    logFault('GET /api/db-info failed', err);
     return errorMessage('Could not read db info', 500);
   }
 }

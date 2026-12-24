@@ -40,6 +40,9 @@ afterEach(async () => {
   await fs.rm(tmpDir, { recursive: true, force: true });
 });
 
+/** At that hour, so that a few of them are on one day whenever this runs. */
+const tenDaysAgo = (hour: number) => { const d = new Date(Date.now() - 10 * 86400000); d.setHours(hour, 0, 0, 0); return d; };
+
 test('autoBackup writes a sibling .finch.bak pack with timestamped name + zip content', async () => {
   process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
   const { path: backupPath, created } = await autoBackup();
@@ -73,7 +76,7 @@ test('autoBackup retention: prunes oldest beyond FINCH_BACKUP_KEEP', async () =>
     const name = `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`;
     const p = path.join(tmpDir, name);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
+    const past = tenDaysAgo(8 + i);
     await fs.utimes(p, past, past);
   }
   await autoBackup(); // real one — should retain 3 newest (incl. itself), prune 2
@@ -272,7 +275,7 @@ test('a .kept. copy survives pruning and doesn\'t use up a retention slot', asyn
   for (let i = 0; i < 3; i++) {
     const p = path.join(tmpDir, `finch-2025-01-0${i + 1}T00-00-00Z.finch.bak`);
     await fs.writeFile(p, Buffer.from('fake'));
-    const past = new Date(Date.now() - 10 * 86400000 + i * 3600000);
+    const past = tenDaysAgo(8 + i);
     await fs.utimes(p, past, past);
   }
   await autoBackup();
@@ -291,6 +294,18 @@ test('a backup asked for, and the one before an import, are never pruned nor cou
   const all = await listBackups();
   expect(all.filter((b) => b.kept).map((b) => b.path).sort()).toEqual([asked, backupPath].sort());
   expect(all.filter((b) => !b.kept)).toHaveLength(2);
+});
+
+test('a copy an update made is told apart: kept, and made before an update; pruning leaves it alone', async () => {
+  process.env.FINCH_BACKUP_MIN_INTERVAL_MS = '0';
+  process.env.FINCH_BACKUP_KEEP = '1';
+  const names = ['finch-2026-12-25T01-02-03Z.update.kept.finch.bak', 'finch-2026-12-25T01-02-03Z-2.update.kept.finch.bak', 'finch-2026-12-25T01-02-03Z.kept.finch.bak', 'finch-2026-12-23-before.update.kept.finch.bak'];
+  for (const name of names) await fs.writeFile(path.join(tmpDir, name), Buffer.from('k'));
+  for (let i = 0; i < 3; i++) await autoBackup();
+  const all = await listBackups();
+  expect(Object.fromEntries(all.filter((b) => b.name.includes('kept') || b.name.includes('before')).map((b) => [b.name, [b.kept, b.beforeUpdate ?? null]]))).toEqual({
+    [names[0]]: [true, true], [names[1]]: [true, true], [names[2]]: [true, null], [names[3]]: [true, null],
+  });
 });
 
 test('a fresh .kept. copy doesn\'t delay the next scheduled backup', async () => {

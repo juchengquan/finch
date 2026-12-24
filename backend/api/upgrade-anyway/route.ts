@@ -2,6 +2,7 @@ import { upgradeAnyway } from '@/backend/db/core/server';
 import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, type ApiAnswer } from '@/backend/api-route';
 import { isKnownRefusal } from '@/backend/db/core/refusal';
+import { logFault } from '@/backend/log';
 
 // "Upgrade anyway" on a ledger finch is holding because an older version of
 // finch changed it and the check found new problems with an upgrade waiting
@@ -13,7 +14,7 @@ export async function POST(): Promise<ApiAnswer<'POST /api/upgrade-anyway'>> {
     return answer<'POST /api/upgrade-anyway'>(await upgradeAnyway());
   } catch (err) {
     if (isKnownRefusal(err)) return errorResponse(err, 400);
-    console.error('POST /api/upgrade-anyway failed', err);
+    logFault('POST /api/upgrade-anyway failed', err);
     return errorMessage('Upgrade failed', 500);
   }
 }

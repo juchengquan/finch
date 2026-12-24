@@ -484,6 +484,7 @@ test('restoring asks, and asks again when it would lose changes', async () => {
   dom.answer({ backups: [{ path: '/b/one.bak', name: 'one.bak', size: 2048, createdAt: '2026-12-20T10:00:00Z', kept: true }] });
   const el = await dom.render(<BackupsPage />);
   expect(el.textContent).toContain('2.0 KB · kept copy');
+  expect(el.textContent).toContain('Of those marked "before an update", updates of finch keep the last three.');
   await dom.click([...el.querySelectorAll('button')].find((b) => b.getAttribute('aria-label')?.startsWith('Restore the backup of'))!);
   expect(dialog().textContent).toContain('one.bak');
   expect(dom.calls).toEqual([]);

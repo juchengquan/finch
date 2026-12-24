@@ -3,6 +3,7 @@ import { detectFileKind } from '@/backend/db/core/pack';
 import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, formOf, type ApiAnswer, type SentForm } from '@/backend/api-route';
 import { isKnownRefusal, InputRefusal } from '@/backend/db/core/refusal';
+import { logFault } from '@/backend/log';
 
 // Accepts a multipart upload with field name "file" — either:
 //   - a bare .sqlite3 backup file, or
@@ -55,7 +56,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/import'>>
     // else is a server fault: its raw text (paths, SQL) never leaves the
     // server, and it is a 500 rather than a refused upload.
     if (isKnownRefusal(err)) return errorResponse(err, 400);
-    console.error('POST /api/import failed', err);
+    logFault('POST /api/import failed', err);
     return errorMessage('Import failed', 500);
   }
 }

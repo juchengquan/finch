@@ -53,6 +53,12 @@ async function freePort(): Promise<number> {
   throw new Error('no free port from 3001 to 3099 for the backend: name one with FINCH_PORT');
 }
 
+/** Whether the backend listens. Not asked with fetch: bun's goes through the proxy of http_proxy,
+ *  even to this machine. */
+const answers = (port: number) => new Promise<boolean>((done) => {
+  const socket = net.connect({ port, host: '127.0.0.1' }).once('connect', () => { socket.destroy(); done(true); }).once('error', () => done(false));
+});
+
 /** Calls `ended` once, when `child` has ended or never started. */
 function onEnd(child: ChildProcess, ended: (code: number | null) => void): void {
   child.once('exit', ended);
@@ -116,7 +122,7 @@ export async function dev({ ui, program, build, watched, data: own }: Dev): Prom
   for (const signal of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(signal, asked);
   startBackend();
   // The pages ask for the ledger at once, so the backend first.
-  while (!stopping && !(await fetch(`http://127.0.0.1:${port}/api/health`).then((res) => res.ok, () => false))) await Bun.sleep(50);
+  while (!stopping && !(await answers(Number(port)))) await Bun.sleep(50);
   if (stopping) return;
 
   web = spawn(ui[0], ui.slice(1), { cwd: path.join(import.meta.dir, '..'), env, stdio: 'inherit' });

@@ -1,6 +1,6 @@
 import { queueBackup } from '@/backend/db/backup-queue';
 import { withWrite } from '@/backend/db/core/server';
-import { applyMutation, isAmbientCapable, type MutationOutcome } from '@/backend/db/mutate';
+import { applyMutation, isAction, isAmbientCapable, type MutationOutcome } from '@/backend/db/mutate';
 import { errorMessage, errorResponse } from '@/backend/api-error';
 import { answer, bodyOf, type ApiAnswer, type SentBody } from '@/backend/api-route';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
@@ -8,6 +8,7 @@ import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
 import { SAVE_HEADER } from '@/shared/saves';
 import { UNDO_HEADER } from '@/shared/undo';
+import { logFault } from '@/backend/log';
 
 // One write endpoint. Each action runs SQL against the authoritative server DB
 // (the DB's triggers maintain balances/summaries); the new full state is
@@ -52,7 +53,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/mutate'>>
       [UNDO_HEADER]: outcome.undo,
     });
   } catch (err) {
-    console.error(`POST /api/mutate (${action}) failed`, err);
+    logFault(`POST /api/mutate (${isAction(action) ? action : 'unknown action'}) failed`, err);
     return errorResponse(err);
   }
 }

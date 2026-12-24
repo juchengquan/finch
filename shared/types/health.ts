@@ -5,6 +5,8 @@ export interface HealthResponse {
   app: 'finch';
   /** The version of the program (backend/package.json). */
   version: string;
+  /** The name of the installed version that runs; absent in a checkout. */
+  build?: string;
   /** The API's version (shared/api/version.ts). */
   apiVersion: number;
   /** The ledger, as the program has it: open; not opened yet; busy, with why; or refused, with why. */
