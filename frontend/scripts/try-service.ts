@@ -64,6 +64,8 @@ const ports: number[] = [];
 for (let port = 3091; ports.length < 2; port++) if (!(await mac.taken(port))) ports.push(port);
 const env: Record<string, string> = {
   ...Object.fromEntries(Object.entries(process.env).filter((e): e is [string, string] => e[1] !== undefined && !e[0].startsWith('FINCH_'))),
+  // Nothing listens there: whatever asks this machine through a proxy fails.
+  http_proxy: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', no_proxy: '', NO_PROXY: '',
   FINCH_TRY_HOME: home, FINCH_TRY_NAME: `${LABEL}${process.pid}`, FINCH_TRY_PORTS: ports.join(','),
 };
 const p = placesOf(homedir(), env);
@@ -78,20 +80,22 @@ const check = (ok: boolean, what: string, more: unknown = '') => {
   if (!ok) throw new Failed(what);
 };
 const must = (argv: string[], cwd: string, more: Record<string, string> = {}) => {
-  const r = mac.run(argv, { cwd, env: { ...env, ...more } });
+  const r = mac.run(argv, { cwd, env: { ...env, ...more }, stops: true });
   if (!r.ok) throw new Failed(`${argv.join(' ')}:\n${r.out.trim().split('\n').slice(-15).join('\n')}`);
   return r.out;
 };
 
 const clone = join(dir, 'repo');
 let running: ReturnType<typeof Bun.spawn> | null = null;
+/** Ctrl-C in a terminal: it reaches the command and all it started, but not what has a group of its own. */
+const ctrlC = (signal: NodeJS.Signals = 'SIGINT') => { try { if (running) process.kill(-running.pid, signal); } catch { /* it has ended */ } };
 /** The command, as the owner runs it, from a checkout of `commit`. */
 async function service(...what: string[]): Promise<{ ok: boolean; said: string }> {
-  const child = Bun.spawn([process.execPath, 'scripts/service.ts', ...what], { cwd: join(clone, 'frontend'), env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
+  const child = Bun.spawn([process.execPath, 'scripts/service.ts', ...what], { cwd: join(clone, 'frontend'), env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', detached: true });
   running = child;
   const said = (await Promise.all([new Response(child.stdout).text(), new Response(child.stderr).text()])).join('');
   const ok = (await child.exited) === 0;
-  running = null;
+  if (running === child) running = null;
   console.log(said.trim().replace(/^/gm, '        | '));
   return { ok, said };
 }
@@ -112,16 +116,18 @@ const pid = (half: Half) => mac.pid(p.labels[half]);
 const HEALTH = `${API}/api/health`;
 /** The longest time nothing answered at `url`, while `during` ran. */
 async function away<T>(url: () => string, during: () => Promise<T>): Promise<[T, string]> {
-  let [longest, since, over] = [0, 0, false];
+  let [longest, since] = [0, 0];
+  // Not a plain variable: in bun 1.3.10 the loop below went on for minutes after one was set.
+  const over = new AbortController();
   const watch = (async () => {
-    while (!over) {
+    while (!over.signal.aborted) {
       if ((await mac.ask(url(), { ms: 1000 }))?.status === 200) since = 0;
       else longest = Math.max(longest, Date.now() - (since ||= Date.now()));
       await Bun.sleep(30);
     }
   })();
   const got = await during();
-  over = true;
+  over.abort();
   await watch;
   return [got, `${(longest / 1000).toFixed(1)} s without it`];
 }
@@ -156,8 +162,13 @@ async function story(): Promise<void> {
   check(told.ok && told.said.includes('service:install --switch') && pid('web') === single && files() === '', 'the same process, and no file is new');
 
   console.log('\n# --switch');
-  const [made, gone] = await away(() => (pid('backend') === null ? `${WEB}/finch/api/db-info` : HEALTH), () => service('install', '--switch'));
-  check(made.ok && made.said.includes('with the same totals as before'), 'both programs run', gone);
+  const [made, gone] = await away(() => (pid('backend') === null ? `${WEB}/finch/api/db-info` : HEALTH), async () => {
+    const switching = service('install', '--switch');
+    while (running && readNote(p).unfinished === null) await Bun.sleep(20);
+    for (let i = 0; i < 3 && running; i++) { ctrlC(); await Bun.sleep(400); }
+    return switching;
+  });
+  check(made.ok && made.said.includes('One moment: something is being changed') && made.said.includes('with the same totals and audit as before'), 'both programs run, with Ctrl-C pressed three times meanwhile', gone);
   const moved = await totalsAt(mac, API);
   check(moved?.text === first!.text && moved.audit === first!.audit, 'the same totals and audit');
   const aside = readdirSync(home).filter((n) => n.startsWith('finch-ledger-before-'));
@@ -234,13 +245,17 @@ async function story(): Promise<void> {
   commitWith('one that is stopped', { 'backend/version.ts': (t) => `${t}// stopped\n` });
   const pids = HALVES.map(pid);
   const stopping = service('update');
-  const child = running!;
+  const updating = running;
   while (!existsSync(join(p.code, 'lock'))) await Bun.sleep(20);
   const second = await service('update');
   check(!second.ok && second.said.includes('another run is at it since'), 'a second run is told so');
-  child.kill('SIGINT');
+  running = updating;
+  // In the middle of its build.
+  const versions = join(p.code, 'versions');
+  while (running && !readdirSync(versions).some((v) => !existsSync(join(versions, v, 'version.json')) && existsSync(join(versions, v, 'backend/dist/main.js')))) await Bun.sleep(20);
+  ctrlC();
   const stopped = await stopping;
-  check(!stopped.ok && stopped.said.includes('Nothing was changed') && HALVES.every((h, i) => pid(h) === pids[i]), 'stopped: the same two processes');
+  check(!stopped.ok && stopped.said.includes('service: stopped. Nothing was changed') && HALVES.every((h, i) => pid(h) === pids[i]), 'stopped: the same two processes');
   check(readdirSync(p.code).filter((n) => /^(trial|lock)/.test(n)).length === 0 && readNote(p).unfinished === null, 'and nothing of it is left');
 
   console.log('\n# --back');
@@ -256,26 +271,26 @@ async function story(): Promise<void> {
   const names = [...new Set([...state.matchAll(/"(?:merchant|name)":"([^"]{5,})"/g)].map((m) => m[1]))].filter((n) => n !== 'Personal');
   const logs = readdirSync(p.logs).filter((n) => /^(backend|web)\.log/.test(n)).map((n) => readFileSync(join(p.logs, n), 'utf8')).join('\n');
   check(names.includes('Zebra Clinic') && logs.length > 200 && names.filter((n) => logs.includes(n)).length === 0, `none of the ledger's ${names.length} names`);
-  check((await service('uninstall')).ok && !HALVES.some((h) => mac.loaded(p.labels[h]) || existsSync(agentFile(p, h))), 'uninstall takes the agents away');
+  const removed = await service('uninstall');
+  check(removed.ok && removed.said.includes('goes on with that ledger and with the settings FINCH_ALLOWED_HOSTS, FINCH_FETCH_RATES') && !HALVES.some((h) => mac.loaded(p.labels[h]) || existsSync(agentFile(p, h))), 'uninstall takes the agents away, and says what the next install goes on with');
 
   console.log('\n# A first install that raises the format and then fails, and an older version after it');
-  env.FINCH_FETCH_RATES = '0';
   must(['git', 'checkout', '-q', raises], clone);
-  const failed = await service('install', '--data', oldData);
+  const failed = await service('install');
   const beside = readdirSync(oldData);
   check(!failed.ok && failed.said.includes("took the ledger's place again") && beside.filter((n) => n.endsWith('.install.kept.sqlite3.bak')).length === 1 && !beside.some((n) => /-wal|-shm|\.before|partial/.test(n)), 'the ledger is put back, and its copy is beside it');
   must(['git', 'checkout', '-q', base], clone);
-  check((await service('install', '--data', oldData)).ok, 'the older version installs');
+  check((await service('install')).ok && (await mac.ask(HEALTH, { headers: { host: 'finch.example' } }))?.status === 200, 'the older version installs, on the same folder and with the same setting');
   const last = await totalsAt(mac, API);
   check(last?.text === then!.text && last.audit === then!.audit, 'with the same totals and audit');
-  check((await service('uninstall')).said.includes('gone with it: FINCH_FETCH_RATES'), 'uninstall names the setting that goes');
+  check((await service('uninstall')).ok, 'uninstall');
 }
 
 let ending = false;
 const end = async (code: number) => {
   if (ending) return;
   ending = true;
-  running?.kill('SIGKILL');
+  ctrlC('SIGKILL');
   const left = await clean(process.pid, dir);
   console.log(`\n${left.length === 0 ? 'Taken away: agents, processes and the folder' : `LEFT BEHIND: ${left.join(', ')}`}. The installed local.finch is ${real() === realBefore ? `the same process as before (${realBefore ?? 'none'})` : `ANOTHER PROCESS: ${realBefore} before, ${real()} now`}.`);
   process.exit(left.length > 0 || real() !== realBefore ? 1 : code);

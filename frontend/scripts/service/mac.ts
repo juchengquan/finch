@@ -46,7 +46,10 @@ export interface Mac {
   removeFile(file: string): void;
 
   // the rest
-  run(argv: string[], opts?: { cwd?: string; env?: Record<string, string> }): { ok: boolean; out: string };
+  /** `code` is null for one that was killed. It has a process group of its own, so that a Ctrl-C
+   *  in the terminal doesn't reach it: a copy or an answer of launchd's would be cut off. With
+   *  `stops` it does, for what takes long and changes nothing that runs. */
+  run(argv: string[], opts?: { cwd?: string; env?: Record<string, string>; stops?: boolean }): { ok: boolean; out: string; code: number | null };
   ask(url: string, opts?: { method?: string; headers?: Record<string, string>; body?: string; ms?: number }): Promise<Answer | null>;
   start(argv: string[], opts: { cwd: string; env: Record<string, string> }): Started;
   freePort(): Promise<number>;
@@ -65,18 +68,27 @@ export interface Mac {
 /** What every program finch starts gets, and nothing else of the shell's. */
 export const PATH = '/usr/bin:/bin:/usr/sbin:/sbin';
 
-export function thisMac(): Mac {
+/** `run` is given only by a test. */
+export function thisMac(runs?: Mac['run']): Mac {
   const domain = `gui/${process.getuid!()}`;
-  const run: Mac['run'] = (argv, { cwd, env } = {}) => {
-    const p = Bun.spawnSync(argv, { cwd, env: env ?? process.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe' });
-    return { ok: p.exitCode === 0, out: `${p.stdout}${p.stderr}` };
+  const run: Mac['run'] = runs ?? ((argv, { cwd, env, stops = false } = {}) => {
+    const p = Bun.spawnSync(argv, { cwd, env: env ?? process.env, stdin: 'ignore', stdout: 'pipe', stderr: 'pipe', detached: !stops });
+    return { ok: p.exitCode === 0, out: `${p.stdout}${p.stderr}`, code: p.signalCode ? null : p.exitCode };
+  });
+  /** What a program says, or null when it ends with `no`, its way to say that there is none.
+   *  Anything else is no answer, and must not be taken for one. */
+  const says = (argv: string[], no: (r: { code: number | null; out: string }) => boolean, env?: Record<string, string>): string | null => {
+    const r = run(argv, { env });
+    if (r.ok) return r.out;
+    if (no(r)) return null;
+    throw new Error(`${basename(argv[0])} gave no answer (${r.code ?? 'it was stopped'})`);
   };
-  const info = (label: string) => { const r = run(['/bin/launchctl', 'print', `${domain}/${label}`]); return r.ok ? r.out : null; };
+  const info = (label: string) => says(['/bin/launchctl', 'print', `${domain}/${label}`], (r) => r.code === 113);
   const synced = (path: string) => { const fd = openSync(path, 'r'); try { fsyncSync(fd); } finally { closeSync(fd); } };
   const mac: Mac = {
     loaded: (label) => info(label) !== null,
     pid: (label) => Number(/^\tpid = (\d+)$/m.exec(info(label) ?? '')?.[1]) || null,
-    disabled: (label) => new RegExp(`"${label.replaceAll('.', '\\.')}" => (disabled|true)`).test(run(['/bin/launchctl', 'print-disabled', domain]).out),
+    disabled: (label) => new RegExp(`"${label.replaceAll('.', '\\.')}" => (disabled|true)`).test(says(['/bin/launchctl', 'print-disabled', domain], () => false)!),
     load: async (file) => {
       // Just after an agent went, launchd refuses the same name for a moment.
       for (let i = 0; i < 20; i++) {
@@ -129,10 +141,15 @@ export function thisMac(): Mac {
 
     run,
     ask: async (url, { method, headers, body, ms = 10_000 } = {}) => {
-      try {
-        const res = await fetch(url, { method, headers, body, signal: AbortSignal.timeout(ms), redirect: 'manual' });
-        return { status: res.status, text: await res.text() };
-      } catch { return null; }
+      // Not bun's own fetch: that sends even 127.0.0.1 through the proxy of http_proxy, and with it
+      // the whole ledger. It reads the setting at its start, and nothing takes it back.
+      const p = spawn(['/usr/bin/curl', '-q', '--noproxy', '*', '-sS', '--globoff', '--max-time', String(ms / 1000), '-w', '\\n%{http_code}',
+        ...(method ? ['-X', method] : []), ...Object.entries(headers ?? {}).flatMap(([k, v]) => ['-H', `${k}: ${v}`]), ...(body === undefined ? [] : ['--data-binary', '@-']), url,
+      ], { stdin: body === undefined ? 'ignore' : new Blob([body]), stdout: 'pipe', stderr: 'ignore', detached: true });
+      const out = await new Response(p.stdout).text();
+      if ((await p.exited) !== 0) return null;
+      const end = out.lastIndexOf('\n');
+      return { status: Number(out.slice(end + 1)), text: out.slice(0, end) };
     },
     start: (argv, { cwd, env }) => {
       let said = '';
@@ -159,10 +176,10 @@ export function thisMac(): Mac {
     taken: (port) => new Promise((done) => {
       const s = net.connect({ port, host: '127.0.0.1' }).once('connect', () => { s.destroy(); done(true); }).once('error', () => done(false));
     }),
-    holders: (file) => run(['/usr/sbin/lsof', '-t', '--', file]).out.split('\n').filter((l) => /^\d+$/.test(l)).map(Number),
+    holders: (file) => (says(['/usr/sbin/lsof', '-w', '-t', '--', file], (r) => r.code === 1 && r.out.trim() === '') ?? '').split('\n').filter((l) => /^\d+$/.test(l)).map(Number),
     free: (dir) => { let at = dir; while (!existsSync(at)) at = dirname(at); const s = statfsSync(at); return s.bavail * s.bsize; },
     // ps writes the time in the language and the time zone of whoever asks, and two runs can have others.
-    born: (pid) => { const r = run(['/bin/ps', '-o', 'lstart=', '-p', String(pid)], { env: { LC_ALL: 'C', TZ: 'UTC' } }); return r.ok ? r.out.trim() || null : null; },
+    born: (pid) => says(['/bin/ps', '-o', 'lstart=', '-p', String(pid)], (r) => r.code === 1, { LC_ALL: 'C', TZ: 'UTC' })?.trim() || null,
     sleep: (ms) => Bun.sleep(ms),
     now: () => Date.now(),
   };

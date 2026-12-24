@@ -810,9 +810,10 @@ const BACKUP_PREFIX = 'finch-';
 /** A backup being written. */
 const BACKUP_PARTIAL_PREFIX = '.finch-backup-partial-';
 
-/** Marks a copy only the user deletes, `finch-<stamp>.kept.finch.bak`: one they asked for,
- *  the one saved before an import or restore, and the one of a ledger this build refused
- *  (design §2.3). Retention never deletes one, and the backup throttle never counts one. */
+/** Marks a copy that finch itself never deletes, `finch-<stamp>.kept.finch.bak`: one the user
+ *  asked for, the one saved before an import or restore, and the one of a ledger this build
+ *  refused (design §2.3). The installer's are marked too, and it deletes the older ones that its
+ *  updates made (shared/update-copy.ts). Retention never deletes one, and the backup throttle never counts one. */
 const KEPT_MARK = '.kept.';
 
 function isBackupName(name: string): boolean {
@@ -871,7 +872,7 @@ async function findBackup(name: string): Promise<BackupEntry> {
   return entry;
 }
 
-/** Delete one backup for good; also a `.kept.` copy, which nothing else deletes. */
+/** Delete one backup for good; also a `.kept.` copy, which retention leaves alone. */
 export function deleteBackup(name: string): Promise<void> {
   return serialize(async () => fs.unlink((await findBackup(name)).path));
 }

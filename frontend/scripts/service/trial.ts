@@ -119,7 +119,8 @@ export const markOfCopy = async (mac: Mac, copy: string, trial: string): Promise
   markOf(mac, join(unpack(mac, copy, join(trial, 'marked')), 'finch.sqlite3'), trial);
 export { savedSince };
 
-const worse = (now: Totals, then: Totals): string | null =>
+/** What is worse in `now` than in `then`, or null. */
+export const worse = (now: Totals, then: Totals): string | null =>
   now.text !== then.text ? "it doesn't add the ledger up to the same totals" : now.audit > then.audit ? `it finds ${now.audit - then.audit} more problem${now.audit - then.audit === 1 ? '' : 's'} in the ledger` : null;
 
 /** What one version makes of a copy; stops it again. */
@@ -144,5 +145,3 @@ export async function tryWeb(mac: Mac, p: Places, v: Version): Promise<string | 
   const at = await startHere(mac, p, 'web', v);
   try { return await checkWeb(mac, at.url, v, hasEnded(at)); } finally { await at.stop(); }
 }
-
-export { worse };

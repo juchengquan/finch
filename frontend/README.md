@@ -161,11 +161,13 @@ macOS only. finch's two programs are launchd agents, `local.finch-backend` (port
 
 | Command | What it does |
 |---|---|
-| `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. One that is there is copied first, beside it (`finch-<time>.install.kept.sqlite3.bak`, which nothing deletes), and the version is tried on the copy. If it then fails all the same, the copy takes the ledger's place again, only when nothing was saved since. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
-| `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. **On the Mac with the live ledger only when its owner says so** |
+| `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. One that is there is copied first, beside it (`finch-<time>.install.kept.sqlite3.bak`, which nothing deletes), and the version is tried on the copy. If it then fails all the same, the copy takes the ledger's place again, only when nothing was saved since. After an uninstall it goes on with that finch's folder and `FINCH_*` settings, and says so; what is given now wins, and an empty value takes a setting out. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
+| `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. The moved ledger has to have the same totals and audit as the old one, or it is undone. **On the Mac with the live ledger only when its owner says so** |
 | `bun run service:install --back` | Undoes a `--switch`, with everything saved since |
 | `bun run service:update [backend\|web]` | Installs the checkout's commit, both halves or one. A version that doesn't pass is taken back by itself |
-| `bun run service:uninstall` | Removes both agents. The ledger and the logs stay. The `FINCH_*` settings go with the agents: it names them, to be given again at the next install. Refused while something is unfinished |
+| `bun run service:uninstall` | Removes both agents. The ledger and the logs stay, and the next install goes on with the same folder and `FINCH_*` settings. Refused while something is unfinished |
+
+When something goes wrong, a full disk say, they start again what should run. The message says whether finch runs, and the command to go on with.
 
 They never run `tailscale`: where a route has to come or go, they print the command.
 

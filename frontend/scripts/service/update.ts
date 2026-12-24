@@ -10,7 +10,7 @@ import { basename, dirname, join } from 'node:path';
 import { installed, ledgerIn } from './agents';
 import { checkBackend, checkWeb, goneFor, takesSaves, type Checked, type Totals } from './check';
 import type { Mac } from './mac';
-import { goOn, readNote, writeNote, type Unfinished } from './note';
+import { goOn, readNote, Told, writeNote, type Unfinished } from './note';
 import { agentFile, CALLED, HALVES, type Half, type Places } from './places';
 import { keepCopy, markOfCopy, readsCopy, removeOldCopies, savedSince, tryBackend, tryWeb, unpack, withTrial, worse } from './trial';
 import { markOf } from './changes';
@@ -30,10 +30,7 @@ export interface Job {
 }
 
 /** What to do when nothing that is installed is well, so that no update can start from it. */
-const startOver = (p: Places): string => {
-  const { data } = installed(p) as { data?: string | null };
-  return `To install a version that is put right, from its checkout: bun run service:uninstall, then bun run service:install${data && data !== p.data ? ` --data '${data}'` : ''}`;
-};
+export const START_OVER = 'To install a version that is put right, from its checkout: bun run service:uninstall, then bun run service:install, which goes on with the same ledger and settings';
 
 export const urlOf = (p: Places, half: Half) => `http://127.0.0.1:${p.ports[half]}`;
 const both = (halves: readonly Half[]) => halves.map((h) => CALLED[h]).join(' and ');
@@ -86,7 +83,7 @@ async function goBack({ mac, p, say }: Job, change: Change, why: string): Promis
   const done = (text: string): never => {
     const { needed } = readNote(p);
     writeNote(mac, p, { unfinished: null, needed: change.copy === null || same ? needed : [...needed, change.copy] });
-    throw new Error(text);
+    throw new Told(text);
   };
   say(`${short(to)} doesn't pass: ${why}. Going back`);
   const said: string[] = [];
@@ -114,12 +111,12 @@ async function goBack({ mac, p, say }: Job, change: Change, why: string): Promis
         backendStays = again?.ok === true;
         if (!backendStays) {
           await mac.unload(p.labels.backend);
-          return done(`Nothing was put back, and the backend is stopped: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${short(to)} doesn't run. The ledger is as it was left; ${what}, so the copy from before the update (${change.copy}) may not have everything. ${startOver(p)}`);
+          return done(`Nothing was put back, and the backend is stopped: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${short(to)} doesn't run. The ledger is as it was left; ${what}, so the copy from before the update (${change.copy}) may not have everything. ${START_OVER}`);
         }
         said.push(`Nothing was put back: ${short(older)} can't open the ledger any more, as ${short(to)} changed its format, and ${what}. So ${short(to)} goes on, although it didn't pass, because it has everything. The copy from before the update is ${change.copy}.`);
       }
     }
-    if (!got.ok && !backendStays) return done(`${upper(why)}. ${upper(CALLED.backend)} is on ${short(older)} again, AND THAT DOESN'T PASS EITHER: ${got.why}. ${startOver(p)}`);
+    if (!got.ok && !backendStays) return done(`${upper(why)}. ${upper(CALLED.backend)} is on ${short(older)} again, AND THAT DOESN'T PASS EITHER: ${got.why}. ${START_OVER}`);
     if (got.ok && change.totals !== null) {
       same = got.totals.text === change.totals;
       said.push(same
@@ -133,7 +130,7 @@ async function goBack({ mac, p, say }: Job, change: Change, why: string): Promis
   const now = await bothFail(mac, p);
   if ('why' in now) {
     same = false;
-    return done(`${upper(why)}. Went back, AND WHAT RAN BEFORE DOESN'T PASS EITHER: ${now.why}. ${[...said, startOver(p)].join(' ')}`);
+    return done([`${upper(why)}. ${backendStays ? `The backend of ${short(to)} stays, AND FINCH DOESN'T PASS` : "Went back, AND WHAT RAN BEFORE DOESN'T PASS EITHER"}: ${now.why}.`, ...said, START_OVER].join(' '));
   }
   return done(`${upper(both(change.halves))} ${change.halves.length > 1 ? 'are' : 'is'} not updated: ${why}. ${backendStays ? '' : `${short(from.backend ?? from.web ?? null)} runs again. `}${said.join(' ')}`.trim());
 }
@@ -145,6 +142,7 @@ async function settle(job: Job): Promise<void> {
   const { unfinished } = readNote(p);
   if (unfinished === null) return;
   if (unfinished.what !== 'update') throw new Error(`the change from one program to two was cut off. First: ${goOn(unfinished)}`);
+  job.begin();
   say('The last update was cut off. Looking at what runs first');
   const on = unfinished.halves.map((h) => current(p, h)?.id);
   for (const h of HALVES) await restart(mac, p, h);
@@ -177,7 +175,7 @@ export async function update(job: Job, asked: readonly Half[]): Promise<void> {
   const other = HALVES.find((h) => !halves.includes(h));
   if (other && current(p, other)?.api !== v.api) throw new Error(`this version needs both halves: ${CALLED[halves[0]]} of ${short(v)} and ${CALLED[other]} of ${short(current(p, other))} would refuse each other's saves. Run: bun run service:update. Nothing was changed`);
   const before = await bothFail(mac, p);
-  if ('why' in before) throw new Error(`what runs now doesn't pass: ${before.why}. An update could not go back to it. Nothing was changed. bun run service:install starts what is only stopped. ${startOver(p)}`);
+  if ('why' in before) throw new Error(`what runs now doesn't pass: ${before.why}. An update could not go back to it. Nothing was changed. bun run service:install starts what is only stopped. ${START_OVER}`);
 
   const from = Object.fromEntries(halves.map((h) => [h, current(p, h)!.id])) as Partial<Record<Half, string>>;
   const change: Change = { what: 'update', halves, from, to: v.id, copy: null, totals: null };

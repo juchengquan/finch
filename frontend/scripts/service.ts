@@ -12,7 +12,8 @@ import { join, resolve } from 'node:path';
 import { installed } from './service/agents';
 import { explain, install, onlyExplains, uninstall, type Asked } from './service/install';
 import { thisMac, type Mac } from './service/mac';
-import { lock } from './service/note';
+import { afterError } from './service/after-error';
+import { lock, Told } from './service/note';
 import { HALVES, placesOf, type Half } from './service/places';
 import { update, type Job } from './service/update';
 import { removeTrials } from './service/trial';
@@ -44,15 +45,21 @@ export async function command(args: string[], { mac, build, commit, home, env, s
   const what = parseArgs(args);
   const p = placesOf(home, env);
   if (what.do === 'install' && onlyExplains(p, what.asked)) return explain(p, installed(p), what.asked.data ?? p.data, say);
+  const ran = HALVES.filter((h) => mac.loaded(p.labels[h]));
+  const stillRun = () => { try { return ran.every((h) => mac.loaded(p.labels[h])); } catch { return false; } };
   const unlock = lock(mac, p);
+  let begun = false;
   try {
     // What a run that was cut off left: copies of the ledger first of all.
     removeTrials(mac, p);
     removePartial(mac, p);
-    const job: Job = { mac, p, build, commit, say, mayStop, begin };
+    const job: Job = { mac, p, build, commit, say, mayStop, begin: () => { begin(); begun = true; } };
     if (what.do === 'install') await install(job, what.asked, env);
     else if (what.do === 'update') await update(job, what.halves);
     else await uninstall(job);
+  } catch (err) {
+    if (err instanceof Told || (!begun && stillRun())) throw err;
+    throw await afterError(mac, p, err as Error, `bun run service:${args.map((a) => (/\s/.test(a) ? `'${a}'` : a)).join(' ')}`);
   } finally {
     unlock();
   }

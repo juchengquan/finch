@@ -98,7 +98,8 @@ export async function nodeFor(mac: Mac, p: Places, pin: PinnedNode, say: (line: 
 /** The real build: the commit's files, its packages from the lock file, both programs. Done in
  *  the version's final folder, as Next.js writes that into what it builds. */
 export const buildCommit = (repo: string): Build => async (mac, p, commit, dir, say) => {
-  const must = (what: string, r: { ok: boolean; out: string }) => {
+  const must = (what: string, r: { ok: boolean; out: string; code: number | null }) => {
+    if (r.code === null) throw new Error('stopped. Nothing was changed');
     if (!r.ok) throw new Error(`${what} failed for ${commit.slice(0, 8)}. Nothing was changed. Its last lines:\n${r.out.trim().split('\n').slice(-12).join('\n')}`);
   };
   say(`Building ${commit.slice(0, 8)} (about half a minute)`);
@@ -113,9 +114,9 @@ export const buildCommit = (repo: string): Build => async (mac, p, commit, dir, 
   // shell's settings gets into the build.
   const env = { HOME: process.env.HOME ?? p.home, PATH: `${dirname(node)}:${dirname(process.execPath)}:/usr/bin:/bin:/usr/sbin:/sbin`, TMPDIR: process.env.TMPDIR ?? '/tmp', NEXT_TELEMETRY_DISABLED: '1' };
   const bun = process.execPath;
-  must('installing the packages', mac.run([bun, 'install', '--frozen-lockfile'], { cwd: dir, env }));
-  must('building the backend', mac.run([bun, 'run', 'build'], { cwd: join(dir, 'backend'), env }));
-  must('building the web app', mac.run([bun, 'run', 'build'], { cwd: join(dir, 'frontend'), env }));
+  must('installing the packages', mac.run([bun, 'install', '--frozen-lockfile'], { cwd: dir, env, stops: true }));
+  must('building the backend', mac.run([bun, 'run', 'build'], { cwd: join(dir, 'backend'), env, stops: true }));
+  must('building the web app', mac.run([bun, 'run', 'build'], { cwd: join(dir, 'frontend'), env, stops: true }));
   mac.remove(join(dir, 'frontend/.next/cache'));
   const api = Number(/export const API_VERSION = (\d+);/.exec(textOf(join(dir, 'shared/api/version.ts')) ?? '')?.[1]);
   const web = textOf(join(dir, 'frontend/.next/BUILD_ID'))?.trim();

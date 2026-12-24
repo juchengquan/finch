@@ -27,7 +27,7 @@ export interface Ways {
   reads?: string;
   raises?: string;
   /** It misreads the ledger, or finds problems in it. */
-  loses?: boolean;
+  loses?: boolean | 'live';
   problems?: number | { live: number };
   /** It takes no saves. */
   deaf?: boolean | 'live';
@@ -75,8 +75,16 @@ export class PlayedMac {
   breaksCopy = false;
   /** The step, by how it begins, that fails, as on a full disk. `port` and `start` as well. */
   broken: string | null = null;
+  /** One step, by its number, that fails so: no power cut, just an error, and only once. */
+  failAt = Infinity;
   /** Agents that launchd doesn't take. */
   refuses: string[] = [];
+  /** Agents that don't stop. */
+  stays: string[] = [];
+  /** A folder that is on another disk: nothing is renamed out of it, or into it. */
+  otherDisk: string | null = null;
+  /** The settings of whoever runs the command. */
+  env: Record<string, string> = {};
   /** Ctrl-C was pressed: it is heard where nothing has been changed yet. */
   stops = false;
   /** Files that can't be deleted. */
@@ -192,7 +200,7 @@ export class PlayedMac {
       writeFileSync(file, await this.pack(dir));
       return give({ path: file, created: true });
     }
-    const rows = this.rows(dir).slice(x.ways.loses ? 1 : 0);
+    const rows = this.rows(dir).slice(on(x.ways.loses, x.live) ? 1 : 0);
     if (path === '/api/state') return give({ transactions: rows.map((id) => ({ id, amount: 1 })), accounts: [{ id: 'acc', balance: rows.length }], budgets: [], scheduled: [], ledgers: [{ id: 'l' }] });
     const { problems = 0 } = x.ways;
     if (path === '/api/db-info') return give({ path: join(dir, 'finch.sqlite3'), audit: { problemCount: typeof problems === 'number' ? problems : x.live ? problems.live : 0 } });
@@ -212,6 +220,7 @@ export class PlayedMac {
     this.steps += 1;
     this.meanwhile(this.steps, what);
     if (this.steps === this.cutAt) { this.dead = true; for (const x of this.programs) x.alive = false; throw new PowerCut(what); }
+    if (this.steps === this.failAt) throw new Error(`no space left (${what})`);
     this.fault(what);
   }
   private fault(what: string): void { if (this.broken !== null && what.startsWith(this.broken)) throw new Error(`${what} failed`); }
@@ -230,7 +239,7 @@ export class PlayedMac {
       if (!this.agents.has(label)) this.agents.set(label, this.startAgent(text));
       return true;
     },
-    unload: async (l) => { this.step(`unload ${l}`); const x = this.agents.get(l); if (x) x.alive = false; this.agents.delete(l); return true; },
+    unload: async (l) => { this.step(`unload ${l}`); if (this.stays.includes(l)) return false; const x = this.agents.get(l); if (x) x.alive = false; this.agents.delete(l); return true; },
     restart: async (l, file) => {
       this.step(`restart ${l}`);
       const x = this.agents.get(l); if (x) x.alive = false;
@@ -240,7 +249,7 @@ export class PlayedMac {
     write: (file, text) => { this.step(`write ${basename(file)}`); mkdirSync(dirname(file), { recursive: true }); writeFileSync(file, text); },
     link: (l, to) => { this.step(`link ${basename(l)}`); rmSync(l, { force: true }); symlinkSync(to, l); },
     folder: (dir) => { this.step(`folder ${basename(dir)}`); mkdirSync(dir, { recursive: true }); chmodSync(dir, 0o700); },
-    rename: (from, to) => { this.step(`rename ${basename(from)}`); if (existsSync(to)) throw new Error(`${to} is there already`); renameSync(from, to); },
+    rename: (from, to) => { this.step(`rename ${basename(from)}`); if (existsSync(to)) throw new Error(`${to} is there already`); if (this.otherDisk && from.startsWith(this.otherDisk) !== to.startsWith(this.otherDisk)) throw new Error('EXDEV: cross-device link not permitted'); renameSync(from, to); },
     replace: (from, to) => { this.step(`replace ${basename(to)}`); renameSync(from, to); },
     copy: (from, to) => { this.step(`copy ${basename(from)}`); cpSync(from, to, { recursive: true }); if (this.breaksCopy) { writeFileSync(join(to, 'finch.sqlite3'), 'damaged'); this.breaksCopy = false; } },
     remove: (path) => { if (!existsSync(path)) { this.awake(); return; } this.step(`remove ${basename(path)}`); rmSync(path, { recursive: true, force: true }); },
@@ -249,7 +258,7 @@ export class PlayedMac {
       this.awake();
       if (argv[0] !== '/usr/bin/unzip') throw new Error(`the played Mac has no ${argv[0]}`);
       const r = Bun.spawnSync(argv, { cwd: opts?.cwd, stdout: 'pipe', stderr: 'pipe' });
-      return { ok: r.exitCode === 0, out: `${r.stdout}${r.stderr}` };
+      return { ok: r.exitCode === 0, out: `${r.stdout}${r.stderr}`, code: r.exitCode };
     },
     ask: async (url, opts) => { this.awake(); return this.answer(url, opts); },
     start: (argv, { cwd, env }) => {
@@ -277,8 +286,8 @@ export class PlayedMac {
   async do(commit: string, ...args: string[]): Promise<string> {
     this.said = [];
     this.clock += 1000;
-    await command(args, { mac: this.mac, build: this.build, commit, home: this.home, env: {}, say: (l) => this.said.push(l), mayStop: () => {}, begin: () => { if (this.stops) throw new Error('stopped. Nothing was changed'); } });
-    this.awake(); // a cut that was taken for some other failure is still one
+    // A cut that was taken for some other failure is still one.
+    try { await command(args, { mac: this.mac, build: this.build, commit, home: this.home, env: this.env, say: (l) => this.said.push(l), mayStop: () => {}, begin: () => { if (this.stops) throw new Error('stopped. Nothing was changed'); } }); } finally { this.awake(); }
     return this.said.join('\n');
   }
 

@@ -19,7 +19,7 @@ test('a refusal: its code and its place, not its words or what it is about', () 
 test('what quotes its input: damaged JSON, a message over several lines, one that looks like a place', () => {
   let damaged: unknown;
   try { JSON.parse('{"merchant": Secret Clinic 4321.09}'); } catch (err) { damaged = err; }
-  for (const err of [damaged, new Error('Secret Clinic\n    at Secret Clinic (4321.09)\nmore'), new TypeError('Secret Clinic')]) {
+  for (const err of [damaged, new Error('Secret Clinic\n    at Secret Clinic (4321.09)\nmore'), new Error('a\n    at Secret Clinic:4321'), new TypeError('Secret Clinic')]) {
     const text = logged(err);
     expect(text).not.toMatch(/Secret|Clinic|4321/);
     expect(text).toContain((err as Error).name);

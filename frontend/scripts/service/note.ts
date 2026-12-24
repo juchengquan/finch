@@ -13,8 +13,6 @@ export interface Single {
   tree: string;
   data: string;
   port: number;
-  /** Where its ledger folder was put. Null until it was. */
-  movedTo: string | null;
 }
 
 /** Written before the first thing that changes what runs, and taken out after the last. Still
@@ -29,7 +27,8 @@ export interface Note {
   /** The version each half ran before the current one. */
   previous: Partial<Record<Half, string>>;
   unfinished: Unfinished | null;
-  /** The ledger's folder and the FINCH_* settings, to write an agent's file again. */
+  /** The ledger's folder and the FINCH_* settings, to write an agent's file again; also after an
+   *  uninstall, for the next install. */
   data: string | null;
   settings: Record<string, string>;
   /** Copies that an update which went back told the owner to look at, as the ledger wasn't seen to
@@ -40,6 +39,10 @@ export interface Note {
 
 /** The command that brings what was cut off to its end. */
 export const goOn = (u: Unfinished): string => ({ update: 'bun run service:update', switch: 'bun run service:install --switch (or --back, to undo it)', back: 'bun run service:install --back' })[u.what];
+
+/** An end that isn't the one asked for, after something was changed, whose message says all there
+ *  is to say. Any other error then gets what runs and how to go on (after-error.ts). */
+export class Told extends Error {}
 
 const EMPTY: Note = { previous: {}, unfinished: null, data: null, settings: {}, needed: [], single: null };
 const noteFile = (p: Places) => join(p.code, 'note.json');

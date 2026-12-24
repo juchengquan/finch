@@ -59,6 +59,11 @@ async function wait<T>(mac: Mac, done: () => Promise<T | null>, ended: () => str
   }
 }
 
+/** The finch from before the split, asked as its own pages ask it. */
+export const singleUrl = (port: number) => `http://127.0.0.1:${port}/finch`;
+export const singleServes = (mac: Mac, port: number, ended: () => string | null = () => null): Promise<Totals | string> =>
+  wait(mac, () => totalsAt(mac, singleUrl(port)), ended, "it doesn't answer with its ledger open");
+
 /** Says so when launchd's program under this name has ended by itself: seen gone for a while,
  *  as launchd starts it again only after a pause. */
 export function goneFor(mac: Mac, p: Places, half: Half): () => string | null {
