@@ -2586,5 +2586,9 @@
   "reachNotice": {
     "title": "无法连接 finch",
     "body": "正在重试。已输入的内容不会丢失。"
+  },
+  "openingNotice": {
+    "title": "finch 暂时无法打开你的账本",
+    "body": "正在继续尝试。"
   }
 }

@@ -17,8 +17,8 @@ import {
   useChangeMissing,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
-import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
-import { retryDelays, useReach, whenReachableAgain } from '@/lib/reach';
+import { changeOnItsWay, fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
+import { askAgainMs, retryDelays, useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { failureToast } from '@/components/failure-toast';
@@ -44,7 +44,8 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 // §2.3), the pages under it hold placeholders, or the ledger as it was before. So
 // the notice covers the app, and points to the pages where the ledger can be exported
 // as it is, or replaced by a backup or an import (finch keeps a copy first). On those
-// (LEDGER_FILE_PAGES) the notice is a banner, so their controls stay usable.
+// (LEDGER_FILE_PAGES) the notice is a banner, so their controls stay usable. While it is
+// up the page looks again every 30 s, so it goes by itself once the ledger can be had.
 //
 // After an older version of finch opened the ledger (design §2.6.2): when finch
 // recovered it, a one-time notice says so; when it holds it (new problems, an
@@ -93,19 +94,38 @@ export function StoreHydration() {
     const stopWaiting = useFinanceStore.subscribe(() => {
       if (!arrived()) return;
       stopWaiting();
+      useReach.getState().sound();
       markHydrated();
     });
     // Without one there is nothing to do but ask again: with the pauses of a read after a fault
     // of the server's own (5xx, which can pass), and after the last when it didn't answer or
     // refused the request. The bar is about no answer only, and goes with any answer, which
-    // needn't be the ledger's.
+    // needn't be the ledger's. After the second fault in a row a line says why it takes so
+    // long (ReachNotice).
+    // While the notice of a ledger that can't be had is up, the page looks again every 30 s,
+    // whatever the last read said and also with a ledger on screen: only while it is in front
+    // (coming back there it reads at once, `onVisible`), and not beside a change on its way.
+    // The two are one timer, which any read takes over: there is never more than one next read.
     let askAgainId: ReturnType<typeof setTimeout> | undefined;
-    let faults = 0;
+    let refused = false;
+    const nextRead = (pause: number) => {
+      clearTimeout(askAgainId);
+      askAgainId = setTimeout(() => {
+        if (!refused) return arrived() ? undefined : void sync();
+        if (document.visibilityState !== 'visible') return;
+        if (changeOnItsWay()) nextRead(askAgainMs);
+        else void sync();
+      }, pause);
+    };
     const askAgain = (fault: boolean) => {
+      if (refused) return nextRead(askAgainMs);
+      if (arrived()) return;
+      const { fault: count, sound } = useReach.getState();
+      if (fault) count();
+      else sound();
       const last = retryDelays.length - 1;
-      const pause = retryDelays[fault ? Math.min(faults++, last) : last];
-      if (arrived() || pause === undefined) return;
-      askAgainId = setTimeout(() => { if (!arrived()) void sync(); }, pause);
+      const pause = retryDelays[fault ? Math.min(useReach.getState().faults - 1, last) : last];
+      if (pause !== undefined) nextRead(pause);
     };
 
     let noticeAsked = false;
@@ -114,7 +134,10 @@ export function StoreHydration() {
       if (cancelled) return;
       // Until a first state is on screen the notice stays: it says why there are only
       // placeholders.
-      if (arrived()) setUnavailable(null);
+      if (arrived()) {
+        refused = false;
+        setUnavailable(null);
+      }
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return;
       noticeAsked = true;
@@ -136,7 +159,11 @@ export function StoreHydration() {
     const noticed = (err: unknown): boolean => {
       const coded = err as Partial<ErrorWithI18n> | undefined;
       if (!isLedgerUnavailable(coded?.code)) return false;
-      if (!cancelled) setUnavailable({ code: coded.code, params: coded.params ?? {} });
+      if (cancelled) return true;
+      setUnavailable({ code: coded.code, params: coded.params ?? {} });
+      refused = true;
+      useReach.getState().sound(); // the notice says why, not the line
+      nextRead(askAgainMs);
       return true;
     };
 
@@ -291,6 +318,7 @@ export function StoreHydration() {
       clearTimeout(besideId);
       clearTimeout(askAgainId);
       stopWaiting();
+      useReach.getState().sound();
       stopAsking();
       stopMissing();
       clearTimeout(dueId);

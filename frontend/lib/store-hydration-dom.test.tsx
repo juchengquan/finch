@@ -402,6 +402,8 @@ test('a save handled after the 15 s, and answered later, brings its change back'
 const Page = () => <p id="page">{useHydrated() ? 'shown' : 'skeleton'}</p>;
 const page = () => document.querySelector('#page')!.textContent;
 const bars = () => document.querySelectorAll('[data-slot="reach-notice"]').length;
+/** The line that says why it takes so long: finch answers, but can't open the ledger. */
+const lines = () => document.querySelectorAll('[data-slot="opening-notice"]').length;
 /** Opens a page of a tab that has had no ledger yet. */
 async function firstPage() {
   console.error = () => {};
@@ -437,7 +439,7 @@ test('no answer of finch’s: placeholders and the bar for as long as it takes, 
     try {
       await firstPage();
       await act(async () => { await Bun.sleep(120); });
-      expect([page(), bars(), tags()]).toEqual(['skeleton', 1, []]);
+      expect([page(), bars(), lines(), tags()]).toEqual(['skeleton', 1, 0, []]);
       there = true;
       await until(() => page() === 'shown');
       expect([page(), bars(), tags()]).toEqual(['shown', 0, ['fresh']]);
@@ -579,6 +581,248 @@ test('the bar went with another answer: the ledger is asked for all the same', a
   there = true;
   await until(() => page() === 'shown');
   expect([page(), tags()]).toEqual(['shown', ['fresh']]);
+});
+
+/** Every read of the ledger is answered by the next of these, the last one from then on; a save
+ *  by a fault, but `works` once a ledger has been read. */
+function answering(...next: (() => Response | Promise<Response>)[]) {
+  const asked: number[] = [];
+  let works = false;
+  dom.serve(async (path) => {
+    if (path === 'mutate') return works ? tagged('saved') : failing();
+    if (path !== 'state') return undefined;
+    asked.push(performance.now());
+    const res = await (next.length > 1 ? next.shift()! : next[0])();
+    works ||= res.ok;
+    return res;
+  });
+  return { asked, answer: (...more: typeof next) => { next.splice(0, next.length, ...more); } };
+}
+const refused = (code = 'error.ledgerRefused.unreadable', params = {}) => new Response(JSON.stringify({ error: { code, params, message: 'x' } }), { status: code === 'error.ledgerBusy' ? 503 : 409 });
+
+test('two faults of finch’s own in a row before any ledger: a line says why; one says nothing, and it goes with the ledger', async () => {
+  _setWaitsForTests({ retryDelaysMs: [60], askAgainMs: 60_000 });
+  const { asked, answer } = answering(failing);
+  await firstPage();
+  await until(() => asked.length === 1);
+  expect([lines(), bars(), page()]).toEqual([0, 0, 'skeleton']);
+  await until(() => asked.length === 2);
+  await dom.flush();
+  expect([lines(), bars(), page()]).toEqual([1, 0, 'skeleton']);
+  const line = document.querySelector('[data-slot="opening-notice"]')!;
+  expect([...line.querySelectorAll('p')].map((p) => p.textContent)).toEqual(["finch can't open your ledger right now", 'It keeps trying.']);
+  expect(line.getAttribute('role')).toBe('status');
+  // More of them say it no louder.
+  await until(() => asked.length === 4);
+  expect(document.querySelector('[data-slot="opening-notice"]') === line).toBe(true);
+  answer(() => tagged('fresh'));
+  await until(() => page() === 'shown');
+  expect([lines(), page(), tags()]).toEqual([0, 'shown', ['fresh']]);
+});
+
+test('in a row: another kind of answer, or none, between two faults begins anew', async () => {
+  for (const [name, other] of [
+    ['no answer', unreachable],
+    ['a request it won’t take', () => new Response('{"error":{"message":"no"}}', { status: 400 })],
+    ['a refused ledger', () => refused()],
+  ] as const) {
+    _setWaitsForTests({ retryDelaysMs: [40], askAgainMs: 40 });
+    const { asked } = answering(failing, other, failing);
+    await firstPage();
+    // No answer is tried once more at once by the read itself.
+    await until(() => asked.length === 3);
+    await act(async () => { await Bun.sleep(10); });
+    expect([name, lines()]).toEqual([name, 0]);
+  }
+});
+
+test('the line makes room for the bar, and isn’t there again when that goes', async () => {
+  _setWaitsForTests({ retryDelaysMs: [20], askAgainMs: 60_000 });
+  const { answer, asked } = answering(failing);
+  await firstPage();
+  await until(() => lines() === 1);
+  answer(unreachable);
+  await until(() => bars() === 1);
+  expect([lines(), bars()]).toEqual([0, 1]);
+  // Something else is answered: finch is there, but what the ledger does isn't known yet.
+  answer(() => new Promise(() => {}));
+  await act(async () => { await callApi('GET /api/backups', {}); });
+  expect([lines(), bars()]).toEqual([0, 0]);
+  expect(asked.length).toBeGreaterThan(2);
+});
+
+test('the line goes for the notice of a refused ledger, and with a ledger that the first save brings', async () => {
+  _setWaitsForTests({ retryDelaysMs: [20], askAgainMs: 60_000 });
+  const { answer } = answering(failing);
+  await firstPage();
+  await until(() => lines() === 1);
+  answer(() => refused());
+  await until(() => alerts() === 1);
+  expect([lines(), alerts()]).toEqual([0, 1]);
+
+  // The page's first save hangs, and the reads beside it fail.
+  const first = Promise.withResolvers<Response>();
+  dom.serve((path) => (path === 'mutate' ? first.promise : path === 'state' ? failing() : undefined));
+  const spy = soon();
+  try {
+    await firstPage();
+    await until(() => lines() === 1);
+    expect([lines(), page()]).toEqual([1, 'skeleton']);
+    await act(async () => { first.resolve(tagged('due')); await Bun.sleep(5); });
+    expect([lines(), page(), tags()]).toEqual([0, 'shown', ['due']]);
+  } finally {
+    spy.mockRestore();
+  }
+});
+
+test('with a ledger on screen finch’s faults put up no line; nor do those of a page that is gone', async () => {
+  _setWaitsForTests({ retryDelaysMs: [10], askAgainMs: 60_000 });
+  const { answer, asked } = answering(() => tagged('mine'));
+  await firstPage();
+  await until(() => page() === 'shown');
+  answer(failing);
+  asked.length = 0;
+  for (let i = 0; i < 3; i++) await comeBack();
+  expect([asked.length, lines(), bars(), page(), tags()]).toEqual([3, 0, 0, 'shown', ['mine']]);
+
+  const again = answering(failing);
+  await firstPage();
+  await until(() => lines() === 1);
+  again.answer(() => new Promise(() => {}));
+  await dom.render(<><ReachNotice /><Page /></>);
+  expect(lines()).toBe(0);
+});
+
+/** The tab goes to the back, or comes to the front again. */
+const visible = (yes: boolean) => act(async () => {
+  Object.defineProperty(document, 'visibilityState', { configurable: true, value: yes ? 'visible' : 'hidden' });
+  document.dispatchEvent(new window.Event('visibilitychange'));
+  if (yes) window.dispatchEvent(new window.Event('focus'));
+  await Bun.sleep(5);
+});
+afterEach(() => { delete (document as { visibilityState?: unknown }).visibilityState; });
+/** A page whose ledger finch refuses: from the beginning, or after it was on screen. */
+async function refusedPage(onScreen: boolean, askAgainMs: number, code?: string, params?: object) {
+  _setWaitsForTests({ retryDelaysMs: [5], askAgainMs });
+  const server = answering(onScreen ? () => tagged('mine') : () => refused(code, params));
+  await firstPage();
+  if (onScreen) {
+    await until(() => page() === 'shown');
+    server.answer(() => refused(code, params));
+    await comeBack();
+  }
+  await until(() => alerts() === 1);
+  expect([alerts(), bars(), lines(), page(), tags()]).toEqual([1, 0, 0, onScreen ? 'shown' : 'skeleton', onScreen ? ['mine'] : []]);
+  return server;
+}
+
+test('a refused or busy ledger that works again: the notice goes by itself, and nothing is asked after it', async () => {
+  for (const onScreen of [false, true]) for (const code of ['error.ledgerRefused.unreadable', 'error.ledgerBusy']) {
+    const { asked, answer } = await refusedPage(onScreen, 60, code);
+    asked.length = 0;
+    await until(() => asked.length === 3);
+    // One read at a time, each a while after the one before.
+    const gaps = asked.slice(1).map((t, i) => t - asked[i]);
+    expect([code, gaps.filter((gap) => gap < 55)]).toEqual([code, []]);
+    expect(alerts()).toBe(1);
+    answer(() => tagged('works'));
+    await until(() => alerts() === 0);
+    expect([alerts(), page(), tags()]).toEqual([0, 'shown', ['works']]);
+    asked.length = 0;
+    await act(async () => { await Bun.sleep(150); });
+    expect([code, asked.length]).toEqual([code, 0]);
+    // It is over: a fault later on doesn't begin it again.
+    answer(failing);
+    await comeBack();
+    await act(async () => { await Bun.sleep(150); });
+    expect([code, asked.length, alerts()]).toEqual([code, 1, 0]);
+  }
+});
+
+test('hidden, the page asks nothing; in front again it asks once, and goes on', async () => {
+  const { asked } = await refusedPage(false, 50);
+  await visible(false);
+  asked.length = 0;
+  await act(async () => { await Bun.sleep(180); });
+  expect(asked.length).toBe(0);
+  await visible(true); // and the window gets the focus
+  expect(asked.length).toBe(1);
+  await until(() => asked.length === 3);
+  expect(asked.slice(1).map((t, i) => t - asked[i]).filter((gap) => gap < 45)).toEqual([]);
+});
+
+test('a read that is refused again changes nothing on the page, and disturbs no “Upgrade anyway”', async () => {
+  const { asked } = await refusedPage(false, 30, 'error.ledgerRefused.loweredHeld', { count: 2 });
+  const changes: MutationRecord[] = [];
+  const observer = new window.MutationObserver((list) => changes.push(...(list as unknown as MutationRecord[])));
+  observer.observe(document.body as never, { subtree: true, childList: true, attributes: true, characterData: true });
+  asked.length = 0;
+  await until(() => asked.length === 3);
+  await dom.flush();
+  expect([alerts(), changes.length]).toEqual([1, 0]);
+  observer.disconnect();
+
+  // While finch upgrades, or an import or a restore is on its way, it has the ledger to itself: a
+  // read would wait for it, and look like a server that doesn't answer.
+  let upgraded!: () => void;
+  dom.serve(async (path) => {
+    if (path === 'state') { asked.push(performance.now()); return refused('error.ledgerBusy'); }
+    if (path === 'upgrade-anyway') { await new Promise<void>((done) => { upgraded = done; }); return new Response('{"error":{"message":"no"}}', { status: 400 }); }
+    return undefined;
+  });
+  const button = () => [...document.querySelectorAll('button')].find((b) => b.textContent === en.ledgerNotice.upgradeAnyway) as HTMLButtonElement;
+  await dom.click(button());
+  asked.length = 0;
+  await act(async () => { await Bun.sleep(120); });
+  expect([asked.length, button().disabled]).toEqual([0, true]);
+  await act(async () => { upgraded(); });
+  await until(() => asked.length === 1);
+  expect(asked.length).toBe(1);
+});
+
+test('while the notice is up, a read that fails in another way is not the last one either', async () => {
+  for (const onScreen of [false, true]) for (const [name, fails] of [['a fault', failing], ['no answer', unreachable]] as const) {
+    const { asked, answer } = await refusedPage(onScreen, 40);
+    answer(fails, fails, fails, () => refused(), () => tagged('works'));
+    asked.length = 0;
+    await until(() => page() === 'shown' && tags()[0] === 'works');
+    expect([name, onScreen, alerts(), lines(), tags()]).toEqual([name, onScreen, 0, 0, ['works']]);
+  }
+});
+
+test('a form’s own read that finds the ledger refused: looked at again by itself, too', async () => {
+  _setWaitsForTests({ retryDelaysMs: [5], askAgainMs: 40 });
+  const { answer, asked } = answering(() => tagged('mine'));
+  await firstPage();
+  await until(() => page() === 'shown');
+  await act(async () => { window.dispatchEvent(new window.CustomEvent(SYNC_FAILED_EVENT, { detail: { action: 'createTag', handled: true, error: Object.assign(new Error('x'), { code: 'error.ledgerBusy', status: 503 }) } })); });
+  expect(alerts()).toBe(1);
+  // More of them don't make more reads.
+  for (let i = 0; i < 3; i++) await act(async () => { window.dispatchEvent(new window.CustomEvent(SYNC_FAILED_EVENT, { detail: { action: 'createTag', handled: true, error: Object.assign(new Error('x'), { code: 'error.ledgerBusy', status: 503 }) } })); });
+  asked.length = 0;
+  answer(() => refused('error.ledgerBusy'));
+  await until(() => asked.length === 3);
+  expect(asked.slice(1).map((t, i) => t - asked[i]).filter((gap) => gap < 35)).toEqual([]);
+  asked.length = 0;
+  answer(() => tagged('works'));
+  await until(() => alerts() === 0);
+  expect([alerts(), asked.length, tags()]).toEqual([0, 1, ['works']]);
+});
+
+test('taken off the screen with the notice up, it asks no more', async () => {
+  for (const onItsWay of [false, true]) {
+    const { asked, answer } = await refusedPage(false, 30);
+    let go!: () => void;
+    if (onItsWay) {
+      answer(async () => { await new Promise<void>((done) => { go = done; }); return refused(); });
+      await until(() => go !== undefined);
+    }
+    await dom.render(<p />);
+    asked.length = 0;
+    if (onItsWay) go();
+    await act(async () => { await Bun.sleep(100); });
+    expect([onItsWay, asked.length]).toEqual([onItsWay, 0]);
+  }
 });
 
 test('a ledger finch refuses or that is busy: its notice, and still no page of a ledger that isn’t there', async () => {

@@ -105,6 +105,9 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
 /** When each request that is out now was sent. */
 const reads = new Set<{ at: number }>();
 const saves = new Set<{ at: number }>();
+/** Whether a change is on its way: a save, an import, a restore, an upgrade. The server does one
+ *  thing at a time with the ledger, so a read sent now waits for it. */
+export const changeOnItsWay = (): boolean => saves.size > 0;
 let nextLook: ReturnType<typeof setTimeout> | undefined;
 let lookedAt = 0;
 /** How many answers have come, to anything. */

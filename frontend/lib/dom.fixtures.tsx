@@ -155,6 +155,7 @@ export function setupDom() {
     _forgetRequestsForTests();
     _resetStampsForTests();
     useReach.getState().back();
+    useReach.getState().sound();
     savedState = null;
     calls.length = 0;
     refusal = null;

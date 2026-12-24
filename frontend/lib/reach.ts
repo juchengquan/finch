@@ -1,5 +1,5 @@
-// Whether the server can be reached, for the quiet bar (components/reach-notice.tsx),
-// and what to do meanwhile.
+// Whether the server can be reached, and opens the ledger, for the quiet bar
+// (components/reach-notice.tsx), and what to do meanwhile.
 //
 // A read that got no answer of finch's says it can't (lost); the first one of any kind
 // takes that back (back). While it can't, whoever listens is asked to try again every
@@ -13,13 +13,21 @@ interface Reach {
   lost: () => void;
   /** The server answered. */
   back: () => void;
+  /** While no ledger has arrived: how many reads of it in a row were answered with a fault of
+   *  finch's own (5xx). StoreHydration counts them, and says when there are none (`sound`). */
+  faults: number;
+  fault: () => void;
+  sound: () => void;
 }
+
+/** From so many on the bar says it: one alone is a hiccup (owner decision, 2026-12-24). */
+export const FAULTS_TO_SAY = 2;
 
 export const useReach = create<Reach>((set, get) => ({
   away: false,
   lost: () => {
     if (get().away) return;
-    set({ away: true });
+    set({ away: true, faults: 0 }); // no answer is no fault: what comes after begins anew
     startAsking();
   },
   back: () => {
@@ -27,6 +35,9 @@ export const useReach = create<Reach>((set, get) => ({
     stopAsking();
     set({ away: false });
   },
+  faults: 0,
+  fault: () => set({ faults: get().faults + 1 }),
+  sound: () => { if (get().faults > 0) set({ faults: 0 }); },
 }));
 
 /** How long to wait before each try again: 1 s, then twice as long, at most 30 s. */
@@ -49,7 +60,8 @@ const SAVE_LATE_MS = 2000;
 /** Every 30 s while unreachable. */
 const ASK_AGAIN_MS = 30_000;
 
-let askAgainMs = ASK_AGAIN_MS;
+/** The one in use, for the look at a ledger finch refuses too (StoreHydration). */
+export let askAgainMs = ASK_AGAIN_MS;
 let timer: ReturnType<typeof setInterval> | null = null;
 const listeners = new Set<() => void>();
 
@@ -93,6 +105,6 @@ export function _setWaitsForTests(opts: { askAgainMs?: number; retryDelaysMs?: n
   readLimitMs = opts?.readLimitMs ?? READ_LIMIT_MS;
   saveQuietMs = opts?.saveQuietMs ?? SAVE_QUIET_MS;
   saveLateMs = opts?.saveLateMs ?? SAVE_LATE_MS;
-  useReach.setState({ away: false });
+  useReach.setState({ away: false, faults: 0 });
   stopAsking();
 }

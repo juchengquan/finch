@@ -215,6 +215,24 @@ test('the search finds pages only, and the ledger switcher doesn’t open', asyn
   expect((await found('expense')).length).toBeGreaterThan(0);
 });
 
+test('neither ledger switcher has anything of the sample’s ledger, for a screen reader neither', async () => {
+  const { LedgerSwitcher } = await import('@/components/ledger-switcher');
+  for (const [variant, label] of [['header', en.ledgerSwitcher.switchAria], ['sidebar', en.ledgerSwitcher.switchAria]] as const) {
+    noLedger({ ledgers: [], accounts: [] }); // as it is: the sample's ledger isn't in the store
+    const el = await dom.render(<LedgerSwitcher variant={variant} />);
+    const [button] = el.querySelectorAll('button');
+    expect([variant, el.textContent, button.getAttribute('aria-label'), button.disabled]).toEqual([variant, '', label, true]);
+    // Its name, its currency and its colour. (The wheel beside it still leads to its page.)
+    expect([variant, /Personal|USD|#[0-9a-f]{6}|rgb/i.exec(button.outerHTML)?.[0]]).toEqual([variant, undefined]);
+    expect([variant, el.querySelectorAll('[aria-hidden] , .animate-pulse').length > 0]).toEqual([variant, true]);
+    await act(async () => {
+      useFinanceStore.setState({ ledgers: [{ id: 'mine', name: 'My own ledger', base: 'EUR', isDefault: 1, color: '#123456', tagline: null, accounts: 0, txns: 0 }] as never });
+      markHydrated();
+    });
+    expect([variant, el.textContent!.includes('My own ledger'), el.querySelectorAll('.animate-pulse').length, button.disabled]).toEqual([variant, true, 0, false]);
+  }
+});
+
 test('the pending dot is about the user’s transactions, not the sample’s', async () => {
   noLedger();
   const { default: MainLayout } = await import('@/app/(main)/layout');
