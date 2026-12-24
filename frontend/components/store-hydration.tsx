@@ -98,10 +98,12 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    /** The ledger answered, whether or not its state goes on screen. */
+    const none = statesApplied();
+    /** The ledger answered, whether or not its state went on screen. */
     const answered = (): void => {
       if (cancelled) return;
-      setUnavailable(null);
+      // Until a first state is on screen the notice covers the seed data.
+      if (statesApplied() !== none) setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return;
       noticeAsked = true;
@@ -138,9 +140,9 @@ export function StoreHydration() {
       try {
         const { state, stamp, saves } = await fetchStateStamped();
         if (cancelled) return;
-        answered();
         if (unsaved || !savesOnTheirWay()) applyServerState(state, stamp, saves);
         else readLater();
+        answered();
       } catch (err) {
         // A state was put on screen while this read was on its way: the ledger answered
         // something newer, so this failure is not how it is now.
@@ -182,11 +184,11 @@ export function StoreHydration() {
       try {
         const { state, stamp, saves } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
         if (cancelled) return;
-        answered();
         // It can take long, and the page is in use by then: what is being saved stays as it is
         // shown, and the read below brings all of it.
         if (savesOnTheirWay()) again = true;
         else applyServerState(state, stamp, saves);
+        answered();
       } catch (err) {
         again = true;
         // The read below says how the ledger is now (a ledger that won't open, too).
@@ -259,7 +261,7 @@ export function StoreHydration() {
     // couldn't be had for this save: it may answer again by now.
     const onSyncFailed = (e: Event) => {
       const { error, handled } = (e as CustomEvent<SyncFailedDetail>).detail;
-      if (handled) return void noticed(error); // what the form's own read found
+      if (handled) return error ? void noticed(error) : answered(); // what the form's own read found
       const { status, code } = (error ?? {}) as { status?: number; code?: string };
       const tr = tRef.current;
       if (isLedgerUnavailable(code) || (status !== undefined && status < 500)) {

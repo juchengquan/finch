@@ -490,8 +490,7 @@ test('a form tells of its own refused save: nothing from here, and its own read 
     const { state } = server.asked;
     await server.reply('save', busy());
     await server.reply('state', answer());
-    // Refused before anything was written, whatever the read says.
-    expect(await saved).toMatchObject({ ok: false, unknown: false });
+    expect(await saved).toMatchObject({ ok: false });
     expect([alerts(), says(), server.asked.state - state]).toEqual([notices, [], 1]);
     await other();
     if (!notices) await add('mine');
@@ -510,7 +509,35 @@ test('a form’s read refused by a ledger that has answered meanwhile puts no no
   const read = await server.handle('state', busy());
   await other(); // the ledger works
   await read();
-  expect(await saved).toMatchObject({ ok: false, unknown: false });
+  expect(await saved).toMatchObject({ ok: false });
+  expect([alerts(), tags()]).toEqual([0, ['a', 'mine']]);
+});
+
+test('a refresh and a form’s save are refused by a busy ledger: the form’s read takes the notice down again', async () => {
+  const server = await opened();
+  await server.reply('opening', having('a'));
+  await server.reply('state', having('a'));
+  let saved!: ReturnType<typeof trySync>;
+  await act(async () => { saved = trySync('createTag', { name: 'form' }); await Bun.sleep(5); });
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await server.reply('state', busy());
+  expect(alerts()).toBe(1);
+  await server.reply('save', busy());
+  await server.reply('state', having('a'));
+  expect(await saved).toMatchObject({ ok: false });
+  expect(alerts()).toBe(0);
+});
+
+test('nothing was ever on screen: the notice stays until the ledger’s state is', async () => {
+  const server = await opened();
+  await add('mine');
+  await server.reply('state', busy());
+  expect(alerts()).toBe(1);
+  await act(async () => { window.dispatchEvent(new window.Event('focus')); });
+  await server.reply('state', having('a')); // held back for the save
+  expect([alerts(), tags()]).toEqual([1, ['mine']]);
+  await server.reply('save', having('a', 'mine'));
+  await server.reply('state', having('a', 'mine'));
   expect([alerts(), tags()]).toEqual([0, ['a', 'mine']]);
 });
 
