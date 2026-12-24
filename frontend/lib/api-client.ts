@@ -94,7 +94,7 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   // Every read of a page has the limit, and its body is read here so a stall halfway is one
   // too. A save never (the server may be doing it), and a file streams to its caller, which
   // holds it as it needs: one that breaks off fails there.
-  const ask = file ? () => send() : () => whole(send, read ? readLimitMs : undefined);
+  const ask = file ? () => counted(send()) : () => whole(send, read ? readLimitMs : undefined);
   // A file can take as long as it likes, so it tells nothing about the server; nor does a read
   // in one of its pauses.
   const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, once, wanted });
@@ -105,6 +105,12 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
 /** When each request that is out now was sent. */
 const reads = new Set<{ at: number }>();
 const saves = new Set<{ at: number }>();
+/** Files the server hasn't begun to answer with. */
+const files = new Set<object>();
+/** Whether a change is on its way (a save, an import, a restore, an upgrade), or a file is
+ *  being made. The server does one thing at a time with the ledger, an export of it too: a
+ *  read sent now waits for that. It is done with the ledger before the first byte of a file. */
+export const workOnItsWay = (): boolean => saves.size > 0 || files.size > 0;
 let nextLook: ReturnType<typeof setTimeout> | undefined;
 let lookedAt = 0;
 /** How many answers have come, to anything. */
@@ -118,9 +124,20 @@ export function _forgetRequestsForTests(): void {
   era += 1;
   reads.clear();
   saves.clear();
+  files.clear();
   clearTimeout(nextLook);
   nextLook = undefined;
   lookedAt = 0;
+}
+
+async function counted(answer: Promise<Response>): Promise<Response> {
+  const file = {};
+  files.add(file);
+  try {
+    return await answer;
+  } finally {
+    files.delete(file);
+  }
 }
 
 async function noted<T>(answer: Promise<T>, among: Set<{ at: number }>): Promise<T> {

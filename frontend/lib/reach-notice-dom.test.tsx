@@ -35,6 +35,26 @@ test('a line while it can’t be reached, gone when it can', async () => {
   expect(shown()).toBe(false);
 });
 
+test('finch can’t open the ledger: a line of the same kind, which makes its room, and goes after the others', async () => {
+  _setWaitsForTests({ askAgainMs: 60_000 });
+  const line = () => document.querySelectorAll('[data-slot="opening-notice"]').length;
+  await dom.render(<><ReachNotice /><UpdateNotice /></>);
+  await act(async () => useReach.getState().fault());
+  expect([line(), room()]).toEqual([0, '']);
+  await act(async () => useReach.getState().fault());
+  expect([line(), shown(), room()]).toEqual([1, false, '0px']);
+  await act(async () => useOutdated.setState({ outdated: true }));
+  expect([line(), document.querySelectorAll('[data-slot="update-notice"]').length]).toEqual([0, 1]);
+  await act(async () => useOutdated.setState({ outdated: false }));
+  await act(async () => useReach.getState().lost());
+  expect([line(), shown()]).toEqual([0, true]);
+  await act(async () => { useReach.getState().fault(); useReach.getState().fault(); });
+  expect([line(), shown()]).toEqual([0, true]); // never both, whatever is counted
+  await act(async () => useReach.getState().sound());
+  await act(async () => useReach.getState().back());
+  expect([line(), shown(), room()]).toEqual([0, false, '']);
+});
+
 test('over an open dialog, and not hidden from a screen reader by it', async () => {
   const form = <Dialog open><DialogContent><DialogTitle>a form</DialogTitle></DialogContent></Dialog>;
   const question = <ConfirmDialog open onOpenChange={() => {}} title="sure?" confirmLabel="yes" onConfirm={() => {}} />;

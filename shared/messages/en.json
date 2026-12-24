@@ -2586,5 +2586,9 @@
   "reachNotice": {
     "title": "finch can't be reached",
     "body": "Trying again. Nothing you typed is lost."
+  },
+  "openingNotice": {
+    "title": "finch can't open your ledger right now",
+    "body": "It keeps trying."
   }
 }

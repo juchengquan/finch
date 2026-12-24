@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
 import { API_VERSION } from '@/shared/api/version';
-import { finchAnswer, ForeignAnswer } from './answer.fixtures';
-import { _forgetRequestsForTests, callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
+import { asFinch, finchAnswer, ForeignAnswer } from './answer.fixtures';
+import { _forgetRequestsForTests, callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment, workOnItsWay } from './api-client';
 import { isOutdated, useOutdated } from './outdated';
 import { _setWaitsForTests, useReach, whenReachableAgain } from './reach';
 
@@ -458,4 +458,29 @@ test('nor does a read in one of its pauses: nothing of it is on its way', async 
   expect([server.reads().includes('GET health'), useReach.getState().away]).toEqual([true, true]);
   await server.answer();
   await save;
+});
+
+test('work is on its way: a change until it is answered, and a file until its answer begins', async () => {
+  const tick = () => Bun.sleep(5);
+  let give!: (res: Response | Error) => void;
+  globalThis.fetch = (() => new Promise<Response>((done, fail) => { give = (res) => (res instanceof Error ? fail(res) : done(asFinch(res))); })) as unknown as typeof fetch;
+  for (const [route, counts] of [
+    ['POST /api/backups', true], ['GET /api/export', true], ['GET /api/export/transactions', true], ['GET /api/export/report', true],
+    ['GET /api/backups', false], ['GET /api/state', false],
+  ] as const) for (const [how, answer] of [
+    ['well', () => new Response('{}')], ['with an error', () => new Response('{"error":{"message":"no"}}', { status: 500 })], ['not at all', () => new TypeError('Failed to fetch')],
+  ] as const) {
+    const asked = callApi(route as 'GET /api/export', { once: true, body: {} } as never).catch(() => {});
+    await tick();
+    expect([route, how, workOnItsWay()]).toEqual([route, how, counts]);
+    give(answer());
+    await asked;
+    expect([route, how, workOnItsWay()]).toEqual([route, how, false]);
+  }
+  // The rest of a file can take long, or never be read. Its body comes as it was sent.
+  const sent = new Response(new ReadableStream({ start: (c) => c.enqueue(new TextEncoder().encode('fi')) }));
+  const file = callApi('GET /api/export', {});
+  await tick();
+  give(sent);
+  expect([(await file).body === sent.body, workOnItsWay()]).toEqual([true, false]);
 });

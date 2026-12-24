@@ -1,11 +1,15 @@
 // The reach bar's state, and the try-again it starts.
 
 import { afterEach, expect, spyOn, test } from 'bun:test';
-import { _setWaitsForTests, useReach, whenReachableAgain } from './reach';
+import { _setWaitsForTests, askAgainMs, useReach, whenReachableAgain } from './reach';
 
 afterEach(() => _setWaitsForTests(null));
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('every 30 s, as decided for a server that is away and for a ledger that can’t be had', () => {
+  expect(askAgainMs).toBe(30_000);
+});
 
 test('lost says it, and back takes it back', () => {
   const { lost, back } = useReach.getState();
