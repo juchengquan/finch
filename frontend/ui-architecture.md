@@ -234,7 +234,14 @@ function BudgetForm({ leave, onDone, onWork }) {
   (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses,
   and one is dropped once nothing has arrived for 15 s, also halfway (a file download isn't);
   a save is never sent twice by itself, nor cut short: its dialog stays held until the answer,
-  and after 8 s a read beside it finds out whether the bar has to say something.
+  and after 8 s a read beside it finds out whether the bar has to say something. Only an
+  answer with the `x-finch-api` header is finch's: any other (Tailscale Serve's 502, a 404 of
+  the web app) counts as none. In a test `dom.serve` adds it; a `ForeignAnswer`
+  (`lib/answer.fixtures.ts`) goes without.
+- **Until a ledger has arrived** the store holds the demo seed. A page draws a skeleton while
+  `useHydrated()` is false, however long that is, shows nothing of the store, and disables
+  every way to add. What is about the ledger's file (Backups, Import & export) stays in use.
+  `lib/no-ledger-dom.test.tsx` opens every page that way, a new one too.
 - **Which state is the later one is the server's to say** (`shared/state-stamp.ts`): every state
   it sends carries a number, taken one at a time with the ledger's changes, and a state older
   than the one on screen is dropped, whatever order answers arrive in. Put every state in the

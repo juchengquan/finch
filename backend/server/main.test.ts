@@ -83,6 +83,53 @@ describe('the backend program', () => {
     expect(trailing.headers['content-type']).toBeUndefined();
   }, 60_000);
 
+  /** A connection of its own: what is written goes as it is, and `all` is what came back once it closed. */
+  const connection = async (port: number) => {
+    const socket = net.connect(port, '127.0.0.1');
+    let said = '';
+    socket.on('data', (d) => { said += d.toString('latin1'); });
+    socket.on('error', () => {});
+    const all = new Promise<string>((done) => socket.on('close', () => done(said)));
+    await new Promise<void>((done) => socket.on('connect', done));
+    return { write: (text: string) => new Promise<void>((done) => { socket.write(text, () => done()); }), end: () => socket.destroy(), all };
+  };
+
+  // The screens take an answer without the version for somebody else's (frontend/lib/api-client.ts).
+  test('what Node refuses by itself names the version of the API too', async () => {
+    const run = await start(await temp());
+    for (const [status, sent] of [
+      ['400 Bad Request', 'nonsense\r\n\r\n'],
+      ['431 Request Header Fields Too Large', `GET /api/state HTTP/1.1\r\nhost: 127.0.0.1\r\nx-long: ${'x'.repeat(20_000)}\r\n\r\n`],
+    ]) {
+      const one = await connection(run.port);
+      await one.write(sent);
+      const answer = await one.all;
+      expect(answer).toStartWith(`HTTP/1.1 ${status}\r\n`);
+      expect(answer).toContain('\r\nx-finch-api: 1\r\n');
+      expect(JSON.parse(answer.slice(answer.indexOf('\r\n\r\n') + 4))).toEqual({ error: { message: status.slice(4) } });
+    }
+    expect((await get(run.port, '/api/health')).status).toBe(200);
+  }, 60_000);
+
+  test('a request that comes while it stops is refused with a reason, and the version', async () => {
+    const run = await start(await temp());
+    // One in progress keeps it from ending; the other has only begun, so it isn't closed as idle.
+    const busy = await connection(run.port);
+    await busy.write('POST /api/mutate HTTP/1.1\r\nhost: 127.0.0.1\r\nx-finch-request: 1\r\ncontent-length: 10\r\n\r\n{');
+    const late = await connection(run.port);
+    await late.write('GET /api/state HTTP/1.1\r\nhost: 127.0.0.1\r\nconnection: close\r\n');
+    await Bun.sleep(100);
+    const stopped = run.stop();
+    for (const end = Date.now() + 5000; !run.log().includes('stopping') && Date.now() < end;) await Bun.sleep(5);
+    await late.write('\r\n');
+    const answer = await late.all;
+    expect(answer).toStartWith('HTTP/1.1 503 ');
+    expect(answer).toContain('\r\nx-finch-api: 1\r\n');
+    expect(answer).toContain('error.shuttingDown');
+    busy.end();
+    expect(await stopped).toBe(0);
+  }, 60_000);
+
   test('refuses a port another program has, making no ledger', async () => {
     const dir = await temp();
     const run = await start(dir);

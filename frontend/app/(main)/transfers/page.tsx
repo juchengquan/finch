@@ -13,8 +13,10 @@ import { HeaderButton } from '@/components/ui/header-button';
 import { ListCard } from '@/components/ui/list-card';
 import { MoneyRow } from '@/components/ui/money-row';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { PageSkeleton } from '@/components/ui/skeleton';
 import { EmptyState } from '@/components/empty-state';
 import { useLedger } from '@/components/ledger-provider';
+import { useHydrated } from '@/components/use-hydrated';
 import { useMoney } from '@/components/use-money';
 import { useUndoToast } from '@/components/use-undo-toast';
 import { RowActions } from '@/components/row-actions';
@@ -36,19 +38,21 @@ export default function TransfersPage() {
   const allTxns = useFinanceStore((s) => s.transactions);
   const accountRows = useFinanceStore((s) => s.accounts);
   const transfers = selectTransfers(allTxns, accountRows, activeId);
+  const hydrated = useHydrated();
   const add = () => openAddExpense({ type: 'transfer' });
 
+  const header = (
+    <ScreenHeader
+      title={t('title')}
+      back
+      backHref="/accounts"
+      trailing={<HeaderButton aria-label={t('newAria')} disabled={!hydrated} onClick={add}><Plus size={18} /></HeaderButton>}
+    />
+  );
+  if (!hydrated) return <MobilePage header={header}><PageSkeleton rows={5} /></MobilePage>;
+
   return (
-    <MobilePage
-      header={
-        <ScreenHeader
-          title={t('title')}
-          back
-          backHref="/accounts"
-          trailing={<HeaderButton aria-label={t('newAria')} onClick={add}><Plus size={18} /></HeaderButton>}
-        />
-      }
-    >
+    <MobilePage header={header}>
       <PageBody>
         <div className="mb-4 flex items-center justify-between gap-3">
           <p className="text-muted-foreground text-sm">{t('intro')}</p>

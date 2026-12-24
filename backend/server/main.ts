@@ -13,7 +13,7 @@ import http from 'node:http';
 import { statSync } from 'node:fs';
 import path from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
-import { send, toRequest, TooLarge } from './node';
+import { refuseUnreadable, send, toRequest, TooLarge } from './node';
 import { handleRequest } from './router';
 import { beginStopping, closeLedger, holdLedgerExclusively, ownShutdown } from '@/backend/db/core/server';
 import { LedgerBusyError, ShuttingDownError } from '@/backend/db/core/refusal';
@@ -96,6 +96,7 @@ async function main(): Promise<void> {
   setReportFontFolder(path.join(import.meta.dirname, '../report/fonts'));
 
   const server = http.createServer((req, res) => void serve(req, res));
+  server.on('clientError', refuseUnreadable);
   const stop = async (signal: string): Promise<void> => {
     if (stopping) process.exit(1); // a second one: now
     stopping = true;

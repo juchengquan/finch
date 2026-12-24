@@ -7,6 +7,7 @@ import { useAddExpense, useAddFromHere } from '@/components/add-expense-dialog';
 import type { AddStart } from '@/lib/add-start';
 import { localToday } from '@/shared/local-today';
 import { useFinanceStore } from '@/lib/store';
+import { ForeignAnswer } from './answer.fixtures';
 import { setupDom } from './dom.fixtures';
 import { formTester } from './form.fixtures';
 import { ledgerServer } from './ledger-server.fixtures';
@@ -208,6 +209,21 @@ describe('a save that fails never books twice', () => {
     await dom.type(input(t.fields.amount), '60');
     await save();
     expect((await added()).map((x) => x.nativeAmount)).toEqual([-60]);
+  });
+
+  test('an answer that isn’t finch’s, such as a proxy’s 502, says no more than none: it may be saved; a fault of finch’s says what', async () => {
+    quiet();
+    const { server } = await start();
+    await dom.type(input(t.fields.amount), '50');
+    for (const status of [502, 504, 404, 200]) {
+      dom.serve(() => new ForeignAnswer('Bad Gateway', { status }));
+      await save();
+      expect([status, alerts()]).toEqual([status, t.noAnswer]);
+    }
+    dom.serve((path) => (path === 'mutate' ? new Response('{"error":{"message":"disk is full"}}', { status: 500 }) : undefined));
+    await save();
+    expect(alerts()).toContain('disk is full');
+    server.connect();
   });
 
   test('a receipt that fails is retried against the saved transaction', async () => {

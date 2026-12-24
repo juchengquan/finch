@@ -17,6 +17,7 @@ export function useReasonOf(): (err: unknown, fallback: string) => string {
   return (err, fallback) => {
     const coded = err as Partial<ErrorWithI18n> | undefined;
     if (coded?.code && t.has(coded.code)) return t(coded.code, coded.params);
+    if (err instanceof TypeError) return t('error.noAnswer'); // as useErrorText has it
     return err instanceof Error ? err.message : fallback;
   };
 }

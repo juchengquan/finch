@@ -13,7 +13,9 @@ import { SAVE_HEADER, SAVES_HEADER } from '@/shared/saves';
 import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import { useFinanceStore } from '@/lib/store';
 import { SYNC_FAILED_EVENT, applyServerState, ownSave, savesOnTheirWay, syncMutation, trySync } from '@/lib/store/hydrate';
+import { callApi } from './api-client';
 import { _setWaitsForTests, useReach } from './reach';
+import { ForeignAnswer } from './answer.fixtures';
 import { setupDom } from './dom.fixtures';
 import { ledgerServer, outdatedAnswer } from './ledger-server.fixtures';
 import { useOutdated } from './outdated';
@@ -50,10 +52,22 @@ test('refused by the server: it says it was not saved, and why', async () => {
   expect(await remove()).toEqual({ title: en.error.syncFailed, description: 'Refused by the test', gone: false });
 });
 
-test('a fault of the server or of a proxy can come after the save', async () => {
+test('a fault of finch’s can come after the save, and says what it was', async () => {
   const { remove } = await start();
   dom.serve((path) => (path === 'mutate' ? new Response(JSON.stringify({ error: { message: 'disk is full' } }), { status: 500 }) : undefined));
   expect(await remove()).toMatchObject({ title: en.error.maybeSaved, description: 'disk is full' });
+});
+
+test('an answer to a save that isn’t finch’s says nothing about it: check, and it is sent once', async () => {
+  for (const status of [200, 404, 502, 504]) {
+    const { server, remove } = await start();
+    let sent = 0;
+    dom.serve((path) => (path === 'mutate' ? (sent += 1, new ForeignAnswer('Bad Gateway', { status })) : undefined));
+    expect(await remove()).toMatchObject({ title: en.error.maybeSaved, description: en.error.checkFirst });
+    await dom.flush();
+    // The page's own first save, and the person's.
+    expect([sent, server.writes]).toEqual([1, ['generateDueScheduled']]);
+  }
 });
 
 test('what was said about the ledger makes room for the bar while the server can’t be reached', async () => {
@@ -378,18 +392,202 @@ test('a save handled after the 15 s, and answered later, brings its change back'
   expect(tags()).toEqual(['a', 'mine', 'due']);
 });
 
-test('the page leaves its skeleton also when its first save and the person’s both hang', async () => {
+/** A page as they all are: placeholders until there is a ledger. */
+const Page = () => <p id="page">{useHydrated() ? 'shown' : 'skeleton'}</p>;
+const page = () => document.querySelector('#page')!.textContent;
+const bars = () => document.querySelectorAll('[data-slot="reach-notice"]').length;
+/** Opens a page of a tab that has had no ledger yet. */
+async function firstPage() {
+  console.error = () => {};
+  dom.setStore();
   _resetHydratedForTests();
-  const Page = () => <p id="page">{useHydrated() ? 'shown' : 'skeleton'}</p>;
+  await dom.render(<><StoreHydration /><ReachNotice /><Page /></>);
+}
+
+test('the page keeps its skeleton until there is a ledger, also when its first save and the person’s both hang', async () => {
+  _resetHydratedForTests();
   const server = await opened(<Page />);
   await add('mine');
   // Nothing at all was answered yet.
-  expect(document.querySelector('#page')!.textContent).toBe('shown');
+  expect(page()).toBe('skeleton');
   const read = await server.handle('state', having('a')); // 1: held while the save is unanswered
   await read();
   const save = await server.handle('save', having('a', 'mine')); // 2
   await save();
-  expect(tags()).toEqual(['a', 'mine']);
+  expect([tags(), page()]).toEqual([['a', 'mine'], 'shown']);
+});
+
+test('no answer of finch’s: placeholders and the bar for as long as it takes, then the ledger, which stays', async () => {
+  for (const nothing of [
+    () => { throw new TypeError('Failed to fetch'); },
+    () => new ForeignAnswer('{"tags":[]}', { status: 200 }),
+    () => new ForeignAnswer('<html>', { status: 404 }),
+    () => new ForeignAnswer(null, { status: 502 }),
+  ]) {
+    _setWaitsForTests({ retryDelaysMs: [5], askAgainMs: 30 });
+    let there = false;
+    dom.serve((path) => (there ? (path === 'state' ? tagged('fresh') : undefined) : nothing()));
+    const spy = soon();
+    try {
+      await firstPage();
+      await act(async () => { await Bun.sleep(120); });
+      expect([page(), bars(), tags()]).toEqual(['skeleton', 1, []]);
+      there = true;
+      await until(() => page() === 'shown');
+      expect([page(), bars(), tags()]).toEqual(['shown', 0, ['fresh']]);
+      // Gone again: what is on screen stays.
+      there = false;
+      await comeBack();
+      await until(() => bars() === 1);
+      expect([page(), bars(), tags()]).toEqual(['shown', 1, ['fresh']]);
+    } finally {
+      spy.mockRestore();
+    }
+  }
+});
+
+test('a server that is only slow is not called unreachable while the placeholders wait', async () => {
+  _resetHydratedForTests();
+  const server = await opened(<><ReachNotice /><Page /></>); // past the 8 s: the read is out too
+  await act(async () => { await Bun.sleep(50); });
+  expect([page(), bars()]).toEqual(['skeleton', 0]);
+  await server.reply('opening', having('a'));
+  expect([page(), bars(), tags()]).toEqual(['shown', 0, ['a']]);
+});
+
+test('a fault of finch’s own while the page opens: no bar, and it is asked again until the ledger comes', async () => {
+  for (const status of [500, 503]) {
+    _setWaitsForTests({ retryDelaysMs: [20, 80], askAgainMs: 60_000 });
+    let reads = 0;
+    dom.serve((path) => {
+      if (path === 'mutate') return new Response('{"error":{"message":"no"}}', { status });
+      if (path !== 'state') return undefined;
+      reads += 1;
+      return reads < 4 ? new Response('{"error":{"message":"no"}}', { status }) : tagged('fresh');
+    });
+    await firstPage();
+    expect([reads > 0, bars()]).toEqual([true, 0]);
+    await until(() => page() === 'shown');
+    expect([page(), bars(), tags(), reads]).toEqual(['shown', 0, ['fresh'], 4]);
+  }
+});
+
+test('a fault of finch’s (5xx) is asked again after the first pause, then the next; a refusal, after the last', async () => {
+  _setWaitsForTests({ retryDelaysMs: [20, 120], askAgainMs: 60_000 });
+  for (const [name, answer, first] of [
+    ['a 500', () => new Response('{"error":{"message":"no"}}', { status: 500 }), 20],
+    ['a 400', () => new Response('{"error":{"message":"no"}}', { status: 400 }), 120],
+    ['a 409', () => new Response('{"error":{"code":"error.apiVersion","message":"no"}}', { status: 409 }), 120],
+  ] as const) {
+    const asked: number[] = [];
+    dom.serve((path) => {
+      if (path !== 'state' && path !== 'mutate') return undefined;
+      asked.push(performance.now());
+      return answer();
+    });
+    await firstPage();
+    for (const end = Date.now() + 4000; asked.length < 6 && Date.now() < end;) await act(() => Bun.sleep(5));
+    expect([name, asked.length >= 6]).toEqual([name, true]);
+    const all = asked.slice(1).map((t, i) => t - asked[i]);
+    // The read after the failed first save comes at once; the other gaps are the pauses.
+    const waits = all.filter((g) => g >= 5);
+    // A timer may come a little late, never early.
+    expect([name, waits.length >= 3, waits.slice(0, 3).map((g, i) => Math.abs(g - (i === 0 ? first : 120)) <= 60)]).toEqual([name, true, [true, true, true]]);
+  }
+});
+
+/** No ledger comes: the page's first save hangs until `failFirst`, one of the person's is refused,
+ *  and a read is answered by `read`. `asked` is when each read was sent. */
+function noLedger(read: () => Response | Promise<Response>) {
+  const asked: number[] = [];
+  const first = Promise.withResolvers<Response>();
+  dom.serve((path, init) => {
+    if (path === 'state') { asked.push(performance.now()); return read(); }
+    if (path !== 'mutate') return undefined;
+    return JSON.parse(String(init!.body)).action === 'generateDueScheduled' ? first.promise : new Response('{"error":{"message":"no"}}', { status: 400 });
+  });
+  return { asked, failFirst: () => act(async () => { first.reject(new TypeError('Failed to fetch')); await Bun.sleep(5); }) };
+}
+const unreachable = () => { throw new TypeError('Failed to fetch'); };
+const failing = () => new Response('{"error":{"message":"no"}}', { status: 500 });
+
+test('reads that start beside one another before there is a ledger go on as one, not as several', async () => {
+  for (const [name, read, refused] of [
+    // A read starts beside the page's first save, which hangs, and then that save fails.
+    ['no answer', unreachable, []],
+    // The same, and saves of the person's are refused: each reads again at once.
+    ['no answer, and refused saves', unreachable, ['x', 'y']],
+    ['a fault of finch’s, and refused saves', failing, ['x', 'y']],
+  ] as const) {
+    _setWaitsForTests({ retryDelaysMs: [60, 60], askAgainMs: 60_000 });
+    const { asked, failFirst } = noLedger(read);
+    const spy = soon();
+    try {
+      await firstPage();
+      await until(() => asked.length === 1);
+      await act(async () => { await Bun.sleep(20); });
+      await failFirst();
+      for (const tag of refused) await add(tag);
+    } finally {
+      spy.mockRestore();
+    }
+    // From here on every read is a try again, 60 ms after the one before.
+    asked.splice(0, asked.length - 1);
+    await until(() => asked.length >= 9);
+    const gaps = asked.slice(1).map((t, i) => t - asked[i]);
+    expect([name, gaps.length >= 8, gaps.filter((gap) => gap < 55)]).toEqual([name, true, []]);
+  }
+});
+
+test('taken off the screen before there is a ledger, it asks no more', async () => {
+  for (const [name, read] of [
+    ['in the pause of a read', unreachable],
+    ['with a read on its way', async () => { await Bun.sleep(40); return failing(); }],
+  ] as const) {
+    _setWaitsForTests({ retryDelaysMs: [30, 30], askAgainMs: 60_000 });
+    const { asked, failFirst } = noLedger(read);
+    await firstPage();
+    await failFirst();
+    expect([name, asked.length]).toEqual([name, 1]);
+    await dom.render(<p />);
+    await act(async () => { await Bun.sleep(150); });
+    expect([name, asked.length]).toEqual([name, 1]);
+  }
+});
+
+test('the bar went with another answer: the ledger is asked for all the same', async () => {
+  _setWaitsForTests({ retryDelaysMs: [30], askAgainMs: 60_000 });
+  let there = false;
+  let reads = 0;
+  dom.serve((path) => {
+    if (path === 'state') reads += 1;
+    else if (path !== 'mutate') return undefined;
+    if (!there) throw new TypeError('Failed to fetch');
+    return tagged('fresh');
+  });
+  await firstPage();
+  await until(() => reads === 2); // the last try of that read
+  expect([page(), bars()]).toEqual(['skeleton', 1]);
+  await act(async () => { await callApi('GET /api/backups', {}); });
+  expect([page(), bars()]).toEqual(['skeleton', 0]);
+  there = true;
+  await until(() => page() === 'shown');
+  expect([page(), tags()]).toEqual(['shown', ['fresh']]);
+});
+
+test('a ledger finch refuses or that is busy: its notice, and still no page of a ledger that isn’t there', async () => {
+  for (const code of ['error.ledgerRefused.unreadable', 'error.ledgerBusy']) {
+    _setWaitsForTests({ retryDelaysMs: [5], askAgainMs: 10 });
+    let open = false;
+    dom.serve((path) => (path !== 'state' && path !== 'mutate' ? undefined
+      : open ? tagged('fresh') : new Response(JSON.stringify({ error: { code, params: {}, message: 'x' } }), { status: 409 })));
+    await firstPage();
+    await act(async () => { await Bun.sleep(40); });
+    expect([page(), alerts(), bars()]).toEqual(['skeleton', 1, 0]);
+    open = true;
+    await comeBack();
+    expect([page(), alerts(), tags()]).toEqual(['shown', 0, ['fresh']]);
+  }
 });
 
 test('the server hangs while the page opens: reads go on beside the first save, and the bar shows', async () => {
@@ -714,8 +912,8 @@ test('two changes wait: one message, which stays for the one still waiting, also
   expect([tags(), maybe().map((x) => x.duration)]).toEqual([['a', 'one', 'three'], [undefined]]);
 });
 
-/** A fault, of the server or of a proxy: the save may have gone through. */
-const fault = () => new Response(JSON.stringify({ error: { message: 'disk is full' } }), { status: 502 });
+/** A fault of finch's: the save may have gone through. */
+const fault = () => new Response(JSON.stringify({ error: { message: 'disk is full' } }), { status: 500 });
 /** Every "may have been saved" on screen: what it says, and whether it stays. */
 const said = () => maybe().map(({ description, duration }) => [description, duration === Infinity]);
 /** Two changes, both late. */

@@ -1,4 +1,5 @@
 import { expect, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 
 test('ledger-notice is POST only', async () => {
   const route = await import('@/backend/api/ledger-notice/route');
@@ -16,7 +17,7 @@ test('fetchLedgerNotice sends POST', async () => {
   globalThis.fetch = (async (input: string | URL | Request, init?: RequestInit) => {
     seen.url = String(input);
     seen.method = init?.method;
-    return new Response(JSON.stringify({ notice: null }), {
+    return finchAnswer(JSON.stringify({ notice: null }), {
       status: 200,
       headers: { 'Content-Type': 'application/json' },
     });

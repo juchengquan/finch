@@ -6,6 +6,7 @@ import { PageShell } from '@/components/PageShell';
 import { LedgerSwitcher } from '@/components/ledger-switcher';
 import { PHONE_TABS, SIDEBAR_LEDGER_TABS, SIDEBAR_TABS, phoneTabFor, useNavTabs } from '@/components/nav-tabs';
 import { useLedger } from '@/components/ledger-provider';
+import { useHydrated } from '@/components/use-hydrated';
 import { useSidebarOpen } from '@/components/use-sidebar-open';
 import { useFinanceStore } from '@/lib/store';
 
@@ -18,6 +19,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
   const { activeId } = useLedger();
   const tNav = useTranslations('nav');
   const tShell = useTranslations('shell');
+  const hydrated = useHydrated();
   const hasPending = useFinanceStore((s) =>
     s.transactions.some((t) => t.pending && (t.ledgerId ?? 'personal') === activeId),
   );
@@ -30,7 +32,7 @@ export default function MainLayout({ children }: { children: React.ReactNode }) 
       navGroups={[
         {
           label: tNav('ledgerGroup'),
-          tabs: ledgerTabs.map((tab) => (tab.id === 'pending' ? { ...tab, warnDot: hasPending } : tab)),
+          tabs: ledgerTabs.map((tab) => (tab.id === 'pending' ? { ...tab, warnDot: hydrated && hasPending } : tab)),
         },
       ]}
       mobileTabs={phoneTabs}

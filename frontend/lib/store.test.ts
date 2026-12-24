@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { BASE_PATH } from '@/shared/base-path';
 import { useFinanceStore } from '@/lib/store';
 
@@ -16,7 +17,7 @@ beforeEach(() => {
   calls = [];
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init });
-    return new Response('{}', { status: 200 });
+    return finchAnswer('{}', { status: 200 });
   }) as typeof fetch;
 });
 

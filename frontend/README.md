@@ -204,7 +204,7 @@ The default is `/finch`, defined once in `shared/base-path.ts`. Only the web app
 | Dev | `bun dev` | `localhost:3000` | `''` | passed on by Next.js (`next.config.ts`) |
 | Prod | both programs, built | `host.ts.net/finch` | `/finch` | sent to the backend by Tailscale Serve |
 
-In production the web app opened at `localhost:3000/finch` has no API: use the address Tailscale Serve gives. Without a route to the backend the pages show an empty ledger ($0.00, no accounts) and no warning; the ledger itself is untouched.
+In production the web app opened at `localhost:3000/finch` has no API: use the address Tailscale Serve gives. Without a route to the backend the pages keep their placeholders and say that finch can't be reached; the ledger itself is untouched.
 
 ## Theming
 

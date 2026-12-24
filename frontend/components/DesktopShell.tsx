@@ -21,6 +21,7 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { useAddFromHere } from '@/components/add-expense-dialog';
+import { useHydrated } from '@/components/use-hydrated';
 import { SearchButton } from '@/components/command-palette';
 import { SETTINGS_PAGES } from '@/components/settings-pages';
 import { MOCK } from '@/lib/data';
@@ -32,7 +33,7 @@ import type { ShellChromeProps, Tab } from './shell-types';
 // header. The label is looked up from `nav.<section>`; `name` resolves the
 // detail row's display string (live store row when available).
 const BREADCRUMB_SECTIONS: Record<string, { navKey: string; name: (id: string) => string }> = {
-  // The live store row is tried first (below); the seed only covers first paint.
+  // The live store row is tried first (below).
   accounts: { navKey: 'accounts', name: (id) => MOCK.accounts.find((a) => a.id === id)?.name || id },
   budgets: { navKey: 'budgets', name: (id) => id },
   transfers: { navKey: 'transfers', name: (id) => id },
@@ -217,6 +218,7 @@ export function DesktopTopBar({
 }: ShellChromeProps) {
   const pathname = usePathname();
   const add = useAddFromHere();
+  const hydrated = useHydrated();
   const accounts = useFinanceStore((s) => s.accounts);
   const budgets = useFinanceStore((s) => s.budgets);
   const scheduled = useFinanceStore((s) => s.scheduled);
@@ -267,7 +269,8 @@ export function DesktopTopBar({
     : section && segments[1]
       ? {
           parents: [{ label: tNav(section.navKey), href: `/${segments[0]}` }],
-          current: liveCurrent || section.name(segments[1]),
+          // Blank until there is a ledger to have the name from.
+          current: liveCurrent || (hydrated ? section.name(segments[1]) : ''),
         }
       : null;
 
@@ -307,6 +310,7 @@ export function DesktopTopBar({
           {showAdd && (
             <Button
               onClick={add}
+              disabled={!hydrated}
               size="icon"
               aria-label={tShell('addExpense')}
               title={tShell('addExpense')}

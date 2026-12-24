@@ -16,6 +16,8 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { FormAlert } from '@/components/form-sheet';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { Skeleton } from '@/components/ui/skeleton';
+import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
 
 // How often finch backs up by itself, as BackupConfigSlice.frequencyMs has it: at most
@@ -36,7 +38,9 @@ export default function BackupsPage() {
   const t = useTranslations('settings.backups');
   const tNav = useTranslations('nav');
   const locale = useLocale();
-  // Kept in the ledger file, so it travels with it.
+  const tCommon = useTranslations('common');
+  // Kept in the ledger file, so it travels with it: without a ledger there is none to show.
+  const hydrated = useHydrated();
   const { frequencyMs, retention } = useFinanceStore((s) => s.backupConfig);
   const setBackupFrequency = useFinanceStore((s) => s.setBackupFrequency);
   const setBackupRetention = useFinanceStore((s) => s.setBackupRetention);
@@ -90,10 +94,11 @@ export default function BackupsPage() {
               aria-label={t('frequency.row')}
               size="sm"
               className="w-36 text-[13px] sm:w-44"
-              value={String(frequencyMs)}
+              value={hydrated ? String(frequencyMs) : ''}
+              disabled={!hydrated}
               onChange={(v) => setBackupFrequency(Number(v))}
               options={FREQUENCIES.map((f) => ({ id: String(f.ms), label: t(`frequency.${f.key}`) }))}
-              shown={t(`frequency.${FREQUENCIES.find((f) => f.ms === frequencyMs)?.key ?? 'off'}`)}
+              shown={hydrated ? t(`frequency.${FREQUENCIES.find((f) => f.ms === frequencyMs)?.key ?? 'off'}`) : '…'}
             />
           </SettingsRow>
           <SettingsRow icon={Copy} label={t('retention.row')}>
@@ -101,10 +106,11 @@ export default function BackupsPage() {
               aria-label={t('retention.row')}
               size="sm"
               className="w-28 text-[13px]"
-              value={String(retention)}
+              value={hydrated ? String(retention) : ''}
+              disabled={!hydrated}
               onChange={(v) => setBackupRetention(Number(v))}
               options={RETENTIONS.map((n) => ({ id: String(n), label: t('retention.files', { count: n }) }))}
-              shown={t('retention.files', { count: retention })}
+              shown={hydrated ? t('retention.files', { count: retention }) : '…'}
             />
           </SettingsRow>
         </SettingsSection>
@@ -116,8 +122,14 @@ export default function BackupsPage() {
         )}
 
         <SettingsSection title={t('restore.section')} hint={t('restore.hint')}>
-          {backups.length === 0 && <p className="text-muted-foreground px-4 py-4 text-center text-sm">{t('restore.none')}</p>}
-          {backups.map((b) => (
+          {!backups && (
+            <div className="space-y-3 px-4 py-4" role="status" aria-busy>
+              <span className="sr-only">{tCommon('loading')}</span>
+              {[0, 1, 2].map((i) => <Skeleton key={i} className="h-5" />)}
+            </div>
+          )}
+          {backups?.length === 0 && <p className="text-muted-foreground px-4 py-4 text-center text-sm">{t('restore.none')}</p>}
+          {backups?.map((b) => (
             <SettingsRow
               key={b.name}
               label={when(b)}

@@ -5,6 +5,7 @@
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
 import * as React from 'react';
 import en from '@/shared/messages/en.json';
+import { finchAnswer } from './answer.fixtures';
 import { makeTx, pressMenuItem, setupDom } from './dom.fixtures';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 
@@ -111,7 +112,7 @@ test('with a ledger finch can’t open, the pages that rescue it stay in use and
   console.error = () => {};
   Object.defineProperty(globalThis, 'fetch', {
     configurable: true, writable: true,
-    value: async () => new Response(JSON.stringify({ error: { code: 'error.ledgerRefused.unreadable', params: {}, message: 'x' } }), { status: 409 }),
+    value: async () => finchAnswer(JSON.stringify({ error: { code: 'error.ledgerRefused.unreadable', params: {}, message: 'x' } }), { status: 409 }),
   });
   try {
     dom.setStore();

@@ -46,7 +46,7 @@ export function ScheduledList({ selectedId }: { selectedId: string | null }) {
   const header = (
     <ScreenHeader
       title={t('title')}
-      trailing={<><SearchButton /><HeaderButton aria-label={t('newAria')} onClick={openCreate}><Plus size={18} /></HeaderButton></>}
+      trailing={<><SearchButton /><HeaderButton aria-label={t('newAria')} disabled={!hydrated} onClick={openCreate}><Plus size={18} /></HeaderButton></>}
     />
   );
   // Wait for the first server load, and for the user's own date.

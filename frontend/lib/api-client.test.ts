@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, test, expect } from 'bun:test';
 import { API_VERSION } from '@/shared/api/version';
+import { finchAnswer, ForeignAnswer } from './answer.fixtures';
 import { _forgetRequestsForTests, callApi, fetchLedgerNotice, fetchState, mutate, mutateWithOutcome, uploadAttachment } from './api-client';
 import { isOutdated, useOutdated } from './outdated';
 import { _setWaitsForTests, useReach, whenReachableAgain } from './reach';
@@ -20,7 +21,7 @@ function stubFetch(headers: Record<string, string>): void {
   fetchCalls = 0;
   globalThis.fetch = (async () => {
     fetchCalls += 1;
-    return new Response(JSON.stringify({ transactions: [] }), { status: 200, headers });
+    return finchAnswer(JSON.stringify({ transactions: [] }), { status: 200, headers });
   }) as unknown as typeof fetch;
 }
 
@@ -63,10 +64,10 @@ function record(answer: () => Response) {
   return sent;
 }
 const refusal = (status = 409, code = 'error.apiVersion') => () =>
-  new Response(JSON.stringify({ error: { code, params: {}, message: 'finch was updated' } }), { status });
+  finchAnswer(JSON.stringify({ error: { code, params: {}, message: 'finch was updated' } }), { status });
 
 test('every request names the version of the API: reads, uploads, and what is sent as the page closes', async () => {
-  const sent = record(() => new Response('{}'));
+  const sent = record(() => finchAnswer('{}'));
   await fetchState();
   await mutate('setAccountOrder', { accounts: [], groups: [] }, { keepalive: true });
   await uploadAttachment('t1', new File(['x'], 'r.jpg'), 'att-1');
@@ -79,7 +80,7 @@ test('every request names the version of the API: reads, uploads, and what is se
 });
 
 test('a query leaves out what is empty', async () => {
-  const sent = record(() => new Response(''));
+  const sent = record(() => finchAnswer(''));
   await callApi('GET /api/export/transactions', { query: { ledger: 'a&b', month: '' } });
   await callApi('GET /api/export/transactions', { query: { ledger: undefined } });
   expect(sent.map(({ url }) => url.replace(/^.*\/api\//, ''))).toEqual(['export/transactions?ledger=a%26b', 'export/transactions']);
@@ -109,7 +110,7 @@ test('any other refusal is not: a 409 about the ledger, or no answer at all', as
   }
   record(() => { throw new TypeError('Failed to fetch'); });
   expect(isOutdated(await mutate('createTag', { name: 'x' }).catch((err: unknown) => err))).toBe(false);
-  record(() => new Response('<html>', { status: 409 }));
+  record(() => finchAnswer('<html>', { status: 409 }));
   await mutate('createTag', { name: 'x' }).catch(() => {});
   expect(useOutdated.getState().outdated).toBe(false);
 });
@@ -120,7 +121,7 @@ test('a read tries again while no answer comes, and says so meanwhile', async ()
   globalThis.fetch = (async () => {
     calls += 1;
     if (calls < 3) throw new TypeError('Failed to fetch');
-    return new Response(JSON.stringify({ transactions: [] }), { status: 200 });
+    return finchAnswer(JSON.stringify({ transactions: [] }), { status: 200 });
   }) as unknown as typeof fetch;
   const state = await fetchState();
   expect([calls, state]).toEqual([3, { transactions: [] } as never]);
@@ -142,7 +143,7 @@ test('a read that never answers stops after the last pause, and the bar stays', 
   expect([end, calls]).toEqual(['failed: Failed to fetch', 3]);
   expect(useReach.getState().away).toBe(true);
   // The next answer of any kind takes it back.
-  globalThis.fetch = (async () => new Response(JSON.stringify({ transactions: [] }), { status: 200 })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => finchAnswer(JSON.stringify({ transactions: [] }), { status: 200 })) as unknown as typeof fetch;
   await fetchState();
   expect(useReach.getState().away).toBe(false);
 });
@@ -158,33 +159,47 @@ test('a save is never sent twice by itself', async () => {
   expect(calls).toBe(1);
 });
 
-test('a 502 is no answer, a 503 is the server’s own', async () => {
-  _setWaitsForTests({ retryDelaysMs: [0] });
-  let calls = 0;
-  globalThis.fetch = (async () => {
-    calls += 1;
-    return new Response('{}', { status: calls === 1 ? 502 : 503 });
-  }) as unknown as typeof fetch;
-  const res = await callApi('GET /api/state', {});
-  expect([calls, res.status]).toEqual([2, 503]);
+test('an answer that isn’t finch’s is no answer, whatever its status; an error of finch’s own is one', async () => {
+  for (const status of [200, 404, 502, 504]) {
+    _setWaitsForTests({ retryDelaysMs: [0] });
+    let calls = 0;
+    globalThis.fetch = (async () => {
+      calls += 1;
+      return calls === 1 ? new ForeignAnswer('{"transactions":[]}', { status }) : finchAnswer('{}', { status: 503 });
+    }) as unknown as typeof fetch;
+    const res = await callApi('GET /api/state', {});
+    expect([calls, res.status, useReach.getState().away]).toEqual([2, 503, false]);
+  }
 });
 
-test('a gateway error to the end is no answer: the bar stays, and it is still asked again', async () => {
-  for (const status of [502, 504]) {
+test('no answer of finch’s to the end: the bar stays, it is still asked again, and a save is sent once', async () => {
+  for (const status of [200, 404, 502, 504]) {
     _setWaitsForTests({ retryDelaysMs: [0], askAgainMs: 20 });
     let asked = 0;
     const stop = whenReachableAgain(() => asked++);
     let calls = 0;
-    globalThis.fetch = (async () => { calls += 1; return new Response('Bad Gateway', { status }); }) as unknown as typeof fetch;
-    expect(await fetchState().catch((err: { status?: number }) => err.status)).toBe(status);
+    globalThis.fetch = (async () => { calls += 1; return new ForeignAnswer('Bad Gateway', { status }); }) as unknown as typeof fetch;
+    const failed = await fetchState().catch((err: unknown) => err);
+    expect(failed).toBeInstanceOf(TypeError);
+    expect(failed).not.toHaveProperty('status');
     expect([calls, useReach.getState().away]).toEqual([2, true]);
     // Nor does a save that gets one take the bar away.
-    expect(await mutate('createTag', { name: 'x' }).catch((err: { status?: number }) => err.status)).toBe(status);
+    const unsaved = await mutate('createTag', { name: 'x' }).catch((err: unknown) => err);
+    expect(unsaved).toBeInstanceOf(TypeError);
+    expect(unsaved).not.toHaveProperty('status');
     expect([calls, useReach.getState().away]).toEqual([3, true]);
     await Bun.sleep(50);
     expect(asked).toBeGreaterThanOrEqual(1);
     stop();
   }
+});
+
+test('a file that isn’t finch’s is not taken for one: a page of the web app, say', async () => {
+  _setWaitsForTests({ retryDelaysMs: [0] });
+  let calls = 0;
+  globalThis.fetch = (async () => { calls += 1; return new ForeignAnswer('<html>', { status: 200 }); }) as unknown as typeof fetch;
+  await expect(callApi('GET /api/export', {})).rejects.toBeInstanceOf(TypeError);
+  expect(calls).toBe(2);
 });
 
 test('any other failure is thrown at once, and is not the server being away', async () => {
@@ -228,7 +243,7 @@ function inPieces(pieces: string[], every: number, end: 'ends' | 'breaks' | 'sta
   let dropped = 0;
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
     calls += 1;
-    return new Response(new ReadableStream({
+    return finchAnswer(new ReadableStream({
       async start(c) {
         let open = true;
         init?.signal?.addEventListener('abort', () => { dropped += 1; open = false; c.error(new DOMException('aborted', 'AbortError')); });
@@ -275,10 +290,10 @@ test('the bar waits for the whole answer, and one with an error or no body is an
   await read;
   expect(useReach.getState().away).toBe(false);
   // The body and the headers are the server's own.
-  globalThis.fetch = (async () => new Response(JSON.stringify({ error: { message: 'busy' } }), { status: 503, headers: { 'x-finch-count': '3' } })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => finchAnswer(JSON.stringify({ error: { message: 'busy' } }), { status: 503, headers: { 'x-finch-count': '3' } })) as unknown as typeof fetch;
   const refused = await callApi('GET /api/state', {});
   expect([refused.status, refused.ok, (refused as unknown as Response).headers.get('x-finch-count'), await refused.json()]).toEqual([503, false, '3', { error: { message: 'busy' } }] as never);
-  globalThis.fetch = (async () => new Response(null, { status: 204 })) as unknown as typeof fetch;
+  globalThis.fetch = (async () => finchAnswer(null, { status: 204 })) as unknown as typeof fetch;
   expect((await callApi('GET /api/state', {})).status).toBe(204);
 });
 
@@ -326,7 +341,7 @@ function whileSaving(health: 'answers' | 'hangs') {
     most = Math.max(most, ++now);
     try {
       if (health === 'hangs') await new Promise((_, reject) => init.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))));
-      return new Response('{}', { status: 200 });
+      return finchAnswer('{}', { status: 200 });
     } finally {
       now -= 1;
     }
@@ -335,8 +350,8 @@ function whileSaving(health: 'answers' | 'hangs') {
     reads: () => asked.filter((a) => a.startsWith('GET')),
     sent: () => asked.filter((a) => !a.startsWith('GET')).length,
     most: () => most,
-    answerOne: () => saves.shift()?.(new Response('{"transactions":[]}', { status: 200 })),
-    answer: async () => { for (const save of saves.splice(0)) save(new Response('{"transactions":[]}', { status: 200 })); await Bun.sleep(1); },
+    answerOne: () => saves.shift()?.(finchAnswer('{"transactions":[]}', { status: 200 })),
+    answer: async () => { for (const save of saves.splice(0)) save(finchAnswer('{"transactions":[]}', { status: 200 })); await Bun.sleep(1); },
   };
 }
 

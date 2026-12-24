@@ -4,6 +4,7 @@
 // action on that ledger's database, and compares the two.
 
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { applyMutation } from '@/backend/db/mutate';
 import { seededDb } from '@/backend/db/core/test-utils';
 import { projectState } from '@/backend/db/state';
@@ -23,7 +24,7 @@ beforeEach(() => {
   calls = [];
   globalThis.fetch = (async (_input: RequestInfo | URL, init?: RequestInit) => {
     calls.push(JSON.parse(String(init?.body)));
-    return new Response('{}', { status: 200 });
+    return finchAnswer('{}', { status: 200 });
   }) as typeof fetch;
 });
 afterEach(() => {

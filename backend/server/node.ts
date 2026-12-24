@@ -2,9 +2,10 @@
 // and Response, which the routes are written in.
 
 import { gzipSync } from 'node:zlib';
-import type { IncomingMessage, ServerResponse } from 'node:http';
-import { Readable } from 'node:stream';
+import { STATUS_CODES, type IncomingMessage, type ServerResponse } from 'node:http';
+import { Readable, type Duplex } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
+import { API_VERSION, API_VERSION_HEADER } from '@/shared/api/version';
 
 /** A request body past the API's limit (shared/upload-cap.ts). */
 export class TooLarge extends Error {
@@ -83,4 +84,24 @@ export async function send(res: ServerResponse, answer: Response, method: string
     return;
   }
   await pipeline(Readable.fromWeb(answer.body as never), res);
+}
+
+/** The status Node itself gives a request it can't read. */
+export const unreadableStatus = (code: string | undefined): number =>
+  code === 'HPE_HEADER_OVERFLOW' ? 431 : code === 'HPE_CHUNK_EXTENSIONS_OVERFLOW' ? 413 : code === 'ERR_HTTP_REQUEST_TIMEOUT' ? 408 : 400;
+
+/** A request that is broken, too slow to arrive, or whose headers are too large never becomes
+ *  one: Node answers it by itself. This is that answer with the version, as every answer of
+ *  finch has it: the screens take one without for somebody else's (frontend/lib/api-client.ts). */
+export function refuseUnreadable(err: NodeJS.ErrnoException, socket: Duplex): void {
+  // As Node does: nothing to a connection that is gone, or in the middle of another answer.
+  const { _httpMessage: answering } = socket as { _httpMessage?: { headersSent: boolean } | null };
+  if (err.code === 'ECONNRESET' || !socket.writable || answering?.headersSent) {
+    socket.destroy(err);
+    return;
+  }
+  const status = unreadableStatus(err.code);
+  const body = JSON.stringify({ error: { message: STATUS_CODES[status] } });
+  socket.end(`HTTP/1.1 ${status} ${STATUS_CODES[status]}\r\nconnection: close\r\ncontent-type: application/json\r\n`
+    + `content-length: ${Buffer.byteLength(body)}\r\n${API_VERSION_HEADER}: ${API_VERSION}\r\n\r\n${body}`);
 }

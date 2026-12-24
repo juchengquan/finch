@@ -2,6 +2,7 @@
 // Customize, the charts by keyboard and in privacy mode, and Breakdown.
 
 import { test, expect, describe, beforeEach, afterEach, setSystemTime } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import * as React from 'react';
 import { makeTx, setupDom } from '@/lib/dom.fixtures';
 import type { Tx } from '@/shared/types/transactions';
@@ -494,7 +495,7 @@ describe('Breakdown', () => {
   test('exports the month as CSV and as PDF', async () => {
     const asked: string[] = [];
     const before = globalThis.fetch;
-    globalThis.fetch = (async (url: string) => { asked.push(String(url)); return new Response('x', { status: 500 }); }) as never;
+    globalThis.fetch = (async (url: string) => { asked.push(String(url)); return finchAnswer('x', { status: 500 }); }) as never;
     try {
       const el = await page();
       await breakdown(el);

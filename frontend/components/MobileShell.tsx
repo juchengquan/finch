@@ -11,6 +11,7 @@ import { useTranslations } from 'next-intl';
 
 import { Calendar, Chart, Cog, Plus, Target, Wallet } from '@/components/icons';
 import { useAddFromHere } from '@/components/add-expense-dialog';
+import { useHydrated } from '@/components/use-hydrated';
 import { cn } from '@/lib/utils';
 import { MOBILE_FAB_GAP_PX, MOBILE_FAB_SIZE_PX } from './shell-metrics';
 import type { ShellChromeProps } from './shell-types';
@@ -60,22 +61,25 @@ export function MobileTabBar({ mobileTabs = [], activeTab }: ShellChromeProps) {
 
 /**
  * The floating +. It steps aside for a page's own bottom bar: any element with
- * `data-covers-fab` on the page hides it (Activity's bulk-action bar).
+ * `data-covers-fab` on the page hides it (Activity's bulk-action bar). Off until there is
+ * a ledger to add to.
  */
 export function AddTransactionButton() {
   const add = useAddFromHere();
+  const hydrated = useHydrated();
   const tShell = useTranslations('shell');
   return (
     <button
       type="button"
       onClick={add}
+      disabled={!hydrated}
       aria-label={tShell('addExpense')}
       style={{
         width: MOBILE_FAB_SIZE_PX,
         height: MOBILE_FAB_SIZE_PX,
         bottom: `calc(var(--finch-mobile-tab-bar-height) + ${MOBILE_FAB_GAP_PX}px)`,
       }}
-      className="bg-primary text-primary-foreground focus-visible:ring-ring/60 fixed right-4 z-40 flex cursor-pointer items-center justify-center rounded-full shadow-lg shadow-black/20 outline-none focus-visible:ring-4 active:scale-95 md:hidden [body:has([data-covers-fab])_&]:hidden"
+      className="bg-primary text-primary-foreground focus-visible:ring-ring/60 fixed right-4 z-40 flex cursor-pointer items-center justify-center rounded-full shadow-lg shadow-black/20 outline-none focus-visible:ring-4 active:scale-95 disabled:pointer-events-none disabled:opacity-50 md:hidden [body:has([data-covers-fab])_&]:hidden"
     >
       <Plus size={26} strokeWidth={2.4} aria-hidden />
     </button>

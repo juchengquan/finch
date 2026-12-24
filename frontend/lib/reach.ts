@@ -1,7 +1,7 @@
 // Whether the server can be reached, for the quiet bar (components/reach-notice.tsx),
 // and what to do meanwhile.
 //
-// A read that got no answer at all says it can't (lost); the first answer of any kind
+// A read that got no answer of finch's says it can't (lost); the first one of any kind
 // takes that back (back). While it can't, whoever listens is asked to try again every
 // while - a page that stays in front keeps trying, and the bar goes away by itself.
 
@@ -28,10 +28,6 @@ export const useReach = create<Reach>((set, get) => ({
     set({ away: false });
   },
 }));
-
-/** Not the server's answer, but of something in front of it that couldn't reach it, such as
- *  Tailscale Serve. A 503 is the server's own - a busy ledger, a stop - and is shown as it is. */
-export const isGatewayError = (status: number): boolean => status === 502 || status === 504;
 
 /** How long to wait before each try again: 1 s, then twice as long, at most 30 s. */
 export const RETRY_DELAYS_MS = [1000, 2000, 4000, 8000, 16000, 30000];

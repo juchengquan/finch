@@ -2,6 +2,7 @@
 // server (so the entry exists and its id is known) before any upload, and a
 // failed upload must not lose the entry.
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { useFinanceStore } from './index';
 
 // syncMutation only runs in a browser; give it a window to dispatch on.
@@ -40,7 +41,7 @@ function attachmentFor(transactionId: string, file: File) {
 }
 
 function errorResponse(message: string): Response {
-  return new Response(JSON.stringify({ error: { message } }), { status: 400 });
+  return finchAnswer(JSON.stringify({ error: { message } }), { status: 400 });
 }
 
 let realFetch: typeof fetch;
@@ -59,7 +60,7 @@ beforeEach(() => {
       if (createError) return errorResponse(createError.message);
       const headers = new Headers();
       if (createdEntryId) headers.set('x-finch-entry-id', createdEntryId);
-      return new Response(JSON.stringify({ transactions: [serverTx], attachments: [] }), {
+      return finchAnswer(JSON.stringify({ transactions: [serverTx], attachments: [] }), {
         status: 200,
         headers,
       });
@@ -70,7 +71,7 @@ beforeEach(() => {
       const transactionId = String(form.get('transactionId'));
       calls.push({ kind: 'upload', transactionId, name: file.name });
       if (uploadFails.has(file.name)) return errorResponse(`rejected ${file.name}`);
-      return new Response(
+      return finchAnswer(
         JSON.stringify({ transactions: [serverTx], attachments: [attachmentFor(transactionId, file)] }),
         { status: 200 },
       );
@@ -172,7 +173,7 @@ test('a receipt whose answer got lost is recognised by its id, which a retry kee
       if (!reachable) throw new TypeError('Failed to fetch');
       // The first one arrived.
       const file = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
-      return new Response(JSON.stringify({ transactions: [], attachments: [{ ...attachmentFor('server-t', file), id: ids[0] }] }));
+      return finchAnswer(JSON.stringify({ transactions: [], attachments: [{ ...attachmentFor('server-t', file), id: ids[0] }] }));
     }
     ids.push(String((init?.body as FormData).get('id')));
     await served(input, init);
@@ -192,8 +193,8 @@ test('a receipt whose answer got lost is recognised by its id, which a retry kee
 test('refused because an earlier try saved other values, it is not taken for added', async () => {
   // The entry with this id is in the ledger, so finding it there proves nothing.
   globalThis.fetch = (async (input: RequestInfo | URL) => (String(input).endsWith('/api/state')
-    ? new Response(JSON.stringify({ transactions: [{ ...serverTx, entryId: 'mine' }], attachments: [] }))
-    : new Response(JSON.stringify({ error: { code: 'error.transaction.savedBefore', params: {}, message: 'Saved before' } }), { status: 400 })
+    ? finchAnswer(JSON.stringify({ transactions: [{ ...serverTx, entryId: 'mine' }], attachments: [] }))
+    : finchAnswer(JSON.stringify({ error: { code: 'error.transaction.savedBefore', params: {}, message: 'Saved before' } }), { status: 400 })
   )) as typeof fetch;
   const res = await useFinanceStore.getState().addTransactionWithAttachments(draft, [], 'mine');
   expect(res).toMatchObject({ created: false, unknown: false });

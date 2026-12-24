@@ -2,6 +2,7 @@
 // the answers: the store and the server only meet in these requests.
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { UNDO_HEADER } from '@/shared/undo';
 import { useFinanceStore } from '@/lib/store';
@@ -15,7 +16,7 @@ let answer: (action: string) => Response;
 let realFetch: typeof fetch;
 let before: ReturnType<typeof useFinanceStore.getState>;
 const store = () => useFinanceStore.getState();
-const ok = (headers: Record<string, string> = {}, body: unknown = {}) => new Response(JSON.stringify(body), { status: 200, headers });
+const ok = (headers: Record<string, string> = {}, body: unknown = {}) => finchAnswer(JSON.stringify(body), { status: 200, headers });
 
 beforeEach(() => {
   setSystemTime(new Date('2026-12-22T23:30:00'));
@@ -71,7 +72,7 @@ test('every way of deleting has the scheduled date skipped, by the day it is her
 test('several are not taken off the list before the server has done it; a refusal leaves them', async () => {
   const rows = ['a', 'b'].map((id) => ({ ...draft, id, entryId: `e-${id}` } as Tx));
   useFinanceStore.setState({ transactions: rows });
-  answer = () => new Response(JSON.stringify({ error: { message: 'no', code: 'error.invalidArgs' } }), { status: 400 });
+  answer = () => finchAnswer(JSON.stringify({ error: { message: 'no', code: 'error.invalidArgs' } }), { status: 400 });
   const running = store().deleteTransactions(['a', 'b']);
   expect(store().transactions).toBe(rows);
   expect((await running).ok).toBe(false);
@@ -94,7 +95,7 @@ test('an order is written in one action, and a refusal is told once', async () =
   sent = [];
   let told = 0;
   g.window!.addEventListener(SYNC_FAILED_EVENT, () => { told++; });
-  answer = () => new Response('{}', { status: 400 });
+  answer = () => finchAnswer('{}', { status: 400 });
   expect((await store().saveAccountOrder(changes)).ok).toBe(false);
   expect(sent).toEqual(all);
   expect(told).toBe(1);
@@ -113,7 +114,7 @@ test('an Undo on screen goes with another change made here, but not with a mark,
   store().setCleared('p1', false);
   await settled();
   expect(closed).toBe(0);
-  answer = () => new Response('{}', { status: 400 });
+  answer = () => finchAnswer('{}', { status: 400 });
   await store().bulkRecategorize(['p1'], 'food');
   expect(closed).toBe(0);
   answer = () => ok();

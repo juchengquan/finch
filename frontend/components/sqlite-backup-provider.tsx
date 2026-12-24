@@ -1,7 +1,8 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import { callApi, fetchDbInfo, responseError } from '@/lib/api-client';
+import { useReach } from '@/lib/reach';
 import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
 import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
@@ -24,7 +25,8 @@ interface BackupContextValue {
   serverPath: string | null;
   audit: DbAudit | null;
   metadata: DbMetadata | null;
-  backups: BackupEntry[];
+  /** Null until they were read. */
+  backups: BackupEntry[] | null;
   /** When the last backup failed, ISO, or null. */
   backupFailedAt: string | null;
   download: () => Promise<void>;
@@ -49,7 +51,7 @@ const BackupContext = createContext<BackupContextValue>({
   serverPath: null,
   audit: null,
   metadata: null,
-  backups: [],
+  backups: null,
   backupFailedAt: null,
   download: noop,
   downloadCsv: noop,
@@ -71,57 +73,54 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [serverPath, setServerPath] = useState<string | null>(null);
   const [audit, setAudit] = useState<DbAudit | null>(null);
   const [metadata, setMetadata] = useState<DbMetadata | null>(null);
-  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backups, setBackups] = useState<BackupEntry[] | null>(null);
   const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
-  const refreshMetadata = useCallback(async () => {
+  /** What wasn't answered: read again once the server can be reached. */
+  const unread = useRef(new Set<() => Promise<void>>());
+  const reading = useCallback(async (again: () => Promise<void>, read: () => Promise<void>) => {
+    unread.current.delete(again);
     try {
-      const res = await callApi('GET /api/export/metadata', {});
-      if (!res.ok) return;
-      setMetadata(await res.json());
+      await read();
     } catch (err) {
-      console.error('Could not read export metadata', err);
+      if (err instanceof TypeError) unread.current.add(again);
+      console.error('Could not read about the ledger file', err);
     }
   }, []);
 
-  const refreshBackups = useCallback(async () => {
-    try {
+  const refreshInfo = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
+      const info = await fetchDbInfo();
+      setServerPath(info.path);
+      setAudit(info.audit);
+    });
+  }, [reading]);
+
+  const refreshMetadata = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
+      const res = await callApi('GET /api/export/metadata', {});
+      if (res.ok) setMetadata(await res.json());
+    });
+  }, [reading]);
+
+  const refreshBackups = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
       const res = await callApi('GET /api/backups', {});
       if (!res.ok) return;
       const data = await res.json();
       setBackups(data.backups);
       setBackupFailedAt(data.failedAt);
-    } catch (err) {
-      console.error('Could not list backups', err);
-    }
-  }, []);
+    });
+  }, [reading]);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchDbInfo()
-      .then((info) => {
-        if (!cancelled) {
-          setServerPath(info.path);
-          setAudit(info.audit);
-        }
-      })
-      .catch((err) => console.error('Could not read db info', err));
-    void callApi('GET /api/export/metadata', {})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setMetadata(data);
-      })
-      .catch((err) => console.error('Could not read export metadata', err));
-    void callApi('GET /api/backups', {})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setBackups(data.backups);
-      })
-      .catch((err) => console.error('Could not list backups', err));
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    void refreshInfo();
+    void refreshMetadata();
+    void refreshBackups();
+    return useReach.subscribe(({ away }, before) => {
+      if (before.away && !away) for (const again of [...unread.current]) void again();
+    });
+  }, [refreshInfo, refreshMetadata, refreshBackups]);
 
   // Always pack: DB + receipts + manifest. The server route still supports
   // the bare-DB path via the `withAttachments=0` query for any external

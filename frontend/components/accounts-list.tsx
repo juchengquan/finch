@@ -206,7 +206,7 @@ export function AccountsList({ selectedId }: { selectedId: string | null }) {
           <SearchButton />
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <HeaderButton aria-label={t('addAria')}><Plus size={18} /></HeaderButton>
+              <HeaderButton aria-label={t('addAria')} disabled={!hydrated}><Plus size={18} /></HeaderButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
           </DropdownMenu>
