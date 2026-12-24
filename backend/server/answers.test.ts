@@ -8,7 +8,7 @@ import { afterAll, beforeAll, expect, test } from 'bun:test';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { _resetServerDbForTests } from '@/backend/db/core/server';
+import { _resetAuditCacheForTests, _resetServerDbForTests } from '@/backend/db/core/server';
 import { API_VERSION } from '@/shared/api/version';
 import { buildProgram, get, raw, REPO, startProgram, type RawAnswer, type Run } from './program.fixtures';
 import { handleRequest } from './router';
@@ -193,6 +193,7 @@ test('a ledger from an older finch: the same state and audit from the program (N
   try {
     process.env.FINCH_DB_DIR = dirs.here;
     _resetServerDbForTests();
+    _resetAuditCacheForTests(); // an earlier file's, which /api/db-info would give
     for (const at of ['/api/state', '/api/db-info']) {
       const [a, b] = [await get(program.port, at), await handleRequest(new Request(`http://localhost${at}`))];
       expect([at, a.status, normal(a.text)]).toEqual([at, b.status, normal(await b.text())]);
@@ -200,6 +201,7 @@ test('a ledger from an older finch: the same state and audit from the program (N
     }
   } finally {
     _resetServerDbForTests();
+    _resetAuditCacheForTests();
     if (before === undefined) delete process.env.FINCH_DB_DIR;
     else process.env.FINCH_DB_DIR = before;
     await program.stop();
