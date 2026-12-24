@@ -72,7 +72,13 @@ const CASES: Record<string, Case> = {
     answers: Object.fromEntries(['POST mutate', 'GET state'].map((what) => [what, () => Response.json({ error: { code: 'error.ledgerRefused.loweredHeld', params: { count: 1 }, message: 'x' } }, { status: 409 })])),
   },
   'the switch of the exchange rates': { page: async () => <RateControls />, does: async () => dom.click(document.querySelector('[role="switch"]')!), asks: 'PUT rates', says: CHECK },
-  'the rates fetched now': { page: async () => <RateControls />, does: () => press(en.exchangeRates.auto.refreshButton), asks: 'POST rates', says: CHECK },
+  // Fetching them twice is as good as once.
+  'the rates fetched now': { page: async () => <RateControls />, does: () => press(en.exchangeRates.auto.refreshButton), asks: 'POST rates', says: AGAIN },
+  'the rates of a currency switched on': { page: async () => { const { default: Page } = await import('@/app/(main)/settings/currencies/page'); return <Page />; },
+    does: async () => {
+      await dom.click(document.querySelector('[role="switch"][aria-label*="JPY"], [role="switch"][aria-label*="Yen"]')!);
+      await act(async () => { await Bun.sleep(40); }); // the switch is saved first
+    }, asks: 'POST rates', says: AGAIN },
   // It has a button to ask again, which is safe: an undo is done once.
   'an undo': { page: async () => <Undo />, does: async () => {
     await press('Offer');
@@ -92,7 +98,7 @@ for (const [name, { page, does, asks, says, answers = {} }] of Object.entries(CA
     const { toast } = await import('sonner');
     for (const none of [() => new ForeignAnswer(null, { status: 502 }), () => { throw new TypeError('Failed to fetch'); }]) {
       let asked = 0;
-      dom.setStore({ transactions: [makeTx()] });
+      dom.setStore({ transactions: [makeTx()], trackedCurrencies: [] });
       useRateUpdates.setState({ status: rates as never });
       dom.serve((path, init) => {
         const what = `${init?.method ?? 'GET'} ${path.replace(/[?].*/, '')}`;

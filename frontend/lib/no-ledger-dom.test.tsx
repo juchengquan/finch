@@ -3,7 +3,7 @@
 
 import { afterEach, describe, expect, spyOn, test } from 'bun:test';
 import path from 'node:path';
-import { act, type ComponentType, type ReactElement, type ReactNode } from 'react';
+import { act, StrictMode, useEffect, type ComponentType, type ReactElement, type ReactNode } from 'react';
 import { TransactionView } from '@/components/transaction-view';
 import { _resetHydratedForTests, markHydrated } from '@/components/use-hydrated';
 import en from '@/shared/messages/en.json';
@@ -141,6 +141,24 @@ test('an opened transaction is the ledger’s own once it is there, with nothing
   const el = await draw('/tx/[id]');
   await act(async () => { useFinanceStore.setState({ transactions: [], scheduled: [] }); markHydrated(); });
   expect([el.textContent!.includes(en.txn.notFound), el.textContent!.includes(en.txn.deletedElsewhere)]).toEqual([true, false]);
+});
+
+test('a banner along the top leaves the bar of an open transaction clear, and takes its room once', async () => {
+  noLedger(SAMPLE);
+  markHydrated();
+  const { FormSheet } = await import('@/components/form-sheet');
+  const view = <TransactionView id="t01" leave={() => {}} onDone={() => {}} onWork={() => {}} openTransaction={() => {}} />;
+  for (const [name, show] of [
+    ['its own page', () => draw('/tx/[id]')],
+    ['a page in the shell', () => draw('/transfers/[id]')],
+    ['the panel', () => dom.render(<FormSheet open onLeave={() => {}} title="x" variant="panel">{view}</FormSheet>)],
+  ] as const) {
+    await show();
+    const bar = document.querySelector('[data-slot="form-bar"]')!;
+    const rooms: string[] = [];
+    for (let el: Element | null = bar; el; el = el.parentElement) if (/finch-notice-height/.test(el.className)) rooms.push(el.className);
+    expect([name, rooms.length]).toEqual([name, 1]);
+  }
 });
 
 test('without a ledger, a report of it and a reset can’t be asked for; the rest of those pages can', async () => {
@@ -317,6 +335,47 @@ describe('what is read about the ledger’s file, after an error of finch’s ow
     works();
     await act(async () => { markHydrated(); await Bun.sleep(20); });
     expect(shown()).toEqual([true, true, true]);
+  });
+
+  test('taken off the screen while they are on their way: nothing is asked again', async () => {
+    for (const failure of [stopping, () => new ForeignAnswer(null, { status: 502 })]) {
+      noLedger();
+      _setWaitsForTests({ retryDelaysMs: [20], askAgainMs: 60_000 });
+      let fail!: () => void;
+      const held = new Promise<void>((done) => { fail = done; });
+      let asked = 0;
+      dom.serve(async (p) => {
+        if (!READS.includes(p)) return undefined;
+        asked += 1;
+        await held;
+        return failure();
+      });
+      await dom.render(<p />);
+      expect(asked).toBe(3);
+      dom.setStore(); // takes down what was drawn
+      fail();
+      await Bun.sleep(80);
+      expect(asked).toBe(3);
+    }
+  });
+
+  test('in a strict drawing, whose effects run twice, they are read again all the same', async () => {
+    noLedger();
+    _setWaitsForTests({ retryDelaysMs: [20], askAgainMs: 60_000 });
+    const asked: string[] = [];
+    let there = false;
+    dom.serve((p) => { if (!READS.includes(p)) return undefined; asked.push(p); return there ? new Response(answers[p]) : stopping(); });
+    const { SqliteBackupProvider, useBackup } = await import('@/components/sqlite-backup-provider');
+    let began = 0;
+    const Shown = () => { const { backups, serverPath, metadata } = useBackup(); useEffect(() => { began += 1; }, []); return <p id="read">{[backups, serverPath, metadata].filter(Boolean).length}</p>; };
+    // Into what is drawn already: only then are they run twice.
+    await dom.render(<p />);
+    await dom.rerender(<StrictMode><SqliteBackupProvider><Shown /></SqliteBackupProvider></StrictMode>);
+    expect(began).toBe(2);
+    expect(document.querySelector('#read')!.textContent).toBe('0');
+    there = true;
+    await act(async () => { await Bun.sleep(60); });
+    expect(document.querySelector('#read')!.textContent).toBe('3');
   });
 
   test('taken off the screen it asks no more', async () => {

@@ -310,8 +310,8 @@ export async function responseError(res: { status: number; json(): Promise<unkno
   return Object.assign(error, { status: res.status });
 }
 
-export async function fetchDbInfo(): Promise<DbInfoResponse> {
-  return (await ask('GET /api/db-info', { cache: 'no-store' })).json();
+export async function fetchDbInfo({ wanted }: { wanted?: () => boolean } = {}): Promise<DbInfoResponse> {
+  return (await ask('GET /api/db-info', { cache: 'no-store', wanted })).json();
 }
 
 /** Upload a receipt attachment (image / PDF) for a transaction. The server

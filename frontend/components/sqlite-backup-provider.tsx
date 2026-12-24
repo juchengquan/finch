@@ -83,6 +83,9 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const unread = useRef(new Set<() => Promise<void>>());
   const nextTry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const faults = useRef(0);
+  /** Taken off the screen, nothing is asked again, also not for a read still on its way. */
+  const mounted = useRef(false);
+  const wanted = useCallback(() => mounted.current, []);
   const readUnread = useCallback(() => {
     clearTimeout(nextTry.current);
     nextTry.current = undefined;
@@ -97,7 +100,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
       unread.current.add(again);
       console.error('Could not read about the ledger file', err);
       const pause = retryDelays[Math.min(faults.current, retryDelays.length - 1)];
-      if (((err as { status?: number }).status ?? 0) < 500 || pause === undefined || nextTry.current !== undefined) return;
+      if (((err as { status?: number }).status ?? 0) < 500 || pause === undefined || nextTry.current !== undefined || !mounted.current) return;
       faults.current += 1;
       nextTry.current = setTimeout(readUnread, pause);
     }
@@ -105,32 +108,34 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
 
   const refreshInfo = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
-      const info = await fetchDbInfo();
+      const info = await fetchDbInfo({ wanted });
       setServerPath(info.path);
       setAudit(info.audit);
     });
-  }, [reading]);
+  }, [reading, wanted]);
 
   const refreshMetadata = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
-      setMetadata(await (await ask('GET /api/export/metadata', {})).json());
+      setMetadata(await (await ask('GET /api/export/metadata', { wanted })).json());
     });
-  }, [reading]);
+  }, [reading, wanted]);
 
   const refreshBackups = useCallback(function again(): Promise<void> {
     return reading(again, async () => {
-      const data = await (await ask('GET /api/backups', {})).json();
+      const data = await (await ask('GET /api/backups', { wanted })).json();
       setBackups(data.backups);
       setBackupFailedAt(data.failedAt);
     });
-  }, [reading]);
+  }, [reading, wanted]);
 
   useEffect(() => {
+    mounted.current = true; // here, as an effect can run again after its clean-up
     void refreshInfo();
     void refreshMetadata();
     void refreshBackups();
     const stop = useReach.subscribe(({ away }, before) => { if (before.away && !away) readUnread(); });
     return () => {
+      mounted.current = false;
       stop();
       clearTimeout(nextTry.current);
       nextTry.current = undefined;
