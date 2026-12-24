@@ -14,7 +14,7 @@ It is in `../backend/` (see `backend/AGENTS.md`), and what both sides use in `..
 
 - The screens (pages, `components/`, `lib/`) import nothing from `@/backend/`, types included. What both use is in `shared/` (`@/shared/...`), which imports only itself. `lib/boundary.test.ts` holds this.
 - They ask the server with `callApi('GET /api/…')` (`lib/api-client.ts`, the only file that fetches). The API is described in `shared/api/`.
-- The files in `app/api/` only pass on the handlers in `backend/api/`: a new route needs both, and `lib/api-routes.test.ts` says what the one here holds.
+- There is no API in this folder: the backend is a program of its own. `bun dev` starts it too, and passes `/api` on (`scripts/dev.ts`, `next.config.ts`); in production Tailscale Serve does (`README.md`). `bun run check:build` fails when code of the server gets into the build; CI runs it.
 
 ## UI layer (post-refactor, 2026-06)
 

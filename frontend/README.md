@@ -16,16 +16,17 @@ Personal finance tracker — multi-currency, multi-ledger, mobile-first with a r
 
 ```bash
 bun install                # from this folder; the packages go to node_modules/ at the repository root
-bun dev                    # http://localhost:3000
+bun dev                    # http://localhost:3000, with the backend on 3001
 ```
 
 ## Scripts
 
 | Command | Purpose |
 |---|---|
-| `bun dev` | Start the dev server |
-| `bun run build` | Production build |
-| `bun run start` | Serve the production build (defaults to port 3000) |
+| `bun dev` | Start the backend and the web app's dev server together ([below](#developing)) |
+| `bun run build` | Production build of the web app; `cd ../backend && bun run build` builds the backend |
+| `bun run start` | Serve the web app's production build (port 3000). It has no API of its own: see [Remote access](#remote-access-via-tailscale-serve) |
+| `bun run check:build` | Build it, and fail if a database driver or code of `backend/` got in |
 | `bun run lint` | ESLint, over `frontend/`, `backend/` and `shared/` |
 | `bun run typecheck` | `tsc --noEmit`, in the same three |
 | `bun run test` | Unit tests (Bun test runner), in `lib/`, `shared/` and `backend/` |
@@ -47,8 +48,9 @@ lib/
 ├── store/            # per-domain zustand slices
 ├── data.ts           # Static reference data + money formatters
 └── api-client.ts     # Client ↔ server state sync (fetch / mutate)
-../backend/           # The server; Next.js serves it through app/api/ and proxy.ts
+../backend/           # The server, a program of its own
 ├── api/              # Route handlers
+├── server/           # What serves them: Node, on 127.0.0.1
 ├── db/               # SQLite layer — schema, seed, queries, mutations, state projection
 ├── rates/            # Exchange rates the server fetches
 └── report/           # The PDF report
@@ -62,7 +64,7 @@ lib/
 ### Data layers
 
 1. **Static reference** (`shared/data/*.json` + `lib/data.ts`) — read-only seed: ledgers, accounts, categories, default scheduled templates. Used as the pre-hydration fallback for the client lookups.
-2. **Server-side SQLite** (`backend/db/`) — the **source of truth**. File-backed at `FINCH_DB_DIR/FINCH_DB_FILE` (`./.data/finch.sqlite3` by default), WAL mode, opened by the runtime-detecting `backend/db/core/driver.ts` (`better-sqlite3` under Node, `bun:sqlite` under Bun). Mutations land via `/api/mutate` inside a `BEGIN`/`COMMIT` wrapper; reads via `/api/state`.
+2. **Server-side SQLite** (`backend/db/`) — the **source of truth**. File-backed at `FINCH_DB_DIR/FINCH_DB_FILE` (`bun dev` uses `./.data/finch.sqlite3` unless told otherwise), WAL mode, opened by the runtime-detecting `backend/db/core/driver.ts` (`better-sqlite3` under Node, `bun:sqlite` under Bun). Mutations land via `/api/mutate` inside a `BEGIN`/`COMMIT` wrapper; reads via `/api/state`.
 3. **Client store** (`lib/store/`) — the zustand store is a mirror of #2, populated by `components/store-hydration.tsx` on load and patched after every mutation. The store is the in-memory working model for the UI, not the durability boundary.
 
 ### Money & currencies
@@ -82,7 +84,7 @@ About once a day, when finch is opened, the **server** (never the browser) gets 
 No names, amounts, cookies or anything naming finch. Like any website, they see your network address.
 
 - **Settings › Currencies & rates** has the switch (on by default) and "Refresh now". The switch, the time of the last update and the rates held back as too far from the last ones (until several fetched days agree) are in `<ledger file>.rates.json` beside the ledger, not in it: they belong to this server, and a restored backup doesn't change them.
-- **`FINCH_FETCH_RATES=0`** turns every one of these calls off for good, "Refresh now" too. Set it where the server is started.
+- **`FINCH_FETCH_RATES=0`** turns every one of these calls off for good, "Refresh now" too. Set it where the backend is started.
 - A rate typed by hand is never replaced, past days are not filled in, and transactions already stored keep the rate they were booked at.
 
 ### DB layer
@@ -101,48 +103,81 @@ A new ledger is created from the shared schema, `contract/schema.sql`. An existi
 
 If an older build did open the ledger, the next current one recovers it before showing it (`backend/db/core/lowered-recovery.ts`; design §2.6.2): it removes what the old code brought back, recomputes balances and search, and checks the ledger against the last check on record. It then says so once. If the check found problems that weren't on record and an upgrade is waiting, it holds the ledger instead, with **Upgrade anyway**, which keeps a `.kept.` copy first.
 
+## Developing
+
+`bun dev` starts two programs: the backend and Next.js, which passes `/api` on to it. They stop together: on Ctrl-C, and when either one ends.
+
+- The ledger is in `.data/` here, made when it isn't there. `FINCH_DB_DIR=<folder> bun dev` uses another one.
+- **The backend holds its ledger alone.** While another finch has the same one open, `bun dev` says so and stops; while `bun dev` has it, nothing else can open it, the `sqlite3` command included. To work beside a finch in use, give `bun dev` a copy.
+- The backend gets port 3001, or the next free one; `FINCH_PORT` names it. Options go to `next dev`: `bun dev -p 3005`.
+- A change in `backend/` or `shared/` that the backend uses builds and starts it again. A page that asks in that moment gets an error; ask again.
+- Only `bun dev` gives the pages an API: a bare `next dev` has none, rather than ask whatever finch is on port 3001.
+
 ## Remote access via Tailscale Serve
 
-To expose the app at `https://your-hostname.ts.net/finch`:
+Finch is two programs behind one address, `https://your-hostname.ts.net/finch`: Tailscale Serve sends `/finch/api` to the backend and everything else under `/finch` to the web app.
+
+> **Not for the installed finch yet.** `service:install` refuses until it installs both programs (#1072), and the routes below need the backend to be running. Until then the installed finch, a version from before the split, keeps its one route to port 3000.
+
+Start both, each from a production build (dev mode + basePath + Turbopack don't mix):
 
 ```bash
-# Production build (must use production — dev mode + basePath + Turbopack don't mix)
-bun run build && bun run start
+# The backend, on 127.0.0.1:3001
+cd backend && bun run build && FINCH_DB_DIR=<the ledger's folder> node dist/main.js
 
-# Start Tailscale Serve (in another terminal)
-tailscale serve --bg --set-path /finch http://127.0.0.1:3000
+# The web app, on 127.0.0.1:3000 (in another terminal)
+cd frontend && bun run build && bun run start
 ```
 
-If other apps installed on an iPhone's home screen are served from the same host, give finch a port of its own: `tailscale serve --bg --https=8443 --set-path /finch http://127.0.0.1:3000`. On one address, closing and reopening one of them made iOS reload the others (seen 2026-12-23).
+Then the routes, once; they stay after a restart. On port 443:
+
+```bash
+tailscale serve --bg --https=443 --set-path /finch/api http://127.0.0.1:3001/api
+tailscale serve --bg --https=443 --set-path /finch http://127.0.0.1:3000
+```
+
+Or on port 8443, a port of its own:
+
+```bash
+tailscale serve --bg --https=8443 --set-path /finch/api http://127.0.0.1:3001/api
+tailscale serve --bg --https=8443 --set-path /finch http://127.0.0.1:3000
+```
+
+Use 8443 if other apps installed on an iPhone's home screen are served from the same host. On one address, closing and reopening one of them made iOS reload the others (seen 2026-12-23).
+
+**The `/api` at the end of the backend's address is needed.** Serve cuts the mounted path off: of `/finch/api/state` only `/state` is left, and it goes behind the address given. Without `/api` there the backend is asked for `/state`, which it doesn't have.
+
+To check: `tailscale serve status` lists both routes, and `curl https://your-hostname.ts.net/finch/api/health` (with `:8443` if used) answers `{"app":"finch",…}`.
+
+**The way back** to a version from before the split, whose web app has the API too: stop both programs, start that version on port 3000, and remove the backend's route. `/finch` then takes `/finch/api` as well, as before:
+
+```bash
+tailscale serve --https=443 --set-path /finch/api off     # or --https=8443
+```
+
+The order matters: that version can't open the ledger while the backend has it. And it refuses a ledger that a newer version has upgraded.
 
 ### Starting with the Mac
 
-`bun run service:install` makes finch a launchd agent, `local.finch`: started at login, restarted if it exits, with its log in `~/Library/Logs/finch/`. It runs the build of the folder it is installed from. The first time, name the ledger's folder with `--data`; without it a Mac that has had no finch gets a new ledger.
-
-To update, build the new version in another folder (a git worktree) while the old one runs, then install from there:
-
-```bash
-bun run build && bun run service:install
-```
-
-It keeps the ledger, the port and the `FINCH_*` settings of the agent before it; `--data`, `--port` and `FINCH_*` in the environment change them. A version that doesn't serve that ledger is taken back at once. It refuses to start while another server has the ledger open. Installing from the old folder is the way back later on, as long as the newer version hasn't upgraded the ledger: then the old one refuses it, and says so.
+**`bun run service:install` refuses for now**, and changes nothing: it would start the web app alone, without a ledger. Installing both programs comes with #1072. A finch installed before the split keeps running; don't update its folder past the split until then, as the agent would start what is there.
 
 `bun run service:uninstall` removes the agent; the ledger stays.
 
 ### How it works
 
 - `next.config.ts` sets `basePath: '/finch'` so Next.js prefixes all links and asset URLs.
-- `proxy.ts` (Next.js proxy, formerly middleware) prepends `/finch` to requests where Tailscale stripped it, so routing works.
-- Both are disabled in dev mode (`NODE_ENV === 'development'`) — dev runs bare at `localhost:3000`.
+- `proxy.ts` (Next.js proxy, formerly middleware) prepends `/finch` to requests where Tailscale stripped it, so routing works. That is all it does.
+- The backend takes `/api/…` with and without `/finch` in front.
+- The prefix is off in dev mode (`NODE_ENV === 'development'`) — dev runs bare at `localhost:3000`.
 
 ### Who can reach the API
 
-There is no login, so `bun run start` listens on `127.0.0.1` only: this machine, and Tailscale Serve, which forwards to it. Start it that way, not with a bare `next start`, which listens on every network interface and lets anyone on your network read and change the ledger (`bun dev` does too). `-H 127.0.0.1` doesn't work behind Tailscale Serve: Next calls the machine `localhost`, takes the rewrite in `proxy.ts` for another server, and answers 500. So the script binds `localhost`, resolved to IPv4, where Tailscale connects.
+There is no login, so the backend listens on `127.0.0.1` only: this machine, and Tailscale Serve, which forwards to it. `bun run start` does the same for the web app; a bare `next start` listens on every network interface. So does `bun dev`, and it passes `/api` on: anyone on your network can then read and change the ledger it uses. `-H 127.0.0.1` doesn't work behind Tailscale Serve: Next calls the machine `localhost`, takes the rewrite in `proxy.ts` for another server, and answers 500. So the script binds `localhost`, resolved to IPv4, where Tailscale connects.
 
-What `proxy.ts` does stop is web pages using your browser to reach it: it refuses `/api` requests that other web pages could make through your browser (`backend/api-guard.ts`), in dev and production:
+What the backend does stop is web pages using your browser to reach it: it refuses requests that other web pages could make through your browser (`backend/api-guard.ts`), in dev and production:
 
 - **Writes need the `x-finch-request: 1` header.** The app's own fetches add it (`callApi` in `lib/api-client.ts`). Another site can't add a custom header without a CORS preflight, which the server never approves. Scripts that POST to the API (curl, etc.) must send it.
-- **The `Host` must be one an outsider can't point at your machine** (DNS rebinding): an IP address, `localhost`, a single-label machine name, `*.local`, or `*.ts.net`. Reaching the app through any other name answers `403 Host not allowed` until you add it: `FINCH_ALLOWED_HOSTS=finch.example.com,.home.arpa` (a leading dot allows subdomains).
+- **The `Host` must be one an outsider can't point at your machine** (DNS rebinding): an IP address, `localhost`, a single-label machine name, `*.local`, or `*.ts.net`. Reaching the app through any other name answers `403 Host not allowed` until you add it: `FINCH_ALLOWED_HOSTS=finch.example.com,.home.arpa` (a leading dot allows subdomains), where the backend is started. Behind something that passes requests on under a name of its own, as `bun dev` does, the name in `X-Forwarded-Host` has to be allowed as well.
 
 ### A page that is older than the server
 
@@ -156,25 +191,20 @@ Set `NEXT_PUBLIC_BASE_PATH` and rebuild:
 
 ```bash
 NEXT_PUBLIC_BASE_PATH=/myapp bun run build && bun run start
-tailscale serve --bg --set-path /myapp http://127.0.0.1:3000
+tailscale serve --bg --https=443 --set-path /myapp/api http://127.0.0.1:3001/api
+tailscale serve --bg --https=443 --set-path /myapp http://127.0.0.1:3000
 ```
 
-The default is `/finch`, defined once in `shared/base-path.ts`.
+The default is `/finch`, defined once in `shared/base-path.ts`. Only the web app has to be built again.
 
 ### Dev vs production
 
-| Mode | Command | URL | basePath | Proxy |
+| Mode | Command | URL | basePath | `/api` |
 |---|---|---|---|---|
-| Dev | `bun dev` | `localhost:3000` | `''` | API checks only |
-| Prod | `build && start` | `host.ts.net/finch` | `/finch` | API checks + prefix rewrite |
+| Dev | `bun dev` | `localhost:3000` | `''` | passed on by Next.js (`next.config.ts`) |
+| Prod | both programs, built | `host.ts.net/finch` | `/finch` | sent to the backend by Tailscale Serve |
 
-Run them on different ports to keep both available:
-
-```bash
-bun dev                          # :3000 — local development
-bun run build && bun run start -p 3001  # :3001 — Tailscale remote
-tailscale serve --bg --set-path /finch http://127.0.0.1:3001
-```
+In production the web app opened at `localhost:3000/finch` has no API: use the address Tailscale Serve gives. Without a route to the backend the pages show an empty ledger ($0.00, no accounts) and no warning; the ledger itself is untouched.
 
 ## Theming
 

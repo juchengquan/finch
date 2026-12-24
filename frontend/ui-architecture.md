@@ -104,7 +104,7 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages
 | `app/*` | `lib/store/*` | ✓ (pages read state, call actions) |
 | pages, `components/*`, `lib/store/*` | `shared/*` | ✓ (the rules and types the server uses too) |
 | pages, `components/*`, `lib/store/*` | the server | only `callApi` and what else `lib/api-client.ts` has (`lib/api-routes.test.ts`) |
-| pages, `components/*`, `lib/store/*` | `backend/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
+| pages, `components/*`, `lib/store/*` | `backend/*` | ✗, types too (`lib/boundary.test.ts`; `bun run check:build` looks in the build) |
 
 ## Icon pattern (PR 1)
 
