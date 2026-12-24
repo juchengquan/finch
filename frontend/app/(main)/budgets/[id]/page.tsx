@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { toast } from 'sonner';
 import { useLocale, useTranslations } from 'next-intl';
@@ -28,6 +28,7 @@ import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { fullDay, useBudgetWords, windowLabel } from '@/components/use-budget-words';
 import { useFollowLedger } from '@/components/use-follow-ledger';
+import { useGoOn } from '@/components/use-hold-back';
 import { useHydrated } from '@/components/use-hydrated';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
@@ -43,7 +44,6 @@ import { cn } from '@/lib/utils';
 
 export default function BudgetDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const hydrated = useHydrated();
   const today = useToday();
   const budget = useFinanceStore((s) => s.budgets.find((b) => b.id === id));
@@ -54,9 +54,7 @@ export default function BudgetDetailPage() {
   const [shownId, setShownId] = useState<string | null>(null);
   if (hydrated && budget && shownId !== id) setShownId(id);
   const deleted = !budget && shownId === id;
-  useEffect(() => {
-    if (deleted) router.replace('/budgets');
-  }, [deleted, router]);
+  useGoOn(deleted, '/budgets');
 
   if (deleted) return null;
   if (!hydrated || !today || (budget && !ledgerReady)) {

@@ -2582,5 +2582,9 @@
     "nothingOnDay": "Nothing on this day",
     "nothingInMonth": "Nothing in this month",
     "showMore": "Show more ({total} left)"
+  },
+  "reachNotice": {
+    "title": "finch can't be reached",
+    "body": "Trying again. Nothing you typed is lost."
   }
 }

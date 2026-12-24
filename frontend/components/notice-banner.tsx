@@ -4,6 +4,15 @@ import { useEffect, useRef, type ComponentProps } from 'react';
 import { NOTICE_HEIGHT_VAR } from '@/components/shell-metrics';
 import { cn } from '@/lib/utils';
 
+/** The banners that are up. They stand on top of each other, so what is below them keeps clear
+ *  of the tallest, also when another one goes. */
+const standing = new Set<HTMLElement>();
+const publish = () => {
+  const { style } = document.documentElement;
+  if (standing.size === 0) style.removeProperty(NOTICE_HEIGHT_VAR);
+  else style.setProperty(NOTICE_HEIGHT_VAR, `${Math.max(...[...standing].map((el) => el.offsetHeight))}px`);
+};
+
 /** Along the top of the window. It says how tall it is, and the shell, a phone's page
  *  header, a form and the toasts start below it: the first controls of a page are what it
  *  is there for. On a phone with a notch it also covers the room those headers leave for
@@ -27,14 +36,14 @@ export function NoticeBanner({ className, children, ...props }: ComponentProps<'
   }, []);
   useEffect(() => {
     const el = ref.current!;
-    const rootStyle = document.documentElement.style;
-    const publish = () => rootStyle.setProperty(NOTICE_HEIGHT_VAR, `${el.offsetHeight}px`);
+    standing.add(el);
     publish();
     const observer = new ResizeObserver(publish);
     observer.observe(el);
     return () => {
       observer.disconnect();
-      rootStyle.removeProperty(NOTICE_HEIGHT_VAR);
+      standing.delete(el);
+      publish();
     };
   }, []);
   return (

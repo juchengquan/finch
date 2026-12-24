@@ -12,6 +12,8 @@ import type { LedgerNotice } from '@/shared/types/backups';
 import type { ProjectedState } from '@/shared/types/state';
 import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
+import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
+import { isGatewayError, readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -27,7 +29,9 @@ type Request<K extends ApiRoute> =
   & ('form' extends keyof Api[K] ? { form: ApiForm<K> } : unknown)
   /** Empty ones are left out. */
   & ('query' extends keyof Api[K] ? { query?: { [Q in ApiQuery<K>]?: string } } : unknown)
-  & Pick<RequestInit, 'keepalive' | 'cache'>;
+  & Pick<RequestInit, 'keepalive' | 'cache'>
+  /** A read that isn't tried again: someone waits for what it says now. */
+  & { once?: boolean };
 
 /** The answer: its JSON and its headers are the described ones. */
 export interface ApiResponse<K extends ApiRoute> extends Omit<Response, 'json' | 'headers'> {
@@ -42,12 +46,13 @@ interface Sent {
   form?: Record<string, string | File | undefined>;
   keepalive?: boolean;
   cache?: RequestCache;
+  once?: boolean;
 }
 
 /** Ask the server. An error is an answer too: look at `ok`, and `responseError` makes it
  *  an Error. Rejects only when no answer came. */
 export async function callApi<K extends ApiRoute>(route: K, request: Request<K>): Promise<ApiResponse<K>> {
-  const { params = {}, query = {}, body, form, keepalive, cache } = request as Sent;
+  const { params = {}, query = {}, body, form, keepalive, cache, once = false } = request as Sent;
   const method = route.slice(0, route.indexOf(' '));
   const path = apiPath(route, params);
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
@@ -66,9 +71,150 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
     for (const [part, value] of Object.entries(form)) if (value !== undefined) sent.append(part, value);
   }
 
-  const res = await fetch(`${BASE_PATH}${path}${search && `?${search}`}`, { method, headers, body: sent, keepalive, cache });
+  const url = `${BASE_PATH}${path}${search && `?${search}`}`;
+  const read = method === 'GET';
+  const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
+  const file = route in FILES;
+  // Every read of a page has the limit, and its body is read here so a stall halfway is one
+  // too. A save never (the server may be doing it), and a file streams to its caller, which
+  // holds it as it needs: one that breaks off fails there.
+  const ask = file ? () => send() : () => whole(send, read ? readLimitMs : undefined);
+  // A file can take as long as it likes, so it tells nothing about the server; nor does a read
+  // in one of its pauses.
+  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, once });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
+}
+
+/** When each request that is out now was sent. */
+const reads = new Set<{ at: number }>();
+const saves = new Set<{ at: number }>();
+let nextLook: ReturnType<typeof setTimeout> | undefined;
+let lookedAt = 0;
+/** How many answers have come, to anything. */
+let answers = 0;
+
+/** Goes up when a test ends: what an earlier one asked is not tried again. */
+let era = 0;
+
+/** Test-only: forget what was left unanswered. */
+export function _forgetRequestsForTests(): void {
+  era += 1;
+  reads.clear();
+  saves.clear();
+  clearTimeout(nextLook);
+  nextLook = undefined;
+  lookedAt = 0;
+}
+
+async function noted<T>(answer: Promise<T>, among: Set<{ at: number }>): Promise<T> {
+  const request = { at: Date.now() };
+  among.add(request);
+  if (among === saves) lookBeside();
+  try {
+    return await answer;
+  } finally {
+    among.delete(request);
+    if (saves.size === 0) {
+      clearTimeout(nextLook);
+      nextLook = undefined;
+    }
+  }
+}
+
+/** A save is waited for without an end, so by itself it never tells that the server is gone.
+ *  While one has had no answer for a while, a read beside it does, one at a time and as often as
+ *  that while. It asks for `/api/health`: that doesn't wait for a save the server is still busy
+ *  with, and holds nothing of the ledger to put on screen. */
+function lookBeside(): void {
+  if (nextLook !== undefined || saves.size === 0) return;
+  const oldest = Math.min(...[...saves].map(({ at }) => at));
+  nextLook = setTimeout(() => {
+    nextLook = undefined;
+    if ([...saves].some(({ at }) => Date.now() - at >= saveQuietMs)) {
+      lookedAt = Date.now();
+      // Another read on its way finds out just the same: the one before this, too.
+      if (reads.size === 0) void callApi('GET /api/health', { cache: 'no-store', once: true }).catch(() => {});
+    }
+    lookBeside();
+  }, Math.max(0, Math.max(oldest, lookedAt) + saveQuietMs - Date.now()));
+}
+
+/** Routes that answer with a file: no limit (owner decision, 2026-12-23). The server makes it
+ *  before it answers, which can take long for a backup with every receipt: dropped and asked
+ *  for again, it would never be done. */
+type FileRoute = { [K in ApiRoute]: 'file' extends keyof Api[K] ? K : never }[ApiRoute];
+const FILES: Record<FileRoute, true> = {
+  'GET /api/attachments/[id]': true,
+  'GET /api/export': true,
+  'GET /api/export/transactions': true,
+  'GET /api/export/report': true,
+  'GET /api/backups/[name]': true,
+};
+
+/** An answer with all of its body: one that only begins is none. With `quietMs` it is dropped
+ *  once nothing has arrived for so long, before it begins or halfway; data arriving starts
+ *  that anew, so a slow answer is never cut off. No answer is a TypeError, as fetch has it. */
+async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?: number): Promise<Response> {
+  const drop = new AbortController();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let quiet!: (err: Error) => void;
+  const silence = new Promise<never>((_, reject) => { quiet = reject; });
+  silence.catch(() => {}); // looked at only while something is waited for
+  const heard = () => {
+    clearTimeout(timer);
+    if (quietMs !== undefined) timer = setTimeout(() => { quiet(new TypeError('No answer in time')); drop.abort(); }, quietMs);
+  };
+  heard();
+  try {
+    const res = await Promise.race([send(quietMs === undefined ? undefined : drop.signal), silence]);
+    if (!res.body) return res;
+    const body = res.body.getReader();
+    const parts: Uint8Array<ArrayBuffer>[] = [];
+    try {
+      for (;;) {
+        heard();
+        const { done, value } = await Promise.race([body.read(), silence]);
+        if (done) break;
+        parts.push(value);
+      }
+    } catch (cause) {
+      throw new TypeError('The answer broke off', { cause });
+    }
+    return new Response(new Blob(parts), { status: res.status, statusText: res.statusText, headers: res.headers });
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+/** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
+ *  save never is. Without one after that, this is what the last try
+ *  gave, and whether the server can be reached is noted for the bar. */
+async function reading(ask: () => Promise<Response>, { read, once }: { read: boolean; once: boolean }): Promise<Response> {
+  const { lost, back } = useReach.getState();
+  const pauses = read && !once ? retryDelays : [];
+  const mine = era;
+  for (let attempt = 0; ; attempt++) {
+    const before = answers;
+    // Only what `whole` throws is looked at here, so a TypeError is "no answer".
+    const got = await ask().catch((err: unknown) => ({ err }));
+    if (mine !== era) throw new Error('asked by a test that is over');
+    if (!('err' in got) && !isGatewayError(got.status)) {
+      answers += 1;
+      back();
+      return got;
+    }
+    const noAnswer = !('err' in got) || got.err instanceof TypeError;
+    // One made only once has no next try to take the bar away: it says nothing when the server
+    // has answered something else meanwhile.
+    if (read && noAnswer && !(once && answers > before)) lost();
+    if (!noAnswer || attempt >= pauses.length) {
+      if ('err' in got) throw got.err;
+      return got;
+    }
+    await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
+    if (mine !== era) throw new Error('asked by a test that is over');
+  }
 }
 
 /** `callApi` for an answer that is only of use when it worked. Throws the server's error. */
@@ -78,10 +224,16 @@ export async function ask<K extends ApiRoute>(route: K, request: Request<K>): Pr
   return res;
 }
 
-export async function fetchState(): Promise<ProjectedState> {
-  // Keeps the server's code: a ledger finch refused (409) carries the message
-  // StoreHydration shows.
-  return (await ask('GET /api/state', { cache: 'no-store' })).json();
+export async function fetchState({ once }: { once?: boolean } = {}): Promise<ProjectedState> {
+  return (await fetchStateStamped({ once })).state;
+}
+
+/** The state, and the stamp of the server step that read it (shared/state-stamp.ts); no stamp
+ *  from an older server. Throws with the server's code: a ledger finch refused (409) carries
+ *  the message StoreHydration shows. */
+export async function fetchStateStamped({ once }: { once?: boolean } = {}): Promise<{ state: ProjectedState; stamp?: string }> {
+  const res = await ask('GET /api/state', { cache: 'no-store', once });
+  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
 }
 
 /** The one-time notice after finch recovered a ledger an older finch had opened
@@ -108,7 +260,7 @@ export async function mutate<A extends ActionName>(action: A, ...sending: Sendin
 export async function mutateWithOutcome<A extends ActionName>(
   action: A,
   ...sending: Sending<A>
-): Promise<{ state: ProjectedState; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
+): Promise<{ state: ProjectedState; stamp?: string; skippedLocked: number; count?: number; entryId?: string; undo?: string }> {
   const res = await callApi('POST /api/mutate', { body: mutateBody(action, ...sending), keepalive: sending[1]?.keepalive });
   if (!res.ok) throw await responseError(res, `${res.status}`);
   const skipped = Number(res.headers.get(SKIPPED_LOCKED_HEADER) ?? 0);
@@ -116,6 +268,7 @@ export async function mutateWithOutcome<A extends ActionName>(
   const count = countRaw == null ? undefined : Number(countRaw);
   return {
     state: await res.json(),
+    stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined,
     skippedLocked: Number.isFinite(skipped) && skipped > 0 ? skipped : 0,
     count: count !== undefined && Number.isFinite(count) && count >= 0 ? count : undefined,
     entryId: res.headers.get(MUTATION_ENTRY_ID_HEADER) ?? undefined,
@@ -153,10 +306,10 @@ export async function uploadAttachment(
   transactionId: string,
   file: File,
   id: string,
-): Promise<ProjectedState> {
+): Promise<{ state: ProjectedState; stamp?: string }> {
   const res = await callApi('POST /api/attachments', { form: { id, transactionId, file } });
   if (!res.ok) throw await responseError(res, `${res.status}`);
-  return res.json();
+  return { state: await res.json(), stamp: res.headers.get(STATE_STAMP_HEADER) ?? undefined };
 }
 
 /** The address of one receipt, for the browser to open by itself: a thumbnail, the

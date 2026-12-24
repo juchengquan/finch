@@ -14,6 +14,9 @@ import { AppRouterContext } from 'next/dist/shared/lib/app-router-context.shared
 import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-client-context.shared-runtime';
 import en from '@/shared/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
+import { _forgetRequestsForTests } from './api-client';
+import { _resetStampsForTests } from './store/hydrate';
+import { useReach } from './reach';
 import { useOutdated } from '@/lib/outdated';
 import type { Tx } from '@/shared/types/transactions';
 
@@ -47,6 +50,17 @@ export function setupDom() {
   let answer: object = { backups: [] };
   let server: ServerStub | null = null;
   const visits: string[] = [];
+  /** The browser's history, and where in it the page is. */
+  const entries: { state: unknown; url: string }[] = [{ state: null, url: '/' }];
+  let at = 0;
+  /** A navigation on its way. As in Next.js it takes longer than a drawing, and going back
+   *  meanwhile drops it. */
+  let going: ReturnType<typeof setTimeout> | undefined;
+  const go = (href: string, how: 'pushState' | 'replaceState') => {
+    visits.push(href);
+    clearTimeout(going);
+    going = setTimeout(() => win.history[how](null, '', href), 50);
+  };
 
   const define = (key: string, value: unknown) => {
     previous.set(key, Object.getOwnPropertyDescriptor(globalThis, key));
@@ -61,17 +75,16 @@ export function setupDom() {
     define('localStorage', win.localStorage);
     for (const key of GLOBALS) define(key, win[key]);
     // happy-dom's own history doesn't go back.
-    const entries: unknown[] = [null];
-    let at = 0;
     Object.defineProperty(win, 'history', { configurable: true, value: {
-      get state() { return entries[at]; },
+      get state() { return entries[at].state; },
       get length() { return entries.length; },
-      pushState(state: unknown) { entries.splice(++at, entries.length, state); },
-      replaceState(state: unknown) { entries[at] = state; },
+      pushState(state: unknown, _: string, url = entries[at].url) { entries.splice(++at, entries.length, { state, url }); },
+      replaceState(state: unknown, _: string, url = entries[at].url) { entries[at] = { state, url }; },
       back() {
         setTimeout(() => {
           if (at === 0) return; // the page would be gone
           at -= 1;
+          clearTimeout(going);
           win.dispatchEvent(new win.Event('popstate'));
         });
       },
@@ -138,11 +151,15 @@ export function setupDom() {
     // Kept outside that store, and as long: what one file's fetch said is not the next one's.
     useRateUpdates.setState(useRateUpdates.getInitialState(), true);
     useOutdated.setState(useOutdated.getInitialState(), true);
+    _forgetRequestsForTests();
+    _resetStampsForTests();
+    useReach.getState().back();
     savedState = null;
     calls.length = 0;
     refusal = null;
     answer = { backups: [] };
     server = null;
+    clearTimeout(going);
     visits.length = 0;
   });
 
@@ -173,8 +190,8 @@ export function setupDom() {
 
   const flush = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
   const router = {
-    push: (href: string) => { visits.push(href); },
-    replace: (href: string) => { visits.push(href); },
+    push: (href: string) => go(href, 'pushState'),
+    replace: (href: string) => go(href, 'replaceState'),
     back() {}, forward() {}, refresh() {}, prefetch() {},
   };
 
@@ -190,6 +207,10 @@ export function setupDom() {
     serve(stub: ServerStub) { server = stub; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,
+    /** Wait until a navigation has arrived, or was dropped. */
+    arrive: () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 80)); }),
+    /** The address the browser is at. `render` puts it at the page's own. */
+    address: () => entries[at].url,
     /** One USD ledger, two accounts and a small category tree, plus `over`.
      *  Clears what was drawn, so a test can draw several times. */
     setStore(over: Record<string, unknown> = {}) {
@@ -219,6 +240,8 @@ export function setupDom() {
       const container = document.createElement('div');
       document.body.appendChild(container);
       root = createRoot(container);
+      clearTimeout(going);
+      entries[at].url = options?.pathname ?? '/';
       await draw(element, options);
       return container as HTMLElement;
     },

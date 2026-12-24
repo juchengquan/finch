@@ -6,6 +6,7 @@ import { XIcon } from 'lucide-react';
 import { useTranslations } from 'next-intl';
 
 import { cn } from '@/lib/utils';
+import { useHoldBack } from '@/components/use-hold-back';
 import { MOBILE_INSTANT_CLOSE } from './motion';
 
 // Radix's `asChild` composed a single child element through Slot; Base UI's
@@ -25,6 +26,8 @@ type DialogProps = React.ComponentProps<typeof DialogPrimitive.Root> & {
 };
 
 function Dialog({ busy = false, onOpenChange, ...props }: DialogProps) {
+  // Escape, a press beside it and ✕ are held below; the browser's Back button here.
+  useHoldBack(busy);
   return (
     <BusyContext.Provider value={busy}>
       <DialogPrimitive.Root

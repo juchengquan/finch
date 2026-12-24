@@ -8,14 +8,17 @@ import { AccountHoldings } from '@/components/account-holdings';
 import { AccountsList } from '@/components/accounts-list';
 import { BudgetsList } from '@/components/budgets-list';
 import { NewLedgerDialog } from '@/components/new-ledger-dialog';
+import { ReachNotice } from '@/components/reach-notice';
 import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
 import en from '@/shared/messages/en.json';
+import { applyServerState } from '@/lib/store/hydrate';
 import { pressMenuItem, setupDom } from './dom.fixtures';
+import { _setWaitsForTests } from './reach';
 
 const dom = setupDom();
 const consoleError = console.error;
 beforeEach(() => { console.error = () => {}; });
-afterEach(() => { console.error = consoleError; });
+afterEach(() => { console.error = consoleError; _setWaitsForTests(null); });
 
 const dialogs = () => [...document.querySelectorAll<HTMLElement>('[data-slot="dialog-content"]')].filter((d) => !d.closest('[data-closed], [data-ending-style]'));
 const dialog = () => dialogs().at(-1)!;
@@ -172,6 +175,54 @@ const CASES: Record<string, Case> = {
   },
 };
 
+test('the server is frozen: the bar says so, and the dialog and Back are held until the answer', async () => {
+  _setWaitsForTests({ saveQuietMs: 20, readLimitMs: 30, retryDelaysMs: [0], askAgainMs: 40 });
+  const bar = () => document.querySelectorAll('[data-slot="reach-notice"]').length;
+  let frozen = true;
+  let answer!: (r: Response) => void;
+  const answered = new Promise<Response>((resolve) => { answer = resolve; });
+  dom.setStore(STORE);
+  const { default: Page } = await import('@/app/(main)/tags/page');
+  await dom.click(named(await dom.render(<><ReachNotice /><Page /></>), en.tags.newAria));
+  dom.serve((path) => (path === 'mutate' ? answered : frozen ? new Promise<Response>(() => {}) : undefined));
+  await dom.type(dialog().querySelector('#new-tag-name')!, 'Trip');
+  await dom.click(named(dialog(), en.common.create));
+  await React.act(async () => { await Bun.sleep(90); });
+  expect(bar()).toBe(1);
+  await dom.key('Escape');
+  await dom.back();
+  expect([dialogs().length, dialog().querySelector<HTMLInputElement>('#new-tag-name')!.value, window.history.state?.finchGuard !== undefined]).toEqual([1, 'Trip', true]);
+  frozen = false;
+  answer(new Response(JSON.stringify({ tags: STORE.tags }), { status: 200 }));
+  await dom.flush();
+  await dom.flush();
+  expect([bar(), dialogs().length, window.history.state?.finchGuard]).toEqual([0, 0, undefined]);
+  expect(dom.calls.filter((c) => c.action === 'createTag').length).toBe(1);
+});
+
+test('deleting a holding: asked once, and the question stays until the answer is there', async () => {
+  let answer!: (r: Response) => void;
+  const answered = new Promise<Response>((resolve) => { answer = resolve; });
+  dom.serve((path) => (path === 'mutate' ? answered : undefined));
+  dom.setStore(STORE);
+  await dom.click(named(await holdings(), h.deleteAria.replace('{symbol}', 'VTI')));
+  const confirm = named(dialog(), en.common.delete);
+  await React.act(async () => { confirm.click(); confirm.click(); });
+  await dom.flush();
+  const buttons = () => [en.common.cancel, en.common.delete].map((name) => named(dialog(), name).disabled);
+  expect(buttons()).toEqual([true, true]);
+  await dom.key('Escape');
+  await dom.back();
+  expect([dialogs().length, window.history.state?.finchGuard !== undefined]).toEqual([1, true]);
+  answer(new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));
+  await dom.flush();
+  expect(buttons()).toEqual([false, false]);
+  // It takes its history entry off a moment later, and that one only.
+  await dom.flush();
+  expect([window.history.state?.finchGuard, dom.address()]).toEqual([undefined, '/']);
+  expect(dom.calls.filter((c) => c.action === 'deleteHolding').length).toBe(1);
+});
+
 test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answer is there', async (name) => {
   const { open, field, value, fill, submit, action } = CASES[name];
   let answer!: (r: Response) => void;
@@ -199,6 +250,12 @@ test.each(Object.keys(CASES))('%s: it stays, with what was typed, until the answ
   expect(cancel.disabled).toBe(true);
   await dom.press(cancel);
   kept('Cancel');
+
+  // Nor does a read of the ledger, which hasn't got it: the page goes on without a save that hangs.
+  await React.act(async () => applyServerState(STORE));
+  await dom.flush();
+  kept('a read');
+  expect(named(dialog(), en.common.cancel).disabled).toBe(true);
 
   // Refused: it is all still there, and now it can be left.
   answer(new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 }));

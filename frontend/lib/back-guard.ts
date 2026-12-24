@@ -26,7 +26,8 @@ function watch(win: Window): GuardBack {
   // `history.back()` finishes later, and an entry pushed meanwhile would be the one
   // it takes off. So every change to the history waits for the one before it.
   let queue: Promise<void> = Promise.resolve();
-  const next = (step: () => void | Promise<void>) => (queue = queue.then(step));
+  // One that fails (Safari refuses many entries in a short time) doesn't stop those after it.
+  const next = (step: () => void | Promise<void>) => (queue = queue.then(step).catch((err: unknown) => console.error('The Back button could not be held or let go', err)));
 
   /** Set while our own `history.back()` is on its way. */
   let landing: (() => void) | null = null;

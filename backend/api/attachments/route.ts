@@ -4,6 +4,7 @@ import path from 'node:path';
 import type { Exec } from '@/backend/db/core/repo';
 import { queueBackup } from '@/backend/db/backup-queue';
 import { withDb, withWrite } from '@/backend/db/core/server';
+import { stampState } from '@/backend/db/core/state-stamp';
 import { projectState } from '@/backend/db/state';
 import { countingUserChange } from '@/backend/db/core/timeline';
 import {
@@ -90,7 +91,7 @@ export async function POST(req: Request): Promise<ApiAnswer<'POST /api/attachmen
     if (givenId !== null) {
       const earlier = await withDb(async ({ exec }) => {
         if (!(await isAttached(exec, givenId, transactionId))) return null;
-        return projectState(exec);
+        return stampState(await projectState(exec));
       });
       if (earlier) return answer<'POST /api/attachments'>(earlier);
     }

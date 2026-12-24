@@ -1,6 +1,6 @@
 'use client';
 
-import { useEffect, useState, type ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { useParams, useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { CategoryGlyph } from '@/components/category-glyph';
@@ -15,6 +15,7 @@ import { Card, ListCard, ListRow } from '@/components/ui/list-card';
 import { SectionHeader } from '@/components/ui/section-header';
 import { PageSkeleton } from '@/components/ui/skeleton';
 import { useFollowLedger } from '@/components/use-follow-ledger';
+import { useGoOn } from '@/components/use-hold-back';
 import { useHydrated } from '@/components/use-hydrated';
 import { useLookups } from '@/components/use-lookups';
 import { useMoney } from '@/components/use-money';
@@ -29,7 +30,6 @@ import { cn } from '@/lib/utils';
 
 export default function ScheduledDetailPage() {
   const { id } = useParams<{ id: string }>();
-  const router = useRouter();
   const hydrated = useHydrated();
   const { today } = useScheduled();
   const template = useFinanceStore((s) => s.scheduled.find((item) => item.id === id));
@@ -40,9 +40,7 @@ export default function ScheduledDetailPage() {
   const [shownId, setShownId] = useState<string | null>(null);
   if (hydrated && template && shownId !== id) setShownId(id);
   const deleted = !template && shownId === id;
-  useEffect(() => {
-    if (deleted) router.replace('/scheduled');
-  }, [deleted, router]);
+  useGoOn(deleted, '/scheduled');
 
   if (deleted) return null;
   if (!hydrated || !today || (template && !ledgerReady)) {

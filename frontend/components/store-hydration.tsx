@@ -8,9 +8,13 @@ import { toast } from 'sonner';
 import {
   SYNC_FAILED_EVENT,
   applyServerState,
+  savesAnswered,
+  savesOnTheirWay,
+  statesApplied,
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
-import { fetchLedgerNotice, fetchState, mutate, upgradeAnyway } from '@/lib/api-client';
+import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
+import { useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { failureToast } from '@/components/failure-toast';
@@ -48,8 +52,8 @@ function isLedgerUnavailable(code: string | undefined): code is string {
 
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
-// If the first load hangs (api-client has no request timeout), the seeded
-// pages would sit on their skeleton forever. After this long they paint the
+// If the first load hangs (it is a save, which api-client never cuts short), the
+// seeded pages would sit on their skeleton forever. After this long they paint the
 // seed as if the load had failed; a late answer still replaces it when it
 // arrives.
 const HYDRATION_FALLBACK_MS = 8000;
@@ -62,6 +66,7 @@ export function StoreHydration() {
   );
   const [upgrading, setUpgrading] = useState(false);
   const outdated = useOutdated((s) => s.outdated);
+  const away = useReach((s) => s.away);
   // The effect's reload, for the Upgrade anyway button.
   const syncRef = useRef<(force?: boolean) => void>(() => {});
   // Read through a ref so the effect below runs once, not on every locale change.
@@ -92,12 +97,13 @@ export function StoreHydration() {
     };
 
     let noticeAsked = false;
-    const loaded = (state: Parameters<typeof applyServerState>[0]) => {
-      if (cancelled) return;
-      applyServerState(state);
-      setUnavailable(null);
+    /** Put a state on screen, unless a later one is there already. */
+    const loaded = (state: Parameters<typeof applyServerState>[0], stamp?: string): boolean => {
+      if (cancelled) return false;
+      setUnavailable(null); // for an older state too: the ledger answers
+      if (!applyServerState(state, stamp)) return false;
       // Once per load of the ledger: the server gives the notice once.
-      if (noticeAsked) return;
+      if (noticeAsked) return true;
       noticeAsked = true;
       void fetchLedgerNotice()
         .then((notice) => {
@@ -111,6 +117,7 @@ export function StoreHydration() {
           );
         })
         .catch(() => {});
+      return true;
     };
     // True when the failure is a ledger the server won't open: then the
     // notice says so, instead of a log line.
@@ -121,23 +128,48 @@ export function StoreHydration() {
       return true;
     };
 
-    const sync = async (force = false) => {
+    /** Read the ledger, and put it on screen unless it is older than what is there (its stamp
+     *  says), or a save is still being written (then again once that is answered, or had no
+     *  answer for as long as a read may take; `unsaved` says to drop it all the same, for a
+     *  refused change that must leave the screen). */
+    const sync = async (force = false, unsaved = false) => {
       if (inFlight && !force) return;
       inFlight = true;
+      const before = statesApplied();
       try {
-        const state = await fetchState();
-        loaded(state);
+        const { state, stamp } = await fetchStateStamped();
+        if (cancelled) return;
+        if (unsaved || !savesOnTheirWay()) loaded(state, stamp);
+        else readLater();
       } catch (err) {
+        // A state was put on screen while this read was on its way: the ledger answered
+        // something newer, so this failure is not how it is now.
+        if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return;
         if (!noticed(err)) console.error('Could not load state from server', err);
       } finally {
         inFlight = false;
         if (!cancelled) settleHydration();
       }
     };
+    let readingLater = false;
+    const readLater = () => {
+      if (readingLater) return;
+      readingLater = true;
+      void savesAnswered().then(() => {
+        readingLater = false;
+        if (!cancelled) void sync(true);
+      });
+    };
 
+    /** The first load, a save, is on its way. */
+    let opening = true;
     fallbackId = setTimeout(() => {
       fallbackId = undefined;
-      if (!cancelled) markHydrated();
+      if (cancelled) return;
+      markHydrated();
+      // The first load is a save, so it is never cut short (lib/api-client.ts). Reads don't
+      // wait for one that hangs: they are how it shows that the server can't be reached.
+      if (opening) void sync(true);
     }, HYDRATION_FALLBACK_MS);
 
     // First load: materialize any due scheduled occurrences (idempotent), which
@@ -146,20 +178,25 @@ export function StoreHydration() {
     // for the overwrite warning (design §7.2).
     inFlight = true;
     void (async () => {
-      let failed = false;
+      let again = false;
       try {
-        const state = await mutate('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
-        loaded(state);
+        const { state, stamp } = await mutateWithOutcome('generateDueScheduled', { today: localToday() }, { origin: 'ambient' });
+        // It can take long, and the page is in use by then: what is being saved stays as it is
+        // shown, and the read below brings all of it.
+        if (savesOnTheirWay()) again = true;
+        else loaded(state, stamp);
       } catch (err) {
-        failed = true;
-        if (!noticed(err)) console.error('Could not generate scheduled items', err);
+        again = true;
+        // The read below says how the ledger is now (a ledger that won't open, too).
+        if (!isLedgerUnavailable((err as Partial<ErrorWithI18n>).code)) console.error('Could not generate scheduled items', err);
       } finally {
+        opening = false;
         inFlight = false;
       }
       if (cancelled) return;
-      // On failure, wait for the fallback read to settle (sync settles
+      // Without a state, wait for the read to settle (sync settles
       // hydration in its own finally).
-      if (failed) await sync(true);
+      if (again) await sync(true);
       else settleHydration();
     })();
 
@@ -187,9 +224,11 @@ export function StoreHydration() {
       failureToast(error, tr(refused ? 'error.syncFailed' : 'error.maybeSaved'), {
         description: status === undefined ? tr('error.checkFirst') : errorTextRef.current(error),
       });
-      if (!cancelled) void sync(true);
+      if (!cancelled) void sync(true, true);
     };
 
+    // While the server can't be reached, a try again every 30 s (lib/reach.ts).
+    const stopAsking = whenReachableAgain(() => void sync());
     document.addEventListener('visibilitychange', onVisible);
     window.addEventListener('focus', onFocus);
     window.addEventListener(SYNC_FAILED_EVENT, onSyncFailed);
@@ -197,6 +236,7 @@ export function StoreHydration() {
     return () => {
       cancelled = true;
       if (fallbackId !== undefined) clearTimeout(fallbackId);
+      stopAsking();
       document.removeEventListener('visibilitychange', onVisible);
       window.removeEventListener('focus', onFocus);
       window.removeEventListener(SYNC_FAILED_EVENT, onSyncFailed);
@@ -238,8 +278,9 @@ export function StoreHydration() {
       </div>
     </div>
   );
-  // One banner at a time: a page from before an update of finch has to be loaded again first.
-  if (onLedgerFilePage) return outdated ? null : <NoticeBanner>{body}</NoticeBanner>;
+  // One banner at a time: a page from before an update of finch has to be loaded again first,
+  // and what the server said last waits until it can be reached.
+  if (onLedgerFilePage) return outdated || away ? null : <NoticeBanner>{body}</NoticeBanner>;
   return (
     <div role="alert" className="bg-background/95 fixed inset-0 z-50 flex items-center justify-center p-6">
       <div className="border-border bg-card max-w-md rounded-xl border p-5 shadow-sm">{body}</div>

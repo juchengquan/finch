@@ -10,6 +10,7 @@ import { commitUndo, discardUndo, planUndo, undoMark } from '@/backend/db/domain
 import { seededDb } from '@/backend/db/core/test-utils';
 import { auditLedger } from '@/backend/db/core/entries';
 import { projectState } from '@/backend/db/state';
+import { stampState, stateStampHeaders } from '@/backend/db/core/state-stamp';
 import { toWireError } from '@/shared/i18n-error';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
 import { MUTATION_ENTRY_ID_HEADER } from '@/shared/mutation-entry-id';
@@ -35,7 +36,11 @@ export async function ledgerServer(dom: ReturnType<typeof setupDom>) {
   let gate: Promise<void> | null = null;
   let trouble: ((write: string) => Trouble | undefined) | null = null;
 
-  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => new Response(JSON.stringify(body), { status, headers });
+  // A state from this test server carries its stamp, as the real one does.
+  const json = (body: unknown, status = 200, headers: Record<string, string> = {}) => {
+    const state = body !== null && typeof body === 'object' && 'transactions' in body ? stampState(body) : body;
+    return new Response(JSON.stringify(state), { status, headers: { ...stateStampHeaders(state), ...headers } });
+  };
   const write = async (name: string, run: () => Promise<Record<string, string>>): Promise<Response> => {
     writes.push(name);
     await gate;

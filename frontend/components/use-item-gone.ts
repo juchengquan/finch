@@ -1,7 +1,7 @@
 'use client';
 
-import { useEffect, useState } from 'react';
-import { useRouter } from 'next/navigation';
+import { useState } from 'react';
+import { useGoOn } from '@/components/use-hold-back';
 
 /**
  * For the page of one item (a category, a ledger). True once an item that was on
@@ -10,12 +10,9 @@ import { useRouter } from 'next/navigation';
  * and stays false: say so.
  */
 export function useItemGone(id: string, exists: boolean, listHref: string): boolean {
-  const router = useRouter();
   const [shownId, setShownId] = useState<string | null>(null);
   if (exists && shownId !== id) setShownId(id);
   const gone = !exists && shownId === id;
-  useEffect(() => {
-    if (gone) router.replace(listHref);
-  }, [gone, router, listHref]);
+  useGoOn(gone, listHref);
   return gone;
 }

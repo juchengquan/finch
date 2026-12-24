@@ -100,6 +100,8 @@ interface Case {
   /** Answers differently on purpose: true compares only the status (an unknown path:
    *  Next's page, the backend's JSON); a pair names both statuses, and why they differ. */
   known?: true | { why: string; next: number; backend: number };
+  /** Answers with a ledger state: both must carry its stamp, in the same form. */
+  stamp?: true;
 }
 
 const json = (body: unknown, headers: Record<string, string> = {}): Pick<Case, 'headers' | 'body'> => ({ headers: { 'content-type': 'application/json', ...headers }, body: typeof body === 'string' ? body : JSON.stringify(body) });
@@ -130,27 +132,39 @@ function differences(next: RawAnswer, backend: RawAnswer, c: Case): string[] {
   const out: string[] = [];
   if (next.status !== backend.status) out.push(`status ${next.status} / ${backend.status}`);
   for (const name of new Set([...Object.keys(next.headers), ...Object.keys(backend.headers)])) {
-    if (NOT_AN_ANSWER.has(name)) continue;
+    if (NOT_AN_ANSWER.has(name) || name === 'x-finch-state') continue;
     if (normal(next.headers[name] ?? '-') !== normal(backend.headers[name] ?? '-')) out.push(`${name}: ${next.headers[name] ?? '-'} / ${backend.headers[name] ?? '-'}`);
+  }
+  // The stamp names each server process, so the values differ on purpose; what must match is
+  // that both answer with one, in the same form, where a state is answered, and with none
+  // where none is.
+  const stampNext = next.headers['x-finch-state'];
+  const stampBackend = backend.headers['x-finch-state'];
+  const STAMP = /^[0-9a-f]{8}:\d+$/;
+  const fine = (v: string | undefined) => v !== undefined && STAMP.test(v);
+  if (c.stamp) {
+    if (!fine(stampNext) || !fine(stampBackend)) out.push(`stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
+  } else if (stampNext !== undefined || stampBackend !== undefined) {
+    out.push(`unexpected stamp: ${stampNext ?? '-'} / ${stampBackend ?? '-'}`);
   }
   if (!c.file && normal(next.body.toString()) !== normal(backend.body.toString())) out.push(`body: ${next.body.length} / ${backend.body.length} bytes`);
   return out;
 }
 
 const cases: [string, Case][] = [
-  ['a read', { path: '/api/state' }],
-  ['a read that takes gzip', { path: '/api/state', headers: { 'accept-encoding': 'gzip' } }],
-  ['a read that refuses gzip', { path: '/api/state', headers: { 'accept-encoding': 'gzip;q=0' } }],
-  ['a read that takes anything but gzip', { path: '/api/state', headers: { 'accept-encoding': '*;q=0, br' } }],
+  ['a read', { path: '/api/state', stamp: true }],
+  ['a read that takes gzip', { path: '/api/state', headers: { 'accept-encoding': 'gzip' }, stamp: true }],
+  ['a read that refuses gzip', { path: '/api/state', headers: { 'accept-encoding': 'gzip;q=0' }, stamp: true }],
+  ['a read that takes anything but gzip', { path: '/api/state', headers: { 'accept-encoding': '*;q=0, br' }, stamp: true }],
   ['a receipt id that is not encoded right', {
     path: '/api/attachments/%zz',
     // Next answers its own 500 (a plain text page); the backend a 404 with the API's error shape.
     known: { why: 'Next 500s on an id it cannot decode', next: 500, backend: 404 },
   }],
-  ['HEAD', { method: 'HEAD', path: '/api/state' }],
+  ['HEAD', { method: 'HEAD', path: '/api/state', stamp: true }],
   ['OPTIONS', { method: 'OPTIONS', path: '/api/state' }],
   ['a method the route lacks', { method: 'PATCH', path: '/api/state', headers: WRITE }],
-  ['a read with a base path', { path: '/finch/api/state' }],
+  ['a read with a base path', { path: '/finch/api/state', stamp: true }],
   ['a trailing slash', { path: '/api/state/' }],
   ['two slashes', { path: '//api/state' }],
   ['an unknown path', { path: '/api/nope', known: true }],
@@ -160,10 +174,10 @@ const cases: [string, Case][] = [
   ['a write that is not JSON', { method: 'POST', path: '/api/mutate', ...json('{', WRITE) }],
   ['an unknown action', { method: 'POST', path: '/api/mutate', ...json({ action: 'nope' }, WRITE) }],
   ['a write from another API version', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { name: 'x' } }, { ...WRITE, 'x-finch-api': '0' }) }],
-  ['a write', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { id: 't-fixed-1', name: 'fixed' } }, WRITE) }],
-  ['a read from another API version', { path: '/api/state', headers: { 'x-finch-api': '0' } }],
+  ['a write', { method: 'POST', path: '/api/mutate', ...json({ action: 'createTag', args: { id: 't-fixed-1', name: 'fixed' } }, WRITE), stamp: true }],
+  ['a read from another API version', { path: '/api/state', headers: { 'x-finch-api': '0' }, stamp: true }],
   ['another Host', { path: '/api/state', headers: { host: 'evil.example' } }],
-  ['a tailnet Host', { path: '/api/state', headers: { host: 'x.ts.net' } }],
+  ['a tailnet Host', { path: '/api/state', headers: { host: 'x.ts.net' }, stamp: true }],
   ['archived accounts', { path: '/api/accounts/archived' }],
   ['rates', { path: '/api/rates' }],
   ['rates, without a body', { method: 'PUT', path: '/api/rates', headers: WRITE }],
@@ -183,7 +197,7 @@ const cases: [string, Case][] = [
     // Deliberate: the backend refuses it unread with a 413; Next reads it all and the route judges it.
     known: { why: 'the backend refuses an oversized upload before reading it', next: 400, backend: 413 },
   }],
-  ['a receipt', { method: 'POST', path: '/api/attachments', headers: { ...WRITE, 'content-type': `multipart/form-data; boundary=${B}` }, body: multipart([['transactionId', '<tx>'], ['id', ATTACHMENT], ['file', png, 'r.png']]) }],
+  ['a receipt', { method: 'POST', path: '/api/attachments', headers: { ...WRITE, 'content-type': `multipart/form-data; boundary=${B}` }, body: multipart([['transactionId', '<tx>'], ['id', ATTACHMENT], ['file', png, 'r.png']]), stamp: true }],
   ['the receipt', { path: `/api/attachments/${ATTACHMENT}`, file: true }],
   ['a receipt that is not there', { path: '/api/attachments/none' }],
   ['backups', { path: '/api/backups' }],
@@ -198,7 +212,7 @@ const cases: [string, Case][] = [
   ['health', { path: '/api/health' }],
   ['a method nobody uses', { method: 'PROPFIND', path: '/api/state' }],
   ['the base path twice', { path: '/finch/finch/api/state', known: true }],
-  ['a Host that is no host name', { path: '/api/state', headers: { host: 'a b' } }],
+  ['a Host that is no host name', { path: '/api/state', headers: { host: 'a b' }, stamp: true }],
   ['a query', { path: '/api/state/?x=1' }],
   ['CSV that takes gzip', { path: '/api/export/transactions', headers: { 'accept-encoding': 'gzip, deflate, br' } }],
 ];

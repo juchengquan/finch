@@ -9,6 +9,8 @@
 // would wait.
 
 import { withDb, withWrite } from '@/backend/db/core/server';
+import { stateStampOf } from '@/backend/db/core/state-stamp';
+import { formatStateStamp } from '@/shared/state-stamp';
 import type { ExchangeRate } from '@/shared/types/exchangeRates';
 import { currenciesToFetch, planFetchedRates, stillHeld, storeFetchedRates } from '@/backend/db/domain/_app/fetched-rates';
 import { askableCodes, collectRates, httpTransport, type Transport } from './fetch-rates';
@@ -27,11 +29,17 @@ export interface RateDeps {
   transport: Transport;
 }
 
-const live: RateDeps = {
+const real: RateDeps = {
   now: () => new Date(),
   // Tests pass their own; one that forgets must not reach the network.
   transport: process.env.NODE_ENV === 'test' ? async () => null : httpTransport((url, init) => fetch(url, init)),
 };
+let live: RateDeps = real;
+
+/** Test-only: what the route asks with, as when the services answer. Null puts it back. */
+export function _setLiveRateDepsForTests(deps: RateDeps | null): void {
+  live = deps ?? real;
+}
 
 /** FINCH_FETCH_RATES=0 turns every outside call off, "Refresh now" too. Any value that
  *  doesn't clearly say yes counts as no. */
@@ -54,6 +62,8 @@ export interface Refresh {
   result: RefreshResult;
   /** Every stored rate, when some were written. */
   rates?: ExchangeRate[];
+  /** The stamp of the state `rates` came from (shared/state-stamp.ts). */
+  stamp?: string;
   /** The currencies the services were asked for. */
   asked: string[];
 }
@@ -127,16 +137,20 @@ async function refresh(auto: boolean, { now, transport }: RateDeps): Promise<Ref
   const today = dayOf(now());
   let plan = await withDb(({ exec }) => planFetchedRates(exec, fetched, held, today));
   let rates: ExchangeRate[] | undefined;
+  let stamp: string | undefined;
   if (plan.write.length > 0) {
-    ({ exchangeRates: rates } = await withWrite(async (exec) => {
+    const state = await withWrite(async (exec) => {
       plan = await planFetchedRates(exec, fetched, held, today);
       await storeFetchedRates(exec, plan.write);
-    }));
+    });
+    rates = state.exchangeRates;
+    const s = stateStampOf(state);
+    if (s) stamp = formatStateStamp(s);
   }
   // Also when some are missing: asking again in an hour wouldn't find more. What was held
   // back is noted too, for the page to say and the next fetches to compare with.
   remember({ lastUpdated: now().toISOString(), lastFailed: null, held: plan.heldRates });
-  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, held: plan.held, missing }, rates, asked };
+  return { result: { kind: 'done', written: plan.write.length, same: plan.same, kept: plan.kept, held: plan.held, missing }, rates, stamp, asked };
 }
 
 /** The rates are stored by now, so failing to note it mustn't look like a failure. */
