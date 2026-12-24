@@ -7,6 +7,7 @@ import { useTranslations } from 'next-intl';
 import { ChevD, Cog, Plus, Swap } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { useCurrency } from '@/components/use-currency';
+import { useHydrated } from '@/components/use-hydrated';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -31,6 +32,8 @@ export function LedgerSwitcher({
   // The active chip shows the display currency (what amounts are shown in); the
   // dropdown list shows each ledger's own base currency.
   const { currency } = useCurrency();
+  // Until the user's ledgers are there, the ones to pick from are the seed's.
+  const hydrated = useHydrated();
   const [createOpen, setCreateOpen] = useState(false);
   const t = useTranslations('ledgerSwitcher');
 
@@ -41,6 +44,7 @@ export function LedgerSwitcher({
         <DropdownMenuTrigger asChild>
           <Button
             variant="outline"
+            disabled={!hydrated}
             aria-label={t('switchToAria', { name: active.name })}
             className={cn('h-11 max-w-[44vw] gap-2 rounded-full px-3.5', className)}
           >
@@ -61,6 +65,7 @@ export function LedgerSwitcher({
           <DropdownMenuTrigger asChild>
             <button
               type="button"
+              disabled={!hydrated}
               aria-label={t('switchAria')}
               title={active.name}
               // pl-[9px] = the usual 10px inset minus the chip's 1px border, so the

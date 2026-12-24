@@ -3,7 +3,7 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "bun scripts/dev.ts",
     "build": "next build",
     "start": "NODE_OPTIONS=--dns-result-order=ipv4first next start -H localhost",
     "service:install": "bun scripts/service.ts install",
@@ -12,12 +12,12 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p ../shared && tsc --noEmit -p ../backend",
     "test": "bun test lib && cd ../shared && bun test && cd ../backend && bun test",
     "test:driver:node": "bash scripts/node-ts.sh scripts/run-driver-node-tests.ts",
+    "check:build": "FINCH_CHECK_BUILD=1 next build && bun scripts/check-build.ts",
     "check:naming": "bash scripts/check-component-filenames.sh",
     "db:probe": "node scripts/probe-bs3.mjs"
   },
   "dependencies": {
     "@base-ui/react": "^1.10.0",
-    "backend": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^1.16.0",
@@ -37,6 +37,7 @@
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "backend": "workspace:*",
     "better-sqlite3": "^12.10.0",
     "eslint": "^9",
     "eslint-config-next": "16.4.6",

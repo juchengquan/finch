@@ -6,6 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Calendar, Chart, Clock, Cog, Doc, Eye, List, Plus, Search, Swap, Tag, Target, Wallet, type LucideIcon } from '@/components/icons';
 import { CATEGORY_ICON } from '@/components/category-glyph';
 import { SETTINGS_PAGES } from '@/components/settings-pages';
+import { useHydrated } from '@/components/use-hydrated';
 import { useMoney } from '@/components/use-money';
 
 // r.icon is a string short-name (defined inline above and in the
@@ -164,6 +165,8 @@ function PaletteBody({ close }: { close: () => void }) {
   const { openTransaction, leaveTransaction } = useTransactionDialog();
   const add = useAddFromHere();
   const { toggle: togglePrivacy } = usePrivacy();
+  // Until there is a ledger it finds pages only: the store holds the demo seed.
+  const hydrated = useHydrated();
   const transactions = useFinanceStore((s) => s.transactions);
   const counterparties = useFinanceStore((s) => s.counterparties);
   const categories = useFinanceStore((s) => s.categories);
@@ -187,6 +190,7 @@ function PaletteBody({ close }: { close: () => void }) {
     // localised label and the keyword aliases so "balance" still finds
     // Accounts regardless of UI language.
     const pageMatches = PAGES.filter((p) => {
+      if (p.action === 'add-expense' && !hydrated) return false;
       const label = tNav(p.labelKey);
       return matches(q, label) || p.keywords.some((k) => matches(q, k));
     });
@@ -205,7 +209,7 @@ function PaletteBody({ close }: { close: () => void }) {
       });
     }
 
-    if (q) {
+    if (q && hydrated) {
       // Transactions: match merchant or note. Scope to active ledger.
       const txMatches = transactions
         .filter((t) => (t.ledgerId ?? 'personal') === activeId)
@@ -301,7 +305,7 @@ function PaletteBody({ close }: { close: () => void }) {
     }
 
     return out;
-  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, add, togglePrivacy, close, tNav, tGroups, fmt]);
+  }, [query, transactions, counterparties, categories, accounts, tags, activeId, go, openTransaction, add, togglePrivacy, hydrated, close, tNav, tGroups, fmt]);
 
   // Group results in source order so the headings appear in the natural order
   // each kind was appended above. A Map preserves insertion order.

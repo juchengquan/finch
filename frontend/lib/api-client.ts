@@ -14,7 +14,7 @@ import { fromWireError } from '@/shared/i18n-error';
 import { BASE_PATH } from '@/shared/base-path';
 import { SAVE_HEADER, SAVES_HEADER } from '@/shared/saves';
 import { STATE_STAMP_HEADER } from '@/shared/state-stamp';
-import { isGatewayError, readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
+import { readLimitMs, retryDelays, saveQuietMs, useReach } from '@/lib/reach';
 import { API_REQUEST_HEADER } from '@/shared/request-header';
 import { SKIPPED_LOCKED_HEADER } from '@/shared/locked-skipped';
 import { MUTATION_COUNT_HEADER } from '@/shared/mutation-count';
@@ -33,6 +33,8 @@ type Request<K extends ApiRoute> =
   & Pick<RequestInit, 'keepalive' | 'cache'>
   /** A read that isn't tried again: someone waits for what it says now. */
   & { once?: boolean }
+  /** Of a read: whether to try it again still, asked before each try. */
+  & { wanted?: () => boolean }
   /** Of a save: its id (shared/saves.ts). */
   & { save?: string };
 
@@ -50,19 +52,20 @@ interface Sent {
   keepalive?: boolean;
   cache?: RequestCache;
   once?: boolean;
+  wanted?: () => boolean;
   save?: string;
 }
 
 /** Ask the server. An error is an answer too: look at `ok`, and `responseError` makes it
- *  an Error. Rejects only when no answer came. */
+ *  an Error. Rejects only when no answer of finch's own came. */
 export async function callApi<K extends ApiRoute>(route: K, request: Request<K>): Promise<ApiResponse<K>> {
-  const { params = {}, query = {}, body, form, keepalive, cache, once = false, save } = request as Sent;
+  const { params = {}, query = {}, body, form, keepalive, cache, once = false, wanted, save } = request as Sent;
   const method = route.slice(0, route.indexOf(' '));
   const path = apiPath(route, params);
   const search = new URLSearchParams(Object.entries(query).filter((q): q is [string, string] => !!q[1])).toString();
 
   const headers = new Headers({
-    // proxy.ts requires it on whatever isn't a GET (backend/api-guard.ts).
+    // The backend requires it on whatever isn't a GET (backend/api-guard.ts).
     [API_REQUEST_HEADER]: '1',
     [API_VERSION_HEADER]: String(API_VERSION),
   });
@@ -78,7 +81,15 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
 
   const url = `${BASE_PATH}${path}${search && `?${search}`}`;
   const read = method === 'GET';
-  const send = (signal?: AbortSignal) => fetch(url, { method, headers, body: sent, keepalive, cache, signal });
+  const send = async (signal?: AbortSignal) => {
+    const res = await fetch(url, { method, headers, body: sent, keepalive, cache, signal });
+    if (res.headers.has(API_VERSION_HEADER)) return res;
+    // Every answer of the backend names its version (backend/server/router.ts). This one is of
+    // something in front of it, such as Tailscale Serve with no backend behind it, or the web
+    // app when the way to the backend is missing: finch itself said nothing.
+    void res.body?.cancel().catch(() => {});
+    throw new TypeError(`An answer that isn't finch's (${res.status})`);
+  };
   const file = route in FILES;
   // Every read of a page has the limit, and its body is read here so a stall halfway is one
   // too. A save never (the server may be doing it), and a file streams to its caller, which
@@ -86,7 +97,7 @@ export async function callApi<K extends ApiRoute>(route: K, request: Request<K>)
   const ask = file ? () => send() : () => whole(send, read ? readLimitMs : undefined);
   // A file can take as long as it likes, so it tells nothing about the server; nor does a read
   // in one of its pauses.
-  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, once });
+  const res = await reading(file ? ask : () => noted(ask(), read ? reads : saves), { read, once, wanted });
   if (res.status === API_VERSION_STATUS && isOutdated(await responseError(res.clone(), ''))) useOutdated.setState({ outdated: true });
   return res as ApiResponse<K>;
 }
@@ -193,32 +204,30 @@ async function whole(send: (signal?: AbortSignal) => Promise<Response>, quietMs?
 }
 
 /** The answer. While none comes a read is tried again, with growing pauses (lib/reach.ts); a
- *  save never is. Without one after that, this is what the last try
- *  gave, and whether the server can be reached is noted for the bar. */
-async function reading(ask: () => Promise<Response>, { read, once }: { read: boolean; once: boolean }): Promise<Response> {
+ *  save never is. Without one after that, or once it isn't `wanted` any more, it throws what the
+ *  last try did. Whether the server can be reached is noted for the bar. */
+async function reading(ask: () => Promise<Response>, { read, once, wanted = () => true }: { read: boolean; once: boolean; wanted?: () => boolean }): Promise<Response> {
   const { lost, back } = useReach.getState();
   const pauses = read && !once ? retryDelays : [];
   const mine = era;
   for (let attempt = 0; ; attempt++) {
     const before = answers;
-    // Only what `whole` throws is looked at here, so a TypeError is "no answer".
+    // Only what `send` and `whole` throw is looked at here, so a TypeError is "no answer".
     const got = await ask().catch((err: unknown) => ({ err }));
     if (mine !== era) throw new Error('asked by a test that is over');
-    if (!('err' in got) && !isGatewayError(got.status)) {
+    if (!('err' in got)) {
       answers += 1;
       back();
       return got;
     }
-    const noAnswer = !('err' in got) || got.err instanceof TypeError;
+    const noAnswer = got.err instanceof TypeError;
     // One made only once has no next try to take the bar away: it says nothing when the server
     // has answered something else meanwhile.
     if (read && noAnswer && !(once && answers > before)) lost();
-    if (!noAnswer || attempt >= pauses.length) {
-      if ('err' in got) throw got.err;
-      return got;
-    }
+    if (!noAnswer || attempt >= pauses.length) throw got.err;
     await new Promise((resolve) => setTimeout(resolve, pauses[attempt]));
     if (mine !== era) throw new Error('asked by a test that is over');
+    if (!wanted()) throw got.err;
   }
 }
 
@@ -240,8 +249,8 @@ const placeOf = (res: { headers: { get(name: typeof STATE_STAMP_HEADER | typeof 
 
 /** The state, and where it stands (`placeOf`). Throws with the server's code: a ledger finch refused (409) carries
  *  the message StoreHydration shows. */
-export async function fetchStateStamped({ once }: { once?: boolean } = {}): Promise<{ state: ProjectedState; stamp?: string; saves?: string }> {
-  const res = await ask('GET /api/state', { cache: 'no-store', once });
+export async function fetchStateStamped({ once, wanted }: { once?: boolean; wanted?: () => boolean } = {}): Promise<{ state: ProjectedState; stamp?: string; saves?: string }> {
+  const res = await ask('GET /api/state', { cache: 'no-store', once, wanted });
   return { state: await res.json(), ...placeOf(res) };
 }
 
@@ -301,8 +310,8 @@ export async function responseError(res: { status: number; json(): Promise<unkno
   return Object.assign(error, { status: res.status });
 }
 
-export async function fetchDbInfo(): Promise<DbInfoResponse> {
-  return (await ask('GET /api/db-info', { cache: 'no-store' })).json();
+export async function fetchDbInfo({ wanted }: { wanted?: () => boolean } = {}): Promise<DbInfoResponse> {
+  return (await ask('GET /api/db-info', { cache: 'no-store', wanted })).json();
 }
 
 /** Upload a receipt attachment (image / PDF) for a transaction. The server

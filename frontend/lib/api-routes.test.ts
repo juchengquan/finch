@@ -8,6 +8,7 @@ import { join, posix } from 'node:path';
 import ts from 'typescript';
 import { answer, bodyOf, fileAnswer, formOf, queryOf, type ApiAnswer } from '@/backend/api-route';
 import { errorMessage, errorText } from '@/backend/api-error';
+import { ROUTES } from '@/backend/server/router';
 import { attachmentUrl, callApi, mutate } from '@/lib/api-client';
 import { trySync } from '@/lib/store/hydrate';
 import { apiPath, type ApiRoute } from '@/shared/api';
@@ -126,17 +127,12 @@ export async function GET() { try { return answer(await readState()); } catch (e
     expect(found.flatMap((f) => f.routes).sort()).toEqual(Object.keys(DESCRIBED).sort());
   });
 
-  // Next.js serves what is in frontend/app/api: for each route a file that only passes on
-  // backend/api's handlers, with the settings Next.js reads.
-  test('are served by Next.js as they are', () => {
-    const served = filesIn('frontend/app/api').filter((f) => /\.[^/]+$/.test(f));
-    expect(served.sort()).toEqual(files.map((f) => f.replace(/^backend\//, 'frontend/app/')).sort());
-    for (const f of files) {
-      const methods = handlers(f, read(f)).routes.map((r) => r.split(' ')[0]);
-      expect(read(f.replace(/^backend\//, 'frontend/app/'))).toBe(
-        `export { ${methods.join(', ')} } from '@/${f.replace(/\.ts$/, '')}';\n\nexport const runtime = 'nodejs';\nexport const dynamic = 'force-dynamic';\n`,
-      );
-    }
+  test('are the ones the backend serves', () => {
+    expect(ROUTES.map(([route]) => `backend${route}/route.ts`).sort()).toEqual(files.sort());
+  });
+
+  test('are not in the web app too', () => {
+    expect(filesIn('frontend/app').filter((f) => /\/route\.[jt]sx?$/.test(f))).toEqual([]);
   });
 
   test.each([
@@ -175,9 +171,9 @@ describe('the screens', () => {
     visit(parse(file, source));
     return found.map((what) => `${file}: ${what}`);
   }
-  // All of frontend/ but the routes; lib/boundary.test.ts keeps the server's code out of it.
+  // All of frontend/; lib/boundary.test.ts keeps the server's code out of it.
   const sources = new Map(['frontend/app', 'frontend/components', 'frontend/lib', 'shared'].flatMap(filesIn)
-    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|fixtures)\.tsx?$/.test(f) && !f.startsWith('frontend/app/api/'))
+    .filter((f) => /\.tsx?$/.test(f) && !/\.(test|fixtures)\.tsx?$/.test(f))
     .map((f) => [f, read(f)]));
   const screens = [...sources.keys()];
 

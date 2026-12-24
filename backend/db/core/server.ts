@@ -94,7 +94,7 @@ interface ServerDb {
 
 // The process's one live connection, the swap in progress, and the lock every
 // use of the connection takes. They live on globalThis, not in this module:
-// under Next dev a module reload makes a second copy of this file, and two
+// were this file ever loaded twice (Next.js did so on a reload), two
 // copies would mean two live connections, so "close every connection" before
 // a swap couldn't be true (plans/2026-12-15-contract-and-versions-design.md
 // §2.2.1 item 5).
@@ -387,8 +387,8 @@ export function _setAuditClockForTests(fn: () => number): () => void {
 // Best-effort graceful-shutdown checkpoint. SQLite auto-checkpoints when the
 // WAL grows past ~1000 pages (~4 MB), so the only thing this catches is the
 // "process killed before the next auto-checkpoint" case — small but worth a
-// few lines. Registered once per process; subsequent module reloads (Next.js
-// dev) re-install the handler, so we tag it on globalThis to dedupe.
+// few lines. Registered once per process; tagged on globalThis, so that a
+// second copy of this module doesn't register it again.
 const SHUTDOWN_FLAG = Symbol.for('finch.db.shutdownRegistered');
 function registerShutdownCheckpoint(): void {
   const g = globalThis as Record<symbol, unknown>;

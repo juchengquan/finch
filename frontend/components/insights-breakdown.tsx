@@ -15,6 +15,7 @@ import { Button } from '@/components/ui/button';
 import { Card, ListCard, ListRow } from '@/components/ui/list-card';
 import { PageHeader } from '@/components/ui/page-header';
 import { useLookups } from '@/components/use-lookups';
+import { useReasonOf } from '@/components/use-replace-ledger';
 import { monthYear } from '@/lib/month-label';
 import { spendingByCategory } from '@/shared/select';
 
@@ -28,6 +29,7 @@ const lastDay = (month: string) => {
  *  its total stand beside the list. */
 export function InsightsBreakdown() {
   const t = useTranslations('insights.breakdown');
+  const reasonOf = useReasonOf();
   const tInsights = useTranslations('insights');
   const locale = useLocale();
   const { transactions, ledgerId, month: thisMonth } = useInsights();
@@ -55,7 +57,7 @@ export function InsightsBreakdown() {
       else await downloadPdf({ ledgerId, from: `${month}-01`, to: lastDay(month), locale });
       toast.success(t('exportToast'), { description: `${monthYear(month, locale)} · ${kind}` });
     } catch (err) {
-      toast.error(t('exportFailure'), { description: String((err as Error).message ?? err) });
+      toast.error(t('exportFailure'), { description: reasonOf(err, String(err), 'read') });
     } finally {
       setExporting(false);
     }

@@ -80,7 +80,7 @@ export function RateControls() {
           variant="outline"
           size="sm"
           disabled={!allowed || running > 0}
-          onClick={() => void refreshRatesNow().catch((err) => failureToast(err, errorText(err)))}
+          onClick={() => void refreshRatesNow().catch((err) => failureToast(err, errorText(err, { again: true })))}
         >
           {running > 0 ? t('refreshing') : t('refreshButton')}
         </Button>

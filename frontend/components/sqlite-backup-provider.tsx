@@ -1,7 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { callApi, fetchDbInfo, responseError } from '@/lib/api-client';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { useHydrated } from '@/components/use-hydrated';
+import { ask, callApi, fetchDbInfo, responseError } from '@/lib/api-client';
+import { retryDelays, useReach } from '@/lib/reach';
 import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
 import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
@@ -24,7 +26,8 @@ interface BackupContextValue {
   serverPath: string | null;
   audit: DbAudit | null;
   metadata: DbMetadata | null;
-  backups: BackupEntry[];
+  /** Null until they were read. */
+  backups: BackupEntry[] | null;
   /** When the last backup failed, ISO, or null. */
   backupFailedAt: string | null;
   download: () => Promise<void>;
@@ -49,7 +52,7 @@ const BackupContext = createContext<BackupContextValue>({
   serverPath: null,
   audit: null,
   metadata: null,
-  backups: [],
+  backups: null,
   backupFailedAt: null,
   download: noop,
   downloadCsv: noop,
@@ -71,57 +74,75 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [serverPath, setServerPath] = useState<string | null>(null);
   const [audit, setAudit] = useState<DbAudit | null>(null);
   const [metadata, setMetadata] = useState<DbMetadata | null>(null);
-  const [backups, setBackups] = useState<BackupEntry[]>([]);
+  const [backups, setBackups] = useState<BackupEntry[] | null>(null);
   const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
 
-  const refreshMetadata = useCallback(async () => {
-    try {
-      const res = await callApi('GET /api/export/metadata', {});
-      if (!res.ok) return;
-      setMetadata(await res.json());
-    } catch (err) {
-      console.error('Could not read export metadata', err);
-    }
+  // What failed is read again: once the server can be reached, when a ledger arrives, and
+  // after a fault of the server's own (5xx: it was stopping, say) with the growing pauses of
+  // any read. A ledger that finch refuses is not asked about over and over.
+  const unread = useRef(new Set<() => Promise<void>>());
+  const nextTry = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  const faults = useRef(0);
+  /** Taken off the screen, nothing is asked again, also not for a read still on its way. */
+  const mounted = useRef(false);
+  const wanted = useCallback(() => mounted.current, []);
+  const readUnread = useCallback(() => {
+    clearTimeout(nextTry.current);
+    nextTry.current = undefined;
+    for (const again of [...unread.current]) void again();
   }, []);
-
-  const refreshBackups = useCallback(async () => {
+  const reading = useCallback(async (again: () => Promise<void>, read: () => Promise<void>) => {
+    unread.current.delete(again);
     try {
-      const res = await callApi('GET /api/backups', {});
-      if (!res.ok) return;
-      const data = await res.json();
+      await read();
+      if (unread.current.size === 0) faults.current = 0;
+    } catch (err) {
+      unread.current.add(again);
+      console.error('Could not read about the ledger file', err);
+      const pause = retryDelays[Math.min(faults.current, retryDelays.length - 1)];
+      if (((err as { status?: number }).status ?? 0) < 500 || pause === undefined || nextTry.current !== undefined || !mounted.current) return;
+      faults.current += 1;
+      nextTry.current = setTimeout(readUnread, pause);
+    }
+  }, [readUnread]);
+
+  const refreshInfo = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
+      const info = await fetchDbInfo({ wanted });
+      setServerPath(info.path);
+      setAudit(info.audit);
+    });
+  }, [reading, wanted]);
+
+  const refreshMetadata = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
+      setMetadata(await (await ask('GET /api/export/metadata', { wanted })).json());
+    });
+  }, [reading, wanted]);
+
+  const refreshBackups = useCallback(function again(): Promise<void> {
+    return reading(again, async () => {
+      const data = await (await ask('GET /api/backups', { wanted })).json();
       setBackups(data.backups);
       setBackupFailedAt(data.failedAt);
-    } catch (err) {
-      console.error('Could not list backups', err);
-    }
-  }, []);
+    });
+  }, [reading, wanted]);
 
   useEffect(() => {
-    let cancelled = false;
-    void fetchDbInfo()
-      .then((info) => {
-        if (!cancelled) {
-          setServerPath(info.path);
-          setAudit(info.audit);
-        }
-      })
-      .catch((err) => console.error('Could not read db info', err));
-    void callApi('GET /api/export/metadata', {})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setMetadata(data);
-      })
-      .catch((err) => console.error('Could not read export metadata', err));
-    void callApi('GET /api/backups', {})
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!cancelled && data) setBackups(data.backups);
-      })
-      .catch((err) => console.error('Could not list backups', err));
+    mounted.current = true; // here, as an effect can run again after its clean-up
+    void refreshInfo();
+    void refreshMetadata();
+    void refreshBackups();
+    const stop = useReach.subscribe(({ away }, before) => { if (before.away && !away) readUnread(); });
     return () => {
-      cancelled = true;
+      mounted.current = false;
+      stop();
+      clearTimeout(nextTry.current);
+      nextTry.current = undefined;
     };
-  }, []);
+  }, [refreshInfo, refreshMetadata, refreshBackups, readUnread]);
+  const hydrated = useHydrated();
+  useEffect(() => { if (hydrated) readUnread(); }, [hydrated, readUnread]);
 
   // Always pack: DB + receipts + manifest. The server route still supports
   // the bare-DB path via the `withAttachments=0` query for any external

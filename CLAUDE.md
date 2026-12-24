@@ -36,8 +36,8 @@ pointer README now.
 Everything below covers the **web app**; all commands run from `frontend/`, and a path that
 doesn't start with `backend/`, `shared/` or `contract/` is in `frontend/`. The three folders are
 one bun workspace: packages are installed once, in `node_modules/` at the repository root.
-Server API: 17 `route.ts` files under `backend/api/`, served by Next.js through the files of the
-same name in `app/api/`, which only pass the handlers on; described in `shared/api/index.ts` with the
+Server API: 18 `route.ts` files under `backend/api/`, served by the backend, a program of its own
+(`backend/server/`), and not by Next.js; described in `shared/api/index.ts` with the
 API's version (`shared/api/version.ts` says when it goes up) — `/api/mutate` (write), `/api/state` (read),
 `/api/accounts`, `/api/attachments`, `/api/backups`, `/api/db-info`, `/api/export`,
 `/api/import`, `/api/restore-backup`. The client store hydrates from `/api/state` and
@@ -47,8 +47,9 @@ patches locally after every `/api/mutate`.
 
 ```bash
 bun install
-bun dev                  # dev server at http://localhost:3000
-bun run build            # production build
+bun dev                  # the backend, and the dev server at http://localhost:3000
+bun run build            # production build of the web app
+bun run check:build      # the same, and fails if the server's code got into it
 bun run lint             # eslint over all three folders (eslint.config.mjs at the root)
 bun run typecheck        # tsc --noEmit, in all three
 bun run test             # unit tests (bun test runner), in lib/, shared/ and backend/
@@ -58,12 +59,14 @@ Single test file: `bun test lib/insights.test.ts`, or `cd backend && bun test db
 run it from the folder it is in. CI mirrors these in
 `.github/workflows/ci.yml`.
 
-The backend also runs on its own, without Next.js (#1070): `cd backend && bun run build` bundles
-it to `backend/dist/main.js`, and `FINCH_DB_DIR=<folder> node backend/dist/main.js` serves the
-API on 127.0.0.1 (port 3000, or `FINCH_PORT`). It holds the ledger exclusively while it runs.
-`backend/AGENTS.md` has the rest. The live app is still the Next app, updated as before: build
-the new version in another folder (a git worktree), then run `service:install` from its
-`frontend/` - never install from a folder someone is working in.
+finch is two programs since #1071. `cd backend && bun run build` bundles the backend to
+`backend/dist/main.js`, and `FINCH_DB_DIR=<folder> node backend/dist/main.js` serves the
+API on 127.0.0.1 (port 3001, or `FINCH_PORT`). It holds the ledger exclusively while it runs.
+`backend/AGENTS.md` has the rest. `bun dev` starts it beside `next dev`, on `frontend/.data`
+unless `FINCH_DB_DIR` names another folder, and passes `/api` on. In production Tailscale Serve
+sends `/finch/api` to it and `/finch` to the web app (`frontend/README.md`).
+The live app is still a version from before the split: **don't deploy or update it from `main`
+until #1072**, which installs both programs. `service:install` refuses until then.
 
 ## Critical: Next.js 16 ≠ your training data
 
@@ -93,13 +96,14 @@ breadcrumb via `BREADCRUMB_SECTIONS` (accounts/budgets/transfers/recurring); on 
 `frontend/ui-architecture.md`.
 
 **Two sides, one shared folder:** the server (`backend/`: `api/`, `db/`, `rates/`, `report/`)
-and the screens (`frontend/`) import nothing from each other, types included. Only `app/api/` and
-`proxy.ts`, through which Next.js serves the API, and scripts and tests import `@/backend/…`; a
+and the screens (`frontend/`) import nothing from each other, types included. Only scripts and
+tests in `frontend/` import `@/backend/…`; a
 test of both sides is in `lib/both-sides/`. What both use is in `shared/`, always imported as `@/shared/…`: the rules
 (rounding, currencies, splits, repeat dates, selectors) and, in `shared/types/`, the shapes of
 rows, inputs and answers. `shared/` imports only itself: no Next.js, React or database driver.
 `backend/` imports only packages its own `package.json` has.
-`lib/boundary.test.ts` holds this (#1066).
+`lib/boundary.test.ts` holds this (#1066), and `bun run check:build` looks for the server in the
+web app's build.
 
 **Data & state — three layers:**
 1. **Static reference data** — `lib/data.ts` exports `MOCK` and `LEDGER` from
@@ -113,7 +117,7 @@ rows, inputs and answers. `shared/` imports only itself: no Next.js, React or da
    the server returns fresh projected state that replaces the slice. The store is a
    working model, **not** the source of truth.
 3. **The SQLite DB** — `backend/db/*`, file-backed, authoritative
-   (`FINCH_DB_DIR`/`FINCH_DB_FILE`, default `./.data/finch.sqlite3`). Cross-runtime
+   (`FINCH_DB_DIR`/`FINCH_DB_FILE`; `bun dev` defaults to `./.data/finch.sqlite3`). Cross-runtime
    driver (`backend/db/core/driver.ts`): `better-sqlite3` under Node, `bun:sqlite` under Bun,
    same `Exec` shape. **WAL mode** (`synchronous=NORMAL`); no in-memory snapshot dance —
    **the file IS the live DB**. Export = `VACUUM INTO` tmp; import = close → swap file →
@@ -176,9 +180,10 @@ Issues are filed, built, merged and deployed through the `relay` skills (`file-i
 `build-issue`; from juchengquan/claude-osprey).
 
 - **Base branch:** `main` (the trunk; it was called `feat/frontend` before the split).
-- **Check:** `cd frontend && bun run build && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
-  The build comes first because one test compares the backend with the built Next app and
-  skips without it (`frontend/lib/api-both-servers.test.ts`); CI builds before testing too.
+- **Check:** `cd frontend && bun run check:build && bun run typecheck && bun run lint && bun run test && bun run test:driver:node`.
+  The build comes first because one test runs the built web app beside the backend and
+  skips without it (`frontend/lib/both-programs.test.ts`); CI builds before testing too.
+  `check:build` is the build, plus the check that nothing of the server is in it.
   `bun run test` covers `lib/`, `shared/` and `backend/` (`bun test lib` alone misses the last two) and runs
   the driver suite over `bun:sqlite`; `test:driver:node` runs the same suite under Node over `better-sqlite3` (what production runs). For anything under
   `contract/` also `bun contract/tools/generate.ts --check` and `cd frontend && bun scripts/check-fixtures.ts`.

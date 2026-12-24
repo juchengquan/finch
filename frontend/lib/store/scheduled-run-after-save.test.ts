@@ -4,6 +4,7 @@
 // sheet does the same on Save.
 
 import { afterEach, beforeEach, expect, setSystemTime, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { useFinanceStore } from '@/lib/store';
 import type { ScheduledTemplate } from '@/shared/types/scheduled';
 import { _resetStampsForTests, applyServerState, trySync } from '@/lib/store/hydrate';
@@ -25,9 +26,9 @@ beforeEach(() => {
   globalThis.fetch = (async (_: RequestInfo | URL, init?: RequestInit) => {
     const body = JSON.parse(String(init?.body ?? '{}'));
     if (body.action) sent.push(body);
-    if (body.action === refuse) return new Response('{}', { status: 400 });
+    if (body.action === refuse) return finchAnswer('{}', { status: 400 });
     // As the server answers: the scheduled items as saved.
-    return new Response(JSON.stringify({ scheduled: useFinanceStore.getState().scheduled }), { status: 200 });
+    return finchAnswer(JSON.stringify({ scheduled: useFinanceStore.getState().scheduled }), { status: 200 });
   }) as typeof fetch;
 });
 afterEach(() => {
@@ -107,7 +108,7 @@ const item = (over: Partial<ScheduledTemplate> = {}): ScheduledTemplate => ({
   id: 'made', ledgerId: 'personal', name: 'Rent', type: 'expense', amount: 50, frequency: 'monthly', dayOfMonth: 22,
   accountId: 'chk', account: '', autoPost: 0, nextRun: '', lastRun: '', startDate: '2026-10-22', ...over,
 } as ScheduledTemplate);
-const stamped = (state: object, stamp: string) => new Response(JSON.stringify(state), { status: 200, headers: { 'x-finch-state': stamp } });
+const stamped = (state: object, stamp: string) => finchAnswer(JSON.stringify(state), { status: 200, headers: { 'x-finch-state': stamp } });
 const isState = (url: unknown) => String(url).endsWith('/api/state');
 
 // Two situations in which the save's answer is older than what is on screen, so the store
@@ -126,11 +127,11 @@ for (const kind of ['createScheduled', 'updateScheduled'] as const) {
         if (body.action) {
           sent.push(body as never);
           if (body.action === kind) return heldSave;
-          if (body.action === 'createTag') return new Response(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
-          return new Response('{}', { status: 200 });
+          if (body.action === 'createTag') return finchAnswer(JSON.stringify({ error: { message: 'no' } }), { status: 400 });
+          return finchAnswer('{}', { status: 200 });
         }
         if (isState(url)) return heldRead;
-        return new Response('{}', { status: 200 });
+        return finchAnswer('{}', { status: 200 });
       }) as typeof fetch;
       const old = item({ id: 's', dayOfMonth: 1 });
       if (kind === 'updateScheduled') has({ id: 's', dayOfMonth: 1 });

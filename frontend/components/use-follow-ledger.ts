@@ -4,6 +4,7 @@ import { useEffect, useRef } from 'react';
 import { useRouter } from 'next/navigation';
 import { useLedger } from '@/components/ledger-provider';
 import { backIsFree } from '@/components/use-hold-back';
+import { useHydrated } from '@/components/use-hydrated';
 
 /**
  * Keeps the open item (an account, a budget, a scheduled item) and the active
@@ -12,13 +13,15 @@ import { backIsFree } from '@/components/use-hold-back';
  * ledger in this tab only; what the user last picked stays, and other tabs don't
  * notice. When the user picks another ledger, the item closes to `listHref`.
  *
- * True once the two agree. Draw a skeleton until then: the figures would be in the
- * wrong ledger's currency.
+ * True once the two agree, never before a ledger has arrived: a row of the sample is
+ * not followed. Draw a skeleton until then: the figures would be in the wrong ledger's
+ * currency.
  */
 export function useFollowLedger(item: { id: string; ledgerId: string } | undefined, listHref: string): boolean {
   const { activeId, followLedger } = useLedger();
   const router = useRouter();
-  const { id, ledgerId } = item ?? {};
+  const hydrated = useHydrated();
+  const { id, ledgerId } = (hydrated && item) || {};
   const agreed = useRef<string | null>(null);
   useEffect(() => {
     if (!id || !ledgerId) return;
@@ -29,5 +32,5 @@ export function useFollowLedger(item: { id: string; ledgerId: string } | undefin
     else followLedger(ledgerId);
     return () => { here = false; };
   }, [id, ledgerId, activeId, followLedger, router, listHref]);
-  return ledgerId === activeId;
+  return hydrated && ledgerId === activeId;
 }

@@ -1,5 +1,5 @@
 // What a route under backend/api uses to keep to the description of the API (shared/api).
-// Types around the standard Request and Response; nothing here is Next.js's.
+// Types around the standard Request and Response; no server's own.
 
 import type { ApiFailure } from '@/backend/api-error';
 import { stateStampHeaders } from '@/backend/db/core/state-stamp';

@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { mutationsSettled, savesAnswered, savesOnTheirWay, syncMutation, SYNC_FAILED_EVENT } from './hydrate';
 import { _setWaitsForTests } from '@/lib/reach';
 import { useFinanceStore } from './index';
@@ -11,7 +12,7 @@ let realFetch: typeof fetch;
 beforeEach(() => {
   realFetch = globalThis.fetch;
   g.window = new EventTarget();
-  respond = () => new Response('{}', { status: 200 });
+  respond = () => finchAnswer('{}', { status: 200 });
   globalThis.fetch = (async () => respond()) as unknown as typeof fetch;
 });
 afterEach(() => {
@@ -27,7 +28,7 @@ function nextSyncFailure(): Promise<CustomEvent> {
 
 test('a rejected mutation is announced on window, not just logged', async () => {
   respond = () =>
-    new Response(
+    finchAnswer(
       JSON.stringify({
         error: { message: 'This looks like a duplicate', code: 'error.duplicate.txn', params: {} },
       }),
@@ -48,7 +49,7 @@ test('a rejected mutation is announced on window, not just logged', async () => 
 });
 
 test('an accepted mutation replaces the store with the server state and announces nothing', async () => {
-  respond = () => new Response(JSON.stringify({ transactions: [] }), { status: 200 });
+  respond = () => finchAnswer(JSON.stringify({ transactions: [] }), { status: 200 });
   let announced = false;
   g.window!.addEventListener(SYNC_FAILED_EVENT, () => (announced = true));
   syncMutation('setBackupRetention', { retention: 30 });
@@ -59,7 +60,7 @@ test('an accepted mutation replaces the store with the server state and announce
 
 test('a legacy skippedLocked count is ignored (nothing is locked now)', async () => {
   respond = () =>
-    new Response(JSON.stringify({ transactions: [] }), {
+    finchAnswer(JSON.stringify({ transactions: [] }), {
       status: 200,
       headers: { 'x-finch-skipped-locked': '2' },
     });
@@ -82,7 +83,7 @@ function heldRequests() {
     sent,
     pause,
     answer: async (action: string, status = 200) => {
-      waiting.get(action)!(new Response('{}', { status }));
+      waiting.get(action)!(finchAnswer('{}', { status }));
       await pause();
     },
   };
@@ -136,7 +137,7 @@ test('savesAnswered waits for a save within the 15 s limit, and not also for one
   globalThis.fetch = (async (_: unknown, init?: RequestInit) => {
     const { args } = JSON.parse(String(init!.body)) as { args: { name: string } };
     await new Promise<void>((resolve) => held.set(args.name, resolve));
-    return new Response('{}', { status: 200 });
+    return finchAnswer('{}', { status: 200 });
   }) as unknown as typeof fetch;
   try {
     const silent = syncMutation('createTag', { name: 'silent' });

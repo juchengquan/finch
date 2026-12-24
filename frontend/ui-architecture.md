@@ -104,7 +104,7 @@ The App Router. 19 routes in `(main)/`. Every page wraps in `<PageShell>`. Pages
 | `app/*` | `lib/store/*` | ✓ (pages read state, call actions) |
 | pages, `components/*`, `lib/store/*` | `shared/*` | ✓ (the rules and types the server uses too) |
 | pages, `components/*`, `lib/store/*` | the server | only `callApi` and what else `lib/api-client.ts` has (`lib/api-routes.test.ts`) |
-| pages, `components/*`, `lib/store/*` | `backend/*`, `app/api/*` | ✗, types too (`lib/boundary.test.ts`) |
+| pages, `components/*`, `lib/store/*` | `backend/*` | ✗, types too (`lib/boundary.test.ts`; `bun run check:build` looks in the build) |
 
 ## Icon pattern (PR 1)
 
@@ -234,7 +234,17 @@ function BudgetForm({ leave, onDone, onWork }) {
   (`lib/reach.ts`, `components/reach-notice.tsx`). Reads are tried again with growing pauses,
   and one is dropped once nothing has arrived for 15 s, also halfway (a file download isn't);
   a save is never sent twice by itself, nor cut short: its dialog stays held until the answer,
-  and after 8 s a read beside it finds out whether the bar has to say something.
+  and after 8 s a read beside it finds out whether the bar has to say something. Only an
+  answer with the `x-finch-api` header is finch's: any other (Tailscale Serve's 502, a 404 of
+  the web app) counts as none. In a test `dom.serve` adds it; a `ForeignAnswer`
+  (`lib/answer.fixtures.ts`) goes without.
+- **Until a ledger has arrived** the store holds the demo seed. A page draws a skeleton while
+  `useHydrated()` is false, however long that is, shows nothing of the store, and disables
+  every way to add, change or delete. A ledger begun from the sample has the same ids, so an
+  item is looked up by its id only then (`useTransaction`, `useFollowLedger` and the detail
+  pages see to it). What is about the ledger's file (Backups, Import & export) stays in use.
+  `lib/no-ledger-dom.test.tsx` opens every page that way, a new one too; the page of one thing
+  needs an id there that the sample has.
 - **Which state is the later one is the server's to say** (`shared/state-stamp.ts`): every state
   it sends carries a number, taken one at a time with the ledger's changes, and a state older
   than the one on screen is dropped, whatever order answers arrive in. Put every state in the

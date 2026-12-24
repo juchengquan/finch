@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { toast } from 'sonner';
+import { useFinanceStore } from '@/lib/store';
 import {
   SYNC_FAILED_EVENT,
   applyServerState,
@@ -17,7 +18,7 @@ import {
   type SyncFailedDetail,
 } from '@/lib/store/hydrate';
 import { fetchLedgerNotice, fetchStateStamped, mutateWithOutcome, upgradeAnyway } from '@/lib/api-client';
-import { useReach, whenReachableAgain } from '@/lib/reach';
+import { retryDelays, useReach, whenReachableAgain } from '@/lib/reach';
 import { localToday } from '@/shared/local-today';
 import { LEDGER_FILE_PAGES, SETTINGS_PAGES } from '@/components/settings-pages';
 import { failureToast } from '@/components/failure-toast';
@@ -30,6 +31,8 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 // The store starts from seed data so server and first-client render match.
 // After mount we load the authoritative state from the server database and
 // replace the seed with it. Mutations sync back to the server (see store.ts).
+// Until a state has come the pages keep their placeholders (use-hydrated.ts), and it is
+// asked for again and again.
 //
 // Each tab keeps its own in-memory mirror, so a change made in one tab is
 // invisible to others until they re-sync. We therefore also refetch whenever
@@ -38,9 +41,9 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 //
 // When the server won't open the ledger (it needs a newer finch, can't be
 // read safely, or is busy: plans/2026-12-15-contract-and-versions-design.md
-// §2.3), the store keeps its seed data, which isn't the user's. So the notice
-// covers the app, and points to the pages where the ledger can be exported as it
-// is, or replaced by a backup or an import (finch keeps a copy first). On those
+// §2.3), the pages under it hold placeholders, or the ledger as it was before. So
+// the notice covers the app, and points to the pages where the ledger can be exported
+// as it is, or replaced by a backup or an import (finch keeps a copy first). On those
 // (LEDGER_FILE_PAGES) the notice is a banner, so their controls stay usable.
 //
 // After an older version of finch opened the ledger (design §2.6.2): when finch
@@ -50,11 +53,10 @@ import type { ErrorWithI18n } from '@/shared/i18n-error';
 
 const HELD_CODE = 'error.ledgerRefused.loweredHeld';
 
-// If the first load hangs (it is a save, which api-client never cuts short), the
-// seeded pages would sit on their skeleton forever. After this long they paint the
-// seed as if the load had failed; a late answer still replaces it when it
-// arrives.
-const HYDRATION_FALLBACK_MS = 8000;
+// The first load is a save, which api-client never cuts short. When it has had no answer for
+// this long, a read goes beside it: that one tells whether the server can be reached, and
+// can bring the ledger.
+const READ_BESIDE_MS = 8000;
 
 /** How many times the message of a missing change was closed: a new one is a new toast. */
 let told = 0;
@@ -82,28 +84,37 @@ export function StoreHydration() {
   useEffect(() => {
     let cancelled = false;
     let inFlight = false;
-    let fallbackId: ReturnType<typeof setTimeout> | undefined;
+    let lastRead = 0;
 
-    // The seeded pages can leave their skeleton once the first load has
-    // settled: either success (state replaced the seed) or failure (the seed
-    // plus the notice is the best we have). Called from the load that actually
-    // settles, so a failed first call waits for its fallback read instead of
-    // letting the seed flash and then get replaced.
-    const settleHydration = () => {
-      if (fallbackId !== undefined) {
-        clearTimeout(fallbackId);
-        fallbackId = undefined;
-      }
+    // The pages leave their placeholders once a ledger is on screen, whatever brought it: the
+    // first load, a read, or the answer to a save (a reset).
+    const atOpening = statesApplied();
+    const arrived = () => statesApplied() !== atOpening;
+    const stopWaiting = useFinanceStore.subscribe(() => {
+      if (!arrived()) return;
+      stopWaiting();
       markHydrated();
+    });
+    // Without one there is nothing to do but ask again: with the pauses of a read after a fault
+    // of the server's own (5xx, which can pass), and after the last when it didn't answer or
+    // refused the request. The bar is about no answer only, and goes with any answer, which
+    // needn't be the ledger's.
+    let askAgainId: ReturnType<typeof setTimeout> | undefined;
+    let faults = 0;
+    const askAgain = (fault: boolean) => {
+      const last = retryDelays.length - 1;
+      const pause = retryDelays[fault ? Math.min(faults++, last) : last];
+      if (arrived() || pause === undefined) return;
+      askAgainId = setTimeout(() => { if (!arrived()) void sync(); }, pause);
     };
 
     let noticeAsked = false;
-    const none = statesApplied();
     /** The ledger answered, whether or not its state went on screen. */
     const answered = (): void => {
       if (cancelled) return;
-      // Until a first state is on screen the notice covers the seed data.
-      if (statesApplied() !== none) setUnavailable(null);
+      // Until a first state is on screen the notice stays: it says why there are only
+      // placeholders.
+      if (arrived()) setUnavailable(null);
       // Once per load of the ledger: the server gives the notice once.
       if (noticeAsked) return;
       noticeAsked = true;
@@ -132,13 +143,17 @@ export function StoreHydration() {
     /** Read the ledger, and put it on screen unless it is older than what is there (its stamp
      *  says), or a save is still being written (then again once that is answered, or had no
      *  answer for as long as a read may take; `unsaved` says to drop it all the same, for a
-     *  refused change that must leave the screen). */
+     *  refused change that must leave the screen). A forced read can start beside another:
+     *  only the last one started is tried again, so there is one that asks, not several. */
     const sync = async (force = false, unsaved = false) => {
       if (inFlight && !force) return;
       inFlight = true;
+      clearTimeout(askAgainId);
+      const mine = ++lastRead;
+      const wanted = () => !cancelled && mine === lastRead;
       const before = statesApplied();
       try {
-        const { state, stamp, saves } = await fetchStateStamped();
+        const { state, stamp, saves } = await fetchStateStamped({ wanted });
         if (cancelled) return;
         if (unsaved || !savesOnTheirWay()) applyServerState(state, stamp, saves);
         else readLater();
@@ -147,10 +162,12 @@ export function StoreHydration() {
         // A state was put on screen while this read was on its way: the ledger answered
         // something newer, so this failure is not how it is now.
         if (isLedgerUnavailable((err as Partial<ErrorWithI18n>).code) && statesApplied() !== before) return;
-        if (!noticed(err)) console.error('Could not load state from server', err);
+        if (noticed(err) || !wanted()) return;
+        console.error('Could not load state from server', err);
+        const { status } = err as { status?: number };
+        askAgain(status !== undefined && status >= 500);
       } finally {
         inFlight = false;
-        if (!cancelled) settleHydration();
       }
     };
     let readingLater = false;
@@ -165,14 +182,7 @@ export function StoreHydration() {
 
     /** The first load, a save, is on its way. */
     let opening = true;
-    fallbackId = setTimeout(() => {
-      fallbackId = undefined;
-      if (cancelled) return;
-      markHydrated();
-      // The first load is a save, so it is never cut short (lib/api-client.ts). Reads don't
-      // wait for one that hangs: they are how it shows that the server can't be reached.
-      if (opening) void sync(true);
-    }, HYDRATION_FALLBACK_MS);
+    const besideId = setTimeout(() => { if (opening) void sync(true); }, READ_BESIDE_MS);
 
     // First load: materialize any due scheduled occurrences (idempotent), which
     // returns the full projected state. Fall back to a plain read on failure.
@@ -197,11 +207,7 @@ export function StoreHydration() {
         opening = false;
         inFlight = false;
       }
-      if (cancelled) return;
-      // Without a state, wait for the read to settle (sync settles
-      // hydration in its own finally).
-      if (again) await sync(true);
-      else settleHydration();
+      if (again && !cancelled) await sync(true);
     })();
 
     syncRef.current = (force = false) => {
@@ -282,7 +288,9 @@ export function StoreHydration() {
 
     return () => {
       cancelled = true;
-      if (fallbackId !== undefined) clearTimeout(fallbackId);
+      clearTimeout(besideId);
+      clearTimeout(askAgainId);
+      stopWaiting();
       stopAsking();
       stopMissing();
       clearTimeout(dueId);

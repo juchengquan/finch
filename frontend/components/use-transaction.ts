@@ -2,6 +2,7 @@
 
 import { useMemo } from 'react';
 import { attachmentsForTx } from '@/shared/select';
+import { useHydrated } from '@/components/use-hydrated';
 import { useFinanceStore } from '@/lib/store';
 import type { Tx } from '@/shared/types/transactions';
 import type { Attachment } from '@/shared/types/attachments';
@@ -41,8 +42,14 @@ export function findTransaction({ transactions, attachments }: State, id: string
   return { tx, entryId, other, legs, snapshot: txSnapshot(tx, other), receipts };
 }
 
+/** Null until a ledger has arrived: the sample's transactions are in the store before, some
+ *  with ids that a ledger begun from it has too, and what is open can be changed and deleted. */
 export function useTransaction(id: string): LiveTransaction | null {
+  const hydrated = useHydrated();
   const transactions = useFinanceStore((s) => s.transactions);
   const attachments = useFinanceStore((s) => s.attachments);
-  return useMemo(() => findTransaction({ transactions, attachments }, id), [transactions, attachments, id]);
+  return useMemo(
+    () => (hydrated ? findTransaction({ transactions, attachments }, id) : null),
+    [hydrated, transactions, attachments, id],
+  );
 }

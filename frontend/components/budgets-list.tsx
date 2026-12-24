@@ -186,7 +186,7 @@ export function BudgetsList({ selectedId }: { selectedId: string | null }) {
           </HeaderButton>
           <DropdownMenu>
             <DropdownMenuTrigger asChild>
-              <HeaderButton aria-label={t('addAria')}><Plus size={18} /></HeaderButton>
+              <HeaderButton aria-label={t('addAria')} disabled={!hydrated}><Plus size={18} /></HeaderButton>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">{addMenuItems}</DropdownMenuContent>
           </DropdownMenu>

@@ -6,7 +6,7 @@
 //   `bodyOf`, `formOf` and `queryOf`, and answers with `answer` or `fileAnswer`
 //   (backend/api-route.ts);
 // - the screens ask with `callApi('GET /api/state')` (lib/api-client.ts).
-// lib/api-routes.test.ts holds the files under app/api to the list below.
+// lib/api-routes.test.ts holds the files under backend/api to the list below.
 //
 // What every request and answer has, and no entry repeats:
 // - The path is under the base path (shared/base-path.ts).

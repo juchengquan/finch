@@ -1,4 +1,4 @@
-// Request checks for /api/*, run by proxy.ts before any route handler.
+// Request checks for /api/*, run by server/router.ts before any route handler.
 //
 // The app has no login: it's meant to be reached only by its owner (on this
 // machine, or through Tailscale Serve). Two checks keep other web pages from
@@ -17,7 +17,9 @@
 //    Such a request still carries `Host: attacker.example`, so /api only
 //    answers to hosts that can't be rebound by an outsider: IP literals,
 //    localhost, single-label machine names, *.local, *.ts.net, and anything
-//    listed in FINCH_ALLOWED_HOSTS.
+//    listed in FINCH_ALLOWED_HOSTS. What passes a request on may put a Host of its own in
+//    place of the browser's, as Next.js does for `bun dev`, and names the browser's in
+//    X-Forwarded-Host: then that one is judged as well.
 //
 // A third is about finch's own pages: a write from a page that was built for another
 // version of the API is refused here, before anything of it is read (shared/api/version.ts).
@@ -52,9 +54,9 @@ export function isAllowedHost(hostHeader: string | null, extra: readonly string[
 
 /** Every form of `pathname` the router might match: raw, percent-decoded
  *  (iteratively, for double-encoding), with/without the base path, trailing
- *  slash trimmed, and duplicate/back slashes normalised. Next matches the
- *  decoded path in production while the proxy sees the raw one, so the guard
- *  must test all of them. */
+ *  slash trimmed, and duplicate/back slashes normalised. The router matches the path as
+ *  it came, but what stands in front may have decoded it or not, so the guard tests
+ *  all of them. */
 function pathForms(pathname: string, basePath: string): string[] {
   const out = new Set<string>();
   const base = basePath.replace(/\/+$/, '');
@@ -101,7 +103,8 @@ export function checkApiRequest(req: {
 }): ApiRejection | null {
   if (!isApiRequest(req.pathname, req.basePath)) return null;
 
-  if (!isAllowedHost(req.headers.get('host'), req.allowedHosts)) {
+  const forwarded = (req.headers.get('x-forwarded-host') ?? '').split(',').map((h) => h.trim()).filter(Boolean);
+  if (![req.headers.get('host'), ...forwarded].every((host) => isAllowedHost(host, req.allowedHosts))) {
     return { status: 403, error: { message: 'Host not allowed. Add it to FINCH_ALLOWED_HOSTS to reach the API through it.' } };
   }
   if (SAFE_METHODS.has(req.method.toUpperCase())) return null;

@@ -7,16 +7,17 @@ import { Globe, Paintbrush } from '@/components/icons';
 import { SUPPORTED_LOCALES, useAppLocale, type Locale } from '@/components/i18n-provider';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
-import { useHydrated } from '@/components/use-hydrated';
 import { ScreenHeader } from '@/components/ui/screen-header';
+import { useOnClient } from '@/components/use-hydrated';
 
 const THEMES = ['light', 'dark', 'system'] as const;
 
 export default function AppearancePage() {
   const { locale, setLocale } = useAppLocale();
   const { theme, setTheme } = useTheme();
-  // The choice is kept in the browser, so the server can't draw it.
-  const hydrated = useHydrated();
+  // The choice is kept in the browser, so the server can't draw it. It isn't the ledger's:
+  // it doesn't wait for one (use-hydrated.ts).
+  const inBrowser = useOnClient();
   const t = useTranslations('settings.appearance');
   const tNav = useTranslations('nav');
   const languages = SUPPORTED_LOCALES.map((l) => ({ id: l, name: t(l === 'en' ? 'english' : 'chinese') }));
@@ -29,7 +30,7 @@ export default function AppearancePage() {
               aria-label={t('theme')}
               size="sm"
               className="w-36 sm:w-44"
-              value={(hydrated && THEMES.find((id) => id === theme)) || ''}
+              value={(inBrowser && THEMES.find((id) => id === theme)) || ''}
               onChange={setTheme}
               options={THEMES.map((id) => ({ id, label: t(`themes.${id}`) }))}
             />

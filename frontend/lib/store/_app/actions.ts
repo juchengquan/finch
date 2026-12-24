@@ -5,22 +5,13 @@
 //
 // These are not domain-bound actions — they touch the cross-cutting
 // `displayCurrencyByLedger` / `backupConfig` slices plus the ledgers
-// slice (for `changeLedgerBase` and `reset`).
-// `reset` also re-seeds the transactions / scheduled slices from the
-// initial seed JSON.
+// slice (for `changeLedgerBase`).
 
-import transactionsData from '@/shared/data/transactions.json';
-import scheduledData from '@/shared/data/scheduled-templates.json';
 import { syncMutation, type SyncResult } from '../hydrate';
 import { applyIdOrder } from '@/shared/order';
 import { endAllSessions } from '@/lib/reconcile-session';
 import { normalizeTrackedCurrencies } from '@/shared/currencies';
 import type { SetState, GetState } from '../_shared/types';
-import type { Tx } from '@/shared/types/transactions';
-import type { ScheduledTemplate } from '@/shared/types/scheduled';
-
-const SEED_TX = transactionsData as Tx[];
-const SEED_SCHEDULED = scheduledData as ScheduledTemplate[];
 
 export const appActions = (set: SetState, get: GetState) => ({
   setDisplayCurrency: (ledgerId: string, currency: string): Promise<SyncResult> => {
@@ -66,11 +57,9 @@ export const appActions = (set: SetState, get: GetState) => ({
     return syncMutation('changeLedgerBase', { ledgerId, newBase });
   },
 
+  /** Nothing is shown before the answer, which has the new ledger: without one it isn't known
+   *  whether the old one is gone, and rows of the sample put here could be ones it has. */
   reset: async () => {
-    set({
-      transactions: SEED_TX,
-      scheduled: SEED_SCHEDULED,
-    });
     const result = await syncMutation('reset');
     if (result.ok) endAllSessions();
     return result;

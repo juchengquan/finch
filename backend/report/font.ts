@@ -16,7 +16,7 @@ export type FontWeight = 'regular' | 'bold';
 const WEIGHT_AXIS: Record<FontWeight, number> = { regular: 400, bold: 700 };
 
 /** Where the font file is. By default beside the process's working folder: that is
- *  frontend/ for the web server and backend/ for the tests. The backend program can be
+ *  backend/ or frontend/ for the tests. The backend program can be
  *  started from anywhere, and says where it is itself (server/main.ts). */
 let fontFolder = path.join(process.cwd(), '../backend/report/fonts');
 

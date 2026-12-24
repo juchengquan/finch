@@ -149,7 +149,7 @@ The native engine's `TransactionUndo` is the model; nothing of the offer is in t
 | `backend/api/*` and `backend/`'s other files | `backend/db/core/*` | ✓ |
 | `backend/api/*` and `backend/`'s other files | `backend/db/mutate.ts` | ✓ (the public entry point) |
 | `backend/*` | `frontend/*` | ✗, types too |
-| `frontend/*` | `backend/*` | ✗, types too: what both use is in `shared/`. Except `app/api/*`, which passes the handlers on to Next.js, `proxy.ts`, scripts and tests |
+| `frontend/*` | `backend/*` | ✗, types too: what both use is in `shared/`. Except scripts and tests |
 
 The last two rows are held by `frontend/lib/boundary.test.ts`, which reads every import.
 

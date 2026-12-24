@@ -1,18 +1,19 @@
 # The server
 
-`api/` has the route handlers, `db/` the ledger, `rates/` the exchange rates it fetches, `report/` the PDF, `server/` the program that serves them without Next.js. Next.js serves the same routes, through `frontend/app/api/` and `frontend/proxy.ts`, with `frontend/` as its working folder. Install, check and build from `frontend/`; `bun test` here runs this folder's tests. A test that also needs the screens' code is in `frontend/lib/both-sides/`.
+`api/` has the route handlers, `db/` the ledger, `rates/` the exchange rates it fetches, `report/` the PDF, `server/` the program that serves them. Install, check and build from `frontend/`; `bun test` here runs this folder's tests. A test that also needs the screens' code is in `frontend/lib/both-sides/`.
 
 ## The program
 
-`server/main.ts` serves the API on its own: Node, better-sqlite3, no Next.js (#1070). It serves one ledger, on 127.0.0.1 only, and holds it exclusively while it runs - another finch, the `sqlite3` command or any other program finds it locked. The web app keeps its own routes until step 4 (#1071).
+`server/main.ts` serves the API: Node, better-sqlite3, no Next.js (#1070). It serves one ledger, on 127.0.0.1 only, and holds it exclusively while it runs - another finch, the `sqlite3` command or any other program finds it locked. The web app has no routes of its own: `bun dev` starts both and passes `/api` on, and in production Tailscale Serve sends `/finch/api` here (`frontend/README.md`).
 
     bun run build                              # bundles it: dist/main.js and its source map (git ignores dist/)
-    FINCH_DB_DIR=<folder> node dist/main.js     # FINCH_PORT=3000 by default
+    FINCH_DB_DIR=<folder> node dist/main.js     # FINCH_PORT=3001 by default
 
 - `FINCH_DB_DIR` is required: the program exits rather than make a ledger elsewhere.
 - A ledger another program has open: it says so and exits. A ledger finch refuses to open: it stays up, and `GET /api/health` says why (version, API version, the ledger's state; no ledger data).
 - On SIGTERM or SIGINT it stops listening, refuses what waits for the ledger (`error.shuttingDown`), finishes the request in progress, closes the ledger and exits 0. A second signal exits at once. It waits for that request at most 25 seconds (`STOP_LIMIT_MS` in `server/main.ts`): launchd kills at 30, and a request cut off mid-write is what the next open recovers.
-- `server/router.ts` is the API without Next.js: the same paths, methods, guard and base path as `frontend/app/api`; `frontend/lib/api-both-servers.test.ts` sends one set of requests to both and compares the answers.
+- `server/router.ts` matches a request to its route, behind the checks of `api-guard.ts`; a new route in `api/` goes in its list too. `server/answers.test.ts` holds what the program answers, request by request; `server/mounts.test.ts` how it is reached through Tailscale Serve, played by `server/serve-proxy.fixtures.ts`; `frontend/lib/both-programs.test.ts` runs it beside the built web app.
+- The settings are read here, not in the web app: `FINCH_DB_DIR`, `FINCH_PORT`, `FINCH_ALLOWED_HOSTS`, `FINCH_FETCH_RATES`, `FINCH_IMPORT_MAX_MB`, `FINCH_ATTACHMENT_MAX_BYTES`.
 
 ## DB layer (post-refactor, 2026-06)
 

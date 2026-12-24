@@ -15,6 +15,7 @@ import { PathParamsContext, PathnameContext } from 'next/dist/shared/lib/hooks-c
 import en from '@/shared/messages/en.json';
 import { useRateUpdates } from '@/components/use-rate-updates';
 import { _forgetRequestsForTests } from './api-client';
+import { asFinch, finchAnswer } from './answer.fixtures';
 import { _resetStampsForTests } from './store/hydrate';
 import { useReach } from './reach';
 import { useOutdated } from '@/lib/outdated';
@@ -97,9 +98,9 @@ export function setupDom() {
     define('fetch', async (url: unknown, init?: RequestInit) => {
       if (typeof init?.body === 'string') calls.push(JSON.parse(init.body));
       const served = await server?.(String(url).replace(/^.*\/api\//, ''), init);
-      if (served) return served;
-      if (init?.body && refusal) return new Response(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
-      return new Response(JSON.stringify(answer), { status: 200 });
+      if (served) return asFinch(served);
+      if (init?.body && refusal) return finchAnswer(JSON.stringify({ error: { code: refusal, params: {}, message: refusal } }), { status: 400 });
+      return finchAnswer(JSON.stringify(answer), { status: 200 });
     });
 
     ({ createRoot } = await import('react-dom/client'));
@@ -203,7 +204,7 @@ export function setupDom() {
     /** Have the server answer with this ledger state. */
     answer(state: object) { answer = state; },
     /** Answer requests yourself: `path` is what follows /api/. Return nothing for the
-     *  default answer. Lasts for the test. */
+     *  default answer. It is finch's own unless it is a `ForeignAnswer`. Lasts for the test. */
     serve(stub: ServerStub) { server = stub; },
     /** Addresses the page went to by itself (router.push, router.replace). */
     visits,

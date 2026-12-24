@@ -4,7 +4,7 @@ import { afterAll, beforeEach, describe, expect, test } from 'bun:test';
 import { existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { install, parseArgs, readPlist, renderPlist, type Answer, type Machine, type Service } from '../scripts/service';
+import { command, install, NOT_YET, parseArgs, readPlist, renderPlist, type Answer, type Machine, type Service } from '../scripts/service';
 
 const root = realpathSync(mkdtempSync(join(tmpdir(), 'finch-service-')));
 afterAll(() => rmSync(root, { recursive: true, force: true }));
@@ -219,5 +219,32 @@ describe('installing', () => {
     others = [{ port: 4000, ledger: '/other/finch.sqlite3' }];
     await expect(update(['--port', '4000'])).rejects.toThrow('something else answers on port 4000: stop it first. The version before runs again');
     expect(running).toEqual(before);
+  });
+});
+
+describe('the command, until both programs can be installed (#1072)', () => {
+  /** A Mac that notes whatever is asked of it. */
+  const watched = () => {
+    const asked: string[] = [];
+    const m = new Proxy({} as Machine, { get: (_, name) => async () => { asked.push(String(name)); } });
+    return { m, asked };
+  };
+
+  test('install refuses, says why, and doesn’t even look at the Mac', async () => {
+    for (const args of [['install'], ['install', '--data', ledgers, '--port', '3000']]) {
+      const { m, asked } = watched();
+      await expect(command(m, args)).rejects.toThrow(NOT_YET);
+      expect(asked).toEqual([]);
+    }
+    expect(NOT_YET).toContain('#1072');
+  });
+
+  test('uninstall still removes the agent; anything else does nothing', async () => {
+    const { m, asked } = watched();
+    expect(await command(m, ['uninstall'])).toContain('removed local.finch');
+    expect(asked).toEqual(['unload', 'remove']);
+    const other = watched();
+    for (const args of [[], ['update']]) await expect(command(other.m, args)).rejects.toThrow('usage');
+    expect(other.asked).toEqual([]);
   });
 });

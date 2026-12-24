@@ -7,6 +7,7 @@ import { Clock, Doc, Info, List, ShieldCheck, Sync, Wrench } from '@/components/
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
 import { useBackup } from '@/components/sqlite-backup-provider';
+import { useHydrated } from '@/components/use-hydrated';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Button } from '@/components/ui/button';
 import { ScreenHeader } from '@/components/ui/screen-header';
@@ -19,6 +20,7 @@ const SHOWN_PROBLEMS = 5;
 export default function AboutPage() {
   const { metadata, serverPath, audit, refreshMetadata } = useBackup();
   const reset = useFinanceStore((s) => s.reset);
+  const hydrated = useHydrated();
   const t = useTranslations('settings.about');
   const tNav = useTranslations('nav');
   const locale = useLocale();
@@ -62,8 +64,8 @@ export default function AboutPage() {
             label={t('updated')}
             hint={metadata ? new Date(metadata.updatedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) : '…'}
           />
-          {/* Not while finch can't open the ledger: the store holds sample data then. */}
-          {metadata && (
+          {/* Not without a ledger: the store holds sample data then. */}
+          {metadata && hydrated && (
             <SettingsRow icon={List} label={t('rows')} hint={t('rowsSummary', { txns, accounts, categories })} />
           )}
           <SettingsRow
@@ -93,7 +95,8 @@ export default function AboutPage() {
 
         <SettingsSection title={t('reset.section')} hint={t('reset.hint')}>
           <SettingsRow icon={Sync} label={t('reset.row')}>
-            <Button variant="outline" size="sm" onClick={() => setResetOpen(true)} className="text-destructive hover:text-destructive">
+            {/* It erases the ledger, so not one that nobody has seen. */}
+            <Button variant="outline" size="sm" disabled={!hydrated} onClick={() => setResetOpen(true)} className="text-destructive hover:text-destructive">
               {t('reset.button')}
             </Button>
           </SettingsRow>

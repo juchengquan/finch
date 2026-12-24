@@ -32,11 +32,12 @@ const LIST_HREF: Record<FiledKind, string> = { category: '/categories', tag: '/t
  * active ledger. `ready` is false while the ledger is still being changed to the
  * item's own (useFollowLedger).
  */
-export function FiledPage({ kind, id, name, ready = true }: { kind: FiledKind; id: string; name: string | undefined; ready?: boolean }) {
+export function FiledPage({ kind, id, name: found, ready = true }: { kind: FiledKind; id: string; name: string | undefined; ready?: boolean }) {
   const t = useTranslations('filed');
   const listHref = LIST_HREF[kind];
   const hydrated = useHydrated();
-  const gone = useItemGone(id, hydrated && name !== undefined, listHref);
+  const name = hydrated ? found : undefined;
+  const gone = useItemGone(id, name !== undefined, listHref);
   useOpenedFrom(`${listHref}/${id}`);
 
   if (gone) return null;

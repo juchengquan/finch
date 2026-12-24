@@ -2,6 +2,7 @@
 // what a click sends to the server.
 
 import { test, expect, beforeAll, afterAll, afterEach, mock, setSystemTime } from 'bun:test';
+import { finchAnswer } from '@/lib/answer.fixtures';
 import { Window } from 'happy-dom';
 import * as React from 'react';
 import { NextIntlClientProvider } from 'next-intl';
@@ -60,7 +61,7 @@ beforeAll(async () => {
   restoreFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     calls.push({ url: String(input), init });
-    return new Response('{}', { status: 200 });
+    return finchAnswer('{}', { status: 200 });
   }) as typeof fetch;
 
   ({ createRoot } = await import('react-dom/client'));

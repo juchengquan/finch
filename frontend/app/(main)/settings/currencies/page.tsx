@@ -47,7 +47,7 @@ function Currencies() {
   // One that is on but has no rate is fetched right away, as on iOS.
   const turn = (code: string, on: boolean, hasRate: boolean) => {
     setTracked(on ? [...tracked, code] : tracked.filter((c) => c !== code));
-    if (on && !hasRate && canFetch) refreshRatesNow().catch((err) => failureToast(err, errorText(err)));
+    if (on && !hasRate && canFetch) refreshRatesNow().catch((err) => failureToast(err, errorText(err, { again: true })));
   };
 
   const q = query.trim().toLowerCase();
