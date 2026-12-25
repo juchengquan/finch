@@ -162,7 +162,7 @@ macOS only. finch's two programs are launchd agents, `local.finch-backend` (port
 | Command | What it does |
 |---|---|
 | `bun run service:install [--data <folder>]` | Installs both on the ledger in that folder (`~/Library/Application Support/finch` unless named). `--new` starts a new ledger. One that is there is copied first, beside it (`finch-<time>.install.kept.sqlite3.bak`, which nothing deletes), and the version is tried on the copy. If it then fails all the same, the copy takes the ledger's place again, only when nothing was saved since. After an uninstall of the two programs it goes on with their folder and `FINCH_*` settings, and says so; what is given now wins, and an empty value takes a setting out. After an uninstall of the finch from before the split it refuses, and says what can be done: only `--switch` makes two programs of that one, unless its folder is named with `--data`. On a Mac that has finch as one program, from before the split, it changes nothing and says what `--switch` would do |
-| `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. The moved ledger has to have the same totals and audit as the old one, or it is undone. One that was cut off and is run again is undone only when nothing was saved in the moved ledger since; otherwise both programs go on, and it says why and names `--back`. The old folder is kept as `~/finch-ledger-before-<date>`, or beside its old place when that is on another disk: in a repository, keep it out of git. **On the Mac with the live ledger only when its owner says so** |
+| `bun run service:install --switch` | Makes two programs of that one, and moves its ledger. The moved ledger has to have the same totals and audit as the old one, or it is undone. One that was cut off and is run again is undone only when nothing was saved in the moved ledger since; otherwise both programs go on, and it says why and names `--back`. The old folder is kept as `~/finch-ledger-before-<date>`, or beside its old place when that is on another disk: in a repository, keep it out of git. |
 | `bun run service:install --back` | Undoes a `--switch`, with everything saved since |
 | `bun run service:update [backend\|web]` | Installs the checkout's commit, both halves or one. A version that doesn't pass is taken back by itself |
 | `bun run service:uninstall` | Removes both agents. The ledger and the logs stay, and the next install goes on with the same folder and `FINCH_*` settings. Refused while something is unfinished |
@@ -171,9 +171,11 @@ When something goes wrong, a full disk say, they start again what should run. Th
 
 They never run `tailscale`: where a route has to come or go, they print the command.
 
+**On the Mac with the live ledger, run any of these only when its owner says so.** `service:try` (below) is the exception: it can't reach the installed finch.
+
 **Where things are**
 - `~/.local/share/finch/`: the code. `versions/` has a whole build per commit; the links `backend` and `web` say which one each half runs, and the one before is kept.
-- `~/Library/Application Support/finch/`: the ledger, its receipts and backups.
+- `~/Library/Application Support/finch/`: the ledger, its receipts and backups, unless another folder was named with `--data`.
 - `~/Library/Logs/finch/`: `backend.log` and `web.log`, at most about 1 MB each, with one older copy (`.1`). They hold no names and no amounts: the backend logs through `backend/log.ts`, which leaves out an error's message.
 
 **An update**

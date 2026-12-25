@@ -65,10 +65,11 @@ API on 127.0.0.1 (port 3001, or `FINCH_PORT`). It holds the ledger exclusively w
 `backend/AGENTS.md` has the rest. `bun dev` starts it beside `next dev`, on `frontend/.data`
 unless `FINCH_DB_DIR` names another folder, and passes `/api` on. In production Tailscale Serve
 sends `/finch/api` to it and `/finch` to the web app (`frontend/README.md`).
-The live app is still a version from before the split. `service:install --switch` makes it the
-two programs, and only when the owner says so; nothing else on this Mac may install or update
-the live app before #1073. `service:try` is safe: it uses names, ports and a temporary home of
-its own.
+The live app is these two programs since 2026-12-25 (launchd agents `local.finch-backend` and
+`local.finch`). They run from `~/.local/share/finch`, not from a checkout, and the ledger is in
+`~/.local/share/finch-data`: never open, move or edit it there. Install or update the live app only
+when the owner says so, with `bun run service:update` from a checkout of the commit to install.
+`service:try` is safe: it uses names, ports and a temporary home of its own.
 
 ## Critical: Next.js 16 ≠ your training data
 
