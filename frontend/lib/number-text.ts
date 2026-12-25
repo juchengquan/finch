@@ -5,8 +5,8 @@
 /** "1,234", "1,234,567", "12,34,567". Nobody groups after a leading zero. */
 const COMMA_GROUPS = /^[1-9]\d{0,2}(,\d{2,3})*,\d{3}$/;
 const POINT_GROUPS = /^[1-9]\d{0,2}(\.\d{3})+$/;
-/** "1.234.", which may be on its way to "1.234.567,89". */
-const POINT_GROUPS_BEGUN = /^[1-9]\d{0,2}(\.\d{3})+\./;
+/** "1.234.", which may be on its way to "1.234.567,89", also after a zero that was in the field. */
+const POINT_GROUPS_BEGUN = /^0*[1-9]\d{0,2}(\.\d{3})+\./;
 
 /** What a Chinese keyboard types: "１０，５０", "－", "。". */
 const halfWidth = (typed: string) =>
@@ -30,8 +30,10 @@ function meaning(text: string, loneCommaGroups: boolean): string {
   const before = text.slice(0, last);
   const after = text.slice(last + 1);
   // Thousands before it make the last sign the decimal one. Where they may be decimals
-  // themselves ("1.234." , a rate of "1,234,"), it takes a digit after it too.
-  const thousands = COMMA_GROUPS.test(before) || POINT_GROUPS.test(before);
+  // themselves ("1.234.", a rate of "1,234,"), it takes a digit after it too. A rate of
+  // "1.085.0" has one point too many, not thousands.
+  const rateDecimals = !loneCommaGroups && text[last] === '.' && /^\d+\.\d+$/.test(before);
+  const thousands = COMMA_GROUPS.test(before) || (POINT_GROUPS.test(before) && !rateDecimals);
   const surely = after !== '' || (loneCommaGroups && !(text[last] === '.' && before.includes('.')));
   if (bare(before) === before || (thousands && surely)) return `${bare(before)}.${after}`;
   return meaning(before, loneCommaGroups) + after;
@@ -43,7 +45,7 @@ function read(typed: string, loneCommaGroups: boolean): string {
     .replace(/[.,]+(?=[.,])/g, '')
     .replace(/^[.,](?=\d+[.,]\d)/, '');
   // Typed after a zero that was in the field: "01,234".
-  if (text.includes(',')) text = text.replace(/^0+(?=\d)/, '');
+  if (/,|\..*\./.test(text)) text = text.replace(/^0+(?=\d)/, '');
   return meaning(text, loneCommaGroups);
 }
 

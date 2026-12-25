@@ -31,7 +31,7 @@ describe('an amount', () => {
   }));
 
   test('a zero that was in the field changes nothing', () => reads(cleanAmount, {
-    '01,234': '1234', '01,234,567': '1234567', '00,125': '0.125', '010,50': '10.50',
+    '01.234.567': '1234567', '01.234.567,89': '1234567.89', '01.5': '01.5', '01,234': '1234', '01,234,567': '1234567', '00,125': '0.125', '010,50': '10.50',
   }));
 
   test('a sign too many does not make it a hundred times as much', () => reads(cleanAmount, {
@@ -63,8 +63,7 @@ describe('an amount', () => {
 });
 
 /** The text typed one key at a time into a field, which shows `shownNumber` after each. */
-const typedIn = (text: string, read: (text: string) => string) => {
-  let field = '';
+const typedIn = (text: string, read: (text: string) => string, field = '') => {
   for (const key of text) field = shownNumber(field + key, read(field + key));
   return read(field);
 };
@@ -78,7 +77,7 @@ test('however an amount is written, pasted or typed, and with a stray sign after
         for (const stray of ['', ',', '.', ',.', '.,']) {
           const typed = group(whole, thousands) + decimal + cents + stray;
           for (const read of [cleanAmount, cleanDecimal]) {
-            for (const got of [read(typed), typedIn(typed, read)]) {
+            for (const got of [read(typed), typedIn(typed, read), typedIn(typed, read, '0')]) {
               if (Number(got) !== Number(`${whole}.${cents}`)) wrong.push(`${typed} → ${got}`);
             }
           }
@@ -112,5 +111,5 @@ test('a balance keeps its minus', () => reads(cleanBalance, {
 test('for a rate one comma is always the decimal sign', () => reads(cleanDecimal, {
   '1,234': '1.234', '0,0064': '0.0064', '1,234.50': '1234.50', '1.234,50': '1234.50', '1,234,567': '1234567', '7.1': '7.1',
   // A stray sign after it is not one more group.
-  '1.0850,': '1.0850', '1,0850.': '1.0850', '1,234,': '1.234', '1.234,': '1.234', '10.850,': '10.850',
+  '1.085.0': '1.0850', '7.123.4': '7.1234', '1.234.567.89': '1234567.89', '1.0850,': '1.0850', '1,0850.': '1.0850', '1,234,': '1.234', '1.234,': '1.234', '10.850,': '10.850',
 }));
