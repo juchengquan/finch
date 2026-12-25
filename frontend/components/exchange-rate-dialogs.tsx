@@ -9,7 +9,7 @@ import { Banknote, Calendar, Coins, Swap } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
 import { Button } from '@/components/ui/button';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
-import { FORM_INPUT, FormCard, FormRow, RowNote } from '@/components/ui/form-row';
+import { FormCard, FormNumberInput, FormRow, RowNote } from '@/components/ui/form-row';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { useTrackedCurrencies } from '@/components/use-tracked-currencies';
@@ -19,8 +19,7 @@ import { MANUAL_SOURCE, quoteTerms, rateFieldText, rateQuote, usdPerUnit } from 
 import { currencyName, rateHistory, rateText, readsInverted } from '@/lib/rate-history';
 import { useFinanceStore } from '@/lib/store';
 import { ownSave, trySync } from '@/lib/store/hydrate';
-import { cleanAmount } from '@/lib/transaction-edit';
-import { cn } from '@/lib/utils';
+import { cleanDecimal } from '@/lib/number-text';
 
 /** Enter a rate by hand, in the direction it is known in. `currency` is given on one
  *  currency's own page; elsewhere it is picked. */
@@ -159,17 +158,17 @@ function AddRateForm({ fixed, leave, onDone, onWork }: {
             >
               <span className="flex items-center gap-2">
                 <span className="text-muted-foreground shrink-0">{`1 ${one} =`}</span>
-                <input
+                <FormNumberInput
                   id="rate-value"
-                  inputMode="decimal"
                   autoComplete="off"
                   aria-label={`1 ${one} = ? ${other}`}
                   aria-invalid={wrong.rate || undefined}
                   aria-describedby={wrong.rate ? 'rate-error' : undefined}
                   placeholder="0"
                   value={text}
-                  onChange={(e) => { setText(cleanAmount(e.target.value)); setWrong({ ...wrong, rate: false }); }}
-                  className={cn(FORM_INPUT, 'flex-1 tabular-nums')}
+                  read={cleanDecimal}
+                  onValue={(typedRate) => { setText(typedRate); setWrong({ ...wrong, rate: false }); }}
+                  className="flex-1 tabular-nums"
                   data-autofocus
                 />
                 <span className="shrink-0">{other}</span>

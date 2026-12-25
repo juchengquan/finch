@@ -50,7 +50,8 @@ test('reconcile: Add and Enter send one transaction while its answer is on its w
   await pressMenuItem(dom, el, 'Actions for Checking', en.accounts.detail.reconcile);
   await dom.click(button(el, t.addMissing));
   const merchant = el.querySelector<HTMLInputElement>(`input[aria-label="${t.merchant}"]`)!;
-  const amount = el.querySelector<HTMLInputElement>('input[type="number"]')!;
+  const amountField = () => el.querySelector<HTMLInputElement>(`input[aria-label="${t.amountAria.replace('{currency}', 'USD')}"]`);
+  const amount = amountField()!;
   await type(merchant, 'Bank fee');
   await type(amount, '12');
   const add = [...el.querySelectorAll('button')].find((b) => b.textContent === t.addButton)!;
@@ -63,7 +64,7 @@ test('reconcile: Add and Enter send one transaction while its answer is on its w
   expect(ids).toEqual([null]);
   answer.release();
   await dom.flush();
-  expect(el.querySelector('input[type="number"]')).toBeNull(); // added: the form closed
+  expect(amountField() === null).toBe(true); // added: the form closed
 });
 
 test('adjust balance: repeated clicks send one adjustment while its answer is on its way', async () => {

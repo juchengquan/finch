@@ -112,13 +112,6 @@ export function convertOnAccountChange(
 /** A magnitude with its currency's own digits: 1.234 dinars at two would save 1.23. */
 export const amountText = (amount: number, currency: string) => Math.abs(amount).toFixed(minorUnits(currency));
 
-/** What an amount field accepts. */
-export const cleanAmount = (text: string) => text.replace(/[^0-9.]/g, '').replace(/(\..*)\./g, '$1');
-
-/** The same for a balance, which may be negative. Its field is a text field: a phone's
- *  number pad has no minus. */
-export const cleanBalance = (text: string) => (text.trimStart().startsWith('-') ? '-' : '') + cleanAmount(text);
-
 const splitSignature = (rows: readonly { categoryId: string; amount: number }[]) =>
   rows.map((r) => `${r.categoryId}:${r.amount}`).join('|');
 

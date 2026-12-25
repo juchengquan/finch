@@ -283,6 +283,32 @@ test('privacy mode: revealing one amount does not reveal the next item', async (
   expect(document.querySelector('#sch-amount') === null).toBe(true);
 });
 
+test('splits: one comma in a share is always the decimal sign, in a row and in a new share', async () => {
+  const server = await start(async (s) => {
+    await s.elsewhere('createScheduled', {
+      ledgerId: 'personal', name: 'Bonus', type: 'income', amount: 100, frequency: 'monthly', dayOfMonth: 1,
+      accountId: 'chk', startDate: '2026-01-01',
+    });
+    const item = (await s.state()).scheduled.find((x) => x.name === 'Bonus')!;
+    await s.elsewhere('addScheduledSplit', { templateId: item.id, accountId: 'chk', pct: 60 });
+  });
+  const item = (await server.state()).scheduled.find((x) => x.name === 'Bonus')!;
+  await dom.render(<ScheduledFormProvider><EditHost item={item} /></ScheduledFormProvider>, { pathname: '/scheduled' });
+  await dom.click(document.querySelector('button')!);
+  const share = (name: string) => document.querySelector(`input[aria-label="${name}"]`) as HTMLInputElement;
+  await dom.type(share('Share for Chase Checking'), '33,333');
+  expect(share('Share for Chase Checking').value).toBe('33,333');
+  await dom.click(field(t.splitAccount));
+  await dom.flush();
+  await dom.click([...document.querySelectorAll('[role="option"]')].find((o) => o.textContent?.startsWith('Marcus Savings'))!);
+  await dom.type(share(t.splitPct), '66,667');
+  await dom.click(document.querySelector(`button[aria-label="${t.splitAdd}"]`)!);
+  await save();
+  await dom.flush();
+  const after = (await server.state()).scheduled.find((x) => x.id === item.id)!;
+  expect(after.splits?.map((sp) => sp.pct)).toEqual([33.333, 66.667]);
+});
+
 test('split rows name their account, also when the accounts arrive after the form opened', async () => {
   const server = await ledgerServer(dom);
   await server.load();

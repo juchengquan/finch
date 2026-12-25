@@ -8,7 +8,7 @@ import type { Tx } from '@/shared/types/transactions';
 import { makeTx } from './dom.fixtures';
 import { txSnapshot } from '@/shared/transaction-snapshot';
 import {
-  EMPTY_DRAFT, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, cleanBalance, conflicts,
+  EMPTY_DRAFT, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, conflicts,
   convertAmountAtDate, convertOnAccountChange, isDirty, keepMine, problems,
   settle, shown, takeTheirs, type TxDraft,
 } from './transaction-edit';
@@ -121,12 +121,6 @@ describe('money rules (#1014)', () => {
   test('an adjustment keeps its sign and never sends a category', () => {
     const t = on({ kind: 'adjustment', category: null, amount: 12, nativeAmount: 12 });
     expect(t.save(change(EMPTY_DRAFT, t.live, { amount: '15' }))!.patch).toEqual({ amount: 15 });
-  });
-
-  test('what an amount field takes', () => {
-    expect(cleanAmount('1,234.50 USD')).toBe('1234.50');
-    expect(cleanAmount('1.2.3')).toBe('1.23');
-    expect(['-', ' -1,234.5', '12-3', '--5'].map(cleanBalance)).toEqual(['-', '-1234.5', '123', '-5']);
   });
 });
 

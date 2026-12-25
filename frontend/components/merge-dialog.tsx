@@ -120,9 +120,9 @@ export function MergeDialog({
 
           <div className="flex flex-col gap-1.5">
             <div className="text-sm font-medium">{targetLabel}</div>
-            {options.length === 0 ? (
+            {sourceIds.length === 0 || options.length === 0 ? (
               <div className="text-muted-foreground rounded-lg border border-dashed px-3 py-2 text-sm">
-                {noTargetsHint}
+                {sourceIds.length === 0 ? tCommon('mergePickFirst') : noTargetsHint}
               </div>
             ) : (
               <OptionSelect className="w-full" value={effectiveTarget} onChange={setTargetId} options={options} placeholder={targetLabel} />

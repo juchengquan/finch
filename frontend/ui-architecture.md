@@ -143,7 +143,7 @@ anything. Don't write card classes, row borders or section labels by hand.
 | A transaction, anywhere | `TransactionRow` (`components/transaction-row.tsx`). It takes only the `tx`: names, icon, tags, badges and links come from the store. `selection` turns it into a tick box, `balance` adds the balance under the amount, `trailing` puts controls beside it. `amountIn` picks the figure: what counts in totals (default), what was `typed` (rule previews), or what moved the `account`, in its currency (account pages). `legs` makes it stand for a whole transfer or a purchase paid from several accounts (see "Activity and Pending") |
 | A transaction in a wide table | `TransactionTableRow`, with `TRANSACTION_TABLE_CELL` for the header cells; `actions` puts buttons in its status column. Only from 1024px: use the list below that |
 | Money that isn't a transaction (scheduled, transfers, forecast) | `MoneyRow` with `CategoryGlyph` and `stripe`; `current` on the open one in a column list; `hoverActions` for quick icon buttons that a ⋯ menu in `trailing` offers too |
-| Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first, then the name is shortened; date and account stay. `lines={2}` lets them continue below |
+| Several facts on a row's second line | `RowDetails`: when they don't fit the note goes first; then a narrow row puts the date on a line of its own and a wide one shortens the name; date and account stay. `lines={2}` lets them continue below |
 | A month with figures on its days | `MonthCalendar` (`components/month-calendar.tsx`): the pickers, Today, two totals and the grid, with a name for each day. It knows nothing of what the figures mean: `days`, `labels`, `about` and `note` say it, and the rows under it are the caller's. `currency` when they are in an account's own |
 | Transactions as a calendar | `TransactionsCalendar`, `useCalendarView` and `ViewSwitch` (see "A calendar of transactions") |
 | A month of transactions | `MonthHeader` over a `ListCard`, with the sections from `monthFeed` (`shared/select.ts`): the totals are the whole month's, even when the page ends inside it, and are in the currency the rows print. An account page totals `accountAmountOf` and passes `currency`; a list that mixes accounts totals the `ActivityRow`s of `lib/activity.ts`, in which the two sides of a transfer cancel, and passes no currency. `net` adds what is left of the two; `MonthFigures` is the totals alone, for a table |
@@ -181,7 +181,7 @@ function BudgetForm({ leave, onDone, onWork }) {
       <div className={FORM_BODY} inert={saving}>
         {error && <FormAlert>{error}</FormAlert>}
         <FormCard>
-          <FormTextRow icon={Banknote} tone="amount" label={t('limit')} value={…} onChange={…} data-autofocus />
+          <FormNumberRow icon={Banknote} tone="amount" label={t('limit')} value={…} read={cleanAmount} onValue={…} data-autofocus />
           <AccountRow ledgerId={activeId} value={…} onChange={…} />
         </FormCard>
       </div>
@@ -193,7 +193,8 @@ function BudgetForm({ leave, onDone, onWork }) {
 | Need | Use |
 |---|---|
 | The frame | `FormSheet`: a phone's whole screen; from tablet width up a dialog in the middle (`size="fit"` for a few fixed rows), or `variant="panel"` |
-| A text, amount or date field | `FormTextRow`; `error` puts the message under it |
+| A text or date field | `FormTextRow`; `error` puts the message under it |
+| An amount, a rate or another number | `FormNumberRow`; `FormNumberInput` in a row of your own, `NumberInput` outside a form sheet. They take a decimal comma: `read` says what the text means (`cleanAmount`, `cleanBalance`, `cleanDecimal` in `lib/number-text.ts`), the form gets it with a point, and the field shows what was typed. Not `type="number"`: Chrome drops the comma. Whole numbers (a day, a priority) can use it |
 | A date that may be left out | `FormDateRow`: it has a clear button, and `time` adds a time of day once there is a date |
 | A field that opens a picker | `AccountRow`, `CategoryRow`, `MerchantRow`, `TagRow` (`components/form-pickers.tsx`), or your own `FormPickRow` with a `SearchPicker` |
 | A switch or a segmented control | `FormControlRow`; `note` says what the switch does now, or why it can't be used |

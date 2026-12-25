@@ -4,6 +4,7 @@ import { isValidElement, useId, useRef, type ComponentProps, type ReactElement, 
 import { Calendar, Chev, X, type LucideIcon } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { ListCard } from '@/components/ui/list-card';
+import { useTypedNumber, type TypedNumberProps } from '@/components/ui/number-input';
 import { cn } from '@/lib/utils';
 
 // The rows every form is made of: an icon in its field's colour, a small label
@@ -152,6 +153,16 @@ export function FormTextRow({
       />
     </FormRow>
   );
+}
+
+/** A row with an amount or another number: `FormTextRow` that takes a decimal comma. */
+export function FormNumberRow({ value, onValue, read, ...props }: Omit<ComponentProps<typeof FormTextRow>, 'value' | 'onChange' | 'type'> & TypedNumberProps) {
+  return <FormTextRow inputMode="decimal" {...props} {...useTypedNumber({ value, onValue, read })} />;
+}
+
+/** The bare field of such a number, for a row of your own. */
+export function FormNumberInput({ value, onValue, read, className, ...props }: Omit<ComponentProps<'input'>, 'value' | 'onChange' | 'type'> & TypedNumberProps) {
+  return <input inputMode="decimal" className={cn(FORM_INPUT, className)} {...props} {...useTypedNumber({ value, onValue, read })} />;
 }
 
 /** A row for a date that may be left out, with a button that clears it. With `time` it

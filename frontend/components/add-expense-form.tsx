@@ -13,7 +13,7 @@ import { RefundOfRow } from '@/components/refund-of-row';
 import { SplitEditor, biggestPart, firstSplit } from '@/components/split-editor';
 import { StatusRow, type TxStatus } from '@/components/status-row';
 import { ReceiptsRow } from '@/components/transaction-attachments';
-import { FORM_INPUT, FormActionRow, FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FORM_INPUT, FormActionRow, FormCard, FormRow, FormNumberRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useOnce, type FormWork } from '@/components/use-leave-guard';
@@ -29,7 +29,8 @@ import { findDuplicate, recentExpenses, suggestCategory } from '@/shared/select'
 import { scaleSplitLegs, splitEditorState } from '@/shared/split-allocation';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
-import { accountCharge, amountText, cleanAmount, convertAmountAtDate, type MerchantPick, type SplitRow } from '@/lib/transaction-edit';
+import { accountCharge, amountText, convertAmountAtDate, type MerchantPick, type SplitRow } from '@/lib/transaction-edit';
+import { cleanAmount } from '@/lib/number-text';
 
 export type { AddStart, AddType };
 
@@ -318,7 +319,7 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
   /** What arrived the last time says nothing about another amount or account: a copy's
    *  figure goes back to following the rate. One that was typed stays. */
   const forgetReceived = () => setReceived((r) => (r === start.received ? undefined : r));
-  const changeAmount = (text: string) => { setAmount(cleanAmount(text)); forgetReceived(); fix('amount', 'charge', 'splits'); };
+  const changeAmount = (text: string) => { setAmount(text); forgetReceived(); fix('amount', 'charge', 'splits'); };
   const changeAccount = (id: string) => { setAccount(id); forgetReceived(); fix('accounts', 'charge'); };
   const toggleTag = (id: string) => {
     if (newTags.some((tag) => tag.id === id)) setNewTags((list) => list.filter((tag) => tag.id !== id));
@@ -327,14 +328,14 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
   const unit = (code: string) => <span className="text-muted-foreground text-[15px]">{code}</span>;
 
   const amountRow = hidden ? <HiddenAmount label={transfer ? t('fields.sent') : t('fields.amount')} onShow={() => setRevealed(true)} /> : (
-    <FormTextRow
+    <FormNumberRow
       icon={Banknote}
       tone="amount"
       label={transfer ? t('fields.sent') : t('fields.amount')}
       value={amount}
-      onChange={(e) => changeAmount(e.target.value)}
+      read={cleanAmount}
+      onValue={changeAmount}
       data-autofocus
-      inputMode="decimal"
       placeholder="0"
       className="tabular-nums"
       error={wrong.includes('amount') && t('errors.amount')}
@@ -423,13 +424,13 @@ export function AddExpenseForm({ start, leave, onDone, onWork }: {
               />
               {amountRow}
               {asksReceived && (hidden ? <HiddenAmount label={t('fields.received')} onShow={() => setRevealed(true)} /> : (
-                <FormTextRow
+                <FormNumberRow
                   icon={Banknote}
                   tone="amount"
                   label={t('fields.received')}
                   value={received}
-                  onChange={(e) => { setReceived(cleanAmount(e.target.value)); fix('received'); }}
-                  inputMode="decimal"
+                  read={cleanAmount}
+                  onValue={(text) => { setReceived(text); fix('received'); }}
                   placeholder="0"
                   className="tabular-nums"
                   error={wrong.includes('received') && t('errors.received', { currency: toCurrency })}

@@ -389,7 +389,11 @@
       "wrapInGroupAria": "包进组",
       "wrapAll": "包进「全部」组",
       "wrapAny": "包进「任一」组",
-      "wrapNot": "包进「非」"
+      "wrapNot": "包进「非」",
+      "groupKindAria": "组类型",
+      "fieldAria": "字段",
+      "comparisonAria": "比较方式",
+      "actionAria": "动作"
     },
     "placeholders": {
       "text": "文本",
@@ -2187,6 +2191,7 @@
     "delete": "删除",
     "edit": "编辑",
     "merge": "合并",
+    "mergePickFirst": "请先在上方勾选要合并的项目",
     "create": "创建",
     "add": "添加",
     "download": "下载",

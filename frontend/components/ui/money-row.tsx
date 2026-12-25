@@ -20,10 +20,11 @@ export function KindStripe({ kind, className }: { kind: AmountKind; className?: 
 
 /**
  * A row's second line when it has several facts. What gives way when they don't
- * all fit: the note goes first, then the name is shortened; the date and the
- * account stay. With `lines={2}` whatever doesn't fit beside the date continues
- * below it, so the account always has room to be read in full. With `lines={3}` the
- * name has a line to itself where it needs one, and the date wraps rather than being cut.
+ * all fit: the note goes first; then a narrow row puts the date on a line of its own
+ * and a wide one shortens the name. The date and the account stay. With `lines={2}`
+ * whatever doesn't fit beside the date continues below it, so the account always has
+ * room to be read in full. With `lines={3}` the name has a line to itself where it
+ * needs one, and the date wraps rather than being cut.
  */
 export function RowDetails({
   name,
@@ -52,24 +53,47 @@ export function RowDetails({
         {content}
       </span>
     ) : null;
+  if (lines === 1) {
+    // A narrow row (under 20rem of text) keeps the name whole and takes a second line for the
+    // date when they don't fit beside each other. There a date longer than the row, one with
+    // its year say, wraps rather than being cut. A wider one has room to shorten the name.
+    return (
+      <span data-lines={1} className="@container -ml-3 flex overflow-hidden">
+        <span data-group="facts" className="flex max-w-full shrink-0 flex-wrap @xs:flex-nowrap">
+          {part('name', name, 'max-w-full truncate @xs:min-w-8 @xs:shrink')}
+          <span className="flex max-w-full min-w-0 flex-wrap @xs:contents">
+            {part('when', when, cn(
+              'max-w-full pl-3 -indent-3 whitespace-normal @xs:pl-0 @xs:indent-0 @xs:whitespace-nowrap',
+              name ? '@xs:shrink-0' : '@xs:min-w-0 @xs:shrink @xs:truncate',
+            ))}
+            {part('account', account, cn('max-w-full truncate @xs:min-w-8 @xs:shrink', accountClass))}
+          </span>
+        </span>
+        {note && (
+          // Less than 5rem is no room for a note: it wraps out of sight.
+          <span className="flex h-[18px] min-w-0 flex-1 flex-wrap overflow-hidden">
+            <span aria-hidden className="h-[18px] w-px" />
+            {part('note', note, 'min-w-20 flex-[1_1_5rem] truncate')}
+          </span>
+        )}
+      </span>
+    );
+  }
   const nameAndDate = [
     part('name', name, 'min-w-8 shrink truncate'),
     // Never shortened while there is a name to shorten.
     part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate'),
   ];
-  const accountPart = part('account', account, cn(lines >= 2 ? 'max-w-full truncate' : 'min-w-8 shrink truncate', accountClass));
-  const keepTogether = lines === 1 || (lines === 2 && account);
+  const accountPart = part('account', account, cn('max-w-full truncate', accountClass));
+  const keepTogether = lines === 2 && account;
   return (
-    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 3 ? 'max-h-[54px]' : lines === 2 ? 'max-h-9' : 'max-h-[18px]')}>
+    <span data-lines={lines} className={cn('-ml-3 flex flex-wrap overflow-hidden', lines === 3 ? 'max-h-[54px]' : 'max-h-9')}>
       {keepTogether ? (
-        <span className="flex max-w-full min-w-0">
-          {nameAndDate}
-          {lines === 1 && accountPart}
-        </span>
+        <span className="flex max-w-full min-w-0">{nameAndDate}</span>
       ) : (
         <>{part('name', name, 'max-w-full truncate')}{part('when', when, lines === 3 ? 'max-w-full pl-3 -indent-3 whitespace-normal' : 'max-w-full truncate')}</>
       )}
-      {lines >= 2 && accountPart}
+      {accountPart}
       {part('note', note, 'min-w-20 flex-[1_1_5rem] truncate')}
     </span>
   );

@@ -6,6 +6,10 @@ import * as React from 'react';
 import { CheckList } from '@/components/ui/check-list';
 import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Drawer } from '@/components/ui/drawer';
+import { MergeDialog } from '@/components/merge-dialog';
+import { RuleBuilderDialog } from '@/components/rule-builder-dialog';
+import en from '@/shared/messages/en.json';
+import zh from '@/shared/messages/zh-CN.json';
 import { OptionSelect } from '@/components/ui/option-select';
 import { SearchPicker } from '@/components/ui/search-picker';
 import { setupDom } from './dom.fixtures';
@@ -259,4 +263,84 @@ test('a menu ticks what is on, with something that has a size', async () => {
   await dom.click(el.querySelector('button')!);
   // An empty inline span was there before, and nobody could see it.
   expect([...document.querySelectorAll('[role="menuitemcheckbox"]')].map((i) => [i.textContent, i.querySelectorAll('svg').length])).toEqual([['Newest', 1], ['Oldest', 0]]);
+});
+
+// --- Merging -------------------------------------------------------------------------
+
+/** The merge dialog with nothing ticked, from the page's own menu. */
+async function openMerge(page: HTMLElement, item: string) {
+  for (const trigger of page.querySelectorAll('[aria-haspopup="menu"]')) {
+    await dom.click(trigger);
+    const found = visible('[role^="menuitem"]').find((i) => i.textContent === item);
+    if (found) return dom.click(found);
+    await dom.key('Escape');
+  }
+  throw new Error(`no "${item}"`);
+}
+
+/** What "Into" says when it is no list to choose from. */
+const mergeHint = () => visible('[role="dialog"] .border-dashed').map((el) => el.textContent);
+
+for (const [kind, path, menu] of [
+  ['categories', '/categories', en.categories.merge], ['merchants', '/merchants', en.merchants.merge], ['tags', '/tags', en.tags.merge],
+] as const) {
+  test(`merging ${kind}: it asks what to merge first, and only then says when there is nothing to merge into`, async () => {
+    const one = { id: 'only', ledgerId: 'personal', name: 'Only', color: null };
+    dom.setStore({
+      tags: [one], counterparties: [{ id: 'only', name: 'Only', verified: true }],
+      categories: [{ ...one, parentId: null, type: 'expense', icon: null }],
+    });
+    const { default: Page } = await ({
+      categories: () => import('@/app/(main)/categories/page'), merchants: () => import('@/app/(main)/merchants/page'), tags: () => import('@/app/(main)/tags/page'),
+    })[kind]();
+    const el = await dom.render(<Page />, { pathname: path });
+    await openMerge(el, menu.menu);
+    expect(mergeHint()).toEqual([en.common.mergePickFirst]);
+    await dom.click(visible('[role="dialog"] label span').find((words) => words.textContent === 'Only')!);
+    expect(visible('[role="dialog"] [role="checkbox"]')[0].getAttribute('aria-checked')).toBe('true');
+    expect(mergeHint()).toEqual([menu.noTargets]);
+  });
+}
+
+test('merging: with something ticked and somewhere to go, there is a list', async () => {
+  dom.setStore();
+  const items = [{ id: 'a', label: 'Alpha' }, { id: 'b', label: 'Beta' }];
+  await dom.render(
+    <MergeDialog open onOpenChange={() => {}} items={items} initialSourceIds={['a']} multi title="Merge" sourceLabel="These" targetLabel="Into"
+      noTargetsHint="none" confirmLabel="Merge" targetOptions={(ids) => items.filter((i) => !ids.includes(i.id))} onConfirm={() => {}} />,
+  );
+  expect(mergeHint()).toEqual([]);
+  expect(visible('[role="dialog"] [role="combobox"]')).toHaveLength(1);
+});
+
+// --- The rule builder ----------------------------------------------------------------
+
+test('every short list of the rule builder says what it is for', async () => {
+  dom.setStore({ rules: [], tags: [{ id: 'a', ledgerId: 'personal', name: 'Alpha', color: null }] });
+  const leaves = [
+    { field: 'merchant', op: 'is', value: 'x' }, { field: 'amount', op: 'lt', value: 1 }, { field: 'account_id', op: 'is', value: 'chk' },
+    { field: 'category_id', op: 'is', value: 'food' }, { field: 'counterparty_id', op: 'is', value: '' }, { field: 'date_dom', op: 'eq', value: 1 },
+    { field: 'kind', op: 'is', value: 'expense' }, { field: 'tag_id', op: 'has', value: 'a' },
+  ];
+  const actions = [
+    { type: 'set_category', categoryId: 'food' }, { type: 'set_counterparty', counterpartyId: '' }, { type: 'set_kind', kind: 'expense' },
+    { type: 'add_tag', tagId: 'a' }, { type: 'remove_tag', tagId: 'a' }, { type: 'split', splits: [{ categoryId: 'food', fraction: 1 }] },
+  ];
+  await dom.render(<RuleBuilderDialog rule={null} open onClose={() => {}} prefill={{ name: 'All', leaves, actions } as never} />);
+  const { fields, fieldLabels: l } = en.ruleBuilder;
+  expect(visible('[role="dialog"] [role="combobox"]').map((b) => b.getAttribute('aria-label'))).toEqual([
+    l.groupKindAria,
+    l.fieldAria, l.comparisonAria,
+    l.fieldAria, l.comparisonAria,
+    l.fieldAria, fields.account_id,
+    l.fieldAria, l.comparisonAria, fields.category_id,
+    l.fieldAria, l.comparisonAria, fields.counterparty_id,
+    l.fieldAria, l.comparisonAria,
+    l.fieldAria, fields.kind,
+    l.fieldAria, fields.tag_id,
+    l.actionAria, fields.category_id, l.actionAria, fields.counterparty_id, l.actionAria, fields.kind,
+    l.actionAria, fields.tag_id, l.actionAria, fields.tag_id, l.actionAria, fields.category_id,
+  ]);
+  // In Chinese too.
+  expect(Object.values(zh.ruleBuilder.fieldLabels).every((word) => word.trim() !== '')).toBe(true);
 });

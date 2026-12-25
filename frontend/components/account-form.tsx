@@ -8,7 +8,7 @@ import { PICKABLE_ACCOUNT_TYPES } from '@/shared/account-types';
 import { CurrencyPicker, ChoiceRow } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
-import { FORM_INPUT, FormCard, FormControlRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FORM_INPUT, FormCard, FormControlRow, FormRow, FormNumberRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { Switch } from '@/components/ui/switch';
 import { useAccountTypeLabel } from '@/components/use-account-type-label';
 import { useErrorText } from '@/components/use-error-text';
@@ -17,7 +17,7 @@ import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { localToday } from '@/shared/local-today';
 import { roundToMinorUnits } from '@/shared/round';
-import { cleanAmount, cleanBalance } from '@/lib/transaction-edit';
+import { cleanAmount, cleanBalance } from '@/lib/number-text';
 import { trySync } from '@/lib/store/hydrate';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
@@ -219,16 +219,16 @@ function AccountForm({ account, leave, onDone, onWork }: {
               note={Math.max(Number(details.statementDay), Number(details.dueDay)) > 28 && <RowNote>{t('shortMonths')}</RowNote>}
             />
             {hidden ? <HiddenAmount label={t('creditLimit', { currency })} onShow={() => setRevealed(true)} /> : (
-              <FormTextRow
+              <FormNumberRow
                 id="acct-limit"
                 icon={Banknote}
                 tone="amount"
                 label={t('creditLimit', { currency })}
                 value={details.creditLimit}
-                inputMode="decimal"
                 placeholder={t('notSet')}
                 className="tabular-nums"
-                onChange={(e) => { change({ creditLimit: cleanAmount(e.target.value) }); setFieldErrors((f) => ({ ...f, creditLimit: undefined })); }}
+                read={cleanAmount}
+                onValue={(creditLimit) => { change({ creditLimit }); setFieldErrors((f) => ({ ...f, creditLimit: undefined })); }}
                 error={fieldErrors.creditLimit}
               />
             )}
@@ -237,7 +237,7 @@ function AccountForm({ account, leave, onDone, onWork }: {
         {!editing && (
           <FormCard>
             {hidden ? <HiddenAmount label={t('openingBalance', { currency })} onShow={() => setRevealed(true)} /> : (
-              <FormTextRow
+              <FormNumberRow
                 id="acct-opening"
                 icon={Banknote}
                 tone="amount"
@@ -246,7 +246,8 @@ function AccountForm({ account, leave, onDone, onWork }: {
                 inputMode="text"
                 placeholder="0"
                 className="tabular-nums"
-                onChange={(e) => { setOpening(cleanBalance(e.target.value)); setFieldErrors((f) => ({ ...f, opening: undefined })); }}
+                read={cleanBalance}
+                onValue={(text) => { setOpening(text); setFieldErrors((f) => ({ ...f, opening: undefined })); }}
                 error={fieldErrors.opening}
               />
             )}

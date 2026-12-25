@@ -8,6 +8,7 @@ import { Card } from '@/components/ui/list-card';
 import { Edit, Plus, Sync, Trash } from '@/components/icons';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 import { HideAmount } from '@/components/hidden-amount';
 import {
@@ -19,6 +20,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '@/components/ui/dialog';
+import { cleanAmount } from '@/lib/number-text';
 import { useFinanceStore } from '@/lib/store';
 import { ownSave } from '@/lib/store/hydrate';
 import { useMoney } from '@/components/use-money';
@@ -325,17 +327,17 @@ function AddHoldingDialog({
           <div className="grid grid-cols-2 gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-shares">{t('shares')}</Label>
-              <Input id="h-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} placeholder={t('sharesPlaceholder')} />
+              <NumberInput id="h-shares" value={shares} read={cleanAmount} onValue={setShares} placeholder={t('sharesPlaceholder')} />
             </Field>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-cost">{t('costBasis')}</Label>
-              <Input id="h-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} placeholder={t('costBasisPlaceholder')} />
+              <NumberInput id="h-cost" value={costBasis} read={cleanAmount} onValue={setCostBasis} placeholder={t('costBasisPlaceholder')} />
             </Field>
           </div>
           <div className="grid grid-cols-2 gap-3">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-price">{t('priceOptional')}</Label>
-              <Input id="h-price" type="number" inputMode="decimal" value={lastPrice} onChange={(e) => setLastPrice(e.target.value)} placeholder={t('pricePlaceholder')} />
+              <NumberInput id="h-price" value={lastPrice} read={cleanAmount} onValue={setLastPrice} placeholder={t('pricePlaceholder')} />
             </Field>
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="h-pdate">{t('priceDate')}</Label>
@@ -441,12 +443,12 @@ function EditHoldingForm({
         <div className="grid grid-cols-2 gap-3">
           <Field className="flex flex-col gap-1.5">
             <Label htmlFor="he-shares">{tAdd('shares')}</Label>
-            <Input id="he-shares" type="number" inputMode="decimal" value={shares} onChange={(e) => setShares(e.target.value)} />
+            <NumberInput id="he-shares" value={shares} read={cleanAmount} onValue={setShares} />
           </Field>
           <HideAmount label={tAdd('costBasis')} className="col-span-2">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="he-cost">{tAdd('costBasis')}</Label>
-              <Input id="he-cost" type="number" inputMode="decimal" value={costBasis} onChange={(e) => setCostBasis(e.target.value)} />
+              <NumberInput id="he-cost" value={costBasis} read={cleanAmount} onValue={setCostBasis} />
             </Field>
           </HideAmount>
         </div>
@@ -533,7 +535,7 @@ function PriceForm({
           <HideAmount label={t('price')} className="col-span-2">
             <Field className="flex flex-col gap-1.5">
               <Label htmlFor="hp-price">{t('price')}</Label>
-              <Input id="hp-price" type="number" inputMode="decimal" value={price} onChange={(e) => setPrice(e.target.value)} autoFocus />
+              <NumberInput id="hp-price" value={price} read={cleanAmount} onValue={setPrice} autoFocus />
             </Field>
           </HideAmount>
           <Field className="flex flex-col gap-1.5">

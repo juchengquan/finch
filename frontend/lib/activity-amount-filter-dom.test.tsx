@@ -39,6 +39,13 @@ test('a limit is in the currency the list shows, and says so', async () => {
   expect(shown()).toEqual(['Lunch']);
 });
 
+test('a limit takes a decimal comma', async () => {
+  const { button, shown, limit } = await draw('USD');
+  await dom.click(button('Filter'));
+  for (const key of '16,98') await dom.type(limit('min'), limit('min').value + key);
+  expect([limit('min').value, shown()]).toEqual(['16,98', ['Shoes']]);
+});
+
 test('a saved search keeps the currency it was typed in', async () => {
   const first = await draw();
   await dom.click(first.button('Filter'));
