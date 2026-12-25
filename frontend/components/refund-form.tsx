@@ -6,7 +6,7 @@ import { useTranslations } from 'next-intl';
 import { Banknote, Grid, Wallet } from '@/components/icons';
 import { useCategoryPath } from '@/components/form-pickers';
 import { FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
-import { FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FormCard, FormRow, FormNumberRow, RowNote } from '@/components/ui/form-row';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useLeaveGuard, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { HiddenAmount } from '@/components/hidden-amount';
@@ -18,7 +18,8 @@ import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 import type { Tx } from '@/shared/types/transactions';
 import type { NewTransaction } from '@/lib/store/transactions/actions';
-import { amountText, cleanAmount } from '@/lib/transaction-edit';
+import { cleanAmount } from '@/lib/number-text';
+import { amountText } from '@/lib/transaction-edit';
 
 /** Books money coming back from a purchase: a new transaction, linked to it, that
  *  nets against its category instead of counting as income. */
@@ -102,17 +103,17 @@ function Body({ purchase: tx, leave, onDone, onWork }: {
         {error && <FormAlert>{error}</FormAlert>}
         <FormCard>
           {privacy && !revealed ? <HiddenAmount label={t('amount')} onShow={() => setRevealed(true)} /> : (
-            <FormTextRow
+            <FormNumberRow
               icon={Banknote}
               tone="amount"
               label={t('amount')}
               value={amount}
               data-autofocus
               readOnly={unsure}
-              inputMode="decimal"
               placeholder="0"
               className="tabular-nums"
-              onChange={(e) => setAmount(cleanAmount(e.target.value))}
+              read={cleanAmount}
+              onValue={setAmount}
               trailing={<span className="text-muted-foreground text-[15px]">{currency}</span>}
               note={value > spent + halfMinorUnit(currency) && <RowNote tone="warning">{t('over', { amount: native(spent, currency) })}</RowNote>}
             />

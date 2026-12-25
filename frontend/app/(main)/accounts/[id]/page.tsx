@@ -23,6 +23,7 @@ import { PendingButtons, usePendingActions } from '@/components/pending-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 import {
   Dialog,
@@ -43,7 +44,8 @@ import {
 import { useLedger } from '@/components/ledger-provider';
 import { useMoney } from '@/components/use-money';
 import { halfMinorUnit } from '@/shared/currency';
-import { cleanBalance, convertAmountAtDate } from '@/lib/transaction-edit';
+import { cleanAmount, cleanBalance } from '@/lib/number-text';
+import { convertAmountAtDate } from '@/lib/transaction-edit';
 import { useFinanceStore } from '@/lib/store';
 import { ownSave } from '@/lib/store/hydrate';
 import type { Tx } from '@/shared/types/transactions';
@@ -525,12 +527,12 @@ function AccountDetail({ account }: { account: AccountRow }) {
                   <Label htmlFor="recon-balance" className="text-muted-foreground text-xs">
                     {t('reconcileCard.statementBalance', { currency })}
                   </Label>
-                  <Input
+                  <NumberInput
                     id="recon-balance"
                     inputMode="text"
-                    autoComplete="off"
                     value={statementBalance}
-                    onChange={(e) => updateSession({ statementBalance: cleanBalance(e.target.value) })}
+                    read={cleanBalance}
+                    onValue={(text) => updateSession({ statementBalance: text })}
                     className="h-8 text-right text-[13px]"
                   />
                 </Field>
@@ -616,13 +618,12 @@ function AccountDetail({ account }: { account: AccountRow }) {
                       className="h-8 text-[13px]"
                     />
                     <div className="flex gap-2">
-                      <Input
+                      <NumberInput
                         aria-label={t('reconcileCard.amountAria', { currency })}
-                        type="number"
-                        inputMode="decimal"
                         placeholder={t('reconcileCard.amountPlaceholder', { currency })}
                         value={addAmount}
-                        onChange={(e) => updateSession({ addAmount: e.target.value })}
+                        read={cleanAmount}
+                        onValue={(text) => updateSession({ addAmount: text })}
                         onKeyDown={(e) => { if (e.key === 'Enter' && !e.repeat) { e.preventDefault(); void addMissing(); } }}
                         className="h-8 text-right text-[13px]"
                       />
@@ -770,12 +771,12 @@ function AccountDetail({ account }: { account: AccountRow }) {
             <HideAmount label={t('adjustDialog.targetBalance')}>
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="adjust-target">{t('adjustDialog.targetBalance')}</Label>
-                <Input
+                <NumberInput
                   id="adjust-target"
                   inputMode="text"
-                  autoComplete="off"
                   value={adjustTarget}
-                  onChange={(e) => setAdjustTarget(cleanBalance(e.target.value))}
+                  read={cleanBalance}
+                  onValue={setAdjustTarget}
                   autoFocus
                 />
               </Field>
@@ -820,12 +821,12 @@ function AccountDetail({ account }: { account: AccountRow }) {
             <HideAmount label={t('openingDialog.amount', { currency })}>
               <Field className="flex flex-col gap-1.5">
                 <Label htmlFor="opening-amount">{t('openingDialog.amount', { currency })}</Label>
-                <Input
+                <NumberInput
                   id="opening-amount"
                   inputMode="text"
-                  autoComplete="off"
                   value={openingAmount}
-                  onChange={(e) => setOpeningAmount(cleanBalance(e.target.value))}
+                  read={cleanBalance}
+                  onValue={setOpeningAmount}
                   autoFocus
                 />
               </Field>

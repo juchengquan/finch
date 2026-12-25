@@ -9,7 +9,7 @@ import { Banknote, Calendar, Clock, Fork, Sync, Wallet, Tag, Grid } from '@/comp
 import { ChoiceRow, MultiPickRow, useCategoryPath } from '@/components/form-pickers';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
-import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FormCard, FormControlRow, FormDateRow, FormRow, FormNumberRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { Switch } from '@/components/ui/switch';
 import { PillGroup } from '@/components/ui/pill-group';
 import { fullDay } from '@/components/use-budget-words';
@@ -24,7 +24,7 @@ import { localToday } from '@/shared/local-today';
 import { newId } from '@/lib/store/_shared/ids';
 import { trySync } from '@/lib/store/hydrate';
 import { useFinanceStore } from '@/lib/store';
-import { cleanAmount } from '@/lib/transaction-edit';
+import { cleanAmount } from '@/lib/number-text';
 import type { BudgetRow, BudgetType } from '@/shared/types/budgets';
 
 const FREQUENCIES = ['daily', 'weekly', 'biweekly', 'monthly', 'quarterly', 'yearly'] as const;
@@ -295,16 +295,16 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
         <FormCard>
           <FormTextRow id="b-name" icon={Tag} label={t('name')} value={name} data-autofocus onChange={(e) => setName(e.target.value)} placeholder={income ? t('incomePlaceholder') : t('expensePlaceholder')} />
           {hidden ? <HiddenAmount label={income ? t('target') : t('limit')} onShow={() => setRevealed(true)} /> : (
-            <FormTextRow
+            <FormNumberRow
               id="b-amount"
               icon={Banknote}
               tone="amount"
               label={income ? t('target') : t('limit')}
               value={amount}
-              inputMode="decimal"
               placeholder="0"
               className="tabular-nums"
-              onChange={(e) => setAmount(cleanAmount(e.target.value))}
+              read={cleanAmount}
+              onValue={setAmount}
               trailing={<span className="text-muted-foreground text-[15px]">{active.base}</span>}
               note={live?.pendingAmount != null && (
                 <RowNote tone="warning">
@@ -330,16 +330,16 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
             <FormControlRow icon={Sync} label={t('recurring')} control={<Switch aria-label={t('recurring')} checked={recurring} onCheckedChange={setRecurring} />} />
             <FormControlRow icon={Sync} label={t('rollover')} control={<Switch aria-label={t('rollover')} checked={rollover} onCheckedChange={setRollover} />} />
             {rollover && (hidden ? <HiddenAmount label={t('rolloverLimit')} onShow={() => setRevealed(true)} /> : (
-              <FormTextRow
+              <FormNumberRow
                 id="b-rollover-limit"
                 icon={Banknote}
                 tone="amount"
                 label={t('rolloverLimit')}
                 value={cap}
-                inputMode="decimal"
                 placeholder={t('rolloverLimitNone')}
                 className="tabular-nums"
-                onChange={(e) => setCap(cleanAmount(e.target.value))}
+                read={cleanAmount}
+                onValue={setCap}
                 trailing={<span className="text-muted-foreground text-[15px]">{active.base}</span>}
                 note={<RowNote>{t(editing && recurringNow ? 'rolloverLimitHintEdit' : 'rolloverLimitHint')}</RowNote>}
               />
@@ -349,7 +349,7 @@ function BudgetForm({ budget, defaultType = 'expense', leave, onDone, onWork }: 
         ) : (
           <FormCard>
             {hidden ? <HiddenAmount label={t('savedSoFar')} onShow={() => setRevealed(true)} /> : (
-              <FormTextRow icon={Banknote} tone="amount" label={t('savedSoFar')} value={saved} inputMode="decimal" placeholder="0" onChange={(e) => setSaved(cleanAmount(e.target.value))} note={<RowNote>{t('savedSoFarHelp')}</RowNote>} />
+              <FormNumberRow icon={Banknote} tone="amount" label={t('savedSoFar')} value={saved} placeholder="0" read={cleanAmount} onValue={setSaved} note={<RowNote>{t('savedSoFarHelp')}</RowNote>} />
             )}
             {endRow}
           </FormCard>

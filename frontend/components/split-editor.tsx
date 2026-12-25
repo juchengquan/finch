@@ -5,11 +5,12 @@ import { useTranslations } from 'next-intl';
 import { CategoryPicker, useCategoryPath } from '@/components/form-pickers';
 import { Plus, Trash, X } from '@/components/icons';
 import { useMoney } from '@/components/use-money';
-import { FORM_INPUT, FormActionRow, FormCard } from '@/components/ui/form-row';
+import { FormActionRow, FormCard, FormNumberInput } from '@/components/ui/form-row';
 import { minorUnits } from '@/shared/currency';
 import { roundToMinorUnits } from '@/shared/round';
 import { splitEditorState } from '@/shared/split-allocation';
-import { cleanAmount, type SplitRow } from '@/lib/transaction-edit';
+import { cleanAmount } from '@/lib/number-text';
+import type { SplitRow } from '@/lib/transaction-edit';
 import { cn } from '@/lib/utils';
 
 let keys = 0;
@@ -71,13 +72,13 @@ export function SplitEditor({ rows, amount, currency, ledgerId, income, onChange
             >
               {pathOf(r.categoryId) ?? t('pickCategory')}
             </button>
-            <input
+            <FormNumberInput
               value={r.amount}
-              onChange={(e) => update(r.key, { amount: cleanAmount(e.target.value) })}
-              inputMode="decimal"
+              read={cleanAmount}
+              onValue={(amount) => update(r.key, { amount })}
               aria-label={t('amountAria', { n: i + 1 })}
               placeholder={(0).toFixed(digits)}
-              className={cn(FORM_INPUT, 'w-24 shrink-0 text-right tabular-nums')}
+              className="w-24 shrink-0 text-right tabular-nums"
             />
             <button
               type="button"

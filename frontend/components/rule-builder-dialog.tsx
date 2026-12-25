@@ -7,6 +7,7 @@ import { OptionSelect } from '@/components/ui/option-select';
 import { Checkbox } from '@/components/ui/checkbox';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Field, Label, labelClassName } from '@/components/ui/label';
 import { TransactionRow } from '@/components/transaction-row';
 import { ListCard } from '@/components/ui/list-card';
@@ -19,6 +20,7 @@ import {
 } from '@/components/ui/dropdown-menu';
 import { Check, Wrap, X } from '@/components/icons';
 import { useLedger } from '@/components/ledger-provider';
+import { cleanBalance, cleanDecimal } from '@/lib/number-text';
 import { useFinanceStore } from '@/lib/store';
 import { ownSave } from '@/lib/store/hydrate';
 import { describeCondition, describeActions } from '@/lib/rules/describe';
@@ -356,6 +358,7 @@ function ConditionNode({ root, path, isRoot, onChange, accounts, categories, cou
         <OptionSelect
           size="sm"
           className="h-7 w-[104px]"
+          aria-label={t('fieldLabels.groupKindAria')}
           value={kind}
           onChange={(v) => update(convertGroup(node, v))}
           options={GROUP_KINDS.map((id) => ({ id, label: t(`groups.${id}`) }))}
@@ -468,6 +471,7 @@ function LeafEditor({ leaf, accounts, categories, counterparties, tags, onChange
         <OptionSelect
           size="sm"
           className="h-7 flex-1"
+          aria-label={t('fieldLabels.fieldAria')}
           value={leaf.field}
           onChange={(field) => onChange(defaultLeaf(field))}
           options={FIELD_VALUES.map((id) => ({ id, label: t(`fields.${id}`) }))}
@@ -497,13 +501,14 @@ const AMOUNT_OPS = [{ id: 'gt', label: '>' }, { id: 'gte', label: '≥' }, { id:
 function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }: LeafEditorProps) {
   const t = useTranslations('ruleBuilder');
   const inputClass = 'h-8 text-[12px]';
+  const comparison = t('fieldLabels.comparisonAria');
   const merchantOps = (['is', 'contains', 'startsWith'] as const).map((id) => ({ id, label: t(`operators.${id}`) }));
   const kinds = KIND_VALUES.map((id) => ({ id, label: t(`kinds.${id}`) }));
 
   if (leaf.field === 'merchant') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <OptionSelect size="sm" className="h-8 text-[12px]" value={leaf.op} onChange={(op) => onChange({ ...leaf, op })} options={merchantOps} />
+        <OptionSelect size="sm" className="h-8 text-[12px]" aria-label={comparison} value={leaf.op} onChange={(op) => onChange({ ...leaf, op })} options={merchantOps} />
         <Input
           value={leaf.value}
           onChange={(e) => onChange({ ...leaf, value: e.target.value } as Leaf)}
@@ -517,6 +522,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
     const op = (
       <OptionSelect
         size="sm" className="h-8 text-[12px]"
+        aria-label={comparison}
         value={leaf.op}
         onChange={(next) => onChange(withAmountOp(leaf, next))}
         options={[...AMOUNT_OPS, { id: 'between', label: t('operators.between') }]}
@@ -527,18 +533,15 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
       return (
         <div className="grid grid-cols-[100px_1fr_1fr] gap-2">
           {op}
-          <Input type="number" value={lo} className={inputClass}
-            onChange={(e) => onChange({ ...leaf, value: [Number(e.target.value) || 0, hi] } as Leaf)} />
-          <Input type="number" value={hi} className={inputClass}
-            onChange={(e) => onChange({ ...leaf, value: [lo, Number(e.target.value) || 0] } as Leaf)} />
+          <RuleAmount value={lo} onChange={(next) => onChange({ ...leaf, value: [next, hi] } as Leaf)} />
+          <RuleAmount value={hi} onChange={(next) => onChange({ ...leaf, value: [lo, next] } as Leaf)} />
         </div>
       );
     }
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
         {op}
-        <Input type="number" value={Number(Array.isArray(leaf.value) ? leaf.value[0] : leaf.value)} className={inputClass}
-          onChange={(e) => onChange({ ...leaf, value: Number(e.target.value) || 0 } as Leaf)} />
+        <RuleAmount value={Number(Array.isArray(leaf.value) ? leaf.value[0] : leaf.value)} onChange={(value) => onChange({ ...leaf, value } as Leaf)} />
       </div>
     );
   }
@@ -555,6 +558,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
       <div className="grid grid-cols-[100px_1fr] gap-2">
         <OptionSelect
           size="sm" className="h-8 text-[12px]"
+          aria-label={comparison}
           value={leaf.op === 'is_null' ? 'is_null' : 'is'}
           onChange={(op) => onChange(op === 'is_null' ? { field, op } : { field, op, value: '' })}
           options={[{ id: 'is', label: t('operators.is') }, { id: 'is_null', label: t('operators.isNull') }]}
@@ -601,7 +605,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   if (leaf.field === 'date_dom') {
     return (
       <div className="grid grid-cols-[100px_1fr] gap-2">
-        <OptionSelect size="sm" className="h-8 text-[12px]" value={leaf.op} onChange={(op) => onChange({ ...leaf, op })} options={DAY_OPS} />
+        <OptionSelect size="sm" className="h-8 text-[12px]" aria-label={comparison} value={leaf.op} onChange={(op) => onChange({ ...leaf, op })} options={DAY_OPS} />
         <Input type="number" min={1} max={31} value={Number(leaf.value)} className={inputClass}
           onChange={(e) => onChange({ ...leaf, value: Math.max(1, Math.min(31, Number(e.target.value) || 1)) })} />
       </div>
@@ -609,7 +613,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   }
   if (leaf.field === 'kind') {
     return (
-      <OptionSelect size="sm" className="h-8 text-[12px]" value={leaf.value as TxKind} onChange={(value) => onChange({ field: 'kind', op: 'is', value })} options={kinds} />
+      <OptionSelect size="sm" className="h-8 text-[12px]" aria-label={t('fields.kind')} value={leaf.value as TxKind} onChange={(value) => onChange({ field: 'kind', op: 'is', value })} options={kinds} />
     );
   }
   if (leaf.field === 'tag_id') {
@@ -627,6 +631,22 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
   return null;
 }
 
+/** An amount a rule compares with, which is negative for spending. The text field keeps what
+ *  is not a number yet ("-", "10,"), and an empty one is 0. */
+function RuleAmount({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const [text, setText] = useState(() => String(value));
+  const meant = (typed: string) => Number(typed) || 0;
+  return (
+    <NumberInput
+      inputMode="text"
+      className="h-8 text-[12px]"
+      value={meant(text) === value ? text : String(value)}
+      read={cleanBalance}
+      onValue={(next) => { setText(next); onChange(meant(next)); }}
+    />
+  );
+}
+
 function RefPicker({
   labelKey, value, options, onChange,
 }: {
@@ -640,6 +660,7 @@ function RefPicker({
   return (
     <OptionSelect
       size="sm" className="h-8 text-[12px]"
+      aria-label={t(`fields.${labelKey}_id`)}
       value={value}
       onChange={onChange}
       options={options.map((o) => ({ id: o.id, label: o.name }))}
@@ -669,6 +690,7 @@ function ActionEditor({ action, categories, counterparties, tags, onChange, onRe
         <OptionSelect
           size="sm"
           className="h-7 flex-1"
+          aria-label={t('fieldLabels.actionAria')}
           value={action.type}
           onChange={(type) => onChange(defaultAction(type))}
           options={ACTION_VALUES.map((id) => ({ id, label: t(`actions.${id}`) }))}
@@ -717,6 +739,7 @@ function ActionBody({ action, onChange, categories, counterparties, tags }: Acti
       return (
         <OptionSelect
           size="sm" className="h-8 text-[12px]"
+          aria-label={t('fields.kind')}
           value={action.kind}
           onChange={(kind) => onChange({ type: 'set_kind', kind })}
           options={KIND_VALUES.map((id) => ({ id, label: t(`kinds.${id}`) }))}
@@ -832,16 +855,14 @@ function ShareInput({ fraction, onChange }: { fraction: number; onChange: (fract
   }
   return (
     <div className="relative w-[76px] shrink-0">
-      <Input
-        type="text"
-        inputMode="decimal"
+      <NumberInput
         value={text}
+        read={cleanDecimal}
         aria-label={t('split.shareAria')}
-        onChange={(e) => {
-          const raw = e.target.value;
-          setText(raw);
-          const n = Number(raw);
-          if (raw.trim() === '' || !Number.isFinite(n)) return;
+        onValue={(next) => {
+          setText(next);
+          const n = Number(next);
+          if (next === '' || !Number.isFinite(n)) return;
           onChange(fractionFromPercent(n));
         }}
         onBlur={() => setText(show(fraction))}

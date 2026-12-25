@@ -5,7 +5,7 @@ import { toast } from 'sonner';
 import { useTranslations } from 'next-intl';
 import { ArrowD, ArrowU, Banknote, Calendar, Check, Note, Plus, Sync, Tag, Trash, Wallet } from '@/components/icons';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
+import { NumberInput } from '@/components/ui/number-input';
 import { Switch } from '@/components/ui/switch';
 import { FORM_BAR_PILL, FORM_BODY, FormAlert, FormBar, FormSheet } from '@/components/form-sheet';
 import { useFormWork, useLeaveGuard, useOnce } from '@/components/use-leave-guard';
@@ -17,8 +17,8 @@ import { PillGroup } from '@/components/ui/pill-group';
 import { useLedger } from '@/components/ledger-provider';
 import { AutoPostNote, type AutoPostBlock } from '@/components/past-dates-note';
 import { AccountRow, CategoryRow, ChoiceRow } from '@/components/form-pickers';
-import { FormCard, FormControlRow, FormDateRow, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
-import { cleanAmount } from '@/lib/transaction-edit';
+import { FormCard, FormControlRow, FormDateRow, FormRow, FormNumberRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { cleanAmount, cleanDecimal } from '@/lib/number-text';
 import { useLocale } from 'next-intl';
 import { useFinanceStore } from '@/lib/store';
 import type { Args } from '@/shared/api/actions';
@@ -410,16 +410,16 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
               placeholder={t('form.descriptionPlaceholder')}
             />
             {privacy && !revealed ? <HiddenAmount label={t('form.amount')} onShow={() => setRevealed(true)} /> : (
-              <FormTextRow
+              <FormNumberRow
                 id="sch-amount"
                 icon={Banknote}
                 tone="amount"
                 label={t('form.amount')}
                 value={draft.amount}
-                inputMode="decimal"
                 placeholder="0"
                 className="tabular-nums"
-                onChange={(e) => setDraft({ ...draft, amount: cleanAmount(e.target.value) })}
+                read={cleanAmount}
+                onValue={(amount) => setDraft({ ...draft, amount })}
                 trailing={draftCurrency ? <span className="text-muted-foreground text-[15px]">{draftCurrency}</span> : undefined}
               />
             )}
@@ -565,14 +565,12 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                 {splitDraft.map((sp) => (
                   <div key={sp.key} className="flex min-h-12 items-center gap-2 py-1 pr-2 pl-4">
                     <span className="min-w-0 flex-1 truncate text-[15px]">{accounts.find((a) => a.id === sp.accountId)?.name ?? sp.accountId}</span>
-                    <Input
-                      type="number" inputMode="decimal" min={0} max={100} value={sp.pctText}
+                    <NumberInput
+                      value={sp.pctText}
                       aria-label={t('form.splitPctAria', { account: accounts.find((a) => a.id === sp.accountId)?.name ?? sp.accountId })}
                       className="h-8 w-20 text-right text-[13px]"
-                      onChange={(e) => {
-                        const pctText = e.target.value;
-                        setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pctText } : r)));
-                      }}
+                      read={cleanDecimal}
+                      onValue={(pctText) => setSplitDraft((rows) => rows.map((r) => (r.key === sp.key ? { ...r, pctText } : r)))}
                     />
                     <Button
                       variant="ghost" size="icon" className="text-muted-foreground size-8"
@@ -595,9 +593,9 @@ export function ScheduledFormProvider({ children }: { children: ReactNode }) {
                       stacked
                     />
                   </div>
-                  <Input
-                    type="number" inputMode="decimal" min={0} max={100} value={newSplitPct}
-                    onChange={(e) => setNewSplitPct(e.target.value)} placeholder="%"
+                  <NumberInput
+                    value={newSplitPct} read={cleanDecimal}
+                    onValue={setNewSplitPct} placeholder="%"
                     aria-label={t('form.splitPct')} className="h-8 w-20 text-right text-[13px]"
                   />
                   <Button

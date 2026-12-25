@@ -389,7 +389,11 @@
       "wrapInGroupAria": "Wrap in group",
       "wrapAll": "Wrap in ALL group",
       "wrapAny": "Wrap in ANY group",
-      "wrapNot": "Wrap in NOT"
+      "wrapNot": "Wrap in NOT",
+      "groupKindAria": "Group type",
+      "fieldAria": "Field",
+      "comparisonAria": "Comparison",
+      "actionAria": "Action"
     },
     "placeholders": {
       "text": "text",
@@ -2187,6 +2191,7 @@
     "delete": "Delete",
     "edit": "Edit",
     "merge": "Merge",
+    "mergePickFirst": "First tick what to merge above",
     "create": "Create",
     "add": "Add",
     "download": "Download",

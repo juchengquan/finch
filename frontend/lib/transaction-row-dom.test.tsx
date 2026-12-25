@@ -129,16 +129,21 @@ test('the balance after a row is shown under the amount, named for a screen read
   expect(row.el.querySelector('[data-slot="row-amount-note"]')!.textContent).toContain('Balance after');
 });
 
-test('the second line gives way from the end: note first, then the merchant is shortened; date and account stay', async () => {
+test('the second line gives way from the end: the note first, then a narrow row puts the date below the merchant; date and account stay', async () => {
   const tx = makeTx({ note: 'a long note' });
   const one = (await draw(tx, { showAccount: 'always' })).el.querySelector('[data-lines]')!;
   expect(detailsOf(one)).toBe('Target · Dec 20 · 12:00 · Checking · a long note');
   const cls = (part: string) => one.querySelector(`[data-part="${part}"]`)!.className;
   expect(cls('when')).toContain('shrink-0');
   expect(cls('name')).toContain('truncate');
-  // The note is outside the unbroken group, so it is what wraps out of sight.
-  expect(one.querySelector('[data-part="note"]')!.parentElement === one).toBe(true);
-  expect(one.querySelector('[data-part="when"]')!.parentElement === one).toBe(false);
+  // The note is outside the facts, so it can't make the row taller: it wraps out of sight.
+  const facts = one.querySelector('[data-group="facts"]')!;
+  expect(facts.contains(one.querySelector('[data-part="note"]'))).toBe(false);
+  // Date and account go to the second line together, and only where the row is narrow.
+  expect(facts.className).toContain('flex-wrap @sm:flex-nowrap');
+  const below = one.querySelector('[data-part="when"]')!.parentElement!;
+  expect(below.contains(one.querySelector('[data-part="account"]'))).toBe(true);
+  expect(below.contains(one.querySelector('[data-part="name"]'))).toBe(false);
 
   // With two lines the account starts the second, before the note.
   const two = (await draw(tx, { showAccount: 'always', lines: 2 })).el.querySelector('[data-lines]')!;

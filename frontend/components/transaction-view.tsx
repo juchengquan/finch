@@ -17,7 +17,7 @@ import { ConfirmDialog } from '@/components/ui/confirm-dialog';
 import { Amount } from '@/components/ui/amount';
 import { Button } from '@/components/ui/button';
 import {
-  FORM_INPUT, FormActionRow, FormCard, FormControlRow, FormRow, FormTextRow, RowNote,
+  FORM_INPUT, FormActionRow, FormCard, FormControlRow, FormRow, FormNumberRow, FormTextRow, RowNote,
 } from '@/components/ui/form-row';
 import { PillGroup } from '@/components/ui/pill-group';
 import { PageSkeleton } from '@/components/ui/skeleton';
@@ -34,9 +34,10 @@ import { duplicateStart } from '@/lib/add-start';
 import { useFinanceStore } from '@/lib/store';
 import type { Tx } from '@/shared/types/transactions';
 import {
-  EMPTY_DRAFT, accountCharge, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, cleanAmount, conflicts, editedKeys,
+  EMPTY_DRAFT, accountCharge, buildEdit, change, changeAccount, changeCurrency, changeKind, changeRefundOf, conflicts, editedKeys,
   isDirty, keepMine, problems, settle, shown, takeTheirs, type DraftProblem, type EditableKind, type TxDraft,
 } from '@/lib/transaction-edit';
+import { cleanAmount } from '@/lib/number-text';
 import type { SnapshotKey } from '@/shared/transaction-snapshot';
 import { txnDetailActions } from '@/lib/txn-detail-actions';
 import { cn } from '@/lib/utils';
@@ -227,15 +228,15 @@ function OpenTransaction({
     const text = which === 'amount' ? now.amountText : now.otherAmountText;
     if (hidden) return <HiddenAmount label={label} onShow={() => setRevealed(true)} />;
     return (
-      <FormTextRow
+      <FormNumberRow
         icon={Banknote}
         tone="amount"
         label={label}
         value={text}
-        onChange={(e) => edit(which === 'amount'
-          ? { amount: cleanAmount(e.target.value), converted: false, rateMissing: undefined }
-          : { otherAmount: cleanAmount(e.target.value) })}
-        inputMode="decimal"
+        read={cleanAmount}
+        onValue={(text) => edit(which === 'amount'
+          ? { amount: text, converted: false, rateMissing: undefined }
+          : { otherAmount: text })}
         placeholder="0"
         className="tabular-nums"
         error={says(which)}

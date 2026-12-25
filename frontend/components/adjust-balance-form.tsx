@@ -6,14 +6,14 @@ import { useTranslations } from 'next-intl';
 import { Banknote, Calendar, Note, Wallet } from '@/components/icons';
 import { FORM_BODY, FormAlert, FormBar } from '@/components/form-sheet';
 import { HiddenAmount } from '@/components/hidden-amount';
-import { FORM_INPUT, FormCard, FormRow, FormTextRow, RowNote } from '@/components/ui/form-row';
+import { FORM_INPUT, FormCard, FormRow, FormNumberRow, FormTextRow, RowNote } from '@/components/ui/form-row';
 import { useErrorText } from '@/components/use-error-text';
 import { useFormWork, useOnce, type FormWork } from '@/components/use-leave-guard';
 import { useMoney } from '@/components/use-money';
 import type { AddStart } from '@/lib/add-start';
 import { halfMinorUnit } from '@/shared/currency';
 import { localDateTime } from '@/shared/local-today';
-import { cleanBalance } from '@/lib/transaction-edit';
+import { cleanBalance } from '@/lib/number-text';
 import { newId } from '@/lib/store/_shared/ids';
 import { useFinanceStore } from '@/lib/store';
 
@@ -81,7 +81,7 @@ export function AdjustBalanceForm({ start, leave, onDone, onWork }: {
         <FormCard inert={unsure}>
           <FormRow icon={Wallet} tone="account" label={t('currentBalance')}>{native(account?.balance ?? 0, currency)}</FormRow>
           {privacy && !revealed ? <HiddenAmount label={t('targetBalance')} onShow={() => setRevealed(true)} /> : (
-            <FormTextRow
+            <FormNumberRow
               icon={Banknote}
               tone="amount"
               label={t('targetBalance')}
@@ -89,7 +89,8 @@ export function AdjustBalanceForm({ start, leave, onDone, onWork }: {
               data-autofocus
               inputMode="text"
               className="tabular-nums"
-              onChange={(e) => { setTarget(cleanBalance(e.target.value)); setWrong(false); }}
+              read={cleanBalance}
+              onValue={(text) => { setTarget(text); setWrong(false); }}
               error={wrong && t('targetError')}
               trailing={<span className="text-muted-foreground text-[15px]">{currency}</span>}
               note={account && Number.isFinite(value) && <RowNote>{native(value - account.balance, currency, { signed: true })}</RowNote>}
