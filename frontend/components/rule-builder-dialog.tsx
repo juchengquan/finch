@@ -643,7 +643,7 @@ function RuleAmount({ value, onChange }: { value: number; onChange: (value: numb
       value={meant(text) === value ? text : String(value)}
       read={cleanBalance}
       onValue={(next) => { setText(next); onChange(meant(next)); }}
-      onBlur={() => setText(String(value))}
+      onBlur={() => { if (!Number(text)) setText(String(value)); }}
     />
   );
 }

@@ -31,7 +31,7 @@ function Opener() {
   return <button type="button" onClick={() => openAddExpense({ type: 'expense' })}>open</button>;
 }
 
-for (const [typed, booked] of [['10,50', -10.5], ['1,234', -1234], ['1,234.50', -1234.5], ['1.234,50', -1234.5], ['10.50,', -10.5], ['1,234,56', -1234.56]] as const) {
+for (const [typed, booked] of [['10,50', -10.5], ['1,234', -1234], ['1,234.50', -1234.5], ['1.234,50', -1234.5], ['10.50,', -10.5], ['1,234,56', -1234.56], ['1.234.567,89', -1234567.89], ['1,2,50', -1.25]] as const) {
   test(`adding a transaction: ${typed} books ${booked}, and the field shows what was typed`, async () => {
     const server = await ledgerServer(dom);
     await server.load();
@@ -92,6 +92,10 @@ test('a rule: an amount left empty shows the 0 it is saved as', async () => {
     await React.act(async () => { amount.blur(); });
     expect(amount.value).toBe('0');
   }
+  await React.act(async () => { amount.focus(); });
+  await keys(() => amount, '10,50');
+  await React.act(async () => { amount.blur(); });
+  expect(amount.value).toBe('10,50');
 });
 
 test('a rule: in a share of a split, one comma is always the decimal sign', async () => {
