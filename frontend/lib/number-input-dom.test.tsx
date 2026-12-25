@@ -31,7 +31,7 @@ function Opener() {
   return <button type="button" onClick={() => openAddExpense({ type: 'expense' })}>open</button>;
 }
 
-for (const [typed, booked] of [['10,50', -10.5], ['1,234', -1234], ['1,234.50', -1234.5], ['1.234,50', -1234.5]] as const) {
+for (const [typed, booked] of [['10,50', -10.5], ['1,234', -1234], ['1,234.50', -1234.5], ['1.234,50', -1234.5], ['10.50,', -10.5], ['1,234,56', -1234.56]] as const) {
   test(`adding a transaction: ${typed} books ${booked}, and the field shows what was typed`, async () => {
     const server = await ledgerServer(dom);
     await server.load();
@@ -79,6 +79,32 @@ test('a rule: its amount takes a comma and a minus', async () => {
   expect(amount().value).toBe('-10,50');
   await dom.click(named(en.ruleBuilder.footer.createRule));
   expect(JSON.stringify(dom.calls.find((c) => c.action === 'createRule')!.args)).toContain('"value":-10.5');
+});
+
+test('a rule: an amount left empty shows the 0 it is saved as', async () => {
+  dom.setStore({ rules: [] });
+  await dom.render(<RuleBuilderDialog rule={null} open onClose={() => {}} prefill={{ name: 'Small', leaves: [{ field: 'amount', op: 'gt', value: 10 }], actions: [{ type: 'mark_reviewed' }] }} />);
+  const amount = document.querySelector<HTMLInputElement>('input[inputmode="text"]')!;
+  for (const left of ['', '-']) {
+    await React.act(async () => { amount.focus(); });
+    await dom.type(amount, left);
+    expect(amount.value).toBe(left);
+    await React.act(async () => { amount.blur(); });
+    expect(amount.value).toBe('0');
+  }
+});
+
+test('a rule: in a share of a split, one comma is always the decimal sign', async () => {
+  dom.setStore({ rules: [] });
+  const splits = [{ categoryId: 'food', fraction: 0.5 }, { categoryId: 'fun', fraction: 0.5 }];
+  await dom.render(<RuleBuilderDialog rule={null} open onClose={() => {}} prefill={{ name: 'Shared', leaves: [{ field: 'amount', op: 'lt', value: 0 }], actions: [{ type: 'split', splits }] }} />);
+  const share = (i: number) => document.querySelectorAll<HTMLInputElement>(`input[aria-label="${en.ruleBuilder.split.shareAria}"]`)[i];
+  await keys(() => share(0), '33,333');
+  expect(share(0).value).toBe('33,333');
+  await keys(() => share(1), '66,667');
+  await dom.click(named(en.ruleBuilder.footer.createRule));
+  const sent = JSON.stringify(dom.calls.find((c) => c.action === 'createRule')!.args);
+  expect([...sent.matchAll(/"fraction":([\d.]+)/g)].map((m) => Number(m[1]).toFixed(2))).toEqual(['0.33', '0.67']);
 });
 
 test('reconciling: a missing transaction takes a comma', async () => {

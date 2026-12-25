@@ -54,15 +54,19 @@ export function RowDetails({
       </span>
     ) : null;
   if (lines === 1) {
-    // A narrow row (24rem of text) keeps the name whole and takes a second line for the
-    // date when they don't fit beside each other. A wider one has room to shorten the name.
+    // A narrow row (under 20rem of text) keeps the name whole and takes a second line for the
+    // date when they don't fit beside each other. There a date longer than the row, one with
+    // its year say, wraps rather than being cut. A wider one has room to shorten the name.
     return (
       <span data-lines={1} className="@container -ml-3 flex overflow-hidden">
-        <span data-group="facts" className="flex max-w-full shrink-0 flex-wrap @sm:flex-nowrap">
-          {part('name', name, 'max-w-full truncate @sm:min-w-8 @sm:shrink')}
-          <span className="flex max-w-full min-w-0 @sm:contents">
-            {part('when', when, name ? 'shrink-0' : 'min-w-0 shrink truncate')}
-            {part('account', account, cn('min-w-8 shrink truncate', accountClass))}
+        <span data-group="facts" className="flex max-w-full shrink-0 flex-wrap @xs:flex-nowrap">
+          {part('name', name, 'max-w-full truncate @xs:min-w-8 @xs:shrink')}
+          <span className="flex max-w-full min-w-0 flex-wrap @xs:contents">
+            {part('when', when, cn(
+              'max-w-full pl-3 -indent-3 whitespace-normal @xs:pl-0 @xs:indent-0 @xs:whitespace-nowrap',
+              name ? '@xs:shrink-0' : '@xs:min-w-0 @xs:shrink @xs:truncate',
+            ))}
+            {part('account', account, cn('max-w-full truncate @xs:min-w-8 @xs:shrink', accountClass))}
           </span>
         </span>
         {note && (

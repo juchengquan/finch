@@ -2,6 +2,7 @@
 
 import { useState, type ChangeEvent, type ComponentProps } from 'react';
 import { Input } from '@/components/ui/input';
+import { numberSigns } from '@/lib/number-text';
 
 export interface TypedNumberProps {
   /** The number as text, with a point: what `read` made of what was typed. */
@@ -21,7 +22,7 @@ export function useTypedNumber({ value, onValue, read }: TypedNumberProps) {
     value: read(typed) === value ? typed : value,
     onChange: (e: ChangeEvent<HTMLInputElement>) => {
       const meant = read(e.target.value);
-      const signs = e.target.value.replace(/[^0-9.,]/g, '');
+      const signs = numberSigns(e.target.value);
       // Without a comma the field shows exactly what it takes.
       setTyped(signs.includes(',') ? (meant.startsWith('-') ? '-' : '') + signs : meant);
       onValue(meant);

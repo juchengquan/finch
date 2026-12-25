@@ -134,13 +134,14 @@ test('the second line gives way from the end: the note first, then a narrow row 
   const one = (await draw(tx, { showAccount: 'always' })).el.querySelector('[data-lines]')!;
   expect(detailsOf(one)).toBe('Target · Dec 20 · 12:00 · Checking · a long note');
   const cls = (part: string) => one.querySelector(`[data-part="${part}"]`)!.className;
-  expect(cls('when')).toContain('shrink-0');
+  expect(cls('when')).toContain('whitespace-normal');
+  expect(cls('when')).toContain('@xs:shrink-0');
   expect(cls('name')).toContain('truncate');
   // The note is outside the facts, so it can't make the row taller: it wraps out of sight.
   const facts = one.querySelector('[data-group="facts"]')!;
   expect(facts.contains(one.querySelector('[data-part="note"]'))).toBe(false);
   // Date and account go to the second line together, and only where the row is narrow.
-  expect(facts.className).toContain('flex-wrap @sm:flex-nowrap');
+  expect(facts.className).toContain('flex-wrap @xs:flex-nowrap');
   const below = one.querySelector('[data-part="when"]')!.parentElement!;
   expect(below.contains(one.querySelector('[data-part="account"]'))).toBe(true);
   expect(below.contains(one.querySelector('[data-part="name"]'))).toBe(false);

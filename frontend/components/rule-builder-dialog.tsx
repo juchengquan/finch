@@ -632,7 +632,7 @@ function LeafBody({ leaf, onChange, accounts, categories, counterparties, tags }
 }
 
 /** An amount a rule compares with, which is negative for spending. The text field keeps what
- *  is not a number yet ("-", "10,"), and an empty one is 0. */
+ *  is not a number yet ("-", "10,") until it is left; an empty one is 0, and says so then. */
 function RuleAmount({ value, onChange }: { value: number; onChange: (value: number) => void }) {
   const [text, setText] = useState(() => String(value));
   const meant = (typed: string) => Number(typed) || 0;
@@ -643,6 +643,7 @@ function RuleAmount({ value, onChange }: { value: number; onChange: (value: numb
       value={meant(text) === value ? text : String(value)}
       read={cleanBalance}
       onValue={(next) => { setText(next); onChange(meant(next)); }}
+      onBlur={() => setText(String(value))}
     />
   );
 }

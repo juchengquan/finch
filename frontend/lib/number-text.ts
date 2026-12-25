@@ -3,25 +3,31 @@
 // `parseFloat` and `Number` take. The fields that use them are in components/ui/number-input.tsx.
 
 /** "1,234", "1,234,567", "12,34,567". Nobody groups after a leading zero. */
-const GROUPED = /^[1-9]\d{0,2}(,\d{2,3})*,\d{3}$/;
-/** On the way to a second group: "1,234,", "1,234,5". */
-const GROUPING = /^[1-9]\d{0,2}(,\d{3})+,\d*$/;
+const COMMA_GROUPS = /^[1-9]\d{0,2}(,\d{2,3})*,\d{3}$/;
+const POINT_GROUPS = /^[1-9]\d{0,2}(\.\d{3})+$/;
+
+/** The digits and signs of a typed text. A Chinese keyboard's "，" and "．" are the same signs. */
+export const numberSigns = (typed: string) => typed.normalize('NFKC').replace(/[^0-9.,]/g, '');
+
+const bare = (text: string) => text.replace(/[.,]/g, '');
 
 function read(typed: string, loneCommaGroups: boolean): string {
-  const text = typed.replace(/[^0-9.,]/g, '');
-  const commas = text.split(',').length - 1;
-  const points = text.split('.').length - 1;
-  let decimal = '.';
-  if (commas && points) {
-    // The last sign, unless it is there more often than a decimal sign can be.
-    decimal = text.lastIndexOf(',') > text.lastIndexOf('.') ? (commas === 1 ? ',' : '.') : (points === 1 ? '.' : ',');
-  } else if (commas) {
-    const groups = commas === 1 ? loneCommaGroups && GROUPED.test(text) : GROUPED.test(text) || GROUPING.test(text);
-    decimal = groups ? '.' : ',';
+  let text = numberSigns(typed);
+  // Typed after a zero that was in the field: "01,234".
+  if (text.includes(',')) text = text.replace(/^0+(?=\d)/, '');
+  for (;;) {
+    const last = Math.max(text.lastIndexOf(','), text.lastIndexOf('.'));
+    if (last < 0) return text;
+    if (COMMA_GROUPS.test(text) && (loneCommaGroups || text.indexOf(',') !== last)) return bare(text);
+    const before = text.slice(0, last);
+    const after = text.slice(last + 1);
+    // Thousands before it make the last sign the decimal one. For a rate they may be its
+    // decimals ("1.234"), so there it takes a digit after it too.
+    const thousands = COMMA_GROUPS.test(before) || (text[last] === ',' && POINT_GROUPS.test(before));
+    if (bare(before) === before || (thousands && (loneCommaGroups || after))) return `${bare(before)}.${after}`;
+    // A sign too many: "10.50,", "1.2.3".
+    text = before + after;
   }
-  const [whole, ...rest] = text.split(decimal);
-  const digits = (part: string) => part.replace(/[.,]/g, '');
-  return digits(whole) + (rest.length ? `.${digits(rest.join(''))}` : '');
 }
 
 /** An amount. One comma with exactly three digits after it groups thousands: 1,234 is 1234. */
