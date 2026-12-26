@@ -187,6 +187,15 @@ test('the top bar names nothing of the sample on a page of one thing, and its na
   for (const [route, { name }] of pages) expect([route, await named(route)]).toEqual([route, name]);
 });
 
+test('the top bar takes no account’s name from the sample when the ledger has no accounts', async () => {
+  noLedger({ accounts: [] });
+  markHydrated();
+  const { default: MainLayout } = await import('@/app/(main)/layout');
+  const el = await dom.render(<MainLayout>{null}</MainLayout>, { pathname: `/accounts/${sampleAccount.id}` });
+  // As for any account that isn't there.
+  expect(el.querySelector(`nav[aria-label="${en.shell.breadcrumb}"]`)!.lastElementChild!.textContent).toBe(sampleAccount.id);
+});
+
 test('they are there with the ledger', async () => {
   noLedger();
   const el = await draw('/accounts');
@@ -222,14 +231,17 @@ test('neither ledger switcher has anything of the sample’s ledger, for a scree
     const el = await dom.render(<LedgerSwitcher variant={variant} />);
     const [button] = el.querySelectorAll('button');
     expect([variant, el.textContent, button.getAttribute('aria-label'), button.disabled]).toEqual([variant, '', label, true]);
-    // Its name, its currency and its colour. (The wheel beside it still leads to its page.)
+    // Its name, its currency and its colour; and the wheel beside it doesn't lead to its page.
     expect([variant, /Personal|USD|#[0-9a-f]{6}|rgb/i.exec(button.outerHTML)?.[0]]).toEqual([variant, undefined]);
     expect([variant, el.querySelectorAll('[aria-hidden] , .animate-pulse').length > 0]).toEqual([variant, true]);
+    const wheel = () => el.querySelector(`a[aria-label="${en.ledgerSwitcher.settingsAria}"]`)?.getAttribute('href');
+    expect([variant, wheel()]).toEqual([variant, variant === 'sidebar' ? '/settings/ledgers' : undefined]);
     await act(async () => {
       useFinanceStore.setState({ ledgers: [{ id: 'mine', name: 'My own ledger', base: 'EUR', isDefault: 1, color: '#123456', tagline: null, accounts: 0, txns: 0 }] as never });
       markHydrated();
     });
     expect([variant, el.textContent!.includes('My own ledger'), el.querySelectorAll('.animate-pulse').length, button.disabled]).toEqual([variant, true, 0, false]);
+    expect([variant, wheel()]).toEqual([variant, variant === 'sidebar' ? '/settings/ledgers/mine' : undefined]);
   }
 });
 

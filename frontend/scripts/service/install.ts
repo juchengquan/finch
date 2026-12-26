@@ -178,7 +178,9 @@ async function fresh(job: Job, there: Installed, asked: Asked, env: Record<strin
   const data = asked.data ?? had?.data ?? note.data ?? p.data;
   const settings = Object.fromEntries(Object.entries({ ...note.settings, ...had?.settings, ...env }).filter(([, v]) => v !== ''));
   const kept = Object.keys(settings).filter((k) => !(k in env));
-  if (!had && (note.data || old)) say(`Going on from the finch that was installed before: the ledger in ${tilde(p, data)}${kept.length > 0 ? `, and its settings ${named(kept)}` : ''}`);
+  if (!had && asked.new) {
+    if (kept.length > 0) say(`The settings of the finch that was installed before are kept: ${named(kept)}`);
+  } else if (!had && (note.data || old)) say(`Going on from the finch that was installed before: the ledger in ${tilde(p, data)}${kept.length > 0 ? `, and its settings ${named(kept)}` : ''}`);
   const ledger = join(data, settings.FINCH_DB_FILE ?? LEDGER);
   if (!existsSync(ledger) && !asked.new) throw new Error(`there is no ledger in ${data}. Put finch.sqlite3 there, name its folder with --data, or start a new one with --new. Nothing was changed`);
   if (existsSync(ledger) && asked.new) throw new Error(`there is a ledger in ${data} already. Nothing was changed`);
