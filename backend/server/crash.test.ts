@@ -8,19 +8,28 @@ import os from 'node:os';
 import path from 'node:path';
 import { buildProgram, get, startProgram, type Run } from './program.fixtures';
 
+/** Everything of this test is in here, what a killed program leaves half-done included: a
+ *  program's own temporary files go to `tmp`. */
+let made: string;
+const runs: Run[] = [];
+const start = async (dir: string): Promise<Run> => {
+  const run = await startProgram({ dir, file, env: { TMPDIR: path.join(made, 'tmp') } });
+  runs.push(run);
+  return run;
+};
 let file: string;
 /** A seeded ledger, made once by the program itself, with tags `base-…`: an import of
  *  `importedBytes` keeps them and adds `imported-only`, so a restart tells which happened. */
 let ledger: string;
 let importedBytes: Uint8Array;
-let made: string;
 const baseTags = ['base-1', 'base-2'];
 beforeAll(async () => {
   file = buildProgram();
   made = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-crash-'));
   ledger = path.join(made, 'ledger');
   await fs.mkdir(ledger);
-  const run = await startProgram({ dir: ledger, file });
+  await fs.mkdir(path.join(made, 'tmp'));
+  const run = await start(ledger);
   const add = (name: string) => get(run.port, '/api/mutate', post({ action: 'createTag', args: { name } }));
   for (const name of baseTags) expect((await add(name)).status).toBe(200);
   expect((await add('imported-only')).status).toBe(200);
@@ -28,15 +37,11 @@ beforeAll(async () => {
   expect(await run.stop()).toBe(0);
 }, 60_000);
 afterAll(async () => {
+  // Of a round that failed halfway one may still run, and write in there.
+  await Promise.all(runs.map((run) => run.stop()));
   await fs.rm(made, { recursive: true, force: true });
 });
 
-const dirs: string[] = [];
-const temp = async () => {
-  const dir = await fs.mkdtemp(path.join(os.tmpdir(), 'finch-crash-round-'));
-  dirs.push(dir);
-  return dir;
-};
 const json = async (run: Run, p: string, init: RequestInit = {}): Promise<{ status: number; body: unknown }> => {
   const res = await get(run.port, p, init);
   return { status: res.status, body: res.text ? JSON.parse(res.text) : null };
@@ -55,9 +60,9 @@ function importBody(): { body: BodyInit; contentType: string } {
 }
 
 async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'SIGTERM'): Promise<void> {
-  const dir = await temp();
+  const dir = await fs.mkdtemp(path.join(made, 'round-'));
   await fs.cp(ledger, dir, { recursive: true });
-  const run = await startProgram({ dir, file });
+  const run = await start(dir);
   const before = (await json(run, '/api/state')).body as { transactions: unknown[] };
   const toImport = kind === 'import' ? importBody() : null;
   const acked = { tags: new Set<string>(), backups: new Set<string>() };
@@ -86,7 +91,7 @@ async function round(kind: 'write' | 'backup' | 'import', signal: 'SIGKILL' | 'S
   await Promise.all(workers);
   if (signal === 'SIGTERM') expect(code).toBe(0);
 
-  const again = await startProgram({ dir, file });
+  const again = await start(dir);
   try {
     expect(existsSync(path.join(dir, 'finch.sqlite3'))).toBe(true);
     const info = (await json(again, '/api/db-info')).body as { audit: { problemCount: number } };

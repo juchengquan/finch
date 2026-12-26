@@ -141,7 +141,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 
   return (
     <I18nContext.Provider value={{ locale, setLocale }}>
-      <NextIntlClientProvider locale={locale} messages={messages}>
+      {/* No message has a date in it: finch formats those with `Intl`. Without a zone next-intl
+          reports ENVIRONMENT_FALLBACK in the log of every server that starts. */}
+      <NextIntlClientProvider locale={locale} messages={messages} timeZone="UTC">
         {children}
       </NextIntlClientProvider>
     </I18nContext.Provider>

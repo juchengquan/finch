@@ -113,7 +113,7 @@ export function LedgerSwitcher({
             </button>
           </DropdownMenuTrigger>
           <Link
-            href={`/settings/ledgers/${activeId}`}
+            href={hydrated ? `/settings/ledgers/${activeId}` : '/settings/ledgers'}
             aria-label={t('settingsAria')}
             title={t('settingsAria')}
             className="text-muted-foreground hover:bg-sidebar-accent hover:text-foreground sidebar-collapsed:hidden flex size-7 shrink-0 items-center justify-center rounded-md transition-colors"

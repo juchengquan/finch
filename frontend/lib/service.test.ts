@@ -498,6 +498,20 @@ describe('install after an uninstall', () => {
     expect([has(), m.rows(m.serving()[0].data!)]).toEqual([[join(m.home, 'other'), { FINCH_ALLOWED_HOSTS: 'new.example' }], ['x']]);
   });
 
+  test('a new ledger isn’t going on from the old one: only the settings are kept, and it says which', async () => {
+    rmSync(data(), { recursive: true });
+    const said = await m.do(NEW, 'install', '--new');
+    expect(said).not.toContain('Going on from');
+    expect(said).toContain('The settings of the finch that was installed before are kept: FINCH_ALLOWED_HOSTS, FINCH_FETCH_RATES\n');
+    expect(said).not.toContain('secret.example');
+    expect([has(), m.rows(m.serving()[0].data!)]).toEqual([[data(), { FINCH_ALLOWED_HOSTS: 'secret.example', FINCH_FETCH_RATES: '0' }], ['sample']]);
+    // Without settings there is nothing to say of the one before.
+    await m.do(NEW, 'uninstall');
+    rmSync(data(), { recursive: true });
+    m.env = { FINCH_ALLOWED_HOSTS: '', FINCH_FETCH_RATES: '' };
+    expect(await m.do(NEW, 'install', '--new')).not.toContain('installed before');
+  });
+
   test('no ledger there any more: refused, and the usual folder isn’t taken instead', async () => {
     m.ledger(m.p.data, ['another']);
     rmSync(data(), { recursive: true });

@@ -31,11 +31,11 @@ test('fmtNativeShort keeps the minus sign for negative amounts', () => {
   expect(fmtNativeShort(-0, 'USD')).toBe('$0');
 });
 
-test('lookups fall back to the seed only before the store has loaded', () => {
+test('a ledger without categories or accounts gets no name from the seed', () => {
   const { catById, acctById } = makeLookups([], []);
-  expect(catById('food').name).toBe('Food & Dining');
+  expect(catById('food')).toEqual({ name: 'Uncategorized', color: null, icon: null });
   expect(catById(null).name).toBe('Uncategorized');
-  expect(acctById('cc').name).toBe('Amex Gold');
+  expect(acctById('cc')).toEqual({ name: '', color: null });
 });
 
 test('lookups resolve the user\'s own categories and accounts once the store has them', () => {

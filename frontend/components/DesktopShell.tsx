@@ -24,7 +24,6 @@ import { useAddFromHere } from '@/components/add-expense-dialog';
 import { useHydrated } from '@/components/use-hydrated';
 import { SearchButton } from '@/components/command-palette';
 import { SETTINGS_PAGES } from '@/components/settings-pages';
-import { MOCK } from '@/lib/data';
 import { useFinanceStore } from '@/lib/store';
 import { cn } from '@/lib/utils';
 import type { ShellChromeProps, Tab } from './shell-types';
@@ -34,7 +33,7 @@ import type { ShellChromeProps, Tab } from './shell-types';
 // detail row's display string (live store row when available).
 const BREADCRUMB_SECTIONS: Record<string, { navKey: string; name: (id: string) => string }> = {
   // The live store row is tried first (below).
-  accounts: { navKey: 'accounts', name: (id) => MOCK.accounts.find((a) => a.id === id)?.name || id },
+  accounts: { navKey: 'accounts', name: (id) => id },
   budgets: { navKey: 'budgets', name: (id) => id },
   transfers: { navKey: 'transfers', name: (id) => id },
   scheduled: { navKey: 'scheduled', name: (id) => id },

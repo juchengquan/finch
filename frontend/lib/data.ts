@@ -8,9 +8,7 @@ import exchangeRatesData from '@/shared/data/exchange-rates.json';
 import currenciesData from '@/shared/data/currencies.json';
 import { minorUnits } from '@/shared/currency';
 
-// Static reference data used as a pre-hydration fallback by a handful of
-// screens. Everything else (monthly spending, cashflow, insights, MoM deltas)
-// is derived from live transactions in shared/select.ts.
+// The demo ledger's accounts and categories: sample data. No page takes a name from it.
 export const MOCK = {
   accounts: accountsData,
   accountGroups: accountGroupsData,
@@ -31,8 +29,7 @@ export const LEDGER = {
 // currencies are not in here.
 const CURRENCY_STYLES: Record<string, { sym: string; locale: string } | undefined> = currenciesData;
 
-// Id → name lookups live in components/use-lookups.ts (they read the store;
-// these seed lists are only their pre-hydration fallback).
+// Id → name lookups live in components/use-lookups.ts: they read the store, never these lists.
 
 /** How a currency's amounts are written. One we have no symbol for goes by its code
  *  (`KWD 12.500`), never by another currency's symbol. */
