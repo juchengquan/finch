@@ -17,7 +17,7 @@ import { checkAmount, checkDate, checkTime } from '@/backend/db/domain/_shared/a
 import { newId } from '@/shared/ids';
 import { nowIso } from '@/backend/db/domain/_shared/clock';
 import type { NewTxRow } from '@/backend/db/domain/transactions/types';
-import { roundTo, roundToMinorUnits, sameStoredAmount } from '@/shared/round';
+import { roundTo, sameStoredAmount } from '@/shared/round';
 import { halfMinorUnit, minorUnits } from '@/shared/currency';
 import { selectInChunks } from '../core/in-chunks';
 import { allocateByLargestRemainder, scaleSplitLegs } from '@/shared/split-allocation';
@@ -769,6 +769,11 @@ export async function updateTransaction(
 
   if (!sameStoredAmount(Math.abs(nativeAmount), Math.abs(Number(oldAcctLeg.amount)), newAcctCcy)) checkAmount(nativeAmount, newAcctCcy);
 
+  // Not rounded to the ledger's precision: when no money changed, the account leg keeps
+  // its stored base figure, a legacy yen ledger's cents too (#1100). When it did change,
+  // `resolveLegs` rounds both sides. (Subtracted, as -0 is a zero of its own.)
+  const categorySide = 0 - resolvedAmountBase;
+
   // The category legs, less the fx rounding leg a base change can leave: that is a
   // residue, not a category. Counted, it made a plain purchase read as a split, and
   // a split ignores a category patch — so the edit did nothing.
@@ -810,7 +815,7 @@ export async function updateTransaction(
       {
         id: oldEquity ? String(oldEquity.id) : undefined,
         categoryId: adjustmentCatId,
-        amountBase: roundToMinorUnits(-resolvedAmountBase, ledgerBase),
+        amountBase: categorySide,
         memo: oldEquity?.memo == null ? null : String(oldEquity.memo),
       },
     ];
@@ -830,7 +835,9 @@ export async function updateTransaction(
   // food 60 + rent 40, edited to 120, became food 120.
   if (plainCatLegs.length >= 2) {
     const catLegs = plainCatLegs;
-    const scaled = scaleSplitLegs(catLegs.map((l) => Number(l.amount_base)), -resolvedAmountBase, ledgerBase);
+    // When no money changed, the parts stay exactly as they are stored.
+    const stored = catLegs.map((l) => Number(l.amount_base));
+    const scaled = willRelock ? scaleSplitLegs(stored, categorySide, ledgerBase) : stored;
     entryPatch.legs = [
       {
         id: String(oldAcctLeg.id),
@@ -875,7 +882,7 @@ export async function updateTransaction(
     {
       id: existingCatLeg ? String(existingCatLeg.id) : undefined,
       categoryId: newCategoryId,
-      amountBase: roundToMinorUnits(-resolvedAmountBase, ledgerBase),
+      amountBase: categorySide,
       memo: existingCatLeg?.memo == null ? null : String(existingCatLeg.memo),
     },
   ];

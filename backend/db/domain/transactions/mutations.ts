@@ -609,6 +609,11 @@ export const handlers = {
           // remainder, so the legs sum to -acctBase exactly (zero fx residue)
           // and no single leg absorbs all the rounding dust.
           const baseMags = allocateByLargestRemainder(splits.map((sp) => sp.amount), totalBase, base);
+          // The account leg keeps its stored base figure (#1100). One finer than the
+          // ledger's precision, a legacy yen ledger's cents, leaves a rest: the last
+          // part takes it, or it would be booked as an fx leg.
+          const last = baseMags.length - 1;
+          baseMags[last] = roundSum(baseMags[last] + totalBase - baseMags.reduce((sum, m) => sum + m, 0));
           const baseSign = -Math.sign(Number(acctLeg.amount_base));
           for (let i = 0; i < splits.length; i++) {
             const sp = splits[i];

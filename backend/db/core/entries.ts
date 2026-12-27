@@ -238,17 +238,14 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
       // A carried leg whose currency IS the ledger base has no conversion to
       // re-lock: its base figure is its amount, rate 1. Rounding it to the
       // base's precision would turn a pre-#926 yen figure (−1000.49) into
-      // −1000 while the amount stays −1000.49, breaking I9 (#944). A TRANSFER's
-      // foreign leg keeps the stored base figure its caller supplied as well:
-      // rounding a legacy yen-ledger dollar leg's −1562.53 to −1563 would invent
-      // a 0.47 fx leg (#1097). Only a transfer's: `updateTransaction` rounds the
-      // category side, so keeping only the account side exact would unbalance
-      // an expense. The exact residue a sub-minor figure leaves is booked by
-      // appendResidue below.
+      // −1000 while the amount stays −1000.49, breaking I9 (#944). A foreign leg
+      // keeps the stored base figure its caller supplied as well: rounding a
+      // legacy yen-ledger dollar leg's −1562.53 to −1563 would invent a 0.47 fx
+      // leg (#1097, #1100). So a caller that changes only an entry's categories
+      // passes that side exactly too. The exact residue a sub-minor figure
+      // leaves is booked by appendResidue below.
       const carriedBase = !carriedAmounts ? undefined
-        : currency === base ? leg.amount
-        : kind === 'transfer' ? leg.amountBase
-        : undefined;
+        : currency === base ? leg.amount : leg.amountBase;
       legs.push({
         id: leg.id ?? newId('p'), accountId: leg.accountId, categoryId: null,
         // Each figure to its own currency's precision (#926): the amount in the
@@ -911,8 +908,8 @@ export async function applyRuleLegs(
       const nativeCcy = sharedCcy ?? base;
       const acctTotal = roundToMinorUnits(
         acctRows.reduce((sum, r) => sum + Number(r.amount), 0), nativeCcy);
-      const acctTotalBase = roundToMinorUnits(
-        acctRows.reduce((sum, r) => sum + Number(r.amount_base), 0), base);
+      // Exact: the account legs keep their stored base figures (#1100).
+      const acctTotalBase = roundSum(acctRows.reduce((sum, r) => sum + Number(r.amount_base), 0));
       const inputs: LegInput[] = acctRows.map((r) => ({
         id: String(r.id),
         accountId: String(r.account_id),
@@ -930,8 +927,8 @@ export async function applyRuleLegs(
       patch.splits!.forEach((s, i, arr) => {
         const portion = roundToMinorUnits(i === arr.length - 1 ? remaining : acctTotal * s.fraction, nativeCcy);
         remaining = roundToMinorUnits(remaining - portion, nativeCcy);
-        const catBase = roundToMinorUnits(i === arr.length - 1 ? -remainingBase : -portion * ratio, base);
-        remainingBase = roundToMinorUnits(remainingBase + catBase, base);
+        const catBase = i === arr.length - 1 ? roundSum(-remainingBase) : roundToMinorUnits(-portion * ratio, base);
+        remainingBase = roundSum(remainingBase + catBase);
         inputs.push({ categoryId: s.categoryId, amountBase: catBase, memo: s.description ?? null });
       });
       const carried = sameAccountAmounts(rows, inputs);
