@@ -10,13 +10,14 @@
 //
 // The fix: a carried leg whose currency IS the ledger base keeps `amount_base`
 // equal to its amount (rate 1), and a carried rebuild books the exact residue
-// (the seal trigger rounds to 2 decimals and would refuse a 0.01 yen leftover).
-// Mirrored in FinchCore's SameCurrencyTransferTests.
+// (the seal trigger rounds to 2 decimals and would refuse a 0.01 yen leftover). A
+// transfer's foreign leg keeps the base figure it was stored with too (#1097).
+// Mirrored in FinchCore's CarriedTransferBaseTests and SameCurrencyTransferTests.
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/backend/db/mutate';
 import { freshDb } from '@/backend/db/core/test-utils';
 import type { Exec } from '@/backend/db/core/repo';
-import { auditLedger, ensureSystemCategories, recomputeAccountFromPostings } from '@/backend/db/core/entries';
+import { auditLedger, ensureSystemCategories, postEntry, recomputeAccountFromPostings } from '@/backend/db/core/entries';
 
 const N = "datetime('now')";
 
@@ -174,6 +175,88 @@ test('a date edit of a legacy yen expense keeps its cent and no fx leg', async (
   const rows = await exec('SELECT account_id, amount, amount_base, currency FROM postings WHERE entry_id = ? ORDER BY sort_order', [id]);
   expect(rows.map((r) => [r.account_id == null ? 'category' : String(r.account_id), Number(r.amount), Number(r.amount_base), String(r.currency)]))
     .toEqual([['jpy-1', -1000.49, -1000.49, 'JPY'], ['category', 1000.49, 1000.49, 'JPY']]);
+  expect(await codes(exec)).toEqual([]);
+});
+
+/** An entry's postings as [account or 'category', amount, amount_base]. */
+const legsOf = async (exec: Exec, id: string) =>
+  (await exec('SELECT account_id, amount, amount_base FROM postings WHERE entry_id = ? ORDER BY sort_order', [id]))
+    .map((r) => [r.account_id == null ? 'category' : String(r.account_id), Number(r.amount), Number(r.amount_base)]);
+
+/** The yen ledger with a dollar account, and a dollar rate from before the entries' date:
+ *  the dollar leg is pinned, not valued from its partner. */
+async function yenWithDollars(): Promise<Exec> {
+  const exec = await db();
+  await exec(`INSERT INTO accounts (id,ledger_id,name,type,currency,current_balance,sort_order,include_in_net_worth,is_active,created_at,updated_at)
+              VALUES ('jpy-usd','jpy','jpy-usd','cash','USD',0,0,1,1,${N},${N})`);
+  await applyMutation(exec, 'setExchangeRate', { date: '2026-04-01', currency: 'JPY', rate: 0.0064 });
+  return exec;
+}
+
+/** Rewrites an entry of USD -10 to the legacy shape: worth 1562.53 yen on both sides, in a
+ *  ledger that has no smaller unit than the yen. */
+async function storeAtTheCent(exec: Exec, id: string) {
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec("UPDATE postings SET amount = -10, amount_base = -1562.53, exchange_rate = 156.253 WHERE entry_id = ? AND account_id = 'jpy-usd'", [id]);
+  await exec("UPDATE postings SET amount = 1562.53, amount_base = 1562.53, exchange_rate = 1 WHERE entry_id = ? AND account_id IS NOT 'jpy-usd'", [id]);
+  await exec('UPDATE entries SET sealed = 1 WHERE id = ?', [id]);
+  for (const a of ['jpy-usd', 'jpy-1']) await recomputeAccountFromPostings(exec, a);
+}
+
+async function storedDollarSide(exec: Exec) {
+  await applyMutation(exec, 'createTransfer', { fromAccountId: 'jpy-usd', toAccountId: 'jpy-1', fromAmount: 10, toAmount: 1563, date: '2026-05-01' });
+  const { id } = await lastTransfer(exec);
+  await storeAtTheCent(exec, id);
+  return id;
+}
+
+for (const [how, action, args] of [
+  ['updateTransfer', 'updateTransfer', { patch: { date: '2026-05-02' } }],
+  ['the transaction view', 'editTransaction', { transfer: { date: '2026-05-02' } }],
+] as const) {
+  test(`a date edit of a legacy yen-ledger transfer keeps its dollar leg's base and books no fx leg (${how})`, async () => {
+    const exec = await yenWithDollars();
+    const id = await storedDollarSide(exec);
+    const legacy = [['jpy-usd', -10, -1562.53], ['jpy-1', 1562.53, 1562.53]];
+    expect(await legsOf(exec, id)).toEqual(legacy); // it really is stored that way
+    await applyMutation(exec, action, { id, ...args } as never);
+    expect(await legsOf(exec, id)).toEqual(legacy);
+    const [entry] = await exec('SELECT date FROM entries WHERE id = ?', [id]);
+    expect(String(entry.date)).toBe('2026-05-02');
+    expect(await codes(exec)).toEqual([]);
+  });
+}
+
+test('a new transfer is still rounded: only a stored figure is kept at the cent', async () => {
+  const exec = await yenWithDollars();
+  const posted = await postEntry(exec, {
+    ledgerId: 'jpy', date: '2026-05-01', description: 'Transfer', kind: 'transfer', skipRules: true,
+    legs: [
+      { accountId: 'jpy-usd', amount: -10, amountBase: -1562.53, exchangeRate: 156.253 },
+      { accountId: 'jpy-1', amount: 1562.53, amountBase: 1562.53, exchangeRate: 1 },
+    ],
+  });
+  expect(await legsOf(exec, posted!.entryId)).toEqual([['jpy-usd', -10, -1563], ['jpy-1', 1563, 1563]]);
+});
+
+// For transfers only: another kind's callers round the category side, so keeping just the
+// account side at the cent would invent an fx leg.
+test('changing the category of a legacy yen-ledger dollar expense rounds both sides together', async () => {
+  const exec = await yenWithDollars();
+  for (const c of ['food', 'fun']) {
+    await exec(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at)
+                VALUES (?,'jpy',NULL,?,'expense',0,${N},${N})`, [`jpy-${c}`, c]);
+  }
+  await applyMutation(exec, 'addTransaction', {
+    ledgerId: 'jpy', accountId: 'jpy-usd', amount: -10, merchant: 'Market', categoryId: 'jpy-food', date: '2026-05-01', skipRules: true,
+  });
+  const [row] = await exec("SELECT id FROM entries WHERE kind = 'expense' ORDER BY rowid DESC LIMIT 1");
+  const id = String(row.id);
+  await storeAtTheCent(exec, id);
+  expect(await legsOf(exec, id)).toEqual([['jpy-usd', -10, -1562.53], ['category', 1562.53, 1562.53]]);
+
+  await applyMutation(exec, 'updateTransaction', { id, patch: { category: 'jpy-fun' } });
+  expect(await legsOf(exec, id)).toEqual([['jpy-usd', -10, -1563], ['category', 1563, 1563]]);
   expect(await codes(exec)).toEqual([]);
 });
 

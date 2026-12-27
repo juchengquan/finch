@@ -235,6 +235,20 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
           exchangeRate = 0;
         }
       }
+      // A carried leg whose currency IS the ledger base has no conversion to
+      // re-lock: its base figure is its amount, rate 1. Rounding it to the
+      // base's precision would turn a pre-#926 yen figure (−1000.49) into
+      // −1000 while the amount stays −1000.49, breaking I9 (#944). A TRANSFER's
+      // foreign leg keeps the stored base figure its caller supplied as well:
+      // rounding a legacy yen-ledger dollar leg's −1562.53 to −1563 would invent
+      // a 0.47 fx leg (#1097). Only a transfer's: other kinds' callers round the
+      // category side, so keeping only the account side exact would unbalance
+      // them. The exact residue a sub-minor figure leaves is booked by
+      // appendResidue below.
+      const carriedBase = !carriedAmounts ? undefined
+        : currency === base ? leg.amount
+        : kind === 'transfer' ? leg.amountBase
+        : undefined;
       legs.push({
         id: leg.id ?? newId('p'), accountId: leg.accountId, categoryId: null,
         // Each figure to its own currency's precision (#926): the amount in the
@@ -244,12 +258,7 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
         // sides would then differ.
         amount: carriedAmounts ? leg.amount : roundToMinorUnits(leg.amount, currency),
         currency,
-        // A carried leg whose currency IS the ledger base has no conversion to
-        // re-lock: its base figure is its amount, rate 1. Rounding it to the
-        // base's precision would turn a pre-#926 yen figure (−1000.49) into
-        // −1000 while the amount stays −1000.49, breaking I9 (#944). The exact
-        // residue this leaves is booked by appendResidue below.
-        amountBase: carriedAmounts && currency === base ? leg.amount : roundToMinorUnits(amountBase, base),
+        amountBase: carriedBase ?? roundToMinorUnits(amountBase, base),
         exchangeRate: carriedAmounts && currency === base ? 1 : exchangeRate,
         origAmount: leg.origAmount ?? null, origCurrency: leg.origCurrency ?? null,
         memo: leg.memo ?? null, clearedAt: leg.clearedAt ?? null,

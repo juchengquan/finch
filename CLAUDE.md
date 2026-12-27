@@ -110,8 +110,8 @@ web app's build.
 
 **Data & state — three layers:**
 1. **Static reference data** — `lib/data.ts` exports `MOCK` and `LEDGER` from
-   `shared/data/*.json`, plus formatters. Read-only seed: only a fallback before the store
-   loads. Id → name lookups are `useLookups()` (`components/use-lookups.ts`), which
+   `shared/data/*.json`, plus formatters. Read-only demo data: no page takes a name or a
+   figure from it. Id → name lookups are `useLookups()` (`components/use-lookups.ts`), which
    read the store.
 2. **Live state** — `lib/store/`: 14 per-domain zustand slices
    (`lib/store/<domain>/{state,actions}.ts`, wired in `lib/store/index.ts`), seeded from
