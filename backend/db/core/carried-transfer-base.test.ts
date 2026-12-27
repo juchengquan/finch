@@ -11,8 +11,10 @@
 // The fix: a carried leg whose currency IS the ledger base keeps `amount_base`
 // equal to its amount (rate 1), and a carried rebuild books the exact residue
 // (the seal trigger rounds to 2 decimals and would refuse a 0.01 yen leftover). A
-// transfer's foreign leg keeps the base figure it was stored with too (#1097).
-// Mirrored in FinchCore's CarriedTransferBaseTests and SameCurrencyTransferTests.
+// foreign leg keeps the base figure it was stored with too: a transfer's (#1097), and any
+// other's (#1100).
+// Mirrored in FinchCore's CarriedTransferBaseTests, SameCurrencyTransferTests and
+// LegacyForeignExpenseTests.
 import { test, expect } from 'bun:test';
 import { applyMutation } from '@/backend/db/mutate';
 import { freshDb } from '@/backend/db/core/test-utils';
@@ -239,9 +241,10 @@ test('a new transfer is still rounded: only a stored figure is kept at the cent'
   expect(await legsOf(exec, posted!.entryId)).toEqual([['jpy-usd', -10, -1563], ['jpy-1', 1563, 1563]]);
 });
 
-// For transfers only: `updateTransaction` rounds the category side, so keeping just the
-// account side at the cent would invent an fx leg.
-test('changing the category of a legacy yen-ledger dollar expense rounds both sides together', async () => {
+/** A dollar expense in the yen ledger, stored at the cent: -10 dollars, worth 1562.53 yen on
+ *  both sides. */
+const AT_THE_CENT = [['jpy-usd', -10, -1562.53], ['category', 1562.53, 1562.53]];
+async function storedDollarExpense(): Promise<{ exec: Exec; id: string }> {
   const exec = await yenWithDollars();
   for (const c of ['food', 'fun']) {
     await exec(`INSERT INTO categories (id,ledger_id,parent_id,name,kind,sort_order,created_at,updated_at)
@@ -253,10 +256,85 @@ test('changing the category of a legacy yen-ledger dollar expense rounds both si
   const [row] = await exec("SELECT id FROM entries WHERE kind = 'expense' ORDER BY rowid DESC LIMIT 1");
   const id = String(row.id);
   await storeAtTheCent(exec, id);
-  expect(await legsOf(exec, id)).toEqual([['jpy-usd', -10, -1562.53], ['category', 1562.53, 1562.53]]);
+  expect(await legsOf(exec, id)).toEqual(AT_THE_CENT); // it really is stored that way
+  return { exec, id };
+}
+const categoriesOf = async (exec: Exec, id: string) =>
+  (await exec('SELECT category_id FROM postings WHERE entry_id = ? AND account_id IS NULL ORDER BY sort_order', [id])).map((r) => r.category_id);
+const market = { field: 'merchant', op: 'contains', value: 'market' };
+async function applyRule(exec: Exec, actions: unknown[]) {
+  await applyMutation(exec, 'createRule', { id: 'r1', ledgerId: 'jpy', name: 'Market', condition: market, actions } as never);
+  await applyMutation(exec, 'backfillRule', { id: 'r1' } as never);
+}
 
-  await applyMutation(exec, 'updateTransaction', { id, patch: { category: 'jpy-fun' } });
-  expect(await legsOf(exec, id)).toEqual([['jpy-usd', -10, -1563], ['category', 1563, 1563]]);
+// The category is what changes, not the money (#1100; finch-ios #43).
+for (const [how, change, category] of [
+  ['in bulk', (exec, id) => applyMutation(exec, 'bulkRecategorize', { ids: [id], categoryId: 'jpy-fun' }), 'jpy-fun'],
+  ['by itself', (exec, id) => applyMutation(exec, 'updateTransaction', { id, patch: { category: 'jpy-fun' } }), 'jpy-fun'],
+  ['by a rule', (exec) => applyRule(exec, [{ type: 'set_category', categoryId: 'jpy-fun' }]), 'jpy-fun'],
+  ['by taking its splits off', (exec, id) => applyMutation(exec, 'setTransactionSplits', { id, splits: [] }), null],
+] as [string, (exec: Exec, id: string) => Promise<unknown>, string | null][]) {
+  test(`changing the category of a legacy yen-ledger dollar expense keeps its figures and books no fx leg: ${how}`, async () => {
+    const { exec, id } = await storedDollarExpense();
+    await change(exec, id);
+    expect(await categoriesOf(exec, id)).toEqual([category]);
+    expect(await legsOf(exec, id)).toEqual(AT_THE_CENT);
+    expect(await codes(exec)).toEqual([]);
+  });
+}
+
+const SPLIT = [['jpy-usd', -10, -1562.53], ['category', 1000, 1000], ['category', 562.53, 562.53]];
+for (const [how, split] of [
+  ['by hand', (exec, id) => applyMutation(exec, 'setTransactionSplits', {
+    id, splits: [{ categoryId: 'jpy-food', amount: 6.4 }, { categoryId: 'jpy-fun', amount: 3.6 }],
+  })],
+  ['by a rule', (exec) => applyRule(exec, [{ type: 'split', splits: [{ categoryId: 'jpy-food', fraction: 0.64 }, { categoryId: 'jpy-fun', fraction: 0.36 }] }])],
+] as [string, (exec: Exec, id: string) => Promise<unknown>][]) {
+  test(`splitting such an expense keeps its account side, and its last part takes the exact rest: ${how}`, async () => {
+    const { exec, id } = await storedDollarExpense();
+    await split(exec, id);
+    expect(await categoriesOf(exec, id)).toEqual(['jpy-food', 'jpy-fun']);
+    expect(await legsOf(exec, id)).toEqual(SPLIT);
+    expect(await codes(exec)).toEqual([]);
+    // Once split, a category sent with the rest of the form changes no figure either.
+    await applyMutation(exec, 'updateTransaction', { id, patch: { category: 'jpy-fun', note: 'x' } });
+    expect(await categoriesOf(exec, id)).toEqual(['jpy-food', 'jpy-fun']);
+    expect(await legsOf(exec, id)).toEqual(SPLIT);
+    expect(await codes(exec)).toEqual([]);
+  });
+}
+
+test('a new amount on such an expense is rounded to the yen on every side, split or not', async () => {
+  for (const split of [false, true]) {
+    const { exec, id } = await storedDollarExpense();
+    if (split) await applyMutation(exec, 'setTransactionSplits', { id, splits: [{ categoryId: 'jpy-food', amount: 6.4 }, { categoryId: 'jpy-fun', amount: 3.6 }] });
+    await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -20.01 } });
+    const legs = await legsOf(exec, id);
+    expect(legs.map(([side]) => side)).toEqual(['jpy-usd', ...(split ? ['category', 'category'] : ['category'])]);
+    expect(legs[0][1]).toBe(-20.01);
+    expect(legs.every((l) => Number.isInteger(l[2]))).toBe(true);
+    expect(legs.reduce((sum, l) => sum + Number(l[2]), 0)).toBe(0);
+    expect(await codes(exec)).toEqual([]);
+  }
+});
+
+test('a typed amount with many decimals is rounded once, the same on both sides', async () => {
+  const exec = await db();
+  await applyMutation(exec, 'addTransaction', { ledgerId: 'usd', accountId: 'usd-1', amount: -5, merchant: 'Shop', categoryId: null, date: '2026-05-01', skipRules: true } as never);
+  const [row] = await exec("SELECT id FROM entries WHERE kind = 'expense' ORDER BY rowid DESC LIMIT 1");
+  await applyMutation(exec, 'updateTransaction', { id: String(row.id), patch: { amount: -10.0049999 } });
+  expect(await legsOf(exec, String(row.id))).toEqual([['usd-1', -10, -10], ['category', 10, 10]]);
+});
+
+test('an adjustment stored at the cent keeps its figures through a form save that changes no money', async () => {
+  const { exec, id } = await storedDollarExpense();
+  const [adjustment] = await exec("SELECT id FROM categories WHERE ledger_id = 'jpy' AND system = 'adjustment'");
+  const equity = adjustment ? String(adjustment.id) : (await ensureSystemCategories(exec, 'jpy')).adjustment;
+  await exec('UPDATE entries SET sealed = 0 WHERE id = ?', [id]);
+  await exec('UPDATE postings SET category_id = ? WHERE entry_id = ? AND account_id IS NULL', [equity, id]);
+  await exec("UPDATE entries SET kind = 'adjustment', sealed = 1 WHERE id = ?", [id]);
+  await applyMutation(exec, 'updateTransaction', { id, patch: { amount: -10, category: null, note: 'x' } });
+  expect(await legsOf(exec, id)).toEqual(AT_THE_CENT);
   expect(await codes(exec)).toEqual([]);
 });
 
