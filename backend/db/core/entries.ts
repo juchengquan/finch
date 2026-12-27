@@ -241,9 +241,9 @@ async function resolveLegs(exec: Exec, ledgerId: string, date: string, base: str
       // −1000 while the amount stays −1000.49, breaking I9 (#944). A TRANSFER's
       // foreign leg keeps the stored base figure its caller supplied as well:
       // rounding a legacy yen-ledger dollar leg's −1562.53 to −1563 would invent
-      // a 0.47 fx leg (#1097). Only a transfer's: other kinds' callers round the
+      // a 0.47 fx leg (#1097). Only a transfer's: `updateTransaction` rounds the
       // category side, so keeping only the account side exact would unbalance
-      // them. The exact residue a sub-minor figure leaves is booked by
+      // an expense. The exact residue a sub-minor figure leaves is booked by
       // appendResidue below.
       const carriedBase = !carriedAmounts ? undefined
         : currency === base ? leg.amount

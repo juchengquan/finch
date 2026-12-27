@@ -239,7 +239,7 @@ test('a new transfer is still rounded: only a stored figure is kept at the cent'
   expect(await legsOf(exec, posted!.entryId)).toEqual([['jpy-usd', -10, -1563], ['jpy-1', 1563, 1563]]);
 });
 
-// For transfers only: another kind's callers round the category side, so keeping just the
+// For transfers only: `updateTransaction` rounds the category side, so keeping just the
 // account side at the cent would invent an fx leg.
 test('changing the category of a legacy yen-ledger dollar expense rounds both sides together', async () => {
   const exec = await yenWithDollars();
