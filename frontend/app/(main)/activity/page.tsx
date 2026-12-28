@@ -24,6 +24,7 @@ import {
 import { HeaderButton } from '@/components/ui/header-button';
 import { Input } from '@/components/ui/input';
 import { Field, Label } from '@/components/ui/label';
+import { GroupCard } from '@/components/ui/group-card';
 import { Card, ListCard } from '@/components/ui/list-card';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { SearchField } from '@/components/ui/search-field';
@@ -162,6 +163,16 @@ function Activity() {
   };
   const bulk = useBulkActions(stopPicking);
 
+  // On a phone what is upcoming is one line, so that what was posted is on the first screen.
+  // Never where it would hide what is looked for or picked, or all there is.
+  const [upcomingOpen, setUpcomingOpen] = useState(false);
+  // The rows can lag behind the search: cleared, they are still the ones it had found.
+  const whole = !searching && !picks && rows.length > 0 && rows.length === all.length;
+  const alone = rows.length === feed.upcoming.length;
+  const folds = whole && !alone;
+  // Shown because it was all there is, it stays open when one of its rows is confirmed.
+  if (whole && alone && !upcomingOpen) setUpcomingOpen(true);
+
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);
   const markReviewed = async () => {
@@ -260,7 +271,13 @@ function Activity() {
               : <PostedRow key={row.key} row={row} selection={selectionOf(row)} />)}
           </TransactionsCalendar>
         ) : rows.length === 0 ? nothing : (
-          <Feed feed={feed} order={t(`sort.${sort}`)} selectionOf={selectionOf} actions={actions} />
+          <Feed
+            feed={feed}
+            order={t(`sort.${sort}`)}
+            selectionOf={selectionOf}
+            actions={actions}
+            upcoming={folds ? { open: upcomingOpen, onOpenChange: setUpcomingOpen } : undefined}
+          />
         )}
       </div>
       {actions.prompt}
@@ -377,6 +394,8 @@ interface FeedProps {
   order: string;
   selectionOf: (row: ActivityRow) => RowSelection | undefined;
   actions: PendingActions;
+  /** How the narrow list folds what is upcoming; without it, it doesn't. */
+  upcoming?: { open: boolean; onOpenChange: (open: boolean) => void };
 }
 
 function Feed(props: FeedProps) {
@@ -408,19 +427,28 @@ function PostedRow({ row, selection }: { row: ActivityRow; selection?: RowSelect
   return <TransactionRow tx={row.tx} legs={row.legs} selection={selection} showAccount="wide" showReview />;
 }
 
-function FeedList({ feed, order, selectionOf, actions }: FeedProps) {
+function FeedList({ feed, order, selectionOf, actions, upcoming }: FeedProps) {
   const t = useTranslations('activity');
   const posted = (rows: ActivityRow[]) => (
     <ListCard>{rows.map((row) => <PostedRow key={row.key} row={row} selection={selectionOf(row)} />)}</ListCard>
   );
   return (
     <>
-      {usePendingSections(feed).map(({ kind, rows, title }, i) => (
-      <section key={kind} data-pending-section>
-        <SectionHeader title={title} figure={i === 0 && <PendingLink />} />
-        <ListCard>{rows.map((row) => <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />)}</ListCard>
-      </section>
-      ))}
+      {usePendingSections(feed).map(({ kind, rows, title }, i) => {
+        const list = rows.map((row) => <PendingFeedRow key={row.key} row={row} actions={actions} selection={selectionOf(row)} />);
+        return (
+          <section key={kind} data-pending-section>
+            {kind === 'upcoming' && upcoming ? (
+              <GroupCard title={title} action={i === 0 && <span className="pr-2"><PendingLink /></span>} {...upcoming}>{list}</GroupCard>
+            ) : (
+              <>
+                <SectionHeader title={title} figure={i === 0 && <PendingLink />} />
+                <ListCard>{list}</ListCard>
+              </>
+            )}
+          </section>
+        );
+      })}
       {feed.sections.map(({ month, txns, ...totals }) => (
       <section key={month}>
         <MonthHeader month={month} {...totals} net />
