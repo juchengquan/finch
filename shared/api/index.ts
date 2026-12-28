@@ -35,7 +35,7 @@ import type { SAVES_HEADER } from '@/shared/saves';
 import type { STATE_STAMP_HEADER } from '@/shared/state-stamp';
 import type { DbInfoResponse } from '@/shared/types/audit';
 import type { HealthResponse } from '@/shared/types/health';
-import type { BackupEntry, DbMetadata, ImportResult, LedgerNotice } from '@/shared/types/backups';
+import type { BackupEntry, DbMetadata, ImportResult, LedgerNotice, OutsideCopy } from '@/shared/types/backups';
 import type { RateStatus, RefreshAnswer } from '@/shared/types/rates';
 import type { ProjectedState } from '@/shared/types/state';
 import type { UNDO_HEADER } from '@/shared/undo';
@@ -136,8 +136,9 @@ export interface Api {
   'POST /api/import': { form: { file: File; confirmOverwrite?: 'true' }; answer: ImportResult };
 
   // --- backups ---
-  /** Newest first. `failedAt` is when the last one failed, if that was the last try. */
-  'GET /api/backups': { answer: { backups: BackupEntry[]; failedAt: string | null } };
+  /** Newest first. `failedAt` is when the last one failed, if that was the last try.
+   *  `outsideCopy` is null when no job ever reported one. */
+  'GET /api/backups': { answer: { backups: BackupEntry[]; failedAt: string | null; outsideCopy: OutsideCopy | null } };
   /** `force` is "Backup now": without it the settings decide whether it is time. */
   'POST /api/backups': { body?: { force?: boolean }; answer: { path: string; created: boolean } };
   'GET /api/backups/[name]': {
@@ -146,6 +147,8 @@ export interface Api {
     headers: 'Content-Length' | 'Content-Disposition' | 'Cache-Control';
   };
   'DELETE /api/backups/[name]': { params: { name: string }; answer: { ok: true } };
+  /** Not for the page: the job that copies the ledger to iCloud Drive says whether it worked. */
+  'POST /api/outside-copy': { body: { ok: boolean }; answer: OutsideCopy };
   'POST /api/restore-backup': { body: { name: string } & Overwrite; answer: ImportResult };
 
   // --- about the ledger ---

@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { OptionSelect } from '@/components/ui/option-select';
-import { Clock, Copy, Sync } from '@/components/icons';
+import { Clock, Cloud, Copy, Sync } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { RowActions } from '@/components/row-actions';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
@@ -30,9 +30,11 @@ const FREQUENCIES = [
   { key: 'off', ms: -1 },
 ] as const;
 const RETENTIONS = [5, 10, 14, 30, 50, 100];
+/** How often a page that stays open reads the list again. */
+const READ_AGAIN_MS = 60 * 60 * 1000;
 
 export default function BackupsPage() {
-  const { backups, backupFailedAt, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
+  const { backups, backupFailedAt, outsideCopy, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
   const { busy: replacing, replace, prompt } = useReplaceLedger();
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.backups');
@@ -47,8 +49,26 @@ export default function BackupsPage() {
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState<BackupEntry | null>(null);
   const busy = saving || replacing;
-  // finch may have backed up by itself since the app started.
-  useEffect(() => void refreshBackups(), [refreshBackups]);
+  // finch may have backed up by itself since the app started, and the daily copy been made
+  // since the page was opened.
+  useEffect(() => {
+    void refreshBackups();
+    const look = () => { if (document.visibilityState === 'visible') void refreshBackups(); };
+    document.addEventListener('visibilitychange', look);
+    const again = setInterval(look, READ_AGAIN_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      clearInterval(again);
+    };
+  }, [refreshBackups]);
+
+  const dayAndTime = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const copiedAt = outsideCopy?.lastGoodAt;
+  const copyTrouble = outsideCopy?.failedAt
+    ? t('outside.failed', { date: dayAndTime(outsideCopy.failedAt) })
+    : copiedAt && outsideCopy?.old
+      ? t('outside.old', { date: dayAndTime(copiedAt) })
+      : null;
 
   const when = (b: BackupEntry) => new Date(b.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
 
@@ -113,11 +133,17 @@ export default function BackupsPage() {
               shown={hydrated ? t('retention.files', { count: retention }) : '…'}
             />
           </SettingsRow>
+          {outsideCopy && (
+            <SettingsRow icon={Cloud} label={t('outside.row')}>
+              <span className="text-muted-foreground text-right text-[13px]">{copiedAt ? dayAndTime(copiedAt) : t('outside.none')}</span>
+            </SettingsRow>
+          )}
         </SettingsSection>
 
+        {copyTrouble && <div className="mb-6"><FormAlert tone="warning">{copyTrouble}</FormAlert></div>}
         {backupFailedAt && (
           <div className="mb-6">
-            <FormAlert>{t('failed', { date: new Date(backupFailedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}</FormAlert>
+            <FormAlert>{t('failed', { date: dayAndTime(backupFailedAt) })}</FormAlert>
           </div>
         )}
 

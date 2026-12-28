@@ -89,6 +89,7 @@ const WAYS: Record<string, { is: 'counted' | 'another' | 'nothing'; why?: string
   }]] },
   'POST /api/rates': { is: 'nothing', why: 'fetched rates: whichever version runs fetches them again', by: [['rates fetched', () => ask('POST', 'rates', {})]] },
   'PUT /api/rates': { is: 'nothing', why: 'the switch is in a file beside the ledger, which putting a copy back leaves alone', by: [['the switch for the rates', () => ask('PUT', 'rates', { auto: false })]] },
+  'POST /api/outside-copy': { is: 'nothing', why: 'noted in a file beside the ledger, which putting a copy back leaves alone', by: [['a copy outside reported', () => ask('POST', 'outside-copy', { ok: true })]] },
   'POST /api/ledger-notice': { is: 'nothing', why: 'taking a message changes nothing in the ledger', by: [['a message taken', () => ask('POST', 'ledger-notice')]] },
   'POST /api/upgrade-anyway': { is: 'nothing', why: 'only for a ledger that finch holds, and it keeps a copy of its own first', by: [] },
 };

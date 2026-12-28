@@ -27,6 +27,14 @@ export interface BackupEntry {
   beforeUpdate?: true;
 }
 
+/** The daily copy to iCloud Drive that a job outside finch makes and reports. */
+export interface OutsideCopy {
+  /** ISO, or null before the first good one. */
+  lastGoodAt: string | null;
+  /** When the last try failed, ISO; null once one has worked again. */
+  failedAt: string | null;
+}
+
 /** The answer of an import and of a restore. */
 export interface ImportResult {
   ok: true;

@@ -6,7 +6,7 @@ import { ask, callApi, fetchDbInfo, responseError } from '@/lib/api-client';
 import { retryDelays, useReach } from '@/lib/reach';
 import { endAllSessions } from '@/lib/reconcile-session';
 import type { DbAudit } from '@/shared/types/audit';
-import type { BackupEntry, DbMetadata, ImportResult } from '@/shared/types/backups';
+import type { BackupEntry, DbMetadata, ImportResult, OutsideCopy } from '@/shared/types/backups';
 
 // The server owns the authoritative SQLite file (see backend/db/server.ts), synced
 // on every change. This provider surfaces where that file lives, downloads a
@@ -22,6 +22,10 @@ export interface OverwriteOptions {
 export const isOverwriteWarning = (err: unknown): boolean =>
   String((err as { code?: unknown } | null)?.code ?? '').startsWith('error.importOverwrite.');
 
+/** The copy to iCloud Drive is a daily one. A Mac that was off then makes it at the next
+ *  login, so one day missed says nothing yet. */
+const COPY_IS_OLD_MS = 48 * 60 * 60 * 1000;
+
 interface BackupContextValue {
   serverPath: string | null;
   audit: DbAudit | null;
@@ -30,6 +34,9 @@ interface BackupContextValue {
   backups: BackupEntry[] | null;
   /** When the last backup failed, ISO, or null. */
   backupFailedAt: string | null;
+  /** The daily copy to iCloud Drive; null when no job reports one. `old` as it was when it
+   *  was read: a page left open would call one old that has long been followed by newer ones. */
+  outsideCopy: (OutsideCopy & { old: boolean }) | null;
   download: () => Promise<void>;
   downloadCsv: (scope?: { ledgerId?: string; month?: string }) => Promise<void>;
   /** A printable PDF report for one ledger over an inclusive date range,
@@ -54,6 +61,7 @@ const BackupContext = createContext<BackupContextValue>({
   metadata: null,
   backups: null,
   backupFailedAt: null,
+  outsideCopy: null,
   download: noop,
   downloadCsv: noop,
   downloadPdf: noop,
@@ -76,6 +84,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
   const [metadata, setMetadata] = useState<DbMetadata | null>(null);
   const [backups, setBackups] = useState<BackupEntry[] | null>(null);
   const [backupFailedAt, setBackupFailedAt] = useState<string | null>(null);
+  const [outsideCopy, setOutsideCopy] = useState<BackupContextValue['outsideCopy']>(null);
 
   // What failed is read again: once the server can be reached, when a ledger arrives, and
   // after a fault of the server's own (5xx: it was stopping, say) with the growing pauses of
@@ -125,6 +134,8 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
       const data = await (await ask('GET /api/backups', { wanted })).json();
       setBackups(data.backups);
       setBackupFailedAt(data.failedAt);
+      const copy = data.outsideCopy; // none from a backend from before it
+      setOutsideCopy(copy ? { ...copy, old: !!copy.lastGoodAt && Date.now() - Date.parse(copy.lastGoodAt) > COPY_IS_OLD_MS } : null);
     });
   }, [reading, wanted]);
 
@@ -235,6 +246,7 @@ export function SqliteBackupProvider({ children }: { children: React.ReactNode }
         metadata,
         backups,
         backupFailedAt,
+        outsideCopy,
         download,
         downloadCsv,
         downloadPdf,

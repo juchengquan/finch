@@ -2072,6 +2072,12 @@
         "files": "{count} files",
         "hint": "When there are more, the oldest automatic ones are deleted, except the last one of each of the 30 latest days that have any. One marked \"kept copy\" stays until you delete it and isn't counted: those you make yourself, and those saved before an import or a restore. Of those marked \"before an update\", updates of finch keep the last three."
       },
+      "outside": {
+        "row": "Copy in iCloud Drive",
+        "none": "None yet",
+        "failed": "The last try to copy your ledger to iCloud Drive failed, on {date}. The daily job on the Mac tries again at its next run.",
+        "old": "The newest copy in iCloud Drive is from {date}. There should be a new one every day: check that the Mac is on and that its daily copy job runs."
+      },
       "restore": {
         "section": "Restore from a backup",
         "hint": "Restoring replaces your ledgers with the backup. A snapshot of how they are now is saved first.",
