@@ -166,7 +166,12 @@ function Activity() {
   // On a phone what is upcoming is one line, so that what was posted is on the first screen.
   // Never where it would hide what is looked for or picked, or all there is.
   const [upcomingOpen, setUpcomingOpen] = useState(false);
-  const folds = !searching && !picks && rows.length > feed.upcoming.length;
+  // The rows can lag behind the search: cleared, they are still the ones it had found.
+  const whole = !searching && !picks && rows.length > 0 && rows.length === all.length;
+  const alone = rows.length === feed.upcoming.length;
+  const folds = whole && !alone;
+  // Shown because it was all there is, it stays open when one of its rows is confirmed.
+  if (whole && alone && !upcomingOpen) setUpcomingOpen(true);
 
   const [saving, setSaving] = useState(false);
   const [asking, setAsking] = useState(false);

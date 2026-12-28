@@ -110,6 +110,15 @@ test('Upcoming hides no row that is looked for or that Select all takes', async 
   expect([upcoming(picking) === undefined, merchants(picking).includes('Rent')]).toEqual([true, true]);
 });
 
+test('confirming one of the upcoming rows, when they are all there is, leaves the others where they are', async () => {
+  const el = await draw([...RENT, makeTx({ id: 'gym', merchant: 'Gym', amount: -40, date: '2027-01-03', pending: true })]);
+  expect(merchants(el)).toEqual(['Gym', 'Rent']);
+  dom.answer({ transactions: [...RENT, makeTx({ id: 'gym', merchant: 'Gym', amount: -40, date: '2027-01-03' })] });
+  await dom.click(button(el, 'Confirm Gym'));
+  expect(upcoming(el)!.getAttribute('aria-expanded')).toBe('true');
+  expect(merchants(el)).toEqual(['Rent', 'Gym']);
+});
+
 test('with nothing else in the list, Upcoming is open; as the first section it has the link to Pending beside its button', async () => {
   const alone = await draw(RENT);
   expect([upcoming(alone) === undefined, merchants(alone)]).toEqual([true, ['Rent']]);

@@ -479,6 +479,9 @@ account a transaction touches. Don't count the store's rows.
   payment of a purchase. That part then counts in the totals, as on iOS. A category
   takes the ones under it along, and matches any part of a split; the row keeps the
   whole amount.
+- **The narrow list folds `upcoming`** into one line. Not while searching, filtering or
+  picking, nor when it is all there is: no action may take a row that is folded away. A new
+  one for many rows at once has to switch the fold off too.
 - **A new filter** goes in `ActivityFilter` and `filterActivity`, `filterCount`, `draftOf`
   (`components/activity-filter.tsx`), `parseOne` (`lib/use-saved-searches.ts`, which must
   still read what was saved before it) and, when it names something that can be deleted,
