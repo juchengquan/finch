@@ -322,6 +322,39 @@ describe('the daily copy to iCloud Drive', () => {
     }
   });
 
+  test('a page left open reads it again when it is looked at, and never calls one old that it read when it was new', async () => {
+    const first = ago(1);
+    let copy: unknown = { lastGoodAt: first, failedAt: null };
+    let reads = 0;
+    dom.serve((path) => {
+      if (path !== 'backups') return undefined;
+      reads += 1;
+      return Response.json({ backups: [], failedAt: null, outsideCopy: copy });
+    });
+    dom.setStore();
+    const { default: Page } = await import('@/app/(main)/settings/backups/page');
+    const el = await dom.render(<Page />);
+    const warnings = () => [...el.querySelectorAll('[role="status"]')].map((w) => w.textContent!);
+    const look = () => act(async () => { document.dispatchEvent(new window.Event('visibilitychange')); await Bun.sleep(20); });
+    // Two days later, with a copy made every day.
+    setSystemTime(new Date(Date.now() + 49 * HOUR));
+    copy = { lastGoodAt: ago(2), failedAt: null };
+    await dom.rerender(<Page />);
+    expect(warnings()).toEqual([]);
+    const before = reads;
+    await look();
+    expect(reads).toBe(before + 1);
+    expect(el.textContent).toContain(`${t.row}${said(ago(2))}`);
+    expect(warnings()).toEqual([]);
+    // One that failed meanwhile is said, and so is one that really is old.
+    copy = { lastGoodAt: ago(2), failedAt: ago(1) };
+    await look();
+    expect(warnings()).toEqual([t.failed.replace('{date}', said(ago(1)))]);
+    copy = { lastGoodAt: first, failedAt: null };
+    await look();
+    expect(warnings()).toEqual([t.old.replace('{date}', said(first))]);
+  });
+
   test('a failure is said, once, whatever the age of the last good one', async () => {
     const failed = ago(1);
     for (const lastGoodAt of [ago(25), ago(80), null]) {

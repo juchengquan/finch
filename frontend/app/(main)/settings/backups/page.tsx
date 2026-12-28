@@ -18,7 +18,6 @@ import { FormAlert } from '@/components/form-sheet';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
-import { useNow } from '@/components/use-today';
 import { useFinanceStore } from '@/lib/store';
 
 // How often finch backs up by itself, as BackupConfigSlice.frequencyMs has it: at most
@@ -31,9 +30,8 @@ const FREQUENCIES = [
   { key: 'off', ms: -1 },
 ] as const;
 const RETENTIONS = [5, 10, 14, 30, 50, 100];
-/** The copy to iCloud Drive is a daily one. A Mac that was off then makes it at the next
- *  login, so one day missed says nothing yet. */
-const COPY_IS_OLD_MS = 48 * 60 * 60 * 1000;
+/** How often a page that stays open reads the list again. */
+const READ_AGAIN_MS = 60 * 60 * 1000;
 
 export default function BackupsPage() {
   const { backups, backupFailedAt, outsideCopy, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
@@ -51,15 +49,24 @@ export default function BackupsPage() {
   const [saving, setSaving] = useState(false);
   const [target, setTarget] = useState<BackupEntry | null>(null);
   const busy = saving || replacing;
-  // finch may have backed up by itself since the app started.
-  useEffect(() => void refreshBackups(), [refreshBackups]);
+  // finch may have backed up by itself since the app started, and the daily copy been made
+  // since the page was opened.
+  useEffect(() => {
+    void refreshBackups();
+    const look = () => { if (document.visibilityState === 'visible') void refreshBackups(); };
+    document.addEventListener('visibilitychange', look);
+    const again = setInterval(look, READ_AGAIN_MS);
+    return () => {
+      document.removeEventListener('visibilitychange', look);
+      clearInterval(again);
+    };
+  }, [refreshBackups]);
 
-  const now = useNow();
   const dayAndTime = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const copiedAt = outsideCopy?.lastGoodAt;
   const copyTrouble = outsideCopy?.failedAt
     ? t('outside.failed', { date: dayAndTime(outsideCopy.failedAt) })
-    : copiedAt && now && Date.parse(now.replace(' ', 'T')) - Date.parse(copiedAt) > COPY_IS_OLD_MS
+    : copiedAt && outsideCopy?.old
       ? t('outside.old', { date: dayAndTime(copiedAt) })
       : null;
 
