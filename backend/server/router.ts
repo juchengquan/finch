@@ -16,6 +16,7 @@ import * as health from '@/backend/api/health/route';
 import * as importDb from '@/backend/api/import/route';
 import * as ledgerNotice from '@/backend/api/ledger-notice/route';
 import * as mutate from '@/backend/api/mutate/route';
+import * as outsideCopy from '@/backend/api/outside-copy/route';
 import * as rates from '@/backend/api/rates/route';
 import * as restoreBackup from '@/backend/api/restore-backup/route';
 import * as state from '@/backend/api/state/route';
@@ -44,6 +45,7 @@ export const ROUTES: readonly [path: string, module: RouteModule][] = [
   ['/api/import', importDb],
   ['/api/ledger-notice', ledgerNotice],
   ['/api/mutate', mutate],
+  ['/api/outside-copy', outsideCopy],
   ['/api/rates', rates],
   ['/api/restore-backup', restoreBackup],
   ['/api/state', state],

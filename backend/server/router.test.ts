@@ -33,8 +33,8 @@ describe('the routes', () => {
       '/api/accounts/archived', '/api/attachments', '/api/attachments/[id]', '/api/backups',
       '/api/backups/[name]', '/api/db-info', '/api/export', '/api/export/metadata',
       '/api/export/report', '/api/export/transactions', '/api/health', '/api/import',
-      '/api/ledger-notice', '/api/mutate', '/api/rates', '/api/restore-backup', '/api/state',
-      '/api/upgrade-anyway',
+      '/api/ledger-notice', '/api/mutate', '/api/outside-copy', '/api/rates', '/api/restore-backup',
+      '/api/state', '/api/upgrade-anyway',
     ]);
   });
 

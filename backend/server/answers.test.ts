@@ -148,7 +148,10 @@ const cases: [string, Case][] = [
   ['an upload over the limit', { method: 'POST', path: '/api/import', headers: FORM_IN, body: () => multipart([['file', Buffer.alloc(8 * 1024 * 1024, 1), 'x.finch']]), status: 413, gives: AS_JSON, text: error('The request is larger than 6 MB') }],
   ['an import that is not finch', { method: 'POST', path: '/api/import', headers: FORM_IN, body: () => multipart([['file', 'hello', 'x.finch']]), status: 400, gives: AS_JSON, text: error('Unrecognised file — expected a Finch .sqlite3 backup or a .finch pack') }],
 
-  ['backups', { path: '/api/backups', status: 200, gives: AS_JSON, text: '{"backups":[],"failedAt":null}' }],
+  ['backups', { path: '/api/backups', status: 200, gives: AS_JSON, text: '{"backups":[],"failedAt":null,"outsideCopy":null}' }],
+  ['a copy outside, without the header', { method: 'POST', path: '/api/outside-copy', headers: { 'content-type': 'application/json' }, body: '{"ok":true}', status: 403, gives: AS_JSON, text: error('Missing x-finch-request header.') }],
+  ['a copy outside, without a word on whether it worked', { method: 'POST', path: '/api/outside-copy', headers: WRITE, status: 400, gives: AS_JSON, text: error('Missing ok') }],
+  ['a copy outside', { method: 'POST', path: '/api/outside-copy', headers: JSON_IN, body: '{"ok":true}', status: 200, gives: AS_JSON, text: /^\{"lastGoodAt":"20[^"]+Z","failedAt":null\}$/ }],
   ['a backup, with backups off', { method: 'POST', path: '/api/backups', headers: WRITE, status: 200, gives: AS_JSON, text: '{"path":"","created":false}' }],
   ['a backup that is not there', { path: '/api/backups/none', status: 404, gives: AS_JSON, text: NO_BACKUP }],
   ['deleting one that is not there', { method: 'DELETE', path: '/api/backups/none', headers: WRITE, status: 404, gives: AS_JSON, text: NO_BACKUP }],

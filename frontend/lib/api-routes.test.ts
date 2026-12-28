@@ -28,6 +28,7 @@ const DESCRIBED: Record<ApiRoute, true> = {
   'GET /api/accounts/archived': true,
   'POST /api/attachments': true,
   'GET /api/attachments/[id]': true,
+  'POST /api/outside-copy': true,
   'GET /api/rates': true,
   'POST /api/rates': true,
   'PUT /api/rates': true,

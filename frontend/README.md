@@ -176,6 +176,7 @@ They never run `tailscale`: where a route has to come or go, they print the comm
 **Where things are**
 - `~/.local/share/finch/`: the code. `versions/` has a whole build per commit; the links `backend` and `web` say which one each half runs, and the one before is kept.
 - `~/Library/Application Support/finch/`: the ledger, its receipts and backups, unless another folder was named with `--data`.
+- `<ledger>.outside-copy.json`, beside the ledger: what a job of your own says of its daily copy to iCloud Drive. It reports after each run, and Settings › Backups then shows the newest copy, with a warning when a try failed or the newest is over two days old: `curl -X POST -H 'x-finch-request: 1' -H 'content-type: application/json' -d '{"ok":true}' http://127.0.0.1:3001/api/outside-copy` (`false` for one that failed). finch doesn't look in the folder itself.
 - `~/Library/Logs/finch/`: `backend.log` and `web.log`, at most about 1 MB each, with one older copy (`.1`). They hold no names and no amounts: the backend logs through `backend/log.ts`, which leaves out an error's message.
 
 **An update**

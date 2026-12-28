@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { useLocale, useTranslations } from 'next-intl';
 import { toast } from 'sonner';
 import { OptionSelect } from '@/components/ui/option-select';
-import { Clock, Copy, Sync } from '@/components/icons';
+import { Clock, Cloud, Copy, Sync } from '@/components/icons';
 import { MobilePage, PageBody } from '@/components/mobile-page';
 import { RowActions } from '@/components/row-actions';
 import { SettingsRow, SettingsSection } from '@/components/settings-section';
@@ -18,6 +18,7 @@ import { FormAlert } from '@/components/form-sheet';
 import { ScreenHeader } from '@/components/ui/screen-header';
 import { Skeleton } from '@/components/ui/skeleton';
 import { useHydrated } from '@/components/use-hydrated';
+import { useNow } from '@/components/use-today';
 import { useFinanceStore } from '@/lib/store';
 
 // How often finch backs up by itself, as BackupConfigSlice.frequencyMs has it: at most
@@ -30,9 +31,12 @@ const FREQUENCIES = [
   { key: 'off', ms: -1 },
 ] as const;
 const RETENTIONS = [5, 10, 14, 30, 50, 100];
+/** The copy to iCloud Drive is a daily one. A Mac that was off then makes it at the next
+ *  login, so one day missed says nothing yet. */
+const COPY_IS_OLD_MS = 48 * 60 * 60 * 1000;
 
 export default function BackupsPage() {
-  const { backups, backupFailedAt, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
+  const { backups, backupFailedAt, outsideCopy, backupNow, restore, deleteBackup, downloadBackup, refreshBackups } = useBackup();
   const { busy: replacing, replace, prompt } = useReplaceLedger();
   const reasonOf = useReasonOf();
   const t = useTranslations('settings.backups');
@@ -49,6 +53,15 @@ export default function BackupsPage() {
   const busy = saving || replacing;
   // finch may have backed up by itself since the app started.
   useEffect(() => void refreshBackups(), [refreshBackups]);
+
+  const now = useNow();
+  const dayAndTime = (iso: string) => new Date(iso).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
+  const copiedAt = outsideCopy?.lastGoodAt;
+  const copyTrouble = outsideCopy?.failedAt
+    ? t('outside.failed', { date: dayAndTime(outsideCopy.failedAt) })
+    : copiedAt && now && Date.parse(now.replace(' ', 'T')) - Date.parse(copiedAt) > COPY_IS_OLD_MS
+      ? t('outside.old', { date: dayAndTime(copiedAt) })
+      : null;
 
   const when = (b: BackupEntry) => new Date(b.createdAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
 
@@ -113,11 +126,17 @@ export default function BackupsPage() {
               shown={hydrated ? t('retention.files', { count: retention }) : '…'}
             />
           </SettingsRow>
+          {outsideCopy && (
+            <SettingsRow icon={Cloud} label={t('outside.row')}>
+              <span className="text-muted-foreground text-right text-[13px]">{copiedAt ? dayAndTime(copiedAt) : t('outside.none')}</span>
+            </SettingsRow>
+          )}
         </SettingsSection>
 
+        {copyTrouble && <div className="mb-6"><FormAlert tone="warning">{copyTrouble}</FormAlert></div>}
         {backupFailedAt && (
           <div className="mb-6">
-            <FormAlert>{t('failed', { date: new Date(backupFailedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' }) })}</FormAlert>
+            <FormAlert>{t('failed', { date: dayAndTime(backupFailedAt) })}</FormAlert>
           </div>
         )}
 
