@@ -61,7 +61,63 @@ test('to confirm, upcoming, then months with net, in and out; a purchase paid fr
     'December 2026Net +$3,755.70Money in +$4,000.00Money out −$244.30',
     'November 2026Net −$30.00Money in $0.00Money out −$30.00',
   ]);
+  // What is upcoming is one line until it is opened.
+  expect(merchants(el)).toEqual(['Phone', 'Acme', 'Costco', 'Shell']);
+});
+
+const upcoming = (el: ParentNode, count = 1) => [...el.querySelectorAll('button')].find((b) => b.textContent === `Upcoming (${count})`);
+const POSTED = HISTORY.filter((tx) => !tx.pending);
+const RENT = HISTORY.filter((tx) => tx.id === 'later');
+
+test('Upcoming opens and closes, stays as it was left while the page is open, and starts closed again', async () => {
+  let el = await draw(HISTORY);
+  expect(upcoming(el)!.getAttribute('aria-expanded')).toBe('false');
+  await dom.click(upcoming(el)!);
+  expect(upcoming(el)!.getAttribute('aria-expanded')).toBe('true');
   expect(merchants(el)).toEqual(['Phone', 'Rent', 'Acme', 'Costco', 'Shell']);
+  // To the calendar and back.
+  await dom.click(button(el, en.transactionsCalendar.views.calendar));
+  await dom.click(button(el, en.transactionsCalendar.views.list));
+  expect(merchants(el)).toContain('Rent');
+  await dom.click(upcoming(el)!);
+  expect(upcoming(el)!.getAttribute('aria-expanded')).toBe('false');
+  expect(merchants(el)).not.toContain('Rent');
+  // A row confirmed above it.
+  await dom.click(upcoming(el)!);
+  await dom.click(button(el, 'Confirm Phone'));
+  expect(merchants(el)).toContain('Rent');
+  el = await draw(HISTORY);
+  expect(merchants(el)).not.toContain('Rent');
+});
+
+test('Upcoming hides no row that is looked for or that Select all takes', async () => {
+  const el = await draw(HISTORY);
+  const shows = () => [upcoming(el) === undefined, merchants(el).includes('Rent')];
+  const search = el.querySelector('input')!;
+  await dom.type(search, 'rent');
+  expect(shows()).toEqual([true, true]);
+  await dom.type(search, '');
+  expect(shows()).toEqual([false, false]);
+  // A filter without a search.
+  saved({ direction: 'out' });
+  const filtered = await draw(HISTORY);
+  await dom.click(button(filtered, 'Mine'));
+  expect([upcoming(filtered) === undefined, merchants(filtered).includes('Rent')]).toEqual([true, true]);
+  // Picking rows.
+  window.localStorage.removeItem('finch.savedSearches');
+  const picking = await draw(HISTORY);
+  await pressMenuItem(dom, picking, en.common.moreActions, words.select);
+  expect([upcoming(picking) === undefined, merchants(picking).includes('Rent')]).toEqual([true, true]);
+});
+
+test('with nothing else in the list, Upcoming is open; as the first section it has the link to Pending beside its button', async () => {
+  const alone = await draw(RENT);
+  expect([upcoming(alone) === undefined, merchants(alone)]).toEqual([true, ['Rent']]);
+  expect(headings(alone)).toEqual([`Upcoming (1)${words.openPending}`]);
+  const first = await draw([...POSTED, ...RENT]);
+  expect(merchants(first)).not.toContain('Rent');
+  const link = [...first.querySelectorAll('a')].find((a) => a.textContent === words.openPending)!;
+  expect([link.getAttribute('href'), link.closest('button')]).toEqual(['/pending', null]);
 });
 
 test('the wide table has the same sections, and names both accounts', async () => {
@@ -100,7 +156,7 @@ test('Filter: says how many are on, narrows rows and totals, and Clear takes the
   expect(button(el, 'Filter, 2 on')).toBeTruthy();
   await dom.click(button(el, words.clearFilters));
   expect(button(el, 'Filter')).toBeTruthy();
-  expect(merchants(el)).toHaveLength(5);
+  expect(merchants(el)).toEqual(['Phone', 'Acme', 'Costco', 'Shell']);
 });
 
 test('nothing matches: it says so, and one button brings everything back', async () => {
@@ -108,7 +164,7 @@ test('nothing matches: it says so, and one button brings everything back', async
   await dom.type(el.querySelector('input')!, 'zebra');
   expect(el.textContent).toContain(words.empty.filteredTitle);
   await dom.click(button(el, words.clearAll));
-  expect(merchants(el)).toHaveLength(5);
+  expect(merchants(el)).toEqual(['Phone', 'Acme', 'Costco', 'Shell']);
   expect((await draw([])).textContent).toContain(words.empty.title);
 });
 
@@ -122,7 +178,7 @@ test('a saved search whose tag was deleted filters by the rest, says so, and lea
   expect(merchants(el)).toEqual(['Phone', 'Rent', 'Costco', 'Shell']);
   expect(JSON.stringify(toast.getHistory().slice(before))).toContain('was deleted');
   await dom.click(button(el, words.clearFilters));
-  expect(merchants(el)).toHaveLength(5);
+  expect(merchants(el)).toEqual(['Phone', 'Acme', 'Costco', 'Shell']);
 });
 
 test('saving a search, using it and deleting it', async () => {
